@@ -1,2 +1,105 @@
-# Extensions
-Official extension source for Playrax.
+# Playrax Extensions
+
+The official extension source for [Playrax](https://github.com/playraxlauncher/Playrax).
+
+Playrax ships with no extensions. It follows this source out of the box and
+installs nothing from it until you ask — the games, tools, libraries and
+themes here are all optional, and every one of them can be switched off,
+reloaded or removed without touching the launcher.
+
+```
+https://raw.githubusercontent.com/playraxlauncher/Extensions/main/index.json
+```
+
+That address is the source. Anyone can host another one: it is a single JSON
+file, the format is in [docs/source-format.md](docs/source-format.md), and
+Playrax treats yours exactly the same as this one.
+
+## What is here
+
+| | Extension | What it is |
+|---|---|---|
+| 🎮 | **Arknights: Endfield** | Installed from the official Gryphline CDN into a Proton prefix, with XXMI mods. |
+| 🎮 | **Boom Beach** | Supercell's PC build under Proton, with the launcher fixed up for Linux. |
+| 🎮 | **Genshin Impact** | Through the An Anime Game Launcher helper, with GIMI mods. |
+| 🎮 | **Honkai Impact 3rd** | Same helper, with HIMI mods. |
+| 🎮 | **Honkai: Star Rail** | Same helper, with SRMI mods. |
+| 🎮 | **Zenless Zone Zero** | Same helper, with ZZMI mods. |
+| 🎮 | **Minecraft: Java Edition** | Instances, Fabric/Quilt/Forge/NeoForge, Modrinth, Java picking, offline accounts. |
+| 🎮 | **Minecraft: Bedrock** | Through Bedrock Launcher. |
+| 🎮 | **Neverness to Everness** | Installed into a Proton prefix. |
+| 🎮 | **Roblox** | Through Sober, the Vinegar team's Flatpak. |
+| 🎮 | **Vintage Story** | Instances and mods. |
+| 🔧 | **Game Roulette** | A dice in the toolbar that picks something to play. |
+| 📚 | **3dmigoto Mods** | The mod loader and Mods tab the five HoYoverse-style games share. |
+| 📖 | **Demonstration Extension** | Every extension point, once, commented. Copy it to start your own. |
+
+## Writing one
+
+An extension is a folder with a `manifest.json` and some Python:
+
+```python
+from playrax.api import Extension
+
+class Hello(Extension):
+    def activate(self):
+        self.api.ui.toolbar_button("star", "Say hello", self.hello)
+
+    def hello(self):
+        self.notify("Hello", f"{len(self.api.library.all())} games")
+```
+
+```json
+{"id": "hello", "name": "Hello", "version": "1.0.0", "api": 3, "kind": "tool"}
+```
+
+Drop that folder in `~/Games/Playrax/extensions/` and turn it on in
+**Settings → Extensions**. Press **Reload** there after every edit; you do not
+need to restart Playrax.
+
+* [docs/writing-extensions.md](docs/writing-extensions.md) — the guide
+* [docs/api-reference.md](docs/api-reference.md) — everything on `api`
+* [docs/manifest.md](docs/manifest.md) — every manifest field
+* [docs/source-format.md](docs/source-format.md) — hosting your own source
+* [extensions/demonstration_extension](extensions/demonstration_extension) — a
+  working tour of all of it
+
+An extension is ordinary Python running inside Playrax. It can add games,
+metadata, artwork, runners, themes, buttons, menu entries, tabs on any game,
+pages in Settings, whole screens of its own, keyboard shortcuts and
+`playrax://` links; it can veto a launch or rewrite the command that runs. It
+is not sandboxed and is not pretended to be — install extensions the way you
+install anything else that runs on your machine.
+
+## Layout
+
+```
+extensions/<id>/     one extension, everything it needs inside it
+index.json           the source Playrax reads      (generated)
+dist/<id>-<ver>.zip  what Playrax downloads        (generated)
+tools/               the build script and helpers
+tests/               tests for the extensions here
+art/                 artwork for extensions nobody has written yet
+```
+
+`index.json` and `dist/` are built from `extensions/`:
+
+```bash
+python3 tools/build_index.py
+```
+
+CI runs the same command on every push and commits the result, so a change to
+an extension reaches the store as soon as its version is bumped.
+
+## Contributing
+
+1. Put your extension in `extensions/<id>/`, everything it needs inside that
+   folder — code, art, translations, its own look. Nothing belongs in the
+   launcher.
+2. Give it a manifest with `"api": 3` and a version.
+3. `python3 tools/build_index.py` and commit what changes.
+4. Open a pull request.
+
+Extensions here are GPL-3.0-or-later unless their manifest says otherwise.
+Game artwork and trademarks belong to their publishers; see each extension's
+`assets/CREDITS.md`.

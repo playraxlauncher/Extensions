@@ -1,0 +1,30 @@
+{
+  "id": "neverness_to_everness",
+  "name": "Neverness to Everness",
+  "version": "3.0.0",
+  "api": 3,
+  "kind": "game",
+  "description": "Urban open-world RPG. Playrax sets up umu and dwProton and runs the official installer for you.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Open World",
+    "RPG",
+    "Exploration"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/hero.png",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.1",
+  "capabilities": [
+    "network",
+    "filesystem",
+    "process",
+    "ui"
+  ],
+  "default_enabled": false
+}

@@ -1,0 +1,30 @@
+{
+  "id": "boom_beach",
+  "name": "Boom Beach",
+  "version": "3.0.0",
+  "api": 3,
+  "kind": "game",
+  "description": "Supercell's amphibious strategy game – the official Windows PC version, installed into a Proton prefix and fixed up so its launcher works on Linux.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Strategy",
+    "Base Building",
+    "Multiplayer"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/hero.jpg",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.1",
+  "capabilities": [
+    "network",
+    "filesystem",
+    "process",
+    "ui"
+  ],
+  "default_enabled": false
+}

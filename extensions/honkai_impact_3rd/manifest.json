@@ -1,0 +1,33 @@
+{
+  "id": "honkai_impact_3rd",
+  "name": "Honkai Impact 3rd",
+  "version": "3.0.0",
+  "api": 3,
+  "kind": "game",
+  "description": "In this Honkai-corrupted world, the Valkyries, brave girls with Honkai resistance, have been fighting for all that is beautiful in the world.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Action",
+    "Hack and slash",
+    "Gacha"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/hero.jpg",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.1",
+  "requires": [
+    "migoto_mods"
+  ],
+  "capabilities": [
+    "network",
+    "filesystem",
+    "process",
+    "ui"
+  ],
+  "default_enabled": false
+}

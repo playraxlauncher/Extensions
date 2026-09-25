@@ -1,0 +1,30 @@
+{
+  "id": "minecraft_bedrock",
+  "name": "Minecraft: Bedrock",
+  "version": "3.0.0",
+  "api": 3,
+  "kind": "game",
+  "description": "The cross-platform edition of Minecraft through BedrockOnLinux: the Windows build with Xbox sign-in, friends, servers and Realms.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Sandbox",
+    "Survival",
+    "Multiplayer"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/hero.jpg",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.1",
+  "capabilities": [
+    "network",
+    "filesystem",
+    "process",
+    "ui"
+  ],
+  "default_enabled": false
+}

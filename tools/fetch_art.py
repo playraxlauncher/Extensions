@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Fetch each game extension's art from the game's own official source.
+
+Playrax does not look games up on SteamGridDB or IGDB any more: a game
+extension carries its own pictures and its own words. This script is how those
+pictures get into ``extensions/<id>/assets`` – run it when a publisher
+refreshes their art.
+
+    python3 scripts/fetch_extension_art.py            # every game
+    python3 scripts/fetch_extension_art.py genshin_impact roblox_sober
+
+Each extension gets a CREDITS.md saying where its art came from; the art stays
+the property of the game's publisher.
+"""
+
+from __future__ import annotations
+
+import io
+import sys
+from pathlib import Path
+
+import requests
+from PIL import Image
+
+REPO = Path(__file__).resolve().parents[1]
+EXTENSIONS = REPO / "extensions"
+UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/120.0 Safari/537.36"}
+
+HOYO_API = ("https://sg-hyp-api.hoyoverse.com/hyp/hyp-connect/api/getGames"
+            "?launcher_id=VYTpXlbWo8&language=en-us")
+HOYO_GAMES = {"genshin_impact": "hk4e_global", "honkai_star_rail": "hkrpg_global",
+              "zenless_zone_zero": "nap_global", "honkai_impact_3rd": "bh3_global"}
+HOYO_NOTE = ("HoYoverse's own launcher (HoYoPlay) publishes this art through "
+             "sg-hyp-api.hoyoverse.com; it belongs to HoYoverse.")
+
+
+def fetch(url: str, timeout: float = 60, referer: str = "") -> bytes:
+    headers = {**UA, **({"Referer": referer} if referer else {})}
+    r = requests.get(url, headers=headers, timeout=timeout)
+    r.raise_for_status()
+    return r.content
+
+
+def save(data: bytes, dest: Path, *, max_size: tuple[int, int] | None = None, jpeg: bool = False) -> None:
+    img = Image.open(io.BytesIO(data))
+    img.load()
+    if max_size:
+        img.thumbnail(max_size, Image.LANCZOS)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if jpeg:
+        img.convert("RGB").save(dest, "JPEG", quality=88, optimize=True)
+    else:
+        img.convert("RGBA").save(dest, "PNG", optimize=True)
+    print(f"    {dest.relative_to(REPO)}  {img.size[0]}x{img.size[1]}")
+
+
+def credits(ext_id: str, lines: list[str]) -> None:
+    (EXTENSIONS / ext_id / "assets" / "CREDITS.md").write_text(
+        f"# Artwork\n\nThe pictures in this folder come from the game's own publisher.\n\n"
+        + "\n".join(f"- {line}" for line in lines)
+        + "\n\nThey are used to show the game inside Playrax and stay the property of "
+          "their owners. Playrax claims no rights to them.\n")
+
+
+# ── HoYoverse (four games, one API) ──────────────────────────────────────────
+def hoyo(ids: list[str]) -> None:
+    wanted = {biz: ext for ext, biz in HOYO_GAMES.items() if ext in ids}
+    if not wanted:
+        return
+    data = requests.get(HOYO_API, headers=UA, timeout=60).json()
+    for game in (data.get("data") or {}).get("games", []):
+        ext_id = wanted.get(game.get("biz"))
+        if ext_id is None:
+            continue
+        print(f"  {ext_id} ← HoYoPlay ({game['display']['name']})")
+        assets = EXTENSIONS / ext_id / "assets"
+        display = game["display"]
+        # "thumbnail" is a wide tile, not a portrait cover – Playrax would
+        # letterbox it, so it is left out.
+        for key, name, size, jpeg in (("background", "hero.jpg", (1920, 1080), True),
+                                      ("logo", "logo.png", (1200, 600), False),
+                                      ("icon", "icon.png", (256, 256), False)):
+            url = (display.get(key) or {}).get("url")
+            if not url:
+                continue
+            try:
+                save(fetch(url), assets / name, max_size=size, jpeg=jpeg)
+            except Exception as exc:                        # noqa: BLE001 – reported and skipped
+                print(f"    ! {name}: {exc}")
+        credits(ext_id, [HOYO_NOTE])
+
+
+# ── anything with a plain list of URLs ───────────────────────────────────────
+SIMPLE: dict[str, dict] = {
+    "boom_beach": {
+        "source": "supercell.com",
+        "images": {"hero.jpg": "https://supercell.com/images/1a060c8c58ec85dac9c3cd758f939958/"
+                               "og_boombeach.efcedcf9.jpg"},
+        "credits": ["Key art from Supercell's own Boom Beach page (supercell.com/en/games/boombeach/); "
+                    "it belongs to Supercell."],
+    },
+    "minecraft_bedrock": {
+        "source": "minecraft.net",
+        "referer": "https://www.minecraft.net/",
+        "images": {"hero.jpg": "https://www.minecraft.net/content/dam/minecraftnet/games/minecraft/"
+                               "key-art/Hero-Image_Vanilla_Deluxe_1200x675.jpg",
+                   "cover.jpg": "https://www.minecraft.net/content/dam/minecraftnet/games/minecraft/"
+                                "key-art/Games_Subnav_Minecraft-300x465.jpg"},
+        "credits": ["Key art from Minecraft's own site (minecraft.net); it belongs to Mojang Studios "
+                    "and Microsoft."],
+    },
+    "roblox_sober": {
+        "source": "roblox.com and Flathub",
+        "images": {"hero.jpg": "https://images.rbxcdn.com/5348266ea6c5e67b19d6a814cbbb70f6.jpg",
+                   "icon.png": "https://dl.flathub.org/media/org/vinegarhq/Sober/"
+                               "53a35f34cedfbd06c961a0f84bfb076f/icons/128x128/org.vinegarhq.Sober.png"},
+        "credits": ["Key art from roblox.com; it belongs to Roblox Corporation.",
+                    "The icon is Sober's own, published on Flathub by the Vinegar team."],
+    },
+    "vintage_story": {
+        "source": "vintagestory.at",
+        "images": {"hero.jpg": "https://media.vintagestory.at/monthly_2024_12/"
+                               "2024-12-04_18-33-17.jpg.1d9a95995179fbf21292b3184ca44f63.jpg",
+                   "icon.png": "https://media.vintagestory.at/monthly_2018_02/"
+                               "gamelogo-vintagestory-square.png.d938fbc6101feaae3bbc38019e392ff0.png"},
+        "credits": ["Screenshot and logo from the official Vintage Story site (vintagestory.at); they "
+                    "belong to Anego Studios."],
+    },
+    "arknights_endfield": {
+        "source": "Steam (publisher's own store page)",
+        "images": {"hero.jpg": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/"
+                               "4732690/8706edd47de4d7fa8d99e7265e3905448b718397/page_bg_raw.jpg",
+                   "icon.png": "https://web-static.hg-cdn.com/endfield/official-v4/_next/static/media/"
+                               "share-oversea.6f430b84.jpg"},
+        "credits": ["Art from the game's own Steam page and endfield.gryphline.com; it belongs to "
+                    "Hypergryph and Gryphline."],
+    },
+}
+
+
+def simple(ids: list[str]) -> None:
+    for ext_id, cfg in SIMPLE.items():
+        if ext_id not in ids:
+            continue
+        print(f"  {ext_id} ← {cfg['source']}")
+        assets = EXTENSIONS / ext_id / "assets"
+        for name, url in cfg["images"].items():
+            jpeg = name.endswith(".jpg")
+            size = {"hero.jpg": (1920, 1080), "cover.jpg": (600, 900), "logo.png": (1200, 600),
+                    "icon.png": (256, 256)}.get(name)
+            try:
+                save(fetch(url, referer=cfg.get("referer", "")), assets / name, max_size=size, jpeg=jpeg)
+            except Exception as exc:                        # noqa: BLE001 – reported and skipped
+                print(f"    ! {name}: {exc}")
+        credits(ext_id, cfg["credits"])
+
+
+def main() -> None:
+    ids = sys.argv[1:] or sorted(p.name for p in EXTENSIONS.iterdir() if p.is_dir())
+    hoyo(ids)
+    simple(ids)
+
+
+if __name__ == "__main__":
+    main()

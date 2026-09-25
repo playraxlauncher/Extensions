@@ -1,0 +1,95 @@
+"""Tests for the extensions in this repository.
+
+They run against a real Playrax: the launcher is imported from a checkout
+next to this one (or from ``PLAYRAX_SRC``), and the extensions are loaded
+through the real extension manager, so what the tests exercise is exactly
+what Playrax loads at start-up – not a convenient import that only works in a
+test.
+
+    pytest                                  # with Playrax checked out alongside
+    PLAYRAX_SRC=/path/to/Playrax/src pytest
+
+Every run gets its own empty Playrax data folder; real data is never touched.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+
+_HOME = tempfile.mkdtemp(prefix="playrax-ext-tests-")
+os.environ["PLAYRAX_HOME"] = _HOME
+os.environ["XDG_CACHE_HOME"] = os.path.join(_HOME, ".cache")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+
+def _playrax_src() -> Path:
+    """Where Playrax is. Its own checkout beside this one, unless told otherwise."""
+    told = os.environ.get("PLAYRAX_SRC")
+    candidates = [Path(told)] if told else []
+    candidates += [REPO.parent / "Playrax" / "src", REPO.parent / "playrax" / "src"]
+    for path in candidates:
+        if (path / "playrax" / "__init__.py").is_file():
+            return path
+    raise RuntimeError(
+        "Playrax was not found. Check it out next to this repository, or set "
+        "PLAYRAX_SRC to its src folder.")
+
+
+sys.path.insert(0, str(_playrax_src()))
+
+
+def pytest_configure(config):
+    """Point Playrax's extensions folder at this repository's."""
+    from playrax.api import paths
+    paths.ensure_dirs()
+    folder = paths.EXTENSIONS_DIR
+    for source in sorted((REPO / "extensions").iterdir()):
+        link = folder / source.name
+        if source.is_dir() and not link.exists():
+            link.symlink_to(source, target_is_directory=True)
+
+
+@pytest.fixture(scope="session")
+def qapp():
+    from PySide6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture(scope="session")
+def manager():
+    """One extension manager for the whole run, with everything switched on."""
+    from playrax.ext import ExtensionManager
+    mgr = ExtensionManager()
+    mgr.discover()
+    for ext_id in list(mgr.extensions):
+        mgr.set_enabled(ext_id, True)
+    mgr.load_all()
+    return mgr
+
+
+def load_extension(name: str):
+    """One extension's module, loaded the way Playrax loads it."""
+    from playrax.ext import manager as ext_manager
+    mgr = ext_manager.current()
+    if mgr is None:
+        from playrax.ext import ExtensionManager
+        mgr = ExtensionManager()
+        mgr.discover()
+    return mgr.require(name)
+
+
+@pytest.fixture(scope="session")
+def migoto_mods(manager):
+    """The ``migoto_mods`` library, through the real manager.
+
+    Going through the manager is what a game extension does, so this exercises
+    requirement resolution as well as the library itself.
+    """
+    return manager.require("migoto_mods")

@@ -1,0 +1,33 @@
+{
+  "id": "honkai_star_rail",
+  "name": "Honkai: Star Rail",
+  "version": "3.0.0",
+  "api": 3,
+  "kind": "game",
+  "description": "Honkai: Star Rail is an all-new strategy-RPG title in the Honkai series that takes players on a cosmic adventure across the stars. Hop aboard the Astral Express and experience the galaxy's infinite wonders on this journey filled with adventure and thrill.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Turn-Based RPG",
+    "Sci-Fi",
+    "Gacha"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/hero.jpg",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.1",
+  "requires": [
+    "migoto_mods"
+  ],
+  "capabilities": [
+    "network",
+    "filesystem",
+    "process",
+    "ui"
+  ],
+  "default_enabled": false
+}

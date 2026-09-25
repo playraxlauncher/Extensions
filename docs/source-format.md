@@ -1,0 +1,79 @@
+# Hosting your own extension source
+
+A source is one JSON file at an https address. Playrax follows as many as you
+like, and treats yours exactly like the official one.
+
+**Settings → Extensions → Sources → Add**, paste the address of your
+`index.json`, and it is in the store beside everything else.
+
+## The file
+
+```json
+{
+  "name": "My extensions",
+  "description": "A line about what is here.",
+  "homepage": "https://github.com/me/my-extensions",
+  "extensions": [
+    {
+      "id": "my_game",
+      "name": "My Game",
+      "version": "1.2.0",
+      "kind": "game",
+      "summary": "One line for the card.",
+      "description": "The longer text on the extension's page.",
+      "author": "Someone",
+      "license": "MIT",
+      "homepage": "https://example.com",
+      "repository": "https://github.com/me/my-game",
+      "tags": ["Strategy"],
+      "icon": "extensions/my_game/assets/icon.png",
+      "banner": "extensions/my_game/assets/hero.jpg",
+      "screenshots": ["shots/1.jpg"],
+      "playrax": ">=2.1",
+      "requires": ["some_library"],
+      "download": "dist/my_game-1.2.0.zip",
+      "sha256": "4f3c…",
+      "size": 1234567,
+      "updated": "2026-05-01"
+    }
+  ]
+}
+```
+
+Only `id`, `name`, `version` and `download` really matter. `sha256` matters
+more than it looks: Playrax checks it and refuses a download that does not
+match, so **publish it**.
+
+Relative `icon`, `banner`, `screenshots` and `download` paths are resolved
+against the index's own address, so a source can simply be a folder of files
+next to its index — which is exactly what this repository is.
+
+## The archive
+
+A zip with the extension's folder inside it, or its files at the top level.
+Either works; Playrax finds the `manifest.json` and unpacks the folder it sits
+in. Nothing outside that folder is written, and `..` inside the archive is
+ignored.
+
+`tools/build_index.py` in this repository builds both the index and the
+archives, deterministically, so a rebuild of an unchanged extension produces
+an identical file and its checksum does not churn. Copy it.
+
+## Serving it
+
+Anywhere that serves plain files over https. GitHub raw works, and is what
+this repository uses:
+
+```
+https://raw.githubusercontent.com/<you>/<repo>/main/index.json
+```
+
+Playrax keeps a copy of what it last fetched and re-reads it for six hours, so
+a source being briefly unreachable does not empty the store; **Refresh** in
+the store asks again straight away.
+
+## What people are trusting
+
+An extension is Python running inside Playrax with the permissions of whoever
+started it. A source is a list of such programs. Say who you are in `author`,
+point `repository` at code people can read, and publish checksums.

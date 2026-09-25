@@ -1,0 +1,331 @@
+# Writing a Playrax extension
+
+An extension is a folder. Playrax looks in `~/Games/Playrax/extensions/`, and
+anything there with a `manifest.json` is an extension.
+
+```
+my_extension/
+    manifest.json      what it is
+    __init__.py        what it does
+    assets/            its art, its icons, its own look
+    locales/           its translations
+```
+
+Nothing about it is special-cased. The extensions in this repository are
+loaded by exactly the same code as yours, get exactly the same API, and can be
+switched off in exactly the same place.
+
+## The smallest one that does something
+
+`manifest.json`:
+
+```json
+{
+  "id": "hello",
+  "name": "Hello",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "tool",
+  "description": "Says hello."
+}
+```
+
+`__init__.py`:
+
+```python
+from playrax.api import Extension
+
+
+class Hello(Extension):
+    def activate(self):
+        self.api.ui.toolbar_button("star", "Say hello", self.hello)
+
+    def hello(self):
+        self.notify("Hello", f"{len(self.api.library.all())} games in the library")
+```
+
+Turn it on in **Settings → Extensions**. After an edit, press **Reload** on its
+row — the version on disk runs immediately, with no restart. That is the whole
+development loop.
+
+## The one rule
+
+**Import from `playrax.api` and nowhere else.**
+
+```python
+from playrax.api import Extension, require, tr
+from playrax.api.run import Step, download, unpack      # doing things
+from playrax.api.ui import Card, ToggleRow, label        # Playrax's widgets
+from playrax.api.game import GameController              # a whole game
+```
+
+`playrax.ui.main_window`, `playrax.core.games` and the rest are the launcher's
+own furniture. They get rewritten. `playrax.api` is the part that is kept, and
+it is kept precisely so that an extension written today still loads next year.
+
+## Two shapes
+
+A function, for something small:
+
+```python
+def setup(api):
+    api.ui.toolbar_button("star", "Hello", lambda: api.ui.notify("Hi", "there"))
+
+def teardown():
+    ...
+```
+
+Or a class, for anything that remembers something:
+
+```python
+class Hello(Extension):
+    def activate(self): ...
+    def deactivate(self): ...
+```
+
+Prefer the class. What it remembers lives on `self` and goes when the
+extension does; a module-level `_state = {}` outlives being switched off, and
+the next load finds the last one's leavings. Playrax finds the class by
+itself. If a file defines more than one, say which in the manifest:
+`"entry": "__init__.py:Hello"`.
+
+`deactivate` is only for what Playrax cannot see — a thread, a watcher, an
+open file. Every button, menu entry, page, tab, filter, theme, command,
+protocol handler and event handler you registered is removed for you.
+
+## What you can add
+
+Everything below is a line in `activate`.
+
+### Games
+
+```python
+self.api.games.provide(self.games)
+
+def games(self):
+    return [{
+        "key": "my_game",
+        "name": "My Game",
+        "platform": "linux",
+        "metadata": {"description": "…", "genres": ["Strategy"]},
+        "images": {"hero": str(self.asset("hero.jpg")), "icon": str(self.asset("icon.png"))},
+        "launch": lambda game: self.api.process.launch(game, ["/usr/bin/mygame"]),
+        "status": lambda game: "Ready",
+    }]
+```
+
+A game that has to be fetched, updated or agreed to before it starts says so,
+and Playrax puts the right button where Play would be:
+
+```python
+        "state":   lambda game: "missing" if not installed() else "ready",
+        "install": lambda game: self.install(game),
+        "update":  lambda game: self.update(game),
+        "gate":    lambda game: ("Accept the EULA", self.show_eula) if not agreed() else None,
+        "tabs":       [("Mods", lambda game, parent: ModsPage(parent))],
+        "properties": [("My Game", lambda game, parent: SettingsPage(parent))],
+        "actions":    [("Open the folder", lambda game: self.open_folder())],
+```
+
+For a game you install and launch, [`GameController`](#a-whole-game-in-one-class)
+does all of this for you.
+
+### Buttons, menus, tabs, pages, screens
+
+```python
+self.api.ui.toolbar_button("dice", "Pick a game", self.roll)
+self.api.ui.game_action("Do something", self.do, predicate=lambda g: g.is_steam)
+self.api.ui.game_tab("Mods", self.mods_tab, predicate=self.knows)   # on ANY game
+self.api.ui.game_page("My Game", self.page)                         # in Properties
+self.api.ui.settings_page("My Extension", self.settings)
+self.api.ui.sidebar_item("Browser", self.screen, icon="grid")       # a whole screen
+```
+
+`game_tab` and `game_page` apply to any game, including Steam's — an extension
+that recognises a game can give it a tab without the extension that provided
+the game knowing anything about it.
+
+A factory is called the first time its page is opened, with a parent, and
+never for a screen nobody visits.
+
+### Settings
+
+Declare them and Playrax draws the page:
+
+```python
+self.config.declare([
+    {"key": "keep_days", "type": "int", "default": 7, "min": 1, "max": 90,
+     "title": "Keep downloads for", "hint": "Days."},
+    {"key": "mode", "type": "choice", "options": ["fast", "careful"], "default": "fast",
+     "title": "How to do it"},
+])
+
+if self.config.get("mode") == "careful":
+    ...
+```
+
+Types: `bool`, `int`, `float`, `text`, `choice`, `path`, `folder`, `color`.
+They can also live in the manifest's `"settings"`. Register a
+`settings_page` instead if you would rather draw it yourself.
+
+`self.config` is the extension's own settings; `self.api.settings` is
+Playrax's.
+
+### Events
+
+```python
+self.api.events.on("game_started", lambda game: self.log.info("%s", game.name))
+self.api.events.on("pre_launch", lambda game: False)          # veto: stops the launch
+self.api.events.on("launch_plan", self.change)                # filter: changes the command
+
+def change(self, plan, game):
+    return plan.wrap("gamemoderun").set_env(MANGOHUD="1")
+```
+
+Three kinds. **Notify** tells you. **Veto** (`pre_launch`, `game_stopping`)
+stops what was about to happen if a handler returns `False`. **Filter**
+(`launch_plan`, `game_metadata`, `game_artwork`) passes a value through every
+handler in turn; return a new one or `None` to leave it.
+
+`api.events.names()` lists them all. You can emit your own too — name it after
+your extension, `"my_ext.something"`, and another extension can listen for it.
+
+### Background work
+
+```python
+from playrax.api.run import Step, download, unpack
+
+def fetch(progress):
+    archive = download(URL, dest, progress, text="Getting it", sha256=DIGEST)
+    unpack(archive, folder, progress)
+    progress.line("done")           # to the job log
+
+self.api.jobs.start(game, "Installing", [Step("Downloading", fetch)],
+                    on_success=self.api.games.changed)
+```
+
+Steps run off the interface thread with the progress in place of the game's
+Play button, so the person carries on using Playrax while it runs. `progress`
+raises if they press cancel, so you do not have to check.
+
+### Metadata, artwork, runners, themes, filters
+
+```python
+self.api.metadata.provide(lambda game: {"description": "…", "genres": ["RPG"]})
+self.api.artwork.provide(lambda game, kind: url_for(game, kind), kinds=("hero",))
+self.api.runners.provide(self.my_runners)
+self.api.themes.add_folder(self.dir / "themes")
+self.api.library.filter(LibraryFilter(id="unplayed", title="Never played",
+                                      matches=lambda g: self.api.library.playtime(g) == 0))
+```
+
+Extension providers are asked before Playrax's own sources, so an extension
+that knows a game properly beats a guess made from the title.
+
+### Commands and links
+
+```python
+self.api.commands.add("roll", "Pick a random game", self.roll, shortcut="Ctrl+Shift+R")
+self.api.protocol.handle("mystore", self.open_link)     # playrax://mystore/…
+```
+
+## A whole game in one class
+
+Most game extensions are one game: some art, whether it is installed, the
+steps that install it, and how it starts. `GameController` turns that into
+Playrax's library entry, its Play/Install/Update button, its background
+download and its Properties page.
+
+```python
+from playrax.api import Extension
+from playrax.api.game import GameController
+from playrax.api.run import GameSpec, Step, download, unpack
+
+
+class MyGame(GameController):
+    ext_id = "my_game"
+    requires = ("7z",)                       # host commands the install needs
+    spec = GameSpec(key="my_game", name="My Game", description="…",
+                    genres=("Strategy",), release_year=2024)
+
+    def installed(self):
+        return (self.game_folder.root / "game.bin").exists()
+
+    def install_steps(self, ask):
+        folder = ask.folder("Where should it go?")
+        if folder is None:
+            return []
+        def work(progress):
+            archive = download(URL, folder / "game.zip", progress)
+            unpack(archive, folder, progress)
+        return [Step("Downloading", work)]
+
+    def launch_spec(self):
+        return [str(self.game_folder.root / "game.bin")], {}, str(self.game_folder.root)
+
+
+class MyGameExtension(Extension):
+    def activate(self):
+        MyGame(folder=self.dir).setup(self.api)
+```
+
+`ask` asks its questions *before* the work starts, so nothing blocks half way
+through a download. `FlatpakGameController` covers a game from Flathub and
+`WindowsInstallerGameController` a Windows game with its own installer under
+Proton — both need only a few lines.
+
+## Sharing code between extensions
+
+An extension with `"kind": "library"` exists for other extensions. It adds no
+games and no UI, needs no entry point, and is loaded because something asked
+for it — being switched off does not stop it, since on its own it does
+nothing.
+
+```json
+{"id": "my_game", "requires": ["migoto_mods"]}
+```
+
+```python
+from playrax.api import require
+
+migoto = require("migoto_mods")
+loader = migoto.ModLoader("GIMI", MIGOTO_DIR, GAME_DIR)
+```
+
+Requirements load first, only one copy of a library is ever loaded however
+many extensions ask for it, a version can be required
+(`{"id": "migoto_mods", "version": ">=3.0"}`), and Playrax refuses to remove
+one that something still needs. `migoto_mods` in this repository is a real
+one, shared by five games.
+
+## Looking like the rest of the app
+
+```python
+from playrax.api.ui import Card, ToggleRow, button, label, theme
+```
+
+Use these and your pages follow whatever theme the person picked. Read colours
+from `theme()` at paint time — never copy a hex value into a stylesheet of your
+own, because then your page is the one thing that does not change when they do.
+
+## Translations
+
+Put flat JSON files in `locales/` (`en.json`, `es.json`, …) with
+`"_lang_code"` and `"_language_name"`, and Playrax merges them. `self.tr("key")`
+looks them up, falling back to English.
+
+## When something goes wrong
+
+An extension that raises is logged against its own name and skipped — it never
+takes a menu, a page or the app down with it. One that keeps raising is shut
+out for the rest of the session and the person is told. Your errors are yours;
+everybody else keeps working.
+
+`~/Games/Playrax/logs/playrax.log` has the traceback, and a job's whole output
+is kept in `logs/job-<game>.log`.
+
+## Publishing
+
+Put it in a repository with an `index.json` — see
+[source-format.md](docs/source-format.md) — and anyone can follow your source
+from **Settings → Extensions → Sources**. Or open a pull request here.

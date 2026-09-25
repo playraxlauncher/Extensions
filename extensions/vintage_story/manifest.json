@@ -1,0 +1,30 @@
+{
+  "id": "vintage_story",
+  "name": "Vintage Story",
+  "version": "3.0.0",
+  "api": 3,
+  "kind": "game",
+  "description": "Vintage Story with shared game versions, isolated instances (worlds, mods, settings), automatic .NET and the official mod database.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Survival",
+    "Sandbox",
+    "Mods"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/hero.jpg",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.1",
+  "capabilities": [
+    "network",
+    "filesystem",
+    "process",
+    "ui"
+  ],
+  "default_enabled": true
+}
