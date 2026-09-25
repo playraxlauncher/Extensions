@@ -26,8 +26,8 @@
         "migoto_mods"
       ],
       "download": "dist/arknights_endfield-3.0.0.zip",
-      "sha256": "f687274b823d5ee45ef82a6d153e431444a8226df57a0ada59844ab8acc6b921",
-      "size": 413432
+      "sha256": "ddf27bc6d57f7df6370677bba88b405b2f6772b5baa4c61b62ea6b2c972c4985",
+      "size": 413364
     },
     {
       "id": "boom_beach",
@@ -49,8 +49,8 @@
       "banner": "extensions/boom_beach/assets/hero.jpg",
       "playrax": ">=2.1",
       "download": "dist/boom_beach-3.0.0.zip",
-      "sha256": "cd877b331fe5209f7f3c91231ed71978f17c015ba8396b9822c9df014711f5a3",
-      "size": 588838
+      "sha256": "b4db61c05708941ee030a1ef9696cec0bb76ea0d07311890a45da7600ac4bdae",
+      "size": 588396
     },
     {
       "id": "demonstration_extension",
@@ -69,8 +69,8 @@
       ],
       "playrax": ">=2.1",
       "download": "dist/demonstration_extension-3.0.0.zip",
-      "sha256": "28e58724cde6d410d1b469de9caea30d3d014b0b80b5ef46a5c02aec57a4da66",
-      "size": 5367
+      "sha256": "81acd4d64b00fdec1db3b4f1cfbe3b57e99c41134115ee58f1eab4fbbbf65d4b",
+      "size": 5363
     },
     {
       "id": "game_roulette",
@@ -89,8 +89,8 @@
       ],
       "playrax": ">=2.1",
       "download": "dist/game_roulette-3.0.0.zip",
-      "sha256": "015b08593793c8a14dd43fef0a5906ce4bdb3f4a9546b52aabe49e8e0dbd1219",
-      "size": 2123
+      "sha256": "ed1204082ffbfa56a6865b65710b47fdd4292dbe22c474b44051e45ea3aa5c4c",
+      "size": 2125
     },
     {
       "id": "genshin_impact",
@@ -115,8 +115,8 @@
         "migoto_mods"
       ],
       "download": "dist/genshin_impact-3.0.0.zip",
-      "sha256": "7a160213bb2a16abb98e6195a337867cd190c815a4f8a8e31fecabd01e0a6df6",
-      "size": 447465
+      "sha256": "24f54dbe2fef39c60dc2174d9f1d512ffa349aade8aed186b417ce87ad08de48",
+      "size": 447462
     },
     {
       "id": "honkai_impact_3rd",
@@ -141,8 +141,8 @@
         "migoto_mods"
       ],
       "download": "dist/honkai_impact_3rd-3.0.0.zip",
-      "sha256": "2e0a247f0abaea4d241723524162128b75889b5b2ae40bef5e50a7f5c56ad0ea",
-      "size": 358207
+      "sha256": "0f586c3b4e9b44aacbdc2197951d838538571e6dc34bfd9598ffd6ade8d9a335",
+      "size": 358103
     },
     {
       "id": "honkai_star_rail",
@@ -167,8 +167,8 @@
         "migoto_mods"
       ],
       "download": "dist/honkai_star_rail-3.0.0.zip",
-      "sha256": "285aefde0cd82abbb4bc077dda85e9504ac5f7634a08ad04f08b0bcfb3950b69",
-      "size": 674260
+      "sha256": "6871720fd87ec5cea4f56bdce1ae6d45baeeb329d6ac3784f07c10e1f934deb3",
+      "size": 674253
     },
     {
       "id": "migoto_mods",
@@ -187,8 +187,8 @@
       ],
       "playrax": ">=2.1",
       "download": "dist/migoto_mods-3.0.0.zip",
-      "sha256": "dccabbeecefdfbc03fef6284699917ba7d39e256e662d8440485a33d10eb9348",
-      "size": 21181
+      "sha256": "70b0140c0cb49998f574086d943a63d41441c6734366a3dd782cbd133f51fe35",
+      "size": 21133
     },
     {
       "id": "minecraft_bedrock",
@@ -210,8 +210,8 @@
       "banner": "extensions/minecraft_bedrock/assets/hero.jpg",
       "playrax": ">=2.1",
       "download": "dist/minecraft_bedrock-3.0.0.zip",
-      "sha256": "b78c0aa6bcf2a2dacb1699b5a239cdb633d21b26357b09c8a8b42f6ce6993017",
-      "size": 263994
+      "sha256": "305fe17f2818a396ebb6ed610d0d0ca8f382d06f8f801f21fa939efd6efdf322",
+      "size": 263825
     },
     {
       "id": "minecraft_java",
@@ -233,8 +233,8 @@
       "banner": "extensions/minecraft_java/assets/hero.png",
       "playrax": ">=2.1",
       "download": "dist/minecraft_java-3.0.0.zip",
-      "sha256": "92d1489dfdc4a367e0a99dc324af54c41162fcd66fb08e3fd79c6e43f0926dd1",
-      "size": 2461841
+      "sha256": "f02757ee6d233a52ae45316988f679908f15fa7618055534ebefc933044635ee",
+      "size": 2461327
     },
     {
       "id": "neverness_to_everness",
@@ -256,8 +256,8 @@
       "banner": "extensions/neverness_to_everness/assets/hero.png",
       "playrax": ">=2.1",
       "download": "dist/neverness_to_everness-3.0.0.zip",
-      "sha256": "7521f4c901fdea6f5ebe01fe3c212e1c5b421ed2233acfb358268983fa994d49",
-      "size": 4450099
+      "sha256": "c449a4939f97d71d6d75e4d2703586464a8682998333a097554a6591b1c216d5",
+      "size": 4449995
     },
     {
       "id": "roblox_sober",
@@ -279,8 +279,8 @@
       "banner": "extensions/roblox_sober/assets/hero.jpg",
       "playrax": ">=2.1",
       "download": "dist/roblox_sober-3.0.0.zip",
-      "sha256": "71a1144448d5bc8192eac8681c53d77cc2d350afab26007ece12e7610ce1374f",
-      "size": 207391
+      "sha256": "e542091215b59a0c436d1e921124a67a55a969e696ca2f11aa51e3054a92602c",
+      "size": 207362
     },
     {
       "id": "vintage_story",
@@ -302,8 +302,8 @@
       "banner": "extensions/vintage_story/assets/hero.jpg",
       "playrax": ">=2.1",
       "download": "dist/vintage_story-3.0.0.zip",
-      "sha256": "964f9f4e9e2535841a81933c63afafa3300981b20f59262daec9565c1b60da92",
-      "size": 531482
+      "sha256": "46a2310521c6137a547293546ec1e7296406c8559e736610dcfce7b3482e9a77",
+      "size": 531413
     },
     {
       "id": "zenless_zone_zero",
@@ -328,8 +328,8 @@
         "migoto_mods"
       ],
       "download": "dist/zenless_zone_zero-3.0.0.zip",
-      "sha256": "ce048f4f033cec4603b074a9eb6d10ae2304cdac29ab307c51402116f7227e97",
-      "size": 442252
+      "sha256": "0bdda169604c6b1110a281e288e96978778d659ce99f2af0c6d0df231f574d6a",
+      "size": 441927
     }
   ]
 }
