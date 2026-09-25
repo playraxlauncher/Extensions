@@ -169,9 +169,15 @@ you do not have to check.
 
 ## `api.process` — starting and stopping things
 
-`launch(game, cmd, env=None, cwd=None, *, in_terminal=False, track_playtime=True,
-output_filter=None)` · `is_running(game)` · `running()` · `stop(game)` ·
-`preparing(game, text)` · `failed(game, message)` · `run_detached(cmd, env)`
+| | |
+|---|---|
+| `launch(game, cmd, env=, cwd=, in_terminal=, track_playtime=, output_filter=)` | Run a command *as* this game. |
+| `play(game)` | Do whatever the big button would do — Play, Install, Update, or the gate. For an extension with its own list of things to start. |
+| `is_running(game)` · `running()` · `stop(game)` | |
+| `busy(game)` | Running, getting ready, or installing — anything under way. |
+| `preparing(game, text)` · `preparing_text(game)` | The line under a busy Play button. |
+| `failed(game, message)` | Report a launch that could not start. |
+| `run_detached(cmd, env)` | Something Playrax does not track at all. |
 
 Anything launched this way is tracked, timed, logged and stoppable like any
 other game, and goes through the `launch_plan` filter first.
@@ -225,8 +231,21 @@ the title.
 from playrax.api import Extension, require, tr, paths, run_async, read_json, write_json
 from playrax.api.types import GameProvider, ToolbarButton, ThemeDef, LibraryFilter, …
 from playrax.api.run import Step, Progress, download, unpack, run, GameSpec, InstalledGame, …
-from playrax.api.ui import Card, ToggleRow, button, label, theme, icon, …
+from playrax.api.ui import Card, ToggleRow, button, label, PlayraxDialog, EnvTable, …
+from playrax.api import theme          # theme.current(), theme.font(), theme.on_change()
+from playrax.api import icons          # icons.icon(), icons.pixmap(), icons.names()
 from playrax.api.game import GameController, FlatpakGameController, WindowsInstallerGameController
+```
+
+`theme` and `icons` are what a widget that paints itself needs:
+
+```python
+from playrax.api import theme
+
+def paintEvent(self, event):
+    t = theme.current()                       # inside paintEvent, never cached
+    painter.fillRect(self.rect(), t.c("raised"))
+    painter.setFont(theme.font(10, QFont.Weight.Bold))
 ```
 
 `playrax.api.events()` and `playrax.api.points()` list every event and every

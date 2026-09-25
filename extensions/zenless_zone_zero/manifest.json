@@ -1,7 +1,7 @@
 {
   "id": "zenless_zone_zero",
   "name": "Zenless Zone Zero",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "api": 3,
   "kind": "game",
   "description": "Zenless Zone Zero is an all-new 3D action game from HoYoverse that takes place in a near future, with the world plagued by a mysterious disaster known as “Hollows.”",
@@ -29,5 +29,6 @@
     "process",
     "ui"
   ],
+  "install_size": "60 GB",
   "default_enabled": false
 }

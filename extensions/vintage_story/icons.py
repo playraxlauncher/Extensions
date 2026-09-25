@@ -14,7 +14,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPixmap
 
-from playrax.api import ui as app_icons
+from playrax.api import icons as app_icons
 
 from . import core as C
 

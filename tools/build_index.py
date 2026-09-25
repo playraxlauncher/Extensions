@@ -110,6 +110,9 @@ def entry_for(folder: Path, base: str) -> dict:
         "banner": art("banner"),
         "playrax": manifest.get("playrax", ""),
         "requires": [r for r in requires if r],
+        # What the thing it installs ends up taking – wildly different from the
+        # download for a game extension, and the number people actually need.
+        "install_size": manifest.get("install_size", ""),
         "download": f"{base}dist/{archive.name}",
         "sha256": digest,
         "size": size,

@@ -1,7 +1,7 @@
 {
   "id": "roblox_sober",
   "name": "Roblox",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "api": 3,
   "kind": "game",
   "description": "Roblox on Linux through Sober, the Vinegar team's Android runtime, installed and kept up to date from Flathub.",
@@ -26,5 +26,6 @@
     "process",
     "ui"
   ],
+  "install_size": "1.5 GB",
   "default_enabled": false
 }

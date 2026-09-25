@@ -1,7 +1,7 @@
 {
   "id": "minecraft_bedrock",
   "name": "Minecraft: Bedrock",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "api": 3,
   "kind": "game",
   "description": "The cross-platform edition of Minecraft through BedrockOnLinux: the Windows build with Xbox sign-in, friends, servers and Realms.",
@@ -26,5 +26,6 @@
     "process",
     "ui"
   ],
+  "install_size": "1 GB",
   "default_enabled": false
 }

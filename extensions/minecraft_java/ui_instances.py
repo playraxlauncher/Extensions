@@ -7,8 +7,8 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QVBoxLayout, QWidget
 
 from playrax.api.run import format_last_played, format_playtime
-from playrax.api import ui as icons
-from playrax.api import ui as theme
+from playrax.api import icons
+from playrax.api import theme
 from playrax.api.ui import (EmptyState, FlowLayout, IconButton, SearchField, ask_text, button, confirm,
                                 label, make_menu)
 
@@ -163,9 +163,10 @@ class InstancesTab(QWidget):
 
         ctl.instances_changed.connect(self.rebuild)
         ctl.selection_changed.connect(lambda _: self._refresh_state())
-        procs = ctl.api.app.processes
-        procs.started.connect(lambda *_: self._refresh_state())
-        procs.stopped.connect(lambda *_: QTimer.singleShot(0, self._refresh_state))
+        # Through the API, not the launcher's process manager: this page has
+        # no business knowing how Playrax tracks what is running.
+        ctl.api.events.on("game_started", lambda *_: self._refresh_state())
+        ctl.api.events.on("game_stopped", lambda *_: QTimer.singleShot(0, self._refresh_state))
         self.rebuild()
 
     # ── content ──
@@ -233,7 +234,7 @@ class InstancesTab(QWidget):
             if game.entry.get("key") == "minecraft_java":
                 win.play_or_stop(game)
             else:
-                self.ctl.api.app.processes.launch(game)
+                self.ctl.api.process.play(game)
 
     def _play_or_stop(self, inst: Instance) -> None:
         if self.ctl.is_instance_running(inst):

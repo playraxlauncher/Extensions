@@ -34,6 +34,7 @@ Everything:
   "requires": ["migoto_mods"],
   "packages": ["requests>=2.28"],
   "capabilities": ["network", "filesystem", "ui"],
+  "install_size": "45 GB",
   "default_enabled": true,
   "settings": [
     {"key": "keep_days", "type": "int", "default": 7, "title": "Keep downloads for"}
@@ -64,6 +65,7 @@ still loads on an earlier one.
 | `requires` | Other extensions. `["migoto_mods"]`, or `[{"id": "migoto_mods", "version": ">=3.0", "optional": true}]`. They load first, and Playrax will not remove one something still needs. |
 | `packages` | Third-party Python modules. Checked before loading; if one is missing the extension is not run and the person is told which. Playrax does not install them. |
 | `capabilities` | What it will do: `network`, `process`, `filesystem`, `ui`, `library`, `settings`, `shell`. Shown before installing. **Advisory, not enforced** — an extension is Python inside Playrax and can do anything Playrax can. This is honest labelling, not a sandbox. |
+| `install_size` | Roughly how much space the thing it installs ends up taking. Written the way you would say it — `"45 GB"`, `"1.5 GB"`, `"900 MB"` — and shown in the store beside the download size and on the game's page before it is fetched. A 400 KB download that pulls down 45 GB has to say so. |
 | `default_enabled` | Whether it runs as soon as it is installed. Game extensions usually say `false`, so installing one does not silently add a game. |
 | `settings` | The settings page Playrax builds for you. Same shape as `api.config.declare`. |
 

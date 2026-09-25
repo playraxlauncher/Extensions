@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, 
 
 from playrax.api import run_async
 from playrax.api.run import format_playtime
-from playrax.api import ui as theme
+from playrax.api import theme
 from playrax.api.ui import EnvTable
 from playrax.api.ui import (Card, FormRow, IconButton, NavList, NavPanel, PlayraxDialog, Spinner, ToggleRow,
                                 alert, button, confirm, label, section_label)

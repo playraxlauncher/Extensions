@@ -56,6 +56,7 @@ development loop.
 from playrax.api import Extension, require, tr
 from playrax.api.run import Step, download, unpack      # doing things
 from playrax.api.ui import Card, ToggleRow, label        # Playrax's widgets
+from playrax.api import theme, icons                     # for painting your own
 from playrax.api.game import GameController              # a whole game
 ```
 
@@ -129,6 +130,12 @@ and Playrax puts the right button where Play would be:
 
 For a game you install and launch, [`GameController`](#a-whole-game-in-one-class)
 does all of this for you.
+
+**Say how big it is.** A game extension is a few hundred kilobytes that
+fetches tens of gigabytes, so `"install_size"` in the manifest (or on the
+controller) is the number people actually need. Write it the way you would
+say it — `"45 GB"` — and the store and the game's page both show it before
+anything is downloaded.
 
 ### Buttons, menus, tabs, pages, screens
 
@@ -301,12 +308,27 @@ one, shared by five games.
 ## Looking like the rest of the app
 
 ```python
-from playrax.api.ui import Card, ToggleRow, button, label, theme
+from playrax.api.ui import Card, ToggleRow, button, label
+from playrax.api import theme, icons
 ```
 
-Use these and your pages follow whatever theme the person picked. Read colours
-from `theme()` at paint time — never copy a hex value into a stylesheet of your
-own, because then your page is the one thing that does not change when they do.
+Use these and your pages follow whatever theme the person picked, including
+one another extension provides.
+
+A widget that paints itself reads the colours **inside `paintEvent`**:
+
+```python
+def paintEvent(self, event):
+    t = theme.current()
+    painter.fillRect(self.rect(), t.c("raised"))
+    painter.setPen(t.c("text_muted"))
+    painter.setFont(theme.font(9))
+```
+
+Never copy a hex value into a stylesheet of your own, and never keep the
+result of `theme.current()` — then your page is the one thing that does not
+change when the person changes theme. `theme.on_change(callback)` is for
+anything that has to be rebuilt rather than repainted.
 
 ## Translations
 

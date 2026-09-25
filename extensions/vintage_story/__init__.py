@@ -53,7 +53,7 @@ class Controller(QObject):
             self.changed.emit()
 
     def running_instance(self) -> str | None:
-        if self._session and self.api.app.processes.is_running(self._session[0]):
+        if self._session and self.api.process.is_running(self._session[0]):
             return self._session[1]
         return None
 
@@ -81,7 +81,7 @@ class Controller(QObject):
         if inst is None:
             self.open_new()
             return
-        if self.api.app.processes.preparing_text(game.id) is not None:
+        if self.api.process.preparing_text(game) is not None:
             return
         self.api.set_preparing(game, f"Preparing {inst.name}…")
 

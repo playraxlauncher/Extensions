@@ -97,8 +97,8 @@ class Controller(QObject):
         return entry[0] if entry else None
 
     def is_instance_running(self, inst: Instance) -> bool:
-        procs = self.api.app.processes
-        return any(iid == inst.id and procs.is_running(gid) for gid, (iid, _) in self._sessions.items())
+        return any(iid == inst.id and self.api.process.is_running(gid)
+                   for gid, (iid, _) in self._sessions.items())
 
     # ── launching ──
     def launch(self, game, inst: Instance | None = None) -> None:
@@ -111,7 +111,7 @@ class Controller(QObject):
             from .ui_add import AddInstanceDialog
             AddInstanceDialog.open(self, self.api.main_window)
             return
-        if self.api.app.processes.preparing_text(game.id) is not None:
+        if self.api.process.preparing_text(game) is not None:
             return
         if self.api.is_running(game):
             raise LaunchError(T("mc_already_running", "Minecraft is already running – stop it first or "
