@@ -6,7 +6,7 @@
     {
       "id": "arknights_endfield",
       "name": "Arknights: Endfield",
-      "version": "3.0.1",
+      "version": "3.1.0",
       "kind": "game",
       "summary": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
       "description": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
@@ -26,9 +26,9 @@
         "migoto_mods"
       ],
       "install_size": "45 GB",
-      "download": "dist/arknights_endfield-3.0.1.zip",
-      "sha256": "c7a1192f846a7b68d4d393f7856b871476f386caba4379ca9f94c03c85784a50",
-      "size": 413447
+      "download": "dist/arknights_endfield-3.1.0.zip",
+      "sha256": "693ec2562425c7a3958c793765ab8a0784ed26708cbe5c03ba4776e7456b6570",
+      "size": 416849
     },
     {
       "id": "boom_beach",
@@ -198,10 +198,10 @@
     {
       "id": "minecraft_bedrock",
       "name": "Minecraft: Bedrock",
-      "version": "3.0.1",
+      "version": "3.1.0",
       "kind": "game",
-      "summary": "The cross-platform edition of Minecraft through BedrockOnLinux: the Windows build with Xbox sign-in, friends, servers and Realms.",
-      "description": "The cross-platform edition of Minecraft through BedrockOnLinux: the Windows build with Xbox sign-in, friends, servers and Realms.",
+      "summary": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – the Microsoft sign-in, the version picker, the downloaded buil…",
+      "description": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – the Microsoft sign-in, the version picker, the downloaded builds and the Wine prefix are all Playrax pages, and no second launcher window ever opens.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -214,10 +214,10 @@
       "icon": "extensions/minecraft_bedrock/assets/icon.png",
       "banner": "extensions/minecraft_bedrock/assets/hero.jpg",
       "playrax": ">=2.1",
-      "install_size": "1 GB",
-      "download": "dist/minecraft_bedrock-3.0.1.zip",
-      "sha256": "b14647586a22dd381f274ef05a24d5a64f601e83526888dab986bb86a3f388e8",
-      "size": 264007
+      "install_size": "3 GB",
+      "download": "dist/minecraft_bedrock-3.1.0.zip",
+      "sha256": "4237d9fcb4850f49dcd1378ffdcf22b2505a5ce2df2acdd1bef7f29e8c935995",
+      "size": 275615
     },
     {
       "id": "minecraft_java",

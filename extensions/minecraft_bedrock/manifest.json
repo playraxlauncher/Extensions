@@ -1,10 +1,10 @@
 {
   "id": "minecraft_bedrock",
   "name": "Minecraft: Bedrock",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "api": 3,
   "kind": "game",
-  "description": "The cross-platform edition of Minecraft through BedrockOnLinux: the Windows build with Xbox sign-in, friends, servers and Realms.",
+  "description": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – the Microsoft sign-in, the version picker, the downloaded builds and the Wine prefix are all Playrax pages, and no second launcher window ever opens.",
   "author": "Playrax",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -26,6 +26,6 @@
     "process",
     "ui"
   ],
-  "install_size": "1 GB",
+  "install_size": "3 GB",
   "default_enabled": false
 }

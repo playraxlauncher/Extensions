@@ -21,7 +21,7 @@ it has been dealt with. Everything else about a game lives in its
 | **Arknights: Endfield** | The official Gryphline CDN, under dwProton, with 3dmigoto for mods |
 | **Boom Beach** | The official Supercell launcher under Proton, with the fix below |
 | **Genshin Impact**, **Honkai Impact 3rd**, **Honkai: Star Rail**, **Zenless Zone Zero** | Playrax's own helper, built from the an-anime-team launcher SDK: it downloads, updates, repairs and starts the game, picks the Wine build itself, and loads the 3dmigoto mods itself |
-| **Minecraft: Bedrock** | BedrockOnLinux (kept up to date automatically), with real Xbox sign-in, friends, servers and Realms |
+| **Minecraft: Bedrock** | BedrockOnLinux's engine, driven from Playrax – see below |
 | **Neverness to Everness** | umu + dwProton, then the game's own installer |
 | **Roblox** | Sober, the Vinegar team's Android runtime, from Flathub |
 
@@ -77,6 +77,55 @@ are stamped out of one template with:
 ```bash
 python3 tools/gen_anime_extensions.py
 ```
+
+## Minecraft: Bedrock
+
+Minecraft Bedrock has no Linux build. What runs is the *Windows* one, under
+[BedrockOnLinux](https://github.com/Wyze3306/BedrockOnLinux)'s GDK-Proton
+engine with its Xbox Live GameInput and XUser shims, its prefix fixups, and
+its Store downloader. That project does the hard part and follows Minecraft's
+releases; this extension does not try to.
+
+What it does do is keep BedrockOnLinux out of sight. The extension takes the
+one-megabyte **zipapp** BedrockOnLinux publishes — not the 174 MB AppImage,
+which wants libfuse, unpacks itself into your temp directory, and opens a
+launcher window of its own. A game in Playrax should not need a second
+launcher to be played.
+
+So everything that window would offer is a Playrax page instead, in the
+game's **Properties**:
+
+* the Microsoft account — both sign-ins, one to download from the Store and
+  one to play online
+* which build to install, from Microsoft's own catalogue of releases and
+  previews
+* the builds already downloaded, with their sizes, and removing one
+* the Wine prefix, the system check, and BedrockOnLinux's own version
+
+Play starts the game and nothing else. Until there is an account and a build,
+the Play button is a **Set up Minecraft** button that opens that page, so the
+game can never be started into a failure.
+
+**How Playrax talks to it.** Questions — which builds exist, is an account
+linked, what is installed — go to `probe.py`, which runs in a throwaway
+interpreter with the zipapp on its path and prints JSON. Nothing from
+BedrockOnLinux is ever imported into Playrax's own process: `bol.config`
+decides where everything lives at import time, its logger writes to stdout,
+it calls `sys.exit` on fatal errors, and it brings its own dependencies. Work
+— install, update, repair — runs the zipapp's command line inside a Playrax
+job with its output in the job log. Playing runs `play`, tracked like any
+other game.
+
+**Sign-in.** Twice, the first time: once for the Store, which is what
+downloads the game, and once for Xbox Live, which is what plays it online.
+Both are Microsoft's own pages — Playrax shows the address and the code to
+type there and waits to be told it worked. No password is ever typed into
+Playrax, and none could be. Minecraft itself is downloaded from the Store
+with your own account, which has to own the game; neither BedrockOnLinux nor
+Playrax ships any Minecraft files.
+
+Everything lands in `~/Games/Playrax/games/minecraft_bedrock` — the engine,
+the prefix, the builds and your worlds — rather than in `~/.local/share`.
 
 ## Boom Beach
 

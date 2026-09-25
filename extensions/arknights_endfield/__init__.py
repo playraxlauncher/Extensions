@@ -44,7 +44,9 @@ class Game(GameController):
         if not self.installed():
             return tr("gameext_not_installed")
         version = G.settings().get("installed_version")
-        return f"Version {version}" if version else ""
+        if not version:
+            return ""
+        return f"Version {version}" + (" · update available" if G.game_update_waiting() else "")
 
     def install_steps(self, ask: Ask) -> list[Step]:
         cfg = G.settings()
@@ -55,10 +57,22 @@ class Game(GameController):
         return steps
 
     def update_waiting(self) -> bool:
-        return self.installed() and G.xxmi_update_waiting()
+        if not self.installed():
+            return False
+        return G.game_update_waiting() or G.xxmi_update_waiting()
 
     def update_steps(self) -> list[Step]:
-        return [Step("Updating XXMI (mods)", lambda p: G.install_xxmi(p))]
+        """Whatever is actually out of date – the game, the mods, or both.
+
+        Update used to only ever fetch the mods, so a new Endfield build could
+        never arrive through the button offering to fetch one.
+        """
+        steps = []
+        if G.game_update_waiting():
+            steps.append(Step("Updating Endfield", lambda p: G.download_game(p)))
+        if G.settings().get("use_xxmi", True) and G.xxmi_update_waiting():
+            steps.append(Step("Updating XXMI (mods)", lambda p: G.install_xxmi(p)))
+        return steps or [Step("Checking for updates", lambda p: G.download_game(p))]
 
     def repair_steps(self, ask: Ask) -> list[Step]:
         return [Step("Getting dwProton", lambda p: G.install_proton(p)),
