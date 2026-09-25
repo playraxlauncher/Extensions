@@ -137,6 +137,15 @@ controller) is the number people actually need. Write it the way you would
 say it — `"45 GB"` — and the store and the game's page both show it before
 anything is downloaded.
 
+**Name your own buttons.** "Install" is wrong for a first step that fetches a
+runtime and then wants an account, so `"install_label"` and `"update_label"`
+replace it on the big button and in the menu. Long labels shrink to fit; they
+never draw past the edge.
+
+**And say how big your page is.** A Properties page with a lot in it sets
+`preferred_size = (width, height)` and the window opens at that, clamped to
+the screen, instead of at the size that suits Playrax's own pages.
+
 ### Buttons, menus, tabs, pages, screens
 
 ```python
@@ -196,6 +205,14 @@ handler in turn; return a new one or `None` to leave it.
 
 `api.events.names()` lists them all. You can emit your own too — name it after
 your extension, `"my_ext.something"`, and another extension can listen for it.
+
+A handler that touches a widget needs `until=` that widget, or it will outlive
+it and keep being called on something that is not there:
+
+```python
+api.events.on("game_started", lambda *_: self.refresh(), until=self)
+api.events.on("game_stopped", self.refresh)      # a bound method says so itself
+```
 
 ### Background work
 

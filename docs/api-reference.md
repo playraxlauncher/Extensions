@@ -114,7 +114,7 @@ game is in play, and are called the first time the page is opened.
 ## `api.events` — what Playrax says, and what you can say back
 
 ```python
-api.events.on(event, callback, *, priority=0, once=False)   # also a decorator
+api.events.on(event, callback, *, priority=0, once=False, until=None)  # also a decorator
 api.events.once(event, callback)
 api.events.off(event, callback=None)
 api.events.emit("my_ext.thing_happened", …)                 # your own
@@ -122,6 +122,19 @@ api.events.names()                                          # all of them
 ```
 
 Lower priority runs first, so `priority=-100` gets the first word.
+
+**A handler on a widget must not outlive it.** A Qt connection dies with the
+object it was made on; an event handler does not, so a page rebuilt three
+times leaves three handlers calling into widgets that are gone. Say which
+widget it belongs to:
+
+```python
+api.events.on("game_started", lambda *_: self.refresh(), until=self)
+api.events.on("game_stopped", self.refresh)      # a bound method says so itself
+```
+
+`until` is only needed for a lambda closing over a widget. A bound method of a
+QObject is recognised on its own.
 
 | Event | Handler gets | |
 |---|---|---|
