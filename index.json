@@ -222,7 +222,7 @@
     {
       "id": "minecraft_java",
       "name": "Minecraft: Java Edition",
-      "version": "3.0.1",
+      "version": "3.0.2",
       "kind": "game",
       "summary": "Minecraft instances with Fabric, Quilt, Forge, NeoForge, Ornithe and Babric; mods, resource packs, shaders and modpacks from Modrinth; automatic Java; offline accounts.",
       "description": "Minecraft instances with Fabric, Quilt, Forge, NeoForge, Ornithe and Babric; mods, resource packs, shaders and modpacks from Modrinth; automatic Java; offline accounts.",
@@ -239,9 +239,9 @@
       "banner": "extensions/minecraft_java/assets/hero.png",
       "playrax": ">=2.1",
       "install_size": "2 GB",
-      "download": "dist/minecraft_java-3.0.1.zip",
-      "sha256": "2ae92f3602252eec13b7888f586b159fe9e3fd37b449d7af19af1eb0d4adcdaa",
-      "size": 2462121
+      "download": "dist/minecraft_java-3.0.2.zip",
+      "sha256": "e3aa2c8b839b1865471861040934755473eefc5c36a6070df26aac1117eb456d",
+      "size": 2462122
     },
     {
       "id": "neverness_to_everness",
@@ -294,7 +294,7 @@
     {
       "id": "vintage_story",
       "name": "Vintage Story",
-      "version": "3.0.1",
+      "version": "3.0.2",
       "kind": "game",
       "summary": "Vintage Story with shared game versions, isolated instances (worlds, mods, settings), automatic .NET and the official mod database.",
       "description": "Vintage Story with shared game versions, isolated instances (worlds, mods, settings), automatic .NET and the official mod database.",
@@ -311,9 +311,9 @@
       "banner": "extensions/vintage_story/assets/hero.jpg",
       "playrax": ">=2.1",
       "install_size": "1 GB",
-      "download": "dist/vintage_story-3.0.1.zip",
-      "sha256": "58fc9620dfc394d9555bfe75d7f1026a1208a2d234a357c484a9bd5b45254a85",
-      "size": 531697
+      "download": "dist/vintage_story-3.0.2.zip",
+      "sha256": "3a440d85b592fa05b3c4a49180e50585638f07644a8acb24db77bd3e9b096697",
+      "size": 531698
     },
     {
       "id": "zenless_zone_zero",
