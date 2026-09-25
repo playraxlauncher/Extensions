@@ -48,25 +48,53 @@ builds come from, and Playrax downloads them, checks them against the
 signatures their authors publish, keeps them current, and does the rest. The
 Mods tab is the whole interface.
 
-3dmigoto is a `d3d11.dll` wrapper, so it goes in the game's own folder and the
-game loads it the way it loads any other library; 3dmigoto then chain-loads the
-real `d3d11` – DXVK's, out of `system32` – and everything above it sees a
-normal Direct3D 11. Three things have to be true or the loader is there and
-does nothing, and Playrax sets all three before every start:
+3dmigoto is a `d3d11.dll` wrapper: the game loads it the way it loads any other
+library, 3dmigoto chain-loads the real `d3d11` – DXVK's, out of `system32` –
+and everything above it sees a normal Direct3D 11. Two things have to be true
+or the loader is there and does nothing, and Playrax sets both before every
+start:
 
 - `d3dx.ini` has to name the game as its `[Loader] target`, or 3dmigoto decides
   it is in the wrong process and turns itself off.
 - The prefix has to prefer a native `d3d11` and `d3dcompiler_47`. DXVK's own
   libraries are left alone – 3dmigoto chain-loads DXVK, so taking its DXGI away
   would break both.
-- The game's anti-cheat reads its own folder and deletes `d3d11.dll` out of it
-  part-way through a session. Making that file immutable is what stops it,
-  which needs root once per install; without it mods work until the game gets
-  around to looking, and Playrax says so rather than letting it surprise you.
 
-Mods live in the game's own `Mods` folder, which is where 3dmigoto reads them
-from, and nothing Playrax does ever deletes it. Because the loader goes in
-beside the game, the Mods tab stays closed until the game itself is installed.
+**Where the loader goes** is the other half, and for a game with an anti-cheat
+it is the half that decides whether mods work at all.
+
+*Beside the game* is the simple placement: `d3d11.dll` in the game's own folder,
+loaded as an ordinary import. It is what the HoYoverse games use, where the game
+is started by a launcher of its own and Playrax does not control how.
+
+*Outside it* is what [XXMI](https://github.com/SpectrumQT/XXMI-Launcher) does,
+and what Arknights: Endfield needs. Endfield ships Anti-Cheat Expert, and ACE
+audits the folder its executable is in: a loader left there is found and removed
+part-way through a session, which is the "mods work, then the game crashes"
+that this used to produce. XXMI does not put it there either – its Endfield
+package runs in Inject mode, with the DLL in the launcher's own folder for the
+whole session.
+
+So the whole 3dmigoto tree lives in Playrax's folder and the game is started
+with that folder as its working directory. Wine's DLL search order
+(`get_dll_load_path` in `ntdll`) puts the working directory straight after the
+executable's own folder when `SafeDllSearchMode` is off, which is ahead of
+`system32` – so the game finds this `d3d11.dll` rather than DXVK's, and the
+game's own folder ends up holding nothing of Playrax's at all. 3dmigoto has
+always supported this: `verify_intended_target` reads the `d3dx.ini` next to
+itself, matches `[Loader] target` against the executable it landed in, and
+resolves `Core`, `ShaderFixes`, the shader cache and the log from its own
+module rather than from the game.
+
+Mods are not installed with the game. Installing a game installs the game; the
+loader is fetched from the Mods tab, by somebody who wants it, and a game that
+has never been modded never has one. An update to a loader nobody installed is
+likewise not an update waiting on the game.
+
+Mods live in a `Mods` folder next to whichever copy of `d3dx.ini` is in use,
+which is where 3dmigoto reads them from, and nothing Playrax does ever deletes
+it – mods left in the game's folder by an older Playrax are moved across rather
+than abandoned. The Mods tab stays closed until the game itself is installed.
 
 Game descriptions come from each publisher's own site or store listing, quoted
 as written; the source is noted next to the text in the extension.

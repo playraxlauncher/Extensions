@@ -35,6 +35,7 @@ class MinecraftBedrock(GameController):
     ext_id = "minecraft_bedrock"
     folder = HERE
     homepage = runtime.PROJECT_PAGE
+    platform = "windows"
     legacy_names = ("Minecraft: Bedrock",)
     install_size = "3 GB"
     # "Install" is wrong for a first step that fetches an engine and then
@@ -64,19 +65,24 @@ class MinecraftBedrock(GameController):
         """
         return runtime.installed()
 
+    def version(self) -> str:
+        return str(runtime.status().get("mc_version") or "")
+
+    def runner_label(self) -> str:
+        """BedrockOnLinux brings its own engine; this is which one."""
+        return runtime.engine_label()
+
     def status_text(self) -> str:
         if not self.installed():
             return tr("gameext_not_installed")
         state = runtime.status()
-        pending = state.get("pending") or []
-        if pending:
+        if state.get("pending"):
             if not state.get("signed_in") and not state.get("playable"):
                 return T("bedrock_needs_both", "Sign in and pick a build in Properties")
             if not state.get("playable"):
                 return T("bedrock_needs_build", "No Minecraft build installed yet")
             return T("bedrock_needs_signin", "Sign in to Microsoft in Properties")
-        build = state.get("mc_version") or ""
-        return T("bedrock_playing", "Build {version}", version=build) if build else ""
+        return super().status_text()
 
     def play_state(self) -> str:
         if not self.installed():
@@ -103,23 +109,23 @@ class MinecraftBedrock(GameController):
 
     def install_build(self, edition: str, build: str) -> bool:
         """Download one Minecraft build and prepare everything it needs."""
-        args = runtime.setup_args(edition, build)
         return self.start(
             T("bedrock_installing_build", "Installing Minecraft {version}", version=build),
             [Step(T("bedrock_getting_engine", "Getting BedrockOnLinux"),
                   lambda p: runtime.fetch(p)),
              Step(T("bedrock_downloading", "Downloading Minecraft {version}", version=build),
-                  lambda p: runtime.run(args, p,
-                                        text=f"Installing Minecraft {build}"))])
+                  lambda p: runtime.install_build(p, edition, build))],
+            self.settled)
 
     def update_engine(self) -> bool:
         return self.start(T("bedrock_updating_engine", "Updating BedrockOnLinux"),
                           [Step(T("bedrock_updating_engine", "Updating BedrockOnLinux"),
-                                lambda p: runtime.fetch(p, force=True))])
+                                lambda p: runtime.fetch(p, force=True))],
+                          self.settled)
 
     def repair(self) -> bool:
         return self.start(T("bedrock_repairing", "Repairing the Windows environment"),
-                          self.repair_steps(Ask(self.window)))
+                          self.repair_steps(Ask(self.window)), self.settled)
 
     def repair_steps(self, ask: Ask) -> list[Step]:
         return [Step(T("bedrock_getting_engine", "Getting BedrockOnLinux"),
@@ -148,6 +154,11 @@ class MinecraftBedrock(GameController):
         if window is not None and game is not None:
             window.open_properties(game)
 
+    def settled(self) -> None:
+        """A job finished: whatever was remembered about the state is stale."""
+        runtime.forget_confirmation()
+        self.refresh()
+
     def log_line(self, text: str) -> None:
         if self.api is not None:
             self.api.log.info("%s", text.rstrip())
@@ -169,6 +180,15 @@ class MinecraftBedrockExtension(Extension):
         self.game = MinecraftBedrock(folder=self.dir)
         self.game.setup(self.api)
         type(self).current = self
+        # Everything the library asks about this game is answered from files,
+        # which is what makes selecting it as quick as any other game. The
+        # probe is still asked, once, off the interface thread – if it disagrees
+        # the library is redrawn with its answer.
+        if runtime.installed():
+            self.api.jobs.run_async(runtime.confirm,
+                                    on_done=lambda _: self.game.refresh(),
+                                    on_error=lambda exc: self.api.log.debug(
+                                        "BedrockOnLinux did not confirm its state: %s", exc))
 
     def deactivate(self) -> None:
         type(self).current = None

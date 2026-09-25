@@ -12,181 +12,20 @@ progress on the game's own Play button.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QVBoxLayout, QWidget
 
 from playrax.api import tr
-from playrax.api.run import Step, format_size
-from playrax.api.ui import (Card, ElidedLabel, FormRow, PlayraxDialog, Spinner, alert,
-                            button, confirm, label, section_label)
+from playrax.api.run import format_size
+from playrax.api.ui import (Card, ElidedLabel, FormRow, alert, button, confirm, label,
+                            section_label)
 
-from . import runtime
+from . import runtime, signin
 
 
 def T(key: str, fallback: str, **kwargs) -> str:
     """This extension's own strings, falling back to English it carries itself."""
     text = tr(key, **kwargs)
     return fallback.format(**kwargs) if text == key else text
-
-
-class _Relay(QObject):
-    """Carries news from the thread doing the asking to the thread drawing it.
-
-    ``QTimer.singleShot`` posts to the calling thread's event loop, and a
-    worker thread has none — so a code handed over that way never arrives,
-    which is why this window used to sit empty while the sign-in waited.
-    A queued signal is the one thing that does cross.
-    """
-
-    code = Signal(str, str)
-    line = Signal(str)
-
-
-class SignInDialog(PlayraxDialog):
-    """Signing in to Microsoft, in whichever of the two ways is needed.
-
-    **To play** is a device code: Microsoft issues a short code, you type it
-    on their page on any device, and this waits to be told it worked.
-
-    **To download** is Microsoft's own window, opened by the Store client.
-    There is no code to show, and Playrax cannot see inside it.
-
-    Either way the password is typed on Microsoft's own page. Playrax never
-    sees it and has nowhere to put it if it did.
-    """
-
-    def __init__(self, controller, parent=None, *, store: bool = False):
-        title = (T("bedrock_store_signin_title", "Sign in to download Minecraft") if store
-                 else T("bedrock_signin_title", "Sign in to play online"))
-        super().__init__(title, parent, size=(560, 320),
-                         subtitle=T("bedrock_signin_sub",
-                                    "On Microsoft's own page — Playrax never sees your password."))
-        self.controller = controller
-        self.store = store
-        self.asking = None
-        self.finished_well = False
-
-        self.relay = _Relay()
-        self.relay.code.connect(self._show_code)
-        self.relay.line.connect(self._note)
-
-        row = QHBoxLayout()
-        row.setSpacing(8)
-        self.spinner = Spinner(16)
-        row.addWidget(self.spinner)
-        self.status = label("", "muted", wrap=True)
-        row.addWidget(self.status, 1)
-        self.body.addLayout(row)
-
-        self.card = Card()
-        if store:
-            self.status.setText(T("bedrock_store_opening",
-                                  "Opening Microsoft's sign-in window…"))
-            self.card.add(label(
-                T("bedrock_store_explain",
-                  "Minecraft is downloaded from the Microsoft Store, and the Store client signs "
-                  "in through a window of its own. Sign in there and this closes itself."),
-                "muted", wrap=True))
-            self.detail = label("", "faint", wrap=True, size=8.5)
-            self.card.add(self.detail)
-        else:
-            self.status.setText(T("bedrock_signin_asking", "Asking Microsoft for a code…"))
-            self.card.add(label(T("bedrock_signin_step1", "1. Open this page"), "muted", size=9))
-            self.address = label("—", size=10)
-            self.card.add(self.address)
-            self.card.add(label(T("bedrock_signin_step2", "2. Type this code"), "muted", size=9))
-            self.code = label("—", size=22, bold=True)
-            self.code.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.code.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-            self.card.add(self.code)
-            buttons = QHBoxLayout()
-            buttons.setSpacing(6)
-            self.open_btn = button(T("bedrock_signin_open", "Open the page"), "primary",
-                                   icon_name="external", on_click=self._open)
-            self.copy_btn = button(T("bedrock_signin_copy", "Copy the code"), on_click=self._copy)
-            for widget in (self.open_btn, self.copy_btn):
-                widget.setEnabled(False)
-                buttons.addWidget(widget)
-            buttons.addStretch()
-            self.card.body.addLayout(buttons)
-        self.body.addWidget(self.card)
-        self.body.addStretch()
-        self.add_footer_button(tr("dlg_close"), on_click=self.reject)
-        QTimer.singleShot(0, self._start)
-
-    # ── the flow ──
-    def _start(self) -> None:
-        command = "store-login" if self.store else "login"
-        relay = self.relay
-
-        def event(kind: str, payload: dict) -> None:
-            # On the reading thread. Signals are queued, so this is safe.
-            if kind == "code":
-                relay.code.emit(str(payload.get("url") or ""), str(payload.get("code") or ""))
-            elif kind == "line":
-                relay.line.emit(str(payload.get("text") or ""))
-
-        def work():
-            return runtime.probe(command, timeout=runtime.LOGIN_TIMEOUT, on_event=event,
-                                 log=self.controller.log_line,
-                                 started=lambda asking: setattr(self, "asking", asking))
-
-        self.controller.api.jobs.run_async(work, on_done=self._finished, on_error=self._failed)
-
-    def _show_code(self, url: str, code: str) -> None:
-        self.status.setText(T("bedrock_signin_waiting",
-                              "Waiting for Microsoft. This closes itself when you are done."))
-        self.address.setText(url or "https://www.microsoft.com/link")
-        self.code.setText(code)
-        for widget in (self.open_btn, self.copy_btn):
-            widget.setEnabled(True)
-
-    def _note(self, text: str) -> None:
-        if self.store and text.strip():
-            self.detail.setText(text.strip()[-200:])
-
-    def _finished(self, result) -> None:
-        self.finished_well = True
-        self.spinner.hide()
-        self.status.setText(T("bedrock_signin_ok", "Signed in."))
-        QTimer.singleShot(600, self.accept)
-
-    def _failed(self, exc) -> None:
-        self.spinner.hide()
-        from playrax.api.run import Cancelled
-        if isinstance(exc, Cancelled):
-            return
-        self.status.setProperty("role", "error")
-        self.status.style().unpolish(self.status)
-        self.status.style().polish(self.status)
-        self.status.setText(str(exc))
-
-    # ── getting out ──
-    def reject(self) -> None:
-        """Closing has to actually stop the sign-in.
-
-        Otherwise it carries on in the background, and the next attempt races
-        a flow the person thought they had cancelled.
-        """
-        self._stop()
-        super().reject()
-
-    def _stop(self) -> None:
-        asking, self.asking = self.asking, None
-        if asking is not None and not self.finished_well:
-            asking.stop()
-
-    def closeEvent(self, event):
-        self._stop()
-        super().closeEvent(event)
-
-    def _open(self) -> None:
-        self.controller.api.ui.open_url(self.address.text())
-
-    def _copy(self) -> None:
-        from PySide6.QtWidgets import QApplication
-        QApplication.clipboard().setText(self.code.text())
-        self.copy_btn.setText(T("bedrock_signin_copied", "Copied"))
 
 
 class BedrockPage(QWidget):
@@ -319,9 +158,21 @@ class BedrockPage(QWidget):
 
     # ── reading the state ──
     def refresh(self) -> None:
-        self.account_line.setText(T("bedrock_checking", "Checking…"))
-        self.ctl.api.jobs.run_async(runtime.status, on_done=self._got_state,
-                                    on_error=lambda exc: self.account_line.setText(str(exc)))
+        """Draw what is known now, then let BedrockOnLinux correct it.
+
+        Everything on this page comes out of four small files, so the first
+        draw needs no thread and no waiting – the page is never "Checking…".
+        The probe still gets the last word, in the background, because it is
+        the authority on where BedrockOnLinux keeps things.
+        """
+        self._got_state(runtime.status())
+        self.ctl.api.jobs.run_async(runtime.confirm, on_done=self._confirmed,
+                                    on_error=lambda exc: None)
+
+    def _confirmed(self, state: dict) -> None:
+        """The probe's answer. Redraw only if it says something different."""
+        if (state or {}) != self.state:
+            self._got_state(state)
 
     def _got_state(self, state: dict) -> None:
         self.state = state or {}
@@ -436,12 +287,18 @@ class BedrockPage(QWidget):
 
     # ── doing things ──
     def _sign_in(self) -> None:
-        if SignInDialog(self.ctl, self).exec():
-            self.refresh()
+        if signin.sign_in(self.ctl, self):
+            self._account_changed()
 
     def _store_sign_in(self) -> None:
-        if SignInDialog(self.ctl, self, store=True).exec():
-            self.refresh()
+        if signin.store_sign_in(self.ctl, self):
+            self._account_changed()
+
+    def _account_changed(self) -> None:
+        """A sign-in or a sign-out changes what the Play button should offer."""
+        runtime.forget_confirmation()
+        self.refresh()
+        self.ctl.refresh()
 
     def _sign_out(self) -> None:
         if not confirm(self, T("bedrock_signout", "Sign out"),
@@ -450,7 +307,7 @@ class BedrockPage(QWidget):
                          "downloaded builds are kept."), danger=True):
             return
         self.ctl.api.jobs.run_async(lambda: runtime.probe("logout"),
-                                    on_done=lambda _: self.refresh(),
+                                    on_done=lambda _: self._account_changed(),
                                     on_error=lambda exc: alert(self, "Minecraft: Bedrock",
                                                                str(exc), kind="error"))
 

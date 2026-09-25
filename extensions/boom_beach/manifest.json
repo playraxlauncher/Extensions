@@ -1,7 +1,7 @@
 {
   "id": "boom_beach",
   "name": "Boom Beach",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "api": 3,
   "kind": "game",
   "description": "Supercell's amphibious strategy game – the official Windows PC version, installed into a Proton prefix and fixed up so its launcher works on Linux.",

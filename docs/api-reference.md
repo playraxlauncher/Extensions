@@ -47,6 +47,7 @@ that reaches for them is on its own when they change. Everything below is.
   "properties": [(title, factory(game, parent))],
   "actions": [(label, callable(game))],
   "size_path": "/where/it/is",               # for the size shown on its page
+  "runner_label": "GE-Proton10-34",          # what it is actually run with
 
   # a game that has to be fetched, updated or agreed to first
   "state":   callable(game) -> "ready" | "missing" | "update",
@@ -58,6 +59,29 @@ that reaches for them is on its own when they change. Everything below is.
 
 `install`, `update` and `gate` normally hand their work to `api.jobs.start`,
 so the download runs in the background with its progress on the game's page.
+
+`platform` is the *game's*, not the launcher's. A Windows build run under
+Proton is `windows` even when the thing Playrax starts is a Linux binary that
+runs Wine itself — saying `linux` because of that is how a Windows game came
+to be described on its page as native. Say which Proton or Wine build with
+`runner_label`, and the page reads "Windows (GE-Proton10-34)".
+
+A `GameController` has all three as methods to fill in — `platform`,
+`runner_label()` and `version()` — and writes the status line itself from
+them, so every game says where it stands and which build in the same words:
+
+```python
+class MyGame(GameController):
+    platform = "windows"
+
+    def version(self):       return read_the_installed_version()
+    def runner_label(self):  return "dwproton-11.0-13-x86_64"
+    # -> "Ready to play · 5.2.0"   ·   "Windows (dwproton-11.0-13-x86_64)"
+```
+
+Override `status_text()` only for something this cannot say — a game that
+needs signing in to first, say — and call `super().status_text()` for the
+ordinary case.
 
 ---
 
@@ -96,9 +120,23 @@ game is in play, and are called the first time the page is opened.
 
 ### Talking to the person
 
-`notify(title, message)` · `toast(text, kind)` · `alert(title, text, kind=)` ·
+`notify(title, message, action=, key=)` · `notice(key, title, message, kind=, action=, standing=)` ·
+`withdraw(key)` · `toast(text, kind)` · `alert(title, text, kind=)` ·
 `confirm(title, text)` · `ask_text(...)` · `ask_file(...)` · `ask_folder(...)` ·
 `ask_choice(...)` · `open_url(url)` · `open_path(path)`
+
+`notify` is a desktop notification *and* a line in Playrax's own notifications,
+in the top right. `notice` is only the latter, for something that does not
+deserve to interrupt. Both take `action=(label, callback)`, which is what makes
+a notification worth showing – one that can only be read is a sentence.
+
+`standing=True` is for something that is *true* rather than something that
+*happened* ("this game has an update"): saying it again does not make it unread
+again, and `withdraw(key)` takes it back when it stops being true.
+
+Playrax fills the same list itself: every running download with its progress,
+every install or update as it finishes or fails, every game whose `state` says
+`update`, and every extension a source has published a newer version of.
 
 ### Moving about
 

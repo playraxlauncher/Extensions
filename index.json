@@ -6,7 +6,7 @@
     {
       "id": "arknights_endfield",
       "name": "Arknights: Endfield",
-      "version": "3.1.1",
+      "version": "3.3.0",
       "kind": "game",
       "summary": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
       "description": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
@@ -26,14 +26,14 @@
         "migoto_mods"
       ],
       "install_size": "45 GB",
-      "download": "dist/arknights_endfield-3.1.1.zip",
-      "sha256": "c5adde689c9a86a4a270d0f3e4c97337a3842249b9929653a3dd0cd7ed2115c5",
-      "size": 417755
+      "download": "dist/arknights_endfield-3.3.0.zip",
+      "sha256": "ed50eee93312288134b8c5bea047dd00b4fca13970c42560ac045519d5930817",
+      "size": 418493
     },
     {
       "id": "boom_beach",
       "name": "Boom Beach",
-      "version": "3.0.1",
+      "version": "3.1.0",
       "kind": "game",
       "summary": "Supercell's amphibious strategy game – the official Windows PC version, installed into a Proton prefix and fixed up so its launcher works on Linux.",
       "description": "Supercell's amphibious strategy game – the official Windows PC version, installed into a Proton prefix and fixed up so its launcher works on Linux.",
@@ -50,9 +50,9 @@
       "banner": "extensions/boom_beach/assets/hero.jpg",
       "playrax": ">=2.1",
       "install_size": "1 GB",
-      "download": "dist/boom_beach-3.0.1.zip",
-      "sha256": "33127c5db68a9ae34c4d0aae548fc49ca1fa3aebead8e4481671dcbca84e64ca",
-      "size": 588850
+      "download": "dist/boom_beach-3.1.0.zip",
+      "sha256": "90f9693f8044bb1d1e4af77773b1d2c443145ed3a0f33583e7d17128b9911b14",
+      "size": 588926
     },
     {
       "id": "demonstration_extension",
@@ -97,7 +97,7 @@
     {
       "id": "genshin_impact",
       "name": "Genshin Impact",
-      "version": "3.0.1",
+      "version": "3.1.0",
       "kind": "game",
       "summary": "Genshin Impact is an open-world action RPG.",
       "description": "Genshin Impact is an open-world action RPG. In the game, set forth on a journey across a fantasy world called Teyvat. In this vast world, you can explore seven nations, meet a diverse cast of characters with unique personalities and abilities, and fight powerful enemies together with them, all on the way during your quest to find your lost sibling.",
@@ -117,14 +117,14 @@
         "migoto_mods"
       ],
       "install_size": "80 GB",
-      "download": "dist/genshin_impact-3.0.1.zip",
-      "sha256": "a4725aa2eaf4a92f8e917ead2a4d17d61936f7051a85de7a52b0f6814be91ecc",
-      "size": 447481
+      "download": "dist/genshin_impact-3.1.0.zip",
+      "sha256": "754b377c76615feb504414694eeb6692906cc3057436a3bcb39567ab5ac0706f",
+      "size": 448111
     },
     {
       "id": "honkai_impact_3rd",
       "name": "Honkai Impact 3rd",
-      "version": "3.0.1",
+      "version": "3.1.0",
       "kind": "game",
       "summary": "In this Honkai-corrupted world, the Valkyries, brave girls with Honkai resistance, have been fighting for all that is beautiful in the world.",
       "description": "In this Honkai-corrupted world, the Valkyries, brave girls with Honkai resistance, have been fighting for all that is beautiful in the world.",
@@ -144,14 +144,14 @@
         "migoto_mods"
       ],
       "install_size": "30 GB",
-      "download": "dist/honkai_impact_3rd-3.0.1.zip",
-      "sha256": "eda4651d0fcf909ef18bef7276d10df8e2a6b687494279ecd34e4bb5b562fd67",
-      "size": 358221
+      "download": "dist/honkai_impact_3rd-3.1.0.zip",
+      "sha256": "3141d51ae57cc9b4c5530a5734b766b4c9fdf9027f3d63be2525a734f9b36370",
+      "size": 358850
     },
     {
       "id": "honkai_star_rail",
       "name": "Honkai: Star Rail",
-      "version": "3.0.1",
+      "version": "3.1.0",
       "kind": "game",
       "summary": "Honkai: Star Rail is an all-new strategy-RPG title in the Honkai series that takes players on a cosmic adventure across the stars.",
       "description": "Honkai: Star Rail is an all-new strategy-RPG title in the Honkai series that takes players on a cosmic adventure across the stars. Hop aboard the Astral Express and experience the galaxy's infinite wonders on this journey filled with adventure and thrill.",
@@ -171,14 +171,14 @@
         "migoto_mods"
       ],
       "install_size": "70 GB",
-      "download": "dist/honkai_star_rail-3.0.1.zip",
-      "sha256": "b03c5127e89bd68c9aa9200827ac6a7bdaf73432346a151cb39cadb6c8ea0a58",
-      "size": 674277
+      "download": "dist/honkai_star_rail-3.1.0.zip",
+      "sha256": "36727e748a29e59e844078585d459653a47567f94f26f0a02b773f6c1620103a",
+      "size": 674903
     },
     {
       "id": "migoto_mods",
       "name": "3dmigoto Mods",
-      "version": "3.0.1",
+      "version": "3.2.0",
       "kind": "library",
       "summary": "The 3dmigoto mod loader and its Mods tab, for the games that use it. A library: it adds nothing on its own, and the games that need it bring it along.",
       "description": "The 3dmigoto mod loader and its Mods tab, for the games that use it. A library: it adds nothing on its own, and the games that need it bring it along.",
@@ -191,17 +191,17 @@
         "Library"
       ],
       "playrax": ">=2.1",
-      "download": "dist/migoto_mods-3.0.1.zip",
-      "sha256": "da528e04097337bbdd88a90a938ce72d09e2169277f344a9511cec70b2a52232",
-      "size": 21180
+      "download": "dist/migoto_mods-3.2.0.zip",
+      "sha256": "2faffa103ccb042e9663325dddf9873a79959fee96ca3d1e9cd5da9208265f40",
+      "size": 25615
     },
     {
       "id": "minecraft_bedrock",
       "name": "Minecraft: Bedrock",
-      "version": "3.1.3",
+      "version": "3.3.0",
       "kind": "game",
-      "summary": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – the Microsoft sign-in, the version picker, the downloaded buil…",
-      "description": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – the Microsoft sign-in, the version picker, the downloaded builds and the Wine prefix are all Playrax pages, and no second launcher window ever opens.",
+      "summary": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – you sign in to Microsoft on their own page in a Playrax window…",
+      "description": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – you sign in to Microsoft on their own page in a Playrax window, and the version picker, the downloaded builds and the Wine prefix are Playrax pages too. No second launcher window ever opens.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -215,9 +215,9 @@
       "banner": "extensions/minecraft_bedrock/assets/hero.jpg",
       "playrax": ">=2.1",
       "install_size": "3 GB",
-      "download": "dist/minecraft_bedrock-3.1.3.zip",
-      "sha256": "f6a7d205113e31d362e643055cdbc2a7ab7b12f9ade9a5a55b211ef9a64c4315",
-      "size": 277508
+      "download": "dist/minecraft_bedrock-3.3.0.zip",
+      "sha256": "a751b7a8b13bb27d668d600bb8173fff0db756e9cdaa06ea7d93fe6cb6f1e225",
+      "size": 289261
     },
     {
       "id": "minecraft_java",
@@ -246,7 +246,7 @@
     {
       "id": "neverness_to_everness",
       "name": "Neverness to Everness",
-      "version": "3.0.1",
+      "version": "3.1.0",
       "kind": "game",
       "summary": "Urban open-world RPG. Playrax sets up umu and dwProton and runs the official installer for you.",
       "description": "Urban open-world RPG. Playrax sets up umu and dwProton and runs the official installer for you.",
@@ -263,9 +263,9 @@
       "banner": "extensions/neverness_to_everness/assets/hero.png",
       "playrax": ">=2.1",
       "install_size": "30 GB",
-      "download": "dist/neverness_to_everness-3.0.1.zip",
-      "sha256": "892e62a6654d37ea71bbc70dcd9a614b2292dc23f1f6d219ec116acdfa75af0a",
-      "size": 4450112
+      "download": "dist/neverness_to_everness-3.1.0.zip",
+      "sha256": "9c115394ff5a9675dc03dc11d6092b1b57220337cb9c7d364946f8d73a65a735",
+      "size": 4450184
     },
     {
       "id": "roblox_sober",
@@ -318,7 +318,7 @@
     {
       "id": "zenless_zone_zero",
       "name": "Zenless Zone Zero",
-      "version": "3.0.1",
+      "version": "3.1.0",
       "kind": "game",
       "summary": "Zenless Zone Zero is an all-new 3D action game from HoYoverse that takes place in a near future, with the world plagued by a mysterious disaster known as “Hollows.”",
       "description": "Zenless Zone Zero is an all-new 3D action game from HoYoverse that takes place in a near future, with the world plagued by a mysterious disaster known as “Hollows.”",
@@ -338,9 +338,9 @@
         "migoto_mods"
       ],
       "install_size": "60 GB",
-      "download": "dist/zenless_zone_zero-3.0.1.zip",
-      "sha256": "4a0afd0896e6da66c4dad78cdc2955b01a139ed81eaf592f8d2adb153adfab7d",
-      "size": 442267
+      "download": "dist/zenless_zone_zero-3.1.0.zip",
+      "sha256": "ebec3b8753b61e81e238c2a72933e7f1ca0b9444893834a7a51b1f8fa6505f0b",
+      "size": 442898
     }
   ]
 }

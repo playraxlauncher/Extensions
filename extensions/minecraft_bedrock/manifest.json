@@ -1,10 +1,10 @@
 {
   "id": "minecraft_bedrock",
   "name": "Minecraft: Bedrock",
-  "version": "3.1.3",
+  "version": "3.3.0",
   "api": 3,
   "kind": "game",
-  "description": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – the Microsoft sign-in, the version picker, the downloaded builds and the Wine prefix are all Playrax pages, and no second launcher window ever opens.",
+  "description": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – you sign in to Microsoft on their own page in a Playrax window, and the version picker, the downloaded builds and the Wine prefix are Playrax pages too. No second launcher window ever opens.",
   "author": "Playrax",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/playraxlauncher/Extensions",

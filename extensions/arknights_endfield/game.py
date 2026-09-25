@@ -58,7 +58,9 @@ STALL_TIMEOUT = 30
 MAX_ATTEMPTS = 12
 RETRY_PAUSE = 2.0
 
-DEFAULTS = {"use_xxmi": True, "use_gamemode": False, "use_mangohud": False, "use_wayland": True,
+# Mods are off until somebody turns them on in the Mods tab: a mod loader
+# is not part of installing a game.
+DEFAULTS = {"use_xxmi": False, "use_gamemode": False, "use_mangohud": False, "use_wayland": True,
             "use_dxvk_async": True, "disable_fsync": False, "disable_esync": False,
             "download_max_concurrent": 4, "custom_env_vars": "", "custom_launch_args": "",
             "skip_volatile_check": False,
@@ -497,10 +499,22 @@ def download_game(progress: Progress, *, repair: bool = False) -> str:
 
 
 # ── XXMI (mods) ──────────────────────────────────────────────────────────────
-# 3dmigoto, kept current by the ``migoto_mods`` extension: a d3d11 wrapper in the
-# game's own folder, which the game loads itself. No launcher, no injector.
+# 3dmigoto, kept current by the ``migoto_mods`` extension — and kept *out* of
+# Endfield's own folder, which is the only way it survives here.
+#
+# Endfield ships Anti-Cheat Expert, and ACE audits the folder its executable
+# sits in. A ``d3d11.dll`` left there is found, removed and objected to
+# part-way through a session, which is exactly the "works for a while, then
+# crashes" this used to produce. XXMI does not put it there either: its
+# Endfield package runs in Inject mode with ``use_hook`` off, and the DLL lives
+# in the launcher's own ``EFMI`` folder for the whole session.
+#
+# So the whole 3dmigoto tree lives in Playrax's folder and the game is started
+# with that folder as its working directory, which is what puts it ahead of
+# system32 in Wine's DLL search. Endfield's folder ends up holding nothing of
+# ours at all.
 def loader() -> migoto.ModLoader:
-    return migoto.ModLoader("EFMI", MIGOTO_DIR, GAME_DIR)
+    return migoto.ModLoader("EFMI", MIGOTO_DIR, GAME_DIR, outside=True)
 
 
 def xxmi_ready() -> bool:
@@ -557,6 +571,20 @@ def environment() -> dict:
 
 
 def launch_command() -> tuple[list[str], dict, str]:
+    """What Playrax runs, and – when mods are on – where it runs it from.
+
+    The working directory is the whole mechanism for the mods: Wine searches
+    the executable's folder, then the working directory, then system32, and
+    3dmigoto has to be found before DXVK's own ``d3d11.dll`` in system32. The
+    executable stays where it is, so Anti-Cheat Expert and Unity both see the
+    installation exactly as Gryphline's installer left it; only the working
+    directory moves, and Unity locates ``Endfield_Data`` from the executable's
+    path rather than from it.
+
+    ``-force-d3d11`` is Endfield's own launch option, and XXMI passes the same
+    one for the same reason: 3dmigoto is a Direct3D 11 layer and cannot do
+    anything for a game that came up on 12.
+    """
     cfg = settings()
     proton = installed_proton()
     if proton is None or not is_installed():
@@ -565,11 +593,13 @@ def launch_command() -> tuple[list[str], dict, str]:
     extra = [a for a in str(cfg.get("custom_launch_args") or "").split() if a]
     env = environment()
     mods = loader()
-    if cfg.get("use_xxmi", True) and xxmi_ready():
-        # 3dmigoto goes beside the game and the prefix is told to prefer it;
-        # dwProton then starts the game exactly as it always does.
-        mods.deploy(GAME_EXE, prefix=PREFIX / "pfx" if (PREFIX / "pfx").is_dir() else PREFIX)
+    work_dir = GAME_DIR
+    if cfg.get("use_xxmi", False) and xxmi_ready():
+        prefix = PREFIX / "pfx" if (PREFIX / "pfx").is_dir() else PREFIX
+        work_dir = mods.stage(GAME_EXE, prefix=prefix)
     else:
+        # Mods off means the game's folder holds nothing of ours, which is
+        # also what it has to look like for the anti-cheat.
         mods.remove_from_game()
     cmd = [str(proton / "proton"), "run", str(game_exe()), "-force-d3d11", *extra]
-    return cmd, env, str(GAME_DIR)
+    return cmd, env, str(work_dir)

@@ -35,6 +35,7 @@ class Game(GameController):
     folder = HERE
     requires = ("git", "cargo")
     legacy_names = ("Zenless Zone Zero",)
+    platform = "windows"
     homepage = "https://zenless.hoyoverse.com/"
     install_note = ("Playrax builds a small helper from the an-anime-team launcher SDK, which needs "
                     "git and cargo and takes a few minutes the first time. After that it downloads "
@@ -108,14 +109,37 @@ class Game(GameController):
         """The last answer the helper gave, as it was given."""
         return dict(self._status)
 
+    # ── what the page says about it ──
+    def version(self) -> str:
+        return aagl.game_version()
+
+    def runner_label(self) -> str:
+        return aagl.wine_label()
+
     def status_text(self) -> str:
+        """Where it stands, then which build – the same order for every game.
+
+        The states this game has of its own still come first when they are the
+        answer: a game that cannot be played because its Wine build is missing
+        should say so, not "ready to play".
+        """
         if not aagl.built():
-            return "Not installed"
+            return tr("gameext_not_installed")
         if not aagl.installed():
-            return "Not downloaded"
+            return tr("gameext_not_downloaded")
+        version = self.version()
+        state = self.state()
         if self._mods_update:
-            return "XXMI update waiting"
-        return aagl.SHORT_STATE.get(self.state(), "")
+            return tr("gameext_mods_update", version=version) if version \
+                else tr("gameext_mods_update_plain")
+        if state in aagl.UPDATE_STATES:
+            return tr("gameext_update_from", version=version) if version \
+                else tr("gameext_update_ready")
+        if state not in ("ready", "predownload", ""):
+            detail = aagl.SHORT_STATE.get(state, "")
+            return f"{detail} · {version}" if detail and version else detail
+        return tr("gameext_ready_version", version=version) if version \
+            else tr("gameext_ready_to_play")
 
     def update_waiting(self) -> bool:
         return self.state() in aagl.UPDATE_STATES or self._mods_update
@@ -144,7 +168,6 @@ class Game(GameController):
             Step("Choosing the best Wine build", lambda p: aagl.use_best_wine(p)),
             Step("Preparing Wine, DXVK and the prefix", lambda p: aagl.cli(["prepare"], p)),
             Step("Downloading Zenless Zone Zero", lambda p: aagl.cli(["update"], p)),
-            Step(f"Setting up XXMI and {aagl.MOD_NAME} (mods)", lambda p: aagl.install_mods(p)),
         ] + self._after()
 
     def update_steps(self) -> list[Step]:

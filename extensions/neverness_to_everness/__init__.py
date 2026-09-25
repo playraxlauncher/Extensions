@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 
 class Game(GameController):
     ext_id = "neverness_to_everness"
+    platform = "windows"
     folder = HERE
     legacy_names = ("Neverness to Everness",)
     homepage = "https://nte.perfectworld.com/"
@@ -35,6 +36,10 @@ class Game(GameController):
 
     def installed(self) -> bool:
         return G.is_installed()
+
+    def runner_label(self) -> str:
+        proton = G.installed_proton() if hasattr(G, "installed_proton") else None
+        return proton.name if proton is not None else ""
 
     def install_steps(self, ask: Ask) -> list[Step]:
         if not G.is_installed():

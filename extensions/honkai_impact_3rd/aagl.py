@@ -332,6 +332,29 @@ UPDATE_STATES = ("game-update", "voice-update", "patch-update", "patch-missing",
 MISSING_STATES = ("game-missing", "voice-missing", "not-built")
 
 
+
+# ── what to call it on the game's page ───────────────────────────────────────
+def game_version() -> str:
+    """The build that is installed, out of the game's own ``config.ini``.
+
+    Its own file, written by its own installer, so it is the version the game
+    would tell you itself – not one Playrax worked out from a folder name.
+    """
+    try:
+        with open(GAME_DIR / "config.ini", encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                name, _, value = line.partition("=")
+                if name.strip().lower() == "game_version" and value.strip():
+                    return value.strip()
+    except OSError:
+        pass
+    return ""
+
+
+def wine_label() -> str:
+    """The Wine build the game is actually run with, as its authors name it."""
+    return str(config().get("game", {}).get("wine", {}).get("selected") or "")
+
 # ── Wine builds ──────────────────────────────────────────────────────────────
 def wine_versions(progress: Progress | None = None) -> dict:
     answers = cli(["wine-list"], progress)
@@ -375,8 +398,12 @@ def mods_dir() -> Path:
 
 
 def mods_enabled() -> bool:
-    """Whether the game starts through the mod loader."""
-    return mods_ready() and bool(loader().state().get("enabled", True))
+    """Whether the game starts through the mod loader.
+
+    Off until it has been installed and switched on from the Mods tab – a mod
+    loader is something somebody chooses, not part of having the game.
+    """
+    return mods_ready() and bool(loader().state().get("enabled", False))
 
 
 def set_mods_enabled(enabled: bool) -> None:

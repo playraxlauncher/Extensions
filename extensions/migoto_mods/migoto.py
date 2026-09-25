@@ -13,17 +13,43 @@ Star Rail, and so on) carries that game's ``d3dx.ini``, ``Core`` and shader
 fixes. Playrax downloads those two, checks them against the signatures their
 authors publish, and does the rest.
 
-Three things have to be true or the loader is there and does nothing:
+There are two places the loader can be put, and which one a game uses is the
+difference between mods that work and mods that get the game killed.
+
+**Beside the game** is the simple one: ``d3d11.dll`` goes in the game's own
+folder and the game loads it as an ordinary import. It is what a game without
+an anti-cheat wants, and it is what the HoYoverse games use, where the game is
+started by a launcher of its own and Playrax does not control how.
+
+**Outside it** is what XXMI does, and it is the only thing that survives an
+anti-cheat that audits the game's folder. The whole 3dmigoto tree – the DLLs,
+``d3dx.ini``, ``Core``, ``ShaderFixes`` and ``Mods`` – lives in Playrax's own
+folder, and the game's folder is left exactly as its installer left it. On
+Windows XXMI gets the DLL into the process by injecting it after the process
+starts; on Wine there is a better way, and it is Wine's documented search
+order: ``ntdll``'s ``get_dll_load_path`` puts the working directory *before*
+``system32`` when ``SafeDllSearchMode`` is off, so starting the game with this
+folder as its working directory is enough for the loader to be found there and
+nowhere else. The game's own folder – which is what the anti-cheat scans,
+because that is where its executable is – never contains a thing.
+
+3dmigoto supports this itself and always has. ``verify_intended_target`` in
+``DLLMainHook.cpp`` explicitly handles being loaded from outside the game's
+directory: it reads the ``d3dx.ini`` *next to itself*, takes ``[Loader]
+target`` from it and compares that against the executable it landed in. Every
+other path it uses – the ini, the log, ``Core``, ``ShaderFixes``, the shader
+cache – is likewise resolved from its own module, not from the exe.
+
+Either way, three things have to be true or the loader is there and does
+nothing:
 
 * ``d3dx.ini`` has to name the game as its ``[Loader] target``, or 3dmigoto
-  disables itself in the process it lands in. The ``loader`` and
-  ``require_admin`` lines are for XXMI's injector and are commented out.
+  decides it is in the wrong process and turns itself off. ``require_admin`` is
+  for XXMI's injector on Windows and is commented out.
 * Wine has to prefer a native ``d3d11`` and ``d3dcompiler_47``, which is a
   pair of DLL overrides in the prefix.
-* The game's anti-cheat reads its own folder and deletes ``d3d11.dll`` out of
-  it part-way through a session. Setting the file immutable is what stops it;
-  that needs root once per install, and without it mods work until the game
-  gets around to looking.
+* Outside mode also needs ``SafeDllSearchMode`` off in that prefix, which is
+  what puts the working directory ahead of ``system32`` in the search.
 
 Nothing here touches Qt, so every call can run inside a background job.
 """
@@ -72,6 +98,15 @@ GAME_DIRS = (*PACKAGE_DIRS, "ShaderCache", "ShaderFromGame")
 # sets ``d3d11`` to native – that is how DXVK works – but saying so makes the
 # loader independent of how the prefix was put together.
 WINE_OVERRIDES = {"d3d11": "native,builtin", "d3dcompiler_47": "native,builtin"}
+# Wine's own switch for where the working directory sits in the DLL search
+# order (ntdll's ``get_dll_load_path``). On, which is the default, the search
+# is: the exe's folder, system32, the working directory, PATH – and system32
+# holds DXVK's ``d3d11.dll``, so a loader kept anywhere else is never reached.
+# Off, the working directory comes second, straight after the exe's folder.
+# This is set only for a prefix that runs the loader from outside the game's
+# folder, and such a prefix holds one game and nothing else.
+SESSION_MANAGER = "System\\CurrentControlSet\\Control\\Session Manager"
+SAFE_DLL_SEARCH = "SafeDllSearchMode"
 # Long enough that compiling a shader cannot look like a hung GPU.
 TDR_DELAY_SECONDS = 60
 GRAPHICS_DRIVERS = "System\\CurrentControlSet\\GraphicsDrivers"
@@ -374,7 +409,7 @@ def screen_size() -> tuple[int, int] | None:
 class ModLoader:
     """3dmigoto set up for one game, out of the packages its authors publish."""
 
-    def __init__(self, importer: str, root: Path, game_dir: Path):
+    def __init__(self, importer: str, root: Path, game_dir: Path, *, outside: bool = False):
         if importer not in IMPORTERS:
             raise KeyError(f"no model importer called {importer!r}")
         self.key = importer
@@ -382,6 +417,12 @@ class ModLoader:
         self.importer = self.model.package
         self.root = Path(root)
         self.game_dir = Path(game_dir)
+        #: Keep the loader out of the game's folder entirely, the way XXMI
+        #: does. For a game whose anti-cheat audits that folder this is the
+        #: difference between mods working and the game being killed; it needs
+        #: Playrax to control the game's working directory, so it is for games
+        #: Playrax starts itself rather than through a launcher of their own.
+        self.outside = bool(outside)
         self.state_file = self.root / "playrax-migoto.json"
 
     # ── where things are ─────────────────────────────────────────────────
@@ -407,13 +448,24 @@ class ModLoader:
         """The importer's own ``d3dx.ini`` – read, never written."""
         return self.importer_dir / "d3dx.ini"
 
+    @property
+    def loader_dir(self) -> Path:
+        """The folder the game actually loads 3dmigoto out of.
+
+        In outside mode this is Playrax's own – ``d3d11.dll``, the ``d3dx.ini``
+        Playrax writes, ``Core``, ``ShaderFixes`` and ``Mods`` – and the game's
+        folder holds none of it. Otherwise it *is* the game's folder, which is
+        where the loader has always gone.
+        """
+        return (self.root / "loader") if self.outside else self.game_dir
+
     def mods_dir(self) -> Path:
         """Where mods go. 3dmigoto reads it relative to its own ``d3dx.ini``."""
-        return self.game_dir / "Mods"
+        return self.loader_dir / "Mods"
 
     def log_file(self) -> Path:
         """3dmigoto's log, which it writes beside itself once it initialises."""
-        return self.game_dir / "d3d11_log.txt"
+        return self.loader_dir / "d3d11_log.txt"
 
     def packages(self) -> tuple[Package, ...]:
         return (LIBS, self.importer)
@@ -453,7 +505,10 @@ class ModLoader:
             self._install_package(pkg, progress)
         self.save_state(checked_at=time.time(), update_waiting=False)
         if (self.game_dir / self.model.exe).is_file():
-            self.deploy(self.model.exe, progress=progress)
+            if self.outside:
+                self.stage(self.model.exe, progress=progress)
+            else:
+                self.deploy(self.model.exe, progress=progress)
         progress.line(f"{self.key} {self.version()} is ready. Mods go in {self.mods_dir()}.")
 
     def _install_package(self, pkg: Package, progress: Progress) -> None:
@@ -551,6 +606,107 @@ class ModLoader:
             raise StepError(f"{game_exe} was not found in {self.game_dir}, so there is nothing for "
                             f"the mod loader to load into.")
 
+    def stage(self, game_exe: str, *, prefix: Path | None = None,
+              progress: Progress | None = None) -> Path:
+        """Put 3dmigoto in Playrax's own folder and return it, to be run from.
+
+        The XXMI placement. Nothing goes in the game's folder, so an anti-cheat
+        that audits it finds the installation its own installer left. What the
+        caller does with the folder returned is start the game with it as the
+        working directory, which is what puts it ahead of ``system32`` in
+        Wine's DLL search and so is how the game finds this ``d3d11.dll``
+        rather than DXVK's.
+
+        Called before every start, so the game always gets the build that is
+        installed now and the settings as they are set now.
+        """
+        self.preflight(game_exe)
+        folder = self.loader_dir
+        folder.mkdir(parents=True, exist_ok=True)
+        self.adopt_mods()
+        # An older Playrax put all of this beside the game, where the
+        # anti-cheat could see it – and did, deleting the loader part-way
+        # through a session. Clearing it is part of every start, not a
+        # migration that runs once, because a repair or a game update can put
+        # a stale copy back. Before the links, so none of them can dangle.
+        self.remove_from_game()
+        self.link_game_folder()
+        self.mods_dir().mkdir(parents=True, exist_ok=True)
+        for name in LIB_FILES:
+            _copy_if_different(self.libs_dir / name, folder / name)
+        for name in PACKAGE_DIRS:
+            _mirror(self.importer_dir / name, folder / name)
+        self._write_ini(game_exe, folder)
+        if prefix is not None:
+            self.prepare_prefix(Path(prefix), progress)
+        if progress is not None:
+            progress.line(f"3dmigoto runs from {folder}; {self.game_dir} is untouched.")
+        return folder
+
+    def link_game_folder(self) -> None:
+        """Point this folder at everything in the game's, so it stands in for it.
+
+        The game runs with this as its working directory, and a working
+        directory is not only where Wine looks for a DLL – it is also what any
+        relative path the game or its anti-cheat opens is resolved against. A
+        link per entry makes those resolve exactly as they did when the game
+        ran from its own folder, so moving the working directory changes what
+        the *loader* search finds and nothing else.
+
+        Links, not copies: the game is tens of gigabytes, they cost nothing,
+        and a write through one lands in the game's own folder where the game
+        expects it. Rebuilt on every start, because a game update adds and
+        removes files.
+        """
+        folder, game = self.loader_dir, self.game_dir
+        if not self.outside or not game.is_dir():
+            return
+        ours = set(LIB_FILES) | set(GAME_FILES) | set(GAME_DIRS) | {"Mods"}
+        wanted = {p.name for p in game.iterdir()} - ours
+        for link in folder.iterdir():
+            # Only links are ours to remove; the loader's own files are not.
+            if link.is_symlink() and link.name not in wanted:
+                link.unlink(missing_ok=True)
+        for name in sorted(wanted):
+            target = folder / name
+            if target.is_symlink():
+                if target.readlink() == game / name:
+                    continue
+                target.unlink(missing_ok=True)
+            elif target.exists():
+                continue                        # something of ours by that name wins
+            try:
+                target.symlink_to(game / name)
+            except OSError as exc:
+                log.debug("%s could not be linked into the loader folder: %s", name, exc)
+
+    def adopt_mods(self) -> None:
+        """Take over mods an older Playrax left in the game's folder.
+
+        They are the player's, they are the reason any of this is installed,
+        and a new folder that silently does not have them would read as the
+        mods having been deleted.
+        """
+        if not self.outside:
+            return
+        old, new = self.game_dir / "Mods", self.mods_dir()
+        if not old.is_dir() or old.is_symlink() or old == new:
+            return
+        contents = [p for p in old.iterdir() if not p.name.startswith(".")]
+        if not contents:
+            return
+        new.mkdir(parents=True, exist_ok=True)
+        for item in contents:
+            target = new / item.name
+            if target.exists():
+                continue                        # already moved; leave the newer one
+            try:
+                shutil.move(str(item), str(target))
+            except OSError as exc:
+                log.warning("%s could not be moved out of the game folder: %s", item.name, exc)
+        log.info("%s: moved %d mod(s) out of the game folder into %s",
+                 self.key, len(contents), new)
+
     def deploy(self, game_exe: str, *, prefix: Path | None = None,
                progress: Progress | None = None) -> None:
         """Put 3dmigoto beside the game and make the prefix load it.
@@ -564,7 +720,7 @@ class ModLoader:
         self._deploy_libraries(progress)
         for name in PACKAGE_DIRS:
             _mirror(self.importer_dir / name, self.game_dir / name)
-        self._write_ini(game_exe)
+        self._write_ini(game_exe, self.game_dir)
         # 3dmigoto's own is deprecated and it removes it on sight.
         (self.game_dir / "nvapi64.dll").unlink(missing_ok=True)
         if prefix is not None:
@@ -589,7 +745,14 @@ class ModLoader:
         self._protect_loader(progress)
 
     def _protect_loader(self, progress: Progress | None = None) -> None:
-        """Make the loader immutable, which is what the anti-cheat cannot beat."""
+        """Make the loader immutable, for a game that keeps it in its own folder.
+
+        Only the *beside* placement needs this, and it is a poor second best:
+        it asks for root, and all it buys is a file the anti-cheat cannot
+        unlink – it can still see it and object to it. Outside mode is the
+        real answer and never comes here, because there is nothing of ours in
+        the game's folder to protect.
+        """
         target = self.game_dir / LOADER_DLL
         if not target.exists() or is_immutable(target):
             return
@@ -605,14 +768,20 @@ class ModLoader:
         if progress is not None:
             progress.line(message)
 
-    def _write_ini(self, game_exe: str) -> None:
-        """Write the game's ``d3dx.ini``: its own defaults, with ours on top."""
+    def _write_ini(self, game_exe: str, folder: Path) -> None:
+        """Write ``d3dx.ini`` into ``folder``: the importer's defaults, ours on top."""
         with open(self.template_ini(), encoding="utf-8", errors="replace", newline="") as f:
             ini = IniText(f.read())
         options = self.options()
         # Without this 3dmigoto decides it is in the wrong process and turns
-        # itself off. The other two are XXMI's injector's and are in the way.
+        # itself off – and in outside mode it is the *only* thing that lets it
+        # decide it is in the right one, because the folder it was loaded from
+        # is not the folder the executable is in. It matches the tail of the
+        # executable's path, so the bare name is enough.
         ini.set("Loader", "target", game_exe)
+        # ``loader`` names the Windows program XXMI injects from, and
+        # ``require_admin`` raises a UAC prompt for it. Neither applies here:
+        # there is no injector, and Wine has no UAC to ask.
         ini.comment_out("Loader", "loader")
         ini.comment_out("Loader", "require_admin")
         size = screen_size()
@@ -627,14 +796,20 @@ class ModLoader:
         # A crash in the loader should leave something to read.
         ini.set("Logging", "crash", 1)
         ini.set("Logging", "unbuffered", 0)
-        with open(self.game_dir / "d3dx.ini", "w", encoding="utf-8", newline="") as f:
+        with open(folder / "d3dx.ini", "w", encoding="utf-8", newline="") as f:
             f.write(ini.text())
 
     def prepare_prefix(self, prefix: Path, progress: Progress | None = None) -> None:
-        """The three things the prefix itself has to say for any of this to work."""
+        """What the prefix itself has to say for any of this to work."""
         changed = winereg.set_dll_overrides(prefix, WINE_OVERRIDES)
         if changed and progress is not None:
             progress.line(f"Wine will now load a native {', '.join(sorted(changed))}.")
+        if self.outside:
+            # Wine's own DLL search order. Off, the working directory comes
+            # straight after the exe's own folder and so ahead of system32 –
+            # which is the whole mechanism by which the game finds the loader
+            # where Playrax keeps it instead of DXVK's d3d11 in system32.
+            winereg.set_dword(prefix, SESSION_MANAGER, SAFE_DLL_SEARCH, 0)
         # Compiling a mod's shaders can hold the GPU long enough to look hung.
         winereg.set_dword(prefix, GRAPHICS_DRIVERS, "TdrDelay", TDR_DELAY_SECONDS)
         # These cannot load under Wine at all; saying so saves the attempt.
@@ -644,24 +819,62 @@ class ModLoader:
 
     # ── taking it back out ───────────────────────────────────────────────
     def remove_from_game(self) -> None:
-        """Leave the game's folder as the game's own launcher left it.
+        """Leave the game's folder as the game's own installer left it.
 
-        ``Mods`` is the player's, so it only goes if there is nothing in it.
+        Two jobs. For a game that keeps the loader beside it, this is "mods
+        off": everything Playrax put there goes. For a game that runs it from
+        outside, this is what clears out an older Playrax's deployment – and
+        it runs before every start, because a repair or a game update can put
+        a stale copy back where the anti-cheat will find it.
+
+        ``Mods`` is the player's, so it only goes if there is nothing left in
+        it – in outside mode :meth:`adopt_mods` has already moved the contents
+        out, so what remains is an empty folder.
         """
         for name in GAME_FILES:
             path = self.game_dir / name
-            if path.is_symlink() or path.is_file():
+            if not (path.is_symlink() or path.is_file()):
+                continue
+            if name in LIB_FILES and not self._is_ours(path, name):
+                # A library of that name the game brought itself. Taking it
+                # away would be worse than leaving mods off.
+                log.info("%s: %s in the game folder is not 3dmigoto's – left alone",
+                         self.key, name)
+                continue
+            # Only the loader was ever given the flag, and asking about the
+            # rest means a subprocess per file on every single start.
+            if name == LOADER_DLL and is_immutable(path):
                 set_immutable(path, False)
-                path.unlink(missing_ok=True)
+            path.unlink(missing_ok=True)
         for name in GAME_DIRS:
             path = self.game_dir / name
             if path.is_symlink():
                 path.unlink()
             elif path.is_dir():
                 shutil.rmtree(path, ignore_errors=True)
-        mods = self.mods_dir()
+        # The game's own ``Mods``, which is not necessarily this loader's: in
+        # outside mode ``mods_dir`` is Playrax's, and emptying *that* here
+        # would delete the folder every mod is about to be put into.
+        mods = self.game_dir / "Mods"
         if mods.is_dir() and not any(mods.iterdir()):
             mods.rmdir()
+
+    def _is_ours(self, path: Path, name: str) -> bool:
+        """Whether that file beside the game is the copy Playrax put there.
+
+        Compared against the build in :attr:`libs_dir`, which is the only
+        place a deployed library is ever copied from. With nothing to compare
+        against – the packages have been removed – anything by those names is
+        taken to be ours, because by then nothing else is going to clear it.
+        """
+        source = self.libs_dir / name
+        if not source.is_file():
+            return True
+        try:
+            return path.stat().st_size == source.stat().st_size \
+                and path.read_bytes() == source.read_bytes()
+        except OSError:
+            return True
 
     def in_game_folder(self) -> bool:
         return (self.game_dir / LOADER_DLL).exists()
@@ -716,6 +929,33 @@ class ModLoader:
 
 
 # ── files ────────────────────────────────────────────────────────────────────
+def _copy_if_different(source: Path, target: Path) -> None:
+    """Replace ``target`` only when it is not already what ``source`` holds.
+
+    Every start puts the loader in place again, so that the game always gets
+    the build that is installed now. Comparing first means an unchanged build
+    is not rewritten forty megabytes at a time, and – more to the point – that
+    the file is not replaced under a game that may still be running.
+    """
+    if not source.is_file():
+        raise StepError(f"{source.name} is missing from the mod loader. Install it again "
+                        f"from the Mods tab.")
+    wanted = source.read_bytes()
+    if target.is_file() and target.stat().st_size == len(wanted) \
+            and target.read_bytes() == wanted:
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():
+        if is_immutable(target):                # an older Playrax may have locked it
+            set_immutable(target, False)
+        target.unlink(missing_ok=True)
+    try:
+        shutil.copyfile(source, target)
+    except OSError as exc:
+        raise StepError(f"{target.name} could not be put in place ({exc}). The game may "
+                        f"still be running.") from exc
+
+
 def _mirror(source: Path, target: Path) -> None:
     """Copy ``source`` over ``target``, leaving anything extra in place.
 

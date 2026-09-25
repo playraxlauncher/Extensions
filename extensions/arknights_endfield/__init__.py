@@ -22,11 +22,12 @@ class Game(GameController):
     ext_id = "arknights_endfield"
     folder = HERE
     requires = ("7z",)
+    platform = "windows"
     legacy_names = ("Arknights: Endfield",)
     homepage = "https://endfield.gryphline.com/"
     install_note = ("Playrax downloads the game from Gryphline's own servers and a dwProton build "
-                    "to run it with. It is a large download. XXMI, the mod loader, is set up "
-                    "alongside it; the Mods tab turns it off.")
+                    "to run it with. It is a large download. Mods are not part of it – XXMI is "
+                    "installed from the Mods tab, if you want it.")
     spec = GameSpec(
         key="arknights_endfield", name="Arknights: Endfield",
         # https://endfield.gryphline.com/en-us
@@ -39,27 +40,28 @@ class Game(GameController):
     def installed(self) -> bool:
         return G.is_installed()
 
-    def status_text(self) -> str:
-        from playrax.api import tr
-        if not self.installed():
-            return tr("gameext_not_installed")
-        version = G.settings().get("installed_version")
-        if not version:
-            return ""
-        return f"Version {version}" + (" · update available" if G.game_update_waiting() else "")
+    # ── what the page says about it ──
+    def version(self) -> str:
+        return str(G.settings().get("installed_version") or "")
+
+    def runner_label(self) -> str:
+        proton = G.installed_proton()
+        return proton.name if proton is not None else ""
 
     def install_steps(self, ask: Ask) -> list[Step]:
-        cfg = G.settings()
-        steps = [Step("Getting dwProton", lambda p: G.install_proton(p)),
-                 Step("Downloading the game", lambda p: G.download_game(p))]
-        if cfg.get("use_xxmi", True):
-            steps.append(Step("Setting up XXMI (mods)", lambda p: G.install_xxmi(p)))
-        return steps
+        # Mods are not part of installing the game. They are a thing somebody
+        # chooses, from the Mods tab, once the game is there.
+        return [Step("Getting dwProton", lambda p: G.install_proton(p)),
+                Step("Downloading the game", lambda p: G.download_game(p))]
 
     def update_waiting(self) -> bool:
+        """Only what is actually in use. A mod loader nobody installed is not
+        an update waiting on the game."""
         if not self.installed():
             return False
-        return G.game_update_waiting() or G.xxmi_update_waiting()
+        if G.game_update_waiting():
+            return True
+        return self.mods_enabled() and G.xxmi_update_waiting()
 
     def update_steps(self) -> list[Step]:
         """Whatever is actually out of date – the game, the mods, or both.
@@ -70,7 +72,7 @@ class Game(GameController):
         steps = []
         if G.game_update_waiting():
             steps.append(Step("Updating Endfield", lambda p: G.download_game(p)))
-        if G.settings().get("use_xxmi", True) and G.xxmi_update_waiting():
+        if self.mods_enabled() and G.xxmi_update_waiting():
             steps.append(Step("Updating XXMI (mods)", lambda p: G.install_xxmi(p)))
         return steps or [Step("Checking for updates", lambda p: G.download_game(p))]
 
@@ -86,7 +88,7 @@ class Game(GameController):
         return G.loader()
 
     def mods_enabled(self) -> bool:
-        return G.xxmi_ready() and bool(G.settings().get("use_xxmi", True))
+        return G.xxmi_ready() and bool(G.settings().get("use_xxmi", False))
 
     def set_mods_enabled(self, on: bool) -> None:
         cfg = G.settings()

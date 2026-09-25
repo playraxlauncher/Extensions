@@ -308,3 +308,313 @@ def test_the_real_engine_answers_the_probe(runtime):
     assert Path(state["data"]) == runtime.BOL_HOME
     editions = runtime.probe("editions", "--beta")["editions"]
     assert {e["id"] for e in editions} >= {"release", "preview"}
+
+
+# ── selecting the game must not cost a subprocess ────────────────────────────
+# Playrax asks a game several times over whenever it draws it: is it installed,
+# what does its status line say, which mode is the Play button in, is a gate in
+# the way. Each of those used to spawn a throwaway interpreter and import
+# BedrockOnLinux, a quarter of a second at a time, on the interface thread –
+# so picking this game out of the library froze the window for about a second
+# while every other game was instant. Every one of those answers is in four
+# small files that Playrax itself put there.
+def _bol_home(runtime, *, token: str = "", settings: dict | None = None,
+              gamertag: str = "", store: bool = False) -> None:
+    """Write the state BedrockOnLinux would have written."""
+    home = runtime.BOL_HOME
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "settings.json").write_text(json.dumps(settings or {}))
+    if token:
+        (home / "msa").mkdir(exist_ok=True)
+        (home / "msa" / "token.json").write_text(json.dumps({"refresh_token": token}))
+    if gamertag:
+        (home / "winegdk-preauth").mkdir(exist_ok=True)
+        (home / "winegdk-preauth" / "device.json").write_text(
+            json.dumps({"xbl_gamertag": gamertag}))
+    if store:
+        (home / "xodus-home").mkdir(exist_ok=True)
+        (home / "xodus-home" / ".xodus-keyring.ron").write_bytes(
+            b'(entries:{"user-tokens":"..."})')
+
+
+def test_the_state_is_read_from_files_and_starts_nothing(runtime, monkeypatch):
+    _fake_zipapp(runtime, {})
+    game = runtime.BASE / "builds" / "release"
+    game.mkdir(parents=True)
+    (game / "Minecraft.Windows.exe").write_bytes(b"MZ")
+    _bol_home(runtime, token="refresh", gamertag="Steve", store=True,
+              settings={"game_dir": str(game), "mc_version": "1.26.51.1",
+                        "mc_edition": "release", "proton_source": "winegdk"})
+
+    def refuse(*_a, **_kw):
+        raise AssertionError("drawing the library must not start a process")
+
+    monkeypatch.setattr(runtime.subprocess, "Popen", refuse)
+    state = runtime.status()
+    assert state["signed_in"] is True
+    assert state["gamertag"] == "Steve"
+    assert state["store_signed_in"] is True
+    assert state["playable"] is True
+    assert state["mc_version"] == "1.26.51.1"
+    assert state["pending"] == []
+
+
+def test_what_is_missing_is_named_without_asking_bedrockonlinux(runtime, monkeypatch):
+    _fake_zipapp(runtime, {})
+    _bol_home(runtime)
+    monkeypatch.setattr(runtime.subprocess, "Popen",
+                        lambda *a, **k: pytest.fail("no process here either"))
+    pending = runtime.status()["pending"]
+    assert pending == [runtime.NO_BUILD, runtime.NO_ACCOUNT]
+
+
+def test_the_probe_still_gets_the_last_word(runtime):
+    """The files are the fast answer; BedrockOnLinux remains the authority."""
+    _fake_zipapp(runtime, {"signed_in": True, "gamertag": "Alex",
+                           "settings": {"game_dir": "", "mc_edition": "preview"}})
+    _bol_home(runtime)                       # the files say nobody is signed in
+    assert runtime.status()["signed_in"] is False
+    runtime.confirm()
+    assert runtime.status()["signed_in"] is True
+    assert runtime.status()["gamertag"] == "Alex"
+    runtime.forget_confirmation()
+    assert runtime.status()["signed_in"] is False
+
+
+def test_the_fast_answer_agrees_with_the_slow_one(runtime):
+    """The two have to say the same thing, or the page corrects itself visibly."""
+    game = runtime.BASE / "builds" / "release"
+    game.mkdir(parents=True)
+    (game / "Minecraft.Windows.exe").write_bytes(b"MZ")
+    settings = {"game_dir": str(game), "mc_edition": "release", "proton_source": "winegdk"}
+    _fake_zipapp(runtime, {"signed_in": True, "gamertag": "Steve", "settings": settings})
+    _bol_home(runtime, token="refresh", gamertag="Steve",
+              settings={**settings, "mc_version": "1.2.3"})
+
+    fast, slow = runtime.local_status(), runtime.probe("state")
+    for key in ("signed_in", "gamertag", "game_dir", "playable", "edition",
+                "proton_source", "mc_version", "store_signed_in"):
+        assert fast[key] == slow[key], key
+
+
+# ── signing in to Microsoft ──────────────────────────────────────────────────
+def _auth_config_zipapp(runtime) -> None:
+    """A zipapp whose ``bol.config`` is the real one's shape."""
+    runtime.RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+    path = runtime.RUNTIME_DIR / "bedrock-on-linux-9.9.9.pyz"
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("bol/__init__.py", "")
+        zf.writestr("bol/config.py",
+                    "import os\nfrom pathlib import Path\n"
+                    "VERSION = '9.9.9'\nDATA = Path(os.environ['BOL_HOME'])\n"
+                    "MSA_CLIENT_ID = '0000000048183522'\n"
+                    "MSA_SCOPE = 'service::user.auth.xboxlive.com::MBI_SSL'\n"
+                    "MSA_TOKEN = 'https://login.live.com/oauth20_token.srf'\n")
+    runtime.save(version="9.9.9", file=path.name, checked=0)
+
+
+def test_the_sign_in_page_is_microsofts_own_and_comes_from_bedrockonlinux(runtime):
+    """Nothing about the flow is written down twice – the client, the scope and
+    the host are all read out of BedrockOnLinux's own config."""
+    from urllib.parse import parse_qs, urlsplit
+    _auth_config_zipapp(runtime)
+    runtime._page = {}
+    answer = runtime.sign_in_page()
+
+    parts = urlsplit(answer["url"])
+    query = {k: v[0] for k, v in parse_qs(parts.query).items()}
+    assert parts.netloc == "login.live.com"
+    assert parts.path == "/oauth20_authorize.srf"
+    assert query["client_id"] == "0000000048183522"
+    assert query["scope"] == "service::user.auth.xboxlive.com::MBI_SSL"
+    # The token comes back in the fragment of the address, so there is nothing
+    # to exchange afterwards and no client secret is needed to do it.
+    assert query["response_type"] == "token"
+    assert query["redirect_uri"] == answer["redirect"]
+    assert answer["redirect"] == "https://login.live.com/oauth20_desktop.srf"
+
+
+def test_the_sign_in_page_is_only_asked_for_once(runtime):
+    _auth_config_zipapp(runtime)
+    runtime._page = {}
+    first = runtime.sign_in_page()
+    runtime.RUNTIME_DIR_GONE = True
+    import shutil as _shutil
+    _shutil.rmtree(runtime.RUNTIME_DIR)      # a second ask would now fail
+    assert runtime.sign_in_page() == first
+
+
+def test_a_token_is_handed_over_on_stdin_and_never_on_the_command_line(runtime):
+    """Every process on the machine can read another's arguments out of /proc."""
+    runtime.RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+    path = runtime.RUNTIME_DIR / "bedrock-on-linux-9.9.9.pyz"
+    seen = runtime.BASE / "seen.txt"
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("bol/__init__.py", "")
+        zf.writestr("bol/config.py", "import os\nfrom pathlib import Path\n"
+                                     "VERSION = '9.9.9'\nDATA = Path(os.environ['BOL_HOME'])\n")
+        zf.writestr("bol/auth.py",
+                    "import json, sys\n"
+                    "from pathlib import Path\n"
+                    "from .config import DATA\n"
+                    "def _account_cache_epoch(_c): return 'legacy'\n"
+                    "def msa_gamertag(): return 'Steve'\n"
+                    "def msa_save_for_account_epoch(token, epoch):\n"
+                    f"    Path({str(seen)!r}).write_text(json.dumps("
+                    "{'token': token, 'epoch': epoch, 'argv': sys.argv}))\n"
+                    "    return True\n")
+    runtime.save(version="9.9.9", file=path.name, checked=0)
+
+    answer = runtime.save_token("THE-REFRESH-TOKEN")
+    assert answer["signed_in"] is True and answer["gamertag"] == "Steve"
+    recorded = json.loads(seen.read_text())
+    assert recorded["token"]["refresh_token"] == "THE-REFRESH-TOKEN"
+    assert recorded["epoch"] == "legacy"
+    assert not any("THE-REFRESH-TOKEN" in arg for arg in recorded["argv"])
+
+
+def test_a_sign_in_that_lost_a_race_with_a_sign_out_is_refused(runtime):
+    runtime.RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+    path = runtime.RUNTIME_DIR / "bedrock-on-linux-9.9.9.pyz"
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("bol/__init__.py", "")
+        zf.writestr("bol/config.py", "import os\nfrom pathlib import Path\n"
+                                     "VERSION = '9.9.9'\nDATA = Path(os.environ['BOL_HOME'])\n")
+        zf.writestr("bol/auth.py",
+                    "def _account_cache_epoch(_c): return 'legacy'\n"
+                    "def msa_gamertag(): return ''\n"
+                    "def msa_save_for_account_epoch(token, epoch): return False\n")
+    runtime.save(version="9.9.9", file=path.name, checked=0)
+    with pytest.raises(runtime.ProbeError, match="signed out"):
+        runtime.save_token("late")
+
+
+def test_closing_a_sign_in_does_not_hold_the_window(runtime):
+    """Closing has to return at once; the waiting happens somewhere else."""
+    import time
+    _fake_zipapp(runtime, {})
+    holder: dict = {}
+    runtime.RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+    slow = runtime.RUNTIME_DIR / "slow.py"
+    slow.write_text("import signal, time\n"
+                    "signal.signal(signal.SIGTERM, lambda *_: time.sleep(30))\n"
+                    "time.sleep(60)\n")
+    process = subprocess.Popen([sys.executable, str(slow)], stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE)
+    asking = runtime.Asking(process)
+    started = time.monotonic()
+    asking.stop()
+    took = time.monotonic() - started
+    assert took < 1.0, f"closing the dialog blocked for {took:.1f}s"
+    assert asking.cancelled is True
+    process.kill()
+    process.wait()
+
+
+# ── the download, and being able to watch it ─────────────────────────────────
+# Several gigabytes from the Microsoft Store, and it used to report nothing at
+# all: BedrockOnLinux's command line takes no progress callback, so the
+# downloader drew its bars on a terminal that was not there and the bar in
+# Playrax sat still for the whole of it. Worse, Stop could not be pressed,
+# because nothing was reading while it was quiet.
+def _setup_zipapp(runtime, *, steps: int = 5, hang: bool = False) -> None:
+    runtime.RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+    path = runtime.RUNTIME_DIR / "bedrock-on-linux-9.9.9.pyz"
+    settings = runtime.BOL_HOME / "settings.json"
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("bol/__init__.py", "")
+        zf.writestr("bol/config.py", "import os\nfrom pathlib import Path\n"
+                                     "VERSION = '9.9.9'\nDATA = Path(os.environ['BOL_HOME'])\n")
+        zf.writestr("bol/util.py",
+                    "import json\n"
+                    f"def load_settings():\n"
+                    f"    try: return json.loads(open({str(settings)!r}).read())\n"
+                    "    except Exception: return {}\n")
+        zf.writestr("bol/games.py",
+                    "def list_editions(beta=True):\n"
+                    "    return [{'id': 'release', 'name': 'Minecraft for Windows'},\n"
+                    "            {'id': 'preview', 'name': 'Preview'}]\n")
+        zf.writestr("bol/gamesetup.py",
+                    "import json, sys, time\n"
+                    "from .config import DATA\n"
+                    "def do_setup(game_dir=None, mc_edition=None, mc_version=None,\n"
+                    "             proton_tag=None, force=False, progress=None):\n"
+                    "    print('info   Installing Minecraft', mc_version, file=sys.stderr)\n"
+                    f"    for i in range({steps} + 1):\n"
+                    f"        if progress: progress(i * (2 << 30) // {steps}, 2 << 30)\n"
+                    "        time.sleep(0.02)\n"
+                    + ("    time.sleep(120)\n" if hang else "") +
+                    "    DATA.mkdir(parents=True, exist_ok=True)\n"
+                    "    (DATA / 'settings.json').write_text(json.dumps(\n"
+                    "        {'game_dir': str(DATA / 'game'), 'mc_version': mc_version,\n"
+                    "         'mc_edition': (mc_edition or {}).get('id', '')}))\n")
+    runtime.save(version="9.9.9", file=path.name, checked=0)
+
+
+def test_the_download_reports_how_far_along_it_is(runtime):
+    from playrax.api.run import Progress
+
+    _setup_zipapp(runtime, steps=5)
+    seen: list[tuple[int, int]] = []
+    lines: list[str] = []
+    progress = Progress(report=lambda text, done, total: seen.append((done, total)),
+                        log_line=lines.append)
+    answer = runtime.install_build(progress, "release", "1.26.51.1")
+
+    assert answer["game_dir"].endswith("game")
+    assert len(seen) >= 5, f"the bar only moved {len(seen)} times"
+    assert seen[-1][0] == seen[-1][1] > 0, "it never reached the end"
+    assert [d for d, _t in seen] == sorted(d for d, _t in seen), "it went backwards"
+    # and what BedrockOnLinux said about itself arrived while it was saying it
+    assert any("Installing Minecraft" in line for line in lines)
+
+
+def test_the_edition_is_looked_up_the_way_bedrockonlinux_does(runtime):
+    """``do_setup`` wants the catalogue entry, not the id – passing the id
+    raised ``TypeError: string indices must be integers`` and the whole
+    download died on its first line."""
+    from playrax.api.run import Progress
+
+    _setup_zipapp(runtime, steps=1)
+    runtime.install_build(Progress(), "release", "1.26.51.1")
+    import json as _json
+    saved = _json.loads((runtime.BOL_HOME / "settings.json").read_text())
+    assert saved["mc_edition"] == "release"
+
+
+def test_an_unknown_edition_says_so_rather_than_failing_obscurely(runtime):
+    from playrax.api.run import Progress
+
+    _setup_zipapp(runtime, steps=1)
+    with pytest.raises(runtime.ProbeError, match="no Minecraft edition"):
+        runtime.install_build(Progress(), "nonsense", "1.0.0")
+
+
+def test_a_download_can_be_stopped_while_it_is_quiet(runtime):
+    """The long silent stretch in the middle is exactly when Stop is pressed."""
+    import threading
+    import time as _time
+    from playrax.api.run import Cancelled, Progress
+
+    _setup_zipapp(runtime, steps=2, hang=True)
+    progress = Progress()
+    outcome: dict = {}
+
+    def go():
+        try:
+            runtime.install_build(progress, "release", "1.26.51.1")
+        except Cancelled:
+            outcome["cancelled"] = True
+        except Exception as exc:                        # noqa: BLE001 – recorded
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=go)
+    worker.start()
+    _time.sleep(1.5)                                    # it is well into the quiet part
+    started = _time.monotonic()
+    progress.cancel.set()
+    worker.join(timeout=30)
+    took = _time.monotonic() - started
+    assert not worker.is_alive()
+    assert outcome.get("cancelled"), outcome
+    assert took < 20, f"Stop took {took:.0f}s"

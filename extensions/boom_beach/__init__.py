@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 
 class BoomBeach(GameController):
     ext_id = "boom_beach"
+    platform = "windows"
     folder = HERE
     requires = ("7z",)
     homepage = G.OFFICIAL_PAGE
@@ -34,6 +35,12 @@ class BoomBeach(GameController):
 
     def installed(self) -> bool:
         return G.is_installed()
+
+    def runner_label(self) -> str:
+        try:
+            return G.runner().name
+        except Exception:                               # noqa: BLE001 – a name, not a launch
+            return ""
 
     def status_text(self) -> str:
         from playrax.api import tr

@@ -33,8 +33,10 @@ import hashlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -60,6 +62,15 @@ UPDATE_EVERY = 6 * 3600
 #: device, so it is given the quarter of an hour Microsoft allows.
 PROBE_TIMEOUT = 120
 LOGIN_TIMEOUT = 16 * 60
+
+#: How long a cancelled probe is given to close Microsoft's own window before
+#: it is killed. ``xodus.cancel_login`` allows itself five seconds.
+STOP_GRACE = 12
+
+#: A build is several gigabytes over somebody's home connection, and the prefix
+#: is built afterwards. There is no sensible deadline for that, only one that
+#: says "this is not going to finish".
+INSTALL_TIMEOUT = 8 * 3600
 
 
 # ── what we know about the runtime we have ───────────────────────────────────
@@ -226,6 +237,21 @@ class ProbeError(StepError):
     """BedrockOnLinux could not answer."""
 
 
+def _own_group(process: subprocess.Popen) -> int | None:
+    """The process group to signal, or ``None`` to signal the process alone.
+
+    Signalling a group is how the Store downloader's own children are reached –
+    and a way to kill Playrax by accident, because a process started without a
+    session of its own is in *Playrax's* group. So it is used only once it is
+    known not to be ours.
+    """
+    try:
+        group = os.getpgid(process.pid)
+    except OSError:
+        return None
+    return group if group != os.getpgid(0) else None
+
+
 class Asking:
     """One question in flight, so the caller can watch it and call it off.
 
@@ -240,17 +266,44 @@ class Asking:
         self.cancelled = False
 
     def stop(self) -> None:
+        """Ask it to stop, and return at once.
+
+        The probe has to be given time to take Microsoft's sign-in window down
+        with it – that window is a process group of its own, so killing the
+        probe outright would orphan it and the next attempt would be refused
+        because "a sign-in is already open". So: terminate, and let a thread of
+        its own do the waiting. This runs when a dialog is closed, on the
+        interface thread, and closing a window must never hang the launcher.
+        """
         self.cancelled = True
-        if self.process.poll() is None:
-            self.process.terminate()
-            try:
-                self.process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
+        process = self.process
+        if process.poll() is not None:
+            return
+
+        group = _own_group(process)
+
+        def press() -> None:
+            for signal_number in (signal.SIGTERM, signal.SIGKILL):
+                if process.poll() is not None:
+                    return
+                try:
+                    if group is not None:
+                        os.killpg(group, signal_number)
+                    else:
+                        process.send_signal(signal_number)
+                except OSError:
+                    return
+                try:
+                    process.wait(timeout=STOP_GRACE)
+                    return
+                except subprocess.TimeoutExpired:
+                    continue
+
+        threading.Thread(target=press, name="bedrock-stop", daemon=True).start()
 
 
 def probe(command_name: str, *args: str, timeout: float = PROBE_TIMEOUT,
-          on_event=None, log=None, started=None) -> dict:
+          on_event=None, log=None, started=None, secret: str = "") -> dict:
     """Ask :mod:`probe` a question in a throwaway interpreter, and read the JSON.
 
     ``on_event(kind, payload)`` is called for everything the probe says before
@@ -260,18 +313,56 @@ def probe(command_name: str, *args: str, timeout: float = PROBE_TIMEOUT,
 
     ``started(asking)`` is handed an :class:`Asking` as soon as there is one,
     so the caller can stop it.
+
+    ``secret`` is written to the probe's standard input and nowhere else. A
+    sign-in token handed over as an argument would be readable out of
+    ``/proc`` by every process on the machine for as long as the probe ran.
     """
     require_runtime()
     cmd = [interpreter(), str(PROBE), command_name, *args]
     process = subprocess.Popen(cmd, env=environment(), cwd=str(BASE),
+                               stdin=subprocess.PIPE if secret else subprocess.DEVNULL,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                               text=True, errors="replace", bufsize=1)
+                               text=True, errors="replace", bufsize=1,
+                               # Its own session: the Store downloader starts
+                               # children, and stopping has to reach them too.
+                               start_new_session=True)
+    if secret and process.stdin is not None:
+        try:
+            process.stdin.write(secret)
+        finally:
+            process.stdin.close()
     asking = Asking(process)
     if started is not None:
         started(asking)
     result: dict = {}
     failure = ""
-    noise = ""
+    tail: list[str] = []
+
+    def drain_noise() -> None:
+        """Read what BedrockOnLinux prints *while* it prints it.
+
+        Everything it says about itself – which build it is installing, which
+        step the prefix is on, every warning – comes out here, and reading it
+        only once the command had ended meant a download reported nothing for
+        the twenty minutes it took and then everything at once. It is also the
+        only place a failure explains itself.
+        """
+        if process.stderr is None:
+            return
+        for raw in process.stderr:
+            text = raw.rstrip()
+            if not text:
+                continue
+            tail.append(text)
+            del tail[:-60]
+            if log is not None:
+                log(text)
+            if on_event is not None:
+                on_event("line", {"text": text})
+
+    noise_reader = threading.Thread(target=drain_noise, name="bedrock-log", daemon=True)
+    noise_reader.start()
     try:
         assert process.stdout is not None
         for line in process.stdout:
@@ -291,13 +382,11 @@ def probe(command_name: str, *args: str, timeout: float = PROBE_TIMEOUT,
                 on_event(kind, payload)
         process.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
-        process.kill()
+        asking.stop()
         raise ProbeError(f"BedrockOnLinux did not answer within {int(timeout)} seconds.") from None
     finally:
-        if process.stderr is not None:
-            noise = process.stderr.read() or ""
-        if noise and log is not None:
-            log(noise)
+        noise_reader.join(timeout=2)
+    noise = "\n".join(tail)
     if asking.cancelled:
         raise Cancelled()
     if failure:
@@ -324,11 +413,131 @@ UNKNOWN: dict = {"bol_version": "", "data": "", "signed_in": False, "gamertag": 
                  "mc_version": "", "store_signed_in": False, "pending": []}
 
 
-def status() -> dict:
-    """Everything the game's page needs, in one question."""
+# ── what BedrockOnLinux writes down, read directly ───────────────────────────
+# Every one of these files is BedrockOnLinux's, under the folder Playrax gives
+# it as ``BOL_HOME``, and every one of them is small. Reading them here is not
+# a shortcut around the probe: it is what makes selecting this game in the
+# library as quick as selecting any other one.
+#
+# Asking the probe cost a quarter of a second each time, and Playrax asks
+# several times whenever the game is drawn – whether it is installed, what its
+# status line says, which mode the Play button is in, whether a gate is in the
+# way. That was a second of a frozen window every time the game was clicked,
+# and the answer was four small JSON files all along.
+#
+# The probe is still the authority: :func:`confirm` asks it in the background
+# and its answer is merged over this one, so if BedrockOnLinux ever keeps these
+# things somewhere else, the page corrects itself rather than lying.
+#: Where each of them sits under BedrockOnLinux's data folder. Kept as parts
+#: and joined when they are read, not resolved once at import: ``BOL_HOME`` is
+#: what Playrax hands BedrockOnLinux, and a path frozen at import time is a
+#: path that stops following it.
+MSA_TOKEN_FILE = ("msa", "token.json")
+BOL_SETTINGS = ("settings.json",)
+PREAUTH_DEVICE = ("winegdk-preauth", "device.json")
+XODUS_KEYRING = ("xodus-home", ".xodus-keyring.ron")
+
+#: What the keyring holds once a *person* has signed in, as opposed to the
+#: device credentials every xodus-cli command provisions for itself.
+STORE_USER_TOKENS = b"user-tokens"
+
+NO_BUILD = ("No Minecraft build is installed yet. Pick one in this game's Properties.")
+NO_ACCOUNT = ("No Microsoft account is linked yet. Sign in from this game's Properties.")
+
+
+def bol_path(*parts: str) -> Path:
+    return BOL_HOME.joinpath(*parts)
+
+
+def _json(*parts: str) -> dict:
+    data = read_json(bol_path(*parts), {})
+    return data if isinstance(data, dict) else {}
+
+
+def signed_in_locally() -> bool:
+    """Whether BedrockOnLinux holds a refresh token for the in-game account."""
+    return bool(_json(*MSA_TOKEN_FILE).get("refresh_token"))
+
+
+def store_signed_in_locally() -> bool:
+    """Whether xodus holds a *user* session, which is what a download needs."""
+    try:
+        return STORE_USER_TOKENS in bol_path(*XODUS_KEYRING).read_bytes()
+    except OSError:
+        return False
+
+
+def local_status() -> dict:
+    """Everything the library needs, from files alone – no process, no network."""
     if not installed():
         return dict(UNKNOWN)
-    return {**UNKNOWN, **(quiet_probe("state", default={}) or {})}
+    settings = _json(*BOL_SETTINGS)
+    game_dir = str(settings.get("game_dir") or "")
+    playable = bool(game_dir) and (Path(game_dir) / "Minecraft.Windows.exe").exists()
+    account = signed_in_locally()
+    pending = []
+    if not playable:
+        pending.append(NO_BUILD)
+    if not account:
+        pending.append(NO_ACCOUNT)
+    return {**UNKNOWN,
+            "bol_version": version(),
+            "data": str(BOL_HOME),
+            "signed_in": account,
+            "gamertag": str(_json(*PREAUTH_DEVICE).get("xbl_gamertag") or ""),
+            "game_dir": game_dir,
+            "playable": playable,
+            "edition": str(settings.get("mc_edition") or ""),
+            "proton_source": str(settings.get("proton_source") or ""),
+            "mc_version": str(settings.get("mc_version") or "") if playable else "",
+            "store_signed_in": store_signed_in_locally(),
+            "pending": pending}
+
+
+#: The probe's own answer, once it has given one. Merged over the local read so
+#: that anything BedrockOnLinux knows and these files do not still gets through.
+_confirmed: dict = {}
+
+
+def status() -> dict:
+    """Everything the game's page needs. Cheap enough to call on every redraw."""
+    if not installed():
+        return dict(UNKNOWN)
+    return {**local_status(), **_confirmed}
+
+
+def engine_label() -> str:
+    """The Windows engine BedrockOnLinux runs the game with.
+
+    It brings its own – a GDK-Proton build, or a Proton it was pointed at –
+    so Playrax's own runner list knows nothing about it and the name has to
+    come from BedrockOnLinux's settings.
+    """
+    settings = _json(*BOL_SETTINGS)
+    tag = str(settings.get("proton_tag") or settings.get("proton_source") or "")
+    if tag == "winegdk":
+        built = str(settings.get("winegdk_built") or "")
+        detail = built.split(":", 1)[-1] if ":" in built else built
+        return f"GDK-Proton {detail}".strip() if detail else "GDK-Proton"
+    if tag:
+        return tag
+    proton = str(settings.get("proton") or "")
+    return Path(proton).name if proton else ""
+
+
+def confirm() -> dict:
+    """Ask the probe, and remember what it said. For a background thread."""
+    global _confirmed
+    answer = quiet_probe("state", default=None)
+    if isinstance(answer, dict) and answer:
+        _confirmed = answer
+    return status()
+
+
+def forget_confirmation() -> None:
+    """After a sign-in, a sign-out or an install – the old answer is stale."""
+    global _confirmed
+    _confirmed = {}
 
 
 def game_ready() -> bool:
@@ -347,6 +556,86 @@ def play_command() -> tuple[list[str], dict, str]:
     window is never opened.
     """
     return command(["play"])
+
+
+# ── signing in to Microsoft ──────────────────────────────────────────────────
+_page: dict = {}
+
+
+def sign_in_page() -> dict:
+    """Microsoft's sign-in address, and the address the token comes back on.
+
+    Asked of BedrockOnLinux rather than written down here, so the client and
+    the scope are always the ones the rest of it uses. The answer cannot change
+    while Playrax is running, so it is asked for once.
+    """
+    global _page
+    if not _page:
+        answer = probe("sign-in-page")
+        if not answer.get("url") or not answer.get("redirect"):
+            raise ProbeError("BedrockOnLinux did not say where Microsoft's sign-in page is.")
+        _page = answer
+    return dict(_page)
+
+
+def save_token(token: str) -> dict:
+    """Hand a refresh token from the sign-in window to BedrockOnLinux."""
+    if not token:
+        raise ProbeError("The sign-in did not return a token.")
+    answer = probe("save-token", secret=token)
+    forget_confirmation()
+    return answer
+
+
+def install_build(progress: Progress, edition: str = "", build: str = "", *,
+                  force: bool = False) -> dict:
+    """Download a build and prepare it, with the download's own bytes on the bar.
+
+    This is the one piece of work worth watching – several gigabytes from the
+    Microsoft Store – and it used to report nothing at all. BedrockOnLinux's
+    command line takes no progress callback, so the downloader drew its bars on
+    a terminal that was not there; the probe calls ``do_setup`` with one
+    instead, and what it reports arrives here as it happens.
+
+    Pressing Stop has to work at every moment of it, including the long quiet
+    stretches, so the cancel is watched on a thread of its own rather than
+    only between two lines of output.
+    """
+    watching = threading.Event()
+    holder: dict = {}
+
+    def started(asking: Asking) -> None:
+        holder["asking"] = asking
+
+        def watch() -> None:
+            while not watching.wait(0.2):
+                if progress.cancel.is_set():
+                    asking.stop()
+                    return
+
+        threading.Thread(target=watch, name="bedrock-cancel", daemon=True).start()
+
+    def event(kind: str, payload: dict) -> None:
+        if kind == "progress":
+            total = int(payload.get("total") or 0)
+            done = min(int(payload.get("done") or 0), total) if total else 0
+            progress.text(_installing(build), done, total)
+        elif kind == "line":
+            text = str(payload.get("text") or "").strip()
+            if text:
+                progress.line(text)
+
+    # setup_args() leads with the command name, which the probe supplies itself.
+    args = setup_args(edition, build, force=force)[1:]
+    try:
+        return probe("setup", *args, timeout=INSTALL_TIMEOUT, on_event=event,
+                     started=started)
+    finally:
+        watching.set()
+
+
+def _installing(build: str) -> str:
+    return f"Downloading Minecraft {build}" if build else "Downloading Minecraft"
 
 
 def setup_args(edition: str = "", build: str = "", *, force: bool = False) -> list[str]:

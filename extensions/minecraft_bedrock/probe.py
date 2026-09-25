@@ -20,13 +20,15 @@ in the job log.
 
     python3 probe.py state
     python3 probe.py versions release
-    python3 probe.py login
+    python3 probe.py sign-in-page
+    python3 probe.py store-login
 """
 
 from __future__ import annotations
 
 import json
 import os
+import signal
 import sys
 import traceback
 
@@ -182,6 +184,125 @@ def login() -> dict:
     return {"signed_in": True}
 
 
+def sign_in_page() -> dict:
+    """Where Microsoft's own sign-in page is, and what comes back from it.
+
+    The in-game account is an OAuth refresh token, and Microsoft issues one
+    two ways: the device code, where a person types eight characters on
+    another device, and this, where they sign in on Microsoft's page and the
+    token comes back in the address they land on. Every launcher that puts a
+    window up does the second one, and it is the one worth doing.
+
+    None of it is invented here. The client, the scope and the host are
+    BedrockOnLinux's own -- ``oauth20_authorize.srf`` is the sign-in counterpart
+    of the ``oauth20_connect.srf`` its device code uses, and the token that
+    comes back is the same token in the same place, so the rest of
+    BedrockOnLinux neither knows nor cares which way it was obtained.
+    """
+    from urllib.parse import urlencode, urlsplit, urlunsplit
+
+    from bol.config import MSA_CLIENT_ID, MSA_SCOPE, MSA_TOKEN
+
+    parts = urlsplit(MSA_TOKEN)
+
+    def beside(name: str) -> str:
+        """``name`` where the token endpoint lives, whatever host that is."""
+        folder = parts.path.rsplit("/", 1)[0]
+        return urlunsplit((parts.scheme, parts.netloc, f"{folder}/{name}", "", ""))
+
+    redirect = beside("oauth20_desktop.srf")
+    query = urlencode({
+        "client_id": MSA_CLIENT_ID,
+        "redirect_uri": redirect,
+        "scope": MSA_SCOPE,
+        # The refresh token arrives in the fragment of the address, so nothing
+        # has to be exchanged afterwards and no secret is needed to do it.
+        "response_type": "token",
+        # The narrow layout, which is what fits a window this size.
+        "display": "touch",
+    })
+    return {"url": f"{beside('oauth20_authorize.srf')}?{query}", "redirect": redirect,
+            "client_id": MSA_CLIENT_ID}
+
+
+def save_token() -> dict:
+    """Store a refresh token this sign-in obtained, and say whose it is.
+
+    The token is read from standard input, never from the command line, where
+    every process on the machine could read it out of ``/proc``.
+
+    ``msa_save_for_account_epoch`` is what the device code flow uses, and it is
+    used here for the same reason: a sign-out that happened while the window
+    was open has to win, rather than being undone by a token that arrives
+    afterwards.
+    """
+    import time
+
+    from bol.auth import msa_save_for_account_epoch, msa_gamertag
+    from bol.config import DATA
+    from bol.auth import _account_cache_epoch          # noqa: PLC2701 – its own helper
+
+    token = sys.stdin.read().strip()
+    if not token:
+        raise SystemExit("No sign-in token was handed over.")
+    epoch = _account_cache_epoch(DATA / "winegdk-preauth")
+    if not msa_save_for_account_epoch({"refresh_token": token,
+                                       "obtained": int(time.time())}, epoch):
+        raise SystemExit("The sign-in finished after the account was signed out, so it was "
+                         "discarded. Sign in again.")
+    return {"signed_in": True, "gamertag": msa_gamertag() or ""}
+
+
+def setup(args: list) -> dict:
+    """Download a build and prepare everything it needs, saying how far along.
+
+    Run here rather than through BedrockOnLinux's command line for one reason:
+    the command line passes no progress callback, so the Store downloader's own
+    byte counts are drawn as bars on a terminal nobody is watching and Playrax
+    is left with a bar that cannot move. ``do_setup`` takes a ``progress``, and
+    everything it is given goes straight out as an event.
+
+    ``xodus.install`` calls it ``(done, total)`` in bytes, which is exactly what
+    a Playrax job wants.
+    """
+    from bol.games import list_editions
+    from bol.gamesetup import do_setup
+
+    wanted = _option(args, "--mc").strip().lower()
+    version = _option(args, "--version")
+    force = "--force" in args
+
+    # ``do_setup`` takes the edition as the entry the catalogue describes, not
+    # its id – its own command line looks it up the same way before calling.
+    edition = None
+    if wanted:
+        editions = list_editions(True)
+        edition = next((e for e in editions if e["id"] == wanted), None)
+        if edition is None:
+            raise SystemExit(f"There is no Minecraft edition called {wanted!r}. "
+                             f"Try {' or '.join(e['id'] for e in editions)}.")
+
+    def on_progress(done, total):
+        say(event="progress", done=int(done or 0), total=int(total or 0))
+
+    do_setup(mc_edition=edition, mc_version=version or None,
+             force=force, progress=on_progress)
+    from bol.util import load_settings
+    settings = load_settings() or {}
+    return {"game_dir": settings.get("game_dir") or "",
+            "mc_version": settings.get("mc_version") or version or ""}
+
+
+def _option(args: list, name: str) -> str:
+    """The value after ``name``, or ``""`` – argparse would be overkill here."""
+    for index, item in enumerate(args):
+        if item == name and index + 1 < len(args):
+            return str(args[index + 1])
+        if item.startswith(name + "="):
+            return item.split("=", 1)[1]
+    return ""
+
+
 def store_login() -> dict:
     """The second sign-in: the one the Store download itself needs.
 
@@ -190,9 +311,34 @@ def store_login() -> dict:
     Playrax can show it.
     """
     from bol import xodus
+
     if xodus.signed_in():
         return {"already": True}
-    xodus.login(on_line=lambda line: say(event="line", text=str(line).rstrip()))
+
+    def called_off(*_):
+        """Take the window down, then stop – not the other way round.
+
+        The sign-in window is not this process: xodus-cli runs it in a session
+        of its own so that its WebKit children can be closed with it, which is
+        exactly what stops it from being killed alongside this one. Playrax
+        closing its dialog therefore has to reach ``cancel_login``, or the
+        window outlives the launcher's own idea of it and the next attempt is
+        refused because "a sign-in is already open".
+        """
+        try:
+            xodus.cancel_login()
+        finally:
+            os._exit(130)
+
+    for name in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        try:
+            signal.signal(name, called_off)
+        except (OSError, ValueError):
+            pass
+    try:
+        xodus.login(on_line=lambda line: say(event="line", text=str(line).rstrip()))
+    except xodus.LoginCancelled:
+        raise SystemExit("The Microsoft sign-in was cancelled.") from None
     if not xodus.signed_in():
         raise SystemExit("The Microsoft Store sign-in did not finish.")
     return {"signed_in": True}
@@ -207,6 +353,9 @@ COMMANDS = {
     "remove-build": lambda a: remove_build(a[0]),
     "login": lambda a: login(),
     "logout": lambda a: logout(),
+    "sign-in-page": lambda a: sign_in_page(),
+    "save-token": lambda a: save_token(),
+    "setup": lambda a: setup(a),
     "store-login": lambda a: store_login(),
 }
 

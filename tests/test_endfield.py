@@ -277,3 +277,122 @@ def test_the_tally_says_how_fast_and_how_long(endfield):
 @pytest.mark.parametrize("seconds,shown", [(45, "45s"), (600, "10m"), (9000, "2h 30m")])
 def test_time_left_is_readable(endfield, seconds, shown):
     assert endfield._remaining(seconds) == shown
+
+
+# ── mods, and the anti-cheat that used to end the session ────────────────────
+# Endfield ships Anti-Cheat Expert, and ACE audits the folder its executable is
+# in. A loader left there is found and the session ends part-way through, which
+# is what "works, then crashes" was. XXMI does not put it there either – its
+# Endfield package runs in Inject mode – so neither does Playrax.
+@pytest.fixture
+def installed(endfield, tmp_path, monkeypatch):
+    """Endfield, a dwProton and a mod loader, all in a throwaway folder."""
+    base = tmp_path / "endfield"
+    game = base / "game"
+    game.mkdir(parents=True)
+    (game / endfield.GAME_EXE).write_bytes(b"MZ the game")
+    (game / "Endfield_Data").mkdir()
+    proton = base / "proton" / "dwproton-x"
+    proton.mkdir(parents=True)
+    (proton / "proton").write_text("#!/bin/sh\n")
+    prefix = tmp_path / "prefix"
+    (prefix / "pfx").mkdir(parents=True)
+    for name in ("user.reg", "system.reg"):
+        (prefix / "pfx" / name).write_text("WINE REGISTRY Version 2\n")
+    for name, value in (("BASE", base), ("GAME_DIR", game), ("MIGOTO_DIR", base / "migoto"),
+                        ("PROTON_DIR", base / "proton"), ("PREFIX", prefix),
+                        ("SETTINGS_FILE", base / "settings.json")):
+        monkeypatch.setattr(endfield, name, value)
+    monkeypatch.setattr(endfield, "is_installed", lambda: True)
+    monkeypatch.setattr(endfield, "installed_proton", lambda: proton)
+
+    # A mod loader that is "ready", without going anywhere near GitHub.
+    # ``endfield.migoto`` is the library extension; its own modules are where
+    # the pieces a test pokes at live.
+    lib = endfield.migoto.migoto
+    mods = endfield.loader()
+    mods.libs_dir.mkdir(parents=True, exist_ok=True)
+    for name in lib.LIB_FILES:
+        (mods.libs_dir / name).write_bytes(b"MZ " + name.encode())
+    mods.importer_dir.mkdir(parents=True, exist_ok=True)
+    (mods.importer_dir / "d3dx.ini").write_text(
+        "[Loader]\n;target = x\nloader = XXMI Launcher.exe\nrequire_admin = true\n"
+        "\n[Rendering]\ntexture_hash = 1\n\n[Logging]\ncalls = 1\n")
+    (mods.importer_dir / "Core").mkdir(exist_ok=True)
+    (mods.importer_dir / "Core" / "main.ini").write_text("; core")
+    (mods.importer_dir / "ShaderFixes").mkdir(exist_ok=True)
+    monkeypatch.setattr(lib, "screen_size", lambda: (2560, 1440))
+    # Nothing here is locked, so nothing may reach for chattr – that is a
+    # password prompt in the middle of pressing Play.
+    monkeypatch.setattr(lib, "is_immutable", lambda _p: False)
+    monkeypatch.setattr(lib, "set_immutable",
+                        lambda *a, **k: pytest.fail("Endfield must never ask for root"))
+    return endfield, game, mods
+
+
+def _left_in(game) -> list[str]:
+    """What is in the game's folder – which must only ever be its own files."""
+    return sorted(p.name for p in game.iterdir())
+
+
+def test_the_mod_loader_is_kept_out_of_endfields_own_folder(installed):
+    """ACE audits the game's folder, so nothing of ours may be in it."""
+    ext, game, mods = installed
+    ext.save_settings({**ext.settings(), "use_xxmi": True})
+    cmd, env, cwd = ext.launch_command()
+
+    assert _left_in(game) == sorted(["Endfield_Data", ext.GAME_EXE])
+    assert Path(cwd) == mods.loader_dir
+    assert (mods.loader_dir / "d3d11.dll").is_file()
+
+
+def test_the_game_still_starts_from_its_own_executable(installed):
+    """Only the working directory moves; Unity finds its data beside the exe."""
+    ext, game, mods = installed
+    ext.save_settings({**ext.settings(), "use_xxmi": True})
+    cmd, _env, cwd = ext.launch_command()
+
+    assert cmd[-2:] == [str(game / ext.GAME_EXE), "-force-d3d11"]
+    assert Path(cwd) != game
+
+
+def test_the_ini_beside_the_loader_names_endfield_as_the_target(installed):
+    ext, _game, mods = installed
+    ext.save_settings({**ext.settings(), "use_xxmi": True})
+    ext.launch_command()
+    ini = (mods.loader_dir / "d3dx.ini").read_text()
+    assert f"target = {ext.GAME_EXE}" in ini
+    assert ";require_admin" in ini
+
+
+def test_the_prefix_is_told_to_look_in_the_working_directory_first(installed):
+    """Otherwise the game loads DXVK's d3d11 out of system32 and never ours."""
+    ext, _game, mods = installed
+    ext.save_settings({**ext.settings(), "use_xxmi": True})
+    ext.launch_command()
+    lib = ext.migoto.migoto
+    values = ext.migoto.winereg.values(ext.PREFIX / "pfx", lib.SESSION_MANAGER,
+                                       registry="system.reg")
+    assert values == {lib.SAFE_DLL_SEARCH: "dword:00000000"}
+
+
+def test_turning_mods_off_runs_from_the_game_folder_and_leaves_it_clean(installed):
+    ext, game, _mods = installed
+    ext.save_settings({**ext.settings(), "use_xxmi": False})
+    _cmd, _env, cwd = ext.launch_command()
+    assert Path(cwd) == game
+    assert _left_in(game) == sorted(["Endfield_Data", ext.GAME_EXE])
+
+
+def test_a_loader_an_older_playrax_left_beside_the_game_is_cleared_away(installed):
+    """The placement that got the game killed has to be undone, not added to."""
+    ext, game, mods = installed
+    lib = ext.migoto.migoto
+    for name in lib.LIB_FILES:                      # what an older Playrax deployed
+        (game / name).write_bytes((mods.libs_dir / name).read_bytes())
+    for name in ("d3dx.ini", "d3d11_log.txt"):      # and what 3dmigoto wrote there
+        (game / name).write_text("; left over")
+    (game / "Core").mkdir()
+    ext.save_settings({**ext.settings(), "use_xxmi": True})
+    ext.launch_command()
+    assert _left_in(game) == sorted(["Endfield_Data", ext.GAME_EXE])
