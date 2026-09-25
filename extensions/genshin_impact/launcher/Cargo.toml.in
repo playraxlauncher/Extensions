@@ -1,0 +1,19 @@
+[package]
+name = "playrax-genshin"
+version = "2.0.0"
+edition = "2021"
+
+[[bin]]
+name = "playrax-genshin"
+path = "src/main.rs"
+
+[dependencies]
+anime-launcher-sdk = { path = "../anime-launcher-sdk", features = ["genshin", "config", "game", "states", "sessions", "components", "fps-unlocker", "environment-emulation"] }
+__CORE_DEP__
+anyhow = "1"
+serde_json = "1"
+reqwest = { version = "0.12", features = ["blocking", "json"] }
+
+[profile.release]
+opt-level = 2
+strip = true

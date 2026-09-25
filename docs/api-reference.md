@@ -1,0 +1,233 @@
+# The `api` object
+
+Everything an extension can do hangs off the one object it is handed. In a
+class that is `self.api`; in a `setup(api)` function it is the argument.
+
+```python
+api.id  api.name  api.version  api.manifest      what this extension is
+api.dir                                          its folder, with its assets
+api.data_dir                                     somewhere to keep things
+api.log                                          a logger named after it
+api.tr(key, **kwargs)                            translations
+api.settings                                     Playrax's settings
+api.paths                                        every folder Playrax uses
+api.app  api.window                              the live objects — an escape hatch
+```
+
+`api.app` and `api.window` are the launcher itself. They are there for the
+thing nobody thought of, they are not a stable interface, and an extension
+that reaches for them is on its own when they change. Everything below is.
+
+---
+
+## `api.games` — putting games in the library
+
+| | |
+|---|---|
+| `provide(fn, *, id="", order=0)` | Register a source of games. `fn()` returns a list of game specs. Called on every refresh, so keep it cheap. |
+| `changed()` | The games are not what they were — rebuild the library. |
+| `updated(game)` | One game has moved on. Redraws its row, and its page if it is open, from whatever `state`, `gate` and `status` now answer. |
+| `mine()` | This extension's games, as they are in the library now. |
+| `find(key)` | One of them, by the `key` it was given. |
+
+### A game spec
+
+```python
+{
+  "key": "unique-within-this-extension",
+  "name": "My Game",
+  "platform": "linux",                       # or "windows"
+  "metadata": {"description": …, "genres": [...], "developers": [...],
+               "release_year": 2024},
+  "images": {"hero": path, "logo": path, "icon": path, "cover": path,
+             "logo_anchor_x": .5, "logo_anchor_y": .45, "logo_scale": .42},
+  "launch": callable(game),                  # the Play button
+  "status": callable(game) -> str,           # the small line under it
+  "tabs": [(title, factory(game, parent))],
+  "properties": [(title, factory(game, parent))],
+  "actions": [(label, callable(game))],
+  "size_path": "/where/it/is",               # for the size shown on its page
+
+  # a game that has to be fetched, updated or agreed to first
+  "state":   callable(game) -> "ready" | "missing" | "update",
+  "install": callable(game),
+  "update":  callable(game),
+  "gate":    callable(game) -> (label, callable(game)) | None,
+}
+```
+
+`install`, `update` and `gate` normally hand their work to `api.jobs.start`,
+so the download runs in the background with its progress on the game's page.
+
+---
+
+## `api.library` — reading the library
+
+| | |
+|---|---|
+| `all()` / `get(id)` / `find(name)` / `search(text)` | Every game, whoever provided it. |
+| `visible()` | What the panel is showing, search and filters applied. |
+| `selected()` | The game on screen. |
+| `refresh()` | Rebuild it now. |
+| `is_favorite(g)` / `set_favorite(g, v)` | |
+| `is_hidden(g)` / `set_hidden(g, v)` | |
+| `collections()` / `collections_of(g)` / `set_in_collection(g, name, v)` | |
+| `playtime(g)` | Seconds, as far as Playrax knows. |
+| `last_played(g)` | A timestamp. |
+| `filter(LibraryFilter(...))` | Another way to narrow the library, beside Playrax's own. |
+
+---
+
+## `api.ui` — the interface
+
+### Contributing
+
+| | |
+|---|---|
+| `toolbar_button(icon, tooltip, cb, *, id, order, menu)` | Beside the search box. |
+| `game_action(label, cb, *, predicate, icon, id, order)` | In a game's right-click menu. |
+| `game_tab(title, factory, *, predicate, id, order)` | A tab on a game's page — **any** game. |
+| `game_page(title, factory, *, predicate, icon, id, order)` | A page in a game's Properties. |
+| `settings_page(title, factory, *, icon, id, order)` | A page in Settings. |
+| `sidebar_item(title, factory, *, icon, id, order, badge)` | A whole screen, reached from the main window. |
+
+Factories are `(parent) -> QWidget`, or `(game, parent) -> QWidget` where a
+game is in play, and are called the first time the page is opened.
+
+### Talking to the person
+
+`notify(title, message)` · `toast(text, kind)` · `alert(title, text, kind=)` ·
+`confirm(title, text)` · `ask_text(...)` · `ask_file(...)` · `ask_folder(...)` ·
+`ask_choice(...)` · `open_url(url)` · `open_path(path)`
+
+### Moving about
+
+`select_game(game)` · `show_page(item_id)` · `open_settings(page=None)`
+
+### Looks
+
+`theme` (the colours in use — read at paint time, never keep) ·
+`icon(name, size, color)` · `widgets()`
+
+---
+
+## `api.events` — what Playrax says, and what you can say back
+
+```python
+api.events.on(event, callback, *, priority=0, once=False)   # also a decorator
+api.events.once(event, callback)
+api.events.off(event, callback=None)
+api.events.emit("my_ext.thing_happened", …)                 # your own
+api.events.names()                                          # all of them
+```
+
+Lower priority runs first, so `priority=-100` gets the first word.
+
+| Event | Handler gets | |
+|---|---|---|
+| `app_started` | — | the window is up and the library has loaded once |
+| `app_quit` | — | |
+| `library_loading` / `library_loaded` | `(games)` | |
+| `game_selected` | `(game \| None)` | |
+| `game_added` / `game_removed` | `(game)` | |
+| `game_updated` | `(game, what)` | `artwork`, `metadata` or `state` |
+| **`pre_launch`** | `(game)` | **veto** — return `False` to stop it |
+| **`launch_plan`** | `(plan, game)` | **filter** — change the command, env or cwd |
+| `game_started` | `(game)` | |
+| **`game_stopping`** | `(game)` | **veto** |
+| `game_stopped` | `(game, code, seconds)` | |
+| `launch_failed` | `(game, message)` | |
+| `game_installing` / `game_installed` / `game_uninstalled` | `(game)` | |
+| `job_started` / `job_finished` | `(key, …)` | |
+| **`game_metadata`** | `(metadata, game)` | **filter** |
+| **`game_artwork`** | `(images, game)` | **filter** |
+| `settings_changed` | `(values, changed)` | |
+| `theme_changed` | `(theme)` | |
+| `language_changed` | `(code)` | |
+| `extension_loaded` / `extension_unloaded` | | |
+| `window_shown` / `window_hidden` | — | |
+
+A `LaunchPlan` has `cmd`, `env`, `cwd`, `in_terminal`, `track_playtime`, and
+`wrap(*prefix)` / `set_env(**values)` for the two things you usually want.
+
+---
+
+## `api.jobs` — background work
+
+| | |
+|---|---|
+| `start(game, title, steps, *, on_success, on_error)` | Progress replaces the game's Play button. `False` if it is already busy. |
+| `start_task(key, title, steps, …)` | The same, for work that is not about a game. |
+| `state(game)` / `running(game)` / `cancel(game)` / `output(game)` | |
+| `run_async(fn, *args, on_done=, on_error=)` | Off the interface thread; callbacks come back on it. |
+
+A `Step(title, run)` gets a `Progress`: `progress.text(what, done, total)`,
+`progress.line(text)` for the log, and it raises if the person cancels — so
+you do not have to check.
+
+---
+
+## `api.process` — starting and stopping things
+
+`launch(game, cmd, env=None, cwd=None, *, in_terminal=False, track_playtime=True,
+output_filter=None)` · `is_running(game)` · `running()` · `stop(game)` ·
+`preparing(game, text)` · `failed(game, message)` · `run_detached(cmd, env)`
+
+Anything launched this way is tracked, timed, logged and stoppable like any
+other game, and goes through the `launch_plan` filter first.
+
+---
+
+## `api.storage` and `api.config`
+
+```python
+api.storage.dir  api.storage.cache_dir  api.storage.path(*parts)
+api.storage.load(name, default)   api.storage.save(name, data)
+api.storage.store(name)           # a JsonStore, for something edited often
+api.storage.read_text / write_text / clear
+```
+
+```python
+api.config.declare([...])   api.config.schema()   api.config.defaults()
+api.config.get(key, default)   api.config.set(key, value)   api.config.update({...})
+api.config.all()   api.config.reset()   api.config.on_change(cb)
+api.config[key]                 # and api.config[key] = value
+```
+
+`api.config` is the extension's settings, with a Settings page built from
+them. `api.settings` is Playrax's own.
+
+---
+
+## The rest
+
+| | |
+|---|---|
+| `api.net` | `download(url, dest, progress, sha256=)` · `get_json(url)` · `unpack(archive, dest, progress)` · `run(cmd, progress)` |
+| `api.themes` | `add(ThemeDef(...))` · `add_folder(path)` · `apply(key)` |
+| `api.metadata` | `provide(fn)` — `fn(game)` returns a dict or `None` |
+| `api.artwork` | `provide(fn, kinds=(...))` — `fn(game, kind)` returns a URL, a path or `None` |
+| `api.runners` | `provide(fn)` · `all()` · `default()` · `resolve(id)` |
+| `api.commands` | `add(id, title, cb, *, shortcut=, when=)` · `run(id)` · `all()` |
+| `api.protocol` | `handle(name, cb)` — `playrax://<name>/…` |
+| `api.i18n` | `add_folder(path)` · `tr(key)` · `language` |
+| `api.extensions` | `require(id)` · `optional(id)` · `get(id)` · `all()` · `installed(id)` · `loaded(id)` |
+
+Extension metadata and artwork providers are asked **before** Playrax's own
+sources, so an extension that knows a game properly beats a guess made from
+the title.
+
+---
+
+## The modules
+
+```python
+from playrax.api import Extension, require, tr, paths, run_async, read_json, write_json
+from playrax.api.types import GameProvider, ToolbarButton, ThemeDef, LibraryFilter, …
+from playrax.api.run import Step, Progress, download, unpack, run, GameSpec, InstalledGame, …
+from playrax.api.ui import Card, ToggleRow, button, label, theme, icon, …
+from playrax.api.game import GameController, FlatpakGameController, WindowsInstallerGameController
+```
+
+`playrax.api.events()` and `playrax.api.points()` list every event and every
+extension point at runtime, which is the version that cannot go stale.

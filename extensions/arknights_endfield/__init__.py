@@ -1,0 +1,112 @@
+"""Arknights: Endfield for Playrax."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from playrax.api import Extension
+from playrax.api import require
+from playrax.api.run import GameSpec, Step
+from playrax.api import tr
+from playrax.api.game import Ask, GameController
+
+from . import game as G
+
+# The Mods tab, from the 3dmigoto library this extension requires.
+ModsPage = require("migoto_mods").ModsPage
+
+HERE = Path(__file__).resolve().parent
+
+
+class Game(GameController):
+    ext_id = "arknights_endfield"
+    folder = HERE
+    requires = ("7z",)
+    legacy_names = ("Arknights: Endfield",)
+    homepage = "https://endfield.gryphline.com/"
+    install_note = ("Playrax downloads the game from Gryphline's own servers and a dwProton build "
+                    "to run it with. It is a large download. XXMI, the mod loader, is set up "
+                    "alongside it; the Mods tab turns it off.")
+    spec = GameSpec(
+        key="arknights_endfield", name="Arknights: Endfield",
+        # https://endfield.gryphline.com/en-us
+        description=('Arknights: Endfield is a real-time 3D RPG with strategic elements published by GRYPHLINE.'),
+        genres=("Action RPG", "Strategy", "Gacha"),
+        developers=("Hypergryph",), publishers=("Gryphline",),
+        game_modes=("Single player",), themes=("Sci-fi", "Anime"),
+        perspectives=("Third person",), release_year=2026)
+
+    def installed(self) -> bool:
+        return G.is_installed()
+
+    def status_text(self) -> str:
+        from playrax.api import tr
+        if not self.installed():
+            return tr("gameext_not_installed")
+        version = G.settings().get("installed_version")
+        return f"Version {version}" if version else ""
+
+    def install_steps(self, ask: Ask) -> list[Step]:
+        cfg = G.settings()
+        steps = [Step("Getting dwProton", lambda p: G.install_proton(p)),
+                 Step("Downloading the game", lambda p: G.download_game(p))]
+        if cfg.get("use_xxmi", True):
+            steps.append(Step("Setting up XXMI (mods)", lambda p: G.install_xxmi(p)))
+        return steps
+
+    def update_waiting(self) -> bool:
+        return self.installed() and G.xxmi_update_waiting()
+
+    def update_steps(self) -> list[Step]:
+        return [Step("Updating XXMI (mods)", lambda p: G.install_xxmi(p))]
+
+    def repair_steps(self, ask: Ask) -> list[Step]:
+        return [Step("Getting dwProton", lambda p: G.install_proton(p)),
+                Step("Checking and repairing the game files", lambda p: G.download_game(p, repair=True))]
+
+    def launch_spec(self):
+        return G.launch_command()
+
+    # ── mods (3dmigoto, through the migoto_mods extension) ──
+    def mod_loader(self):
+        return G.loader()
+
+    def mods_enabled(self) -> bool:
+        return G.xxmi_ready() and bool(G.settings().get("use_xxmi", True))
+
+    def set_mods_enabled(self, on: bool) -> None:
+        cfg = G.settings()
+        cfg["use_xxmi"] = bool(on)
+        G.save_settings(cfg)
+
+    def install_mods(self) -> bool:
+        if not self.installed():
+            return False                    # the loader is what starts the game
+        return self.start("Setting up XXMI", [Step("Installing XXMI", lambda p: G.install_xxmi(p))])
+
+    def tabs(self):
+        return [(tr("mods_tab"), lambda game, parent: ModsPage(self, parent))]
+
+    def uninstall(self) -> None:
+        import shutil
+        shutil.rmtree(G.PREFIX, ignore_errors=True)
+        shutil.rmtree(G.BASE, ignore_errors=True)
+
+
+class ArknightsEndfield(Extension):
+    """Arknights Endfield – one game, and the Playrax pieces that carry it."""
+
+    current: "ArknightsEndfield | None" = None
+
+    def activate(self) -> None:
+        self.game = Game(folder=self.dir)
+        self.game.setup(self.api)
+        type(self).current = self
+
+    def deactivate(self) -> None:
+        type(self).current = None
+
+
+def controller() -> Game | None:
+    """The running controller – for a test, or for another extension."""
+    return ArknightsEndfield.current.game if ArknightsEndfield.current is not None else None

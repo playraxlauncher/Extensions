@@ -1,0 +1,19 @@
+[package]
+name = "playrax-zzz"
+version = "2.0.0"
+edition = "2021"
+
+[[bin]]
+name = "playrax-zzz"
+path = "src/main.rs"
+
+[dependencies]
+anime-launcher-sdk = { path = "../anime-launcher-sdk", features = ["zzz", "config", "game", "states", "sessions", "components", "environment-emulation", "sandbox"] }
+__CORE_DEP__
+anyhow = "1"
+serde_json = "1"
+reqwest = { version = "0.12", features = ["blocking", "json"] }
+
+[profile.release]
+opt-level = 2
+strip = true

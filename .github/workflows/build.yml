@@ -1,0 +1,47 @@
+name: Build the extension index
+
+# index.json and dist/*.zip are generated from extensions/. Rebuilding them by
+# hand and forgetting is the one way this source goes stale, so CI does it.
+
+on:
+  push:
+    branches: [main]
+    paths: ["extensions/**", "tools/build_index.py"]
+  pull_request:
+    paths: ["extensions/**", "tools/build_index.py"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check every manifest
+        run: python3 tools/check_extensions.py
+
+      - name: Build index.json and the archives
+        run: python3 tools/build_index.py
+
+      - name: Say what changed
+        run: git --no-pager diff --stat
+
+      - name: Commit the result
+        if: github.event_name == 'push'
+        run: |
+          if [ -z "$(git status --porcelain index.json dist)" ]; then
+            echo "Nothing to commit – the index was already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.json dist
+          git commit -m "Rebuild index.json and the extension archives"
+          git push

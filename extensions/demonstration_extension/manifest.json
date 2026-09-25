@@ -1,0 +1,26 @@
+{
+  "id": "demonstration_extension",
+  "name": "Demonstration Extension",
+  "version": "3.0.0",
+  "api": 3,
+  "kind": "other",
+  "description": "A commented example that uses every part of the extension API. Enable it to see what extensions can do, or copy it as a starting point for your own.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Example",
+    "Reference"
+  ],
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.1",
+  "capabilities": [
+    "ui",
+    "library",
+    "process"
+  ],
+  "default_enabled": false
+}

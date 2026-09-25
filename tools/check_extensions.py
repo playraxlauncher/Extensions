@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Check every extension before it reaches anybody.
+
+Run on its own, or by CI before the index is built. It reads the manifests and
+the code without importing either, so it works without Playrax installed:
+
+    python3 tools/check_extensions.py
+
+What it refuses:
+
+* a manifest that is not valid JSON, or is missing a name, version or api
+* an id that does not match its folder
+* an old API version
+* a requirement on an extension that is not here
+* a declared icon, banner or entry point that is not in the folder
+* an import of the launcher's internals instead of ``playrax.api``
+
+The last one is the one that matters. An extension that reaches into
+``playrax.ui`` or ``playrax.core`` works until the launcher is next tidied up,
+and then it does not – which is exactly the thing the public API exists to
+prevent.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+EXTENSIONS = REPO / "extensions"
+
+API_VERSION = 3
+KINDS = {"game", "library", "tool", "theme", "metadata", "artwork", "runner", "source", "other"}
+ID_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{1,63}$")
+PRIVATE_IMPORT = re.compile(r"\bfrom\s+playrax\.(core|ui|gameext)\b|\bimport\s+playrax\.(core|ui)\b")
+
+
+def check(folder: Path, known: set[str]) -> list[str]:
+    problems = []
+    path = folder / "manifest.json"
+    if not path.is_file():
+        return [f"{folder.name}: no manifest.json"]
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        return [f"{folder.name}: manifest.json is not valid JSON – {exc}"]
+
+    ext_id = manifest.get("id")
+    if not ext_id or not ID_RE.match(str(ext_id)):
+        problems.append(f"{folder.name}: {ext_id!r} is not a usable id")
+    elif ext_id != folder.name:
+        problems.append(f"{folder.name}: the manifest says id {ext_id!r}")
+    for key in ("name", "version"):
+        if not manifest.get(key):
+            problems.append(f"{folder.name}: no {key}")
+    if int(manifest.get("api") or 0) != API_VERSION:
+        problems.append(f"{folder.name}: api is {manifest.get('api')!r}, not {API_VERSION}")
+    if manifest.get("kind") and manifest["kind"] not in KINDS:
+        problems.append(f"{folder.name}: kind {manifest['kind']!r} is not one of {sorted(KINDS)}")
+
+    for req in manifest.get("requires") or []:
+        req_id = req.get("id") if isinstance(req, dict) else req
+        if req_id not in known:
+            problems.append(f"{folder.name}: requires {req_id!r}, which is not in this source")
+
+    for key in ("icon", "banner"):
+        rel = manifest.get(key)
+        if rel and not (folder / rel).is_file():
+            problems.append(f"{folder.name}: {key} points at {rel}, which is not there")
+
+    entry = str(manifest.get("entry") or "__init__.py").split(":", 1)[0]
+    is_library = manifest.get("kind") == "library"
+    if not (folder / entry).is_file() and not is_library:
+        problems.append(f"{folder.name}: the entry point {entry} is not there")
+
+    for source in sorted(folder.rglob("*.py")):
+        if "__pycache__" in source.parts:
+            continue
+        for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+            if PRIVATE_IMPORT.search(line):
+                rel = source.relative_to(REPO)
+                problems.append(f"{rel}:{number}: imports the launcher's internals – "
+                                f"use playrax.api instead\n      {line.strip()}")
+    return problems
+
+
+def main() -> int:
+    folders = [f for f in sorted(EXTENSIONS.iterdir()) if f.is_dir()]
+    known = {f.name for f in folders}
+    problems = []
+    for folder in folders:
+        found = check(folder, known)
+        print(f"  {'✗' if found else '✓'} {folder.name}")
+        problems += found
+    if problems:
+        print("\n" + "\n".join(f"  {p}" for p in problems))
+        print(f"\n{len(problems)} problem(s).")
+        return 1
+    print(f"\n{len(folders)} extensions, all in order.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

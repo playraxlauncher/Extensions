@@ -1,0 +1,25 @@
+{
+  "id": "game_roulette",
+  "name": "Game Roulette",
+  "version": "3.0.0",
+  "api": 3,
+  "kind": "tool",
+  "description": "Can't decide what to play? A dice button in the toolbar picks a random game from the current list – optionally favouring games you've barely touched.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Library",
+    "Quality of life"
+  ],
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.1",
+  "capabilities": [
+    "ui",
+    "library"
+  ],
+  "default_enabled": true
+}

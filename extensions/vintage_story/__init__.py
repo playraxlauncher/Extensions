@@ -1,0 +1,173 @@
+"""Vintage Story for Playrax (replaces the old standalone VSLauncher).
+
+Game versions are downloaded once (official CDN, MD5-checked) and shared;
+every instance gets its own ``--dataPath`` with worlds, mods and settings.
+"""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+
+from PySide6.QtCore import QObject, Signal
+
+from playrax.api import Extension, run_async
+from playrax.api import run as gamekit
+from playrax.api.run import LaunchError
+
+from . import core as C
+
+log = logging.getLogger("playrax.ext.vintage_story")
+ASSETS = Path(__file__).resolve().parent / "assets"
+MAIN_KEY = "vintage_story"
+GAME_NAME = "Vintage Story"
+
+
+class Controller(QObject):
+    changed = Signal()
+
+    def __init__(self, api):
+        super().__init__()
+        self.api = api
+        self.settings: dict = {"autoDownloadDotnet": True, **(api.load_json("settings.json", {}) or {})}
+        self._session: tuple[str, str] | None = None     # (game id, instance id)
+
+    def set_setting(self, key, value) -> None:
+        self.settings[key] = value
+        self.api.save_json("settings.json", self.settings)
+
+    def folders(self) -> C.Folders:
+        return C.folders(self.settings)
+
+    def instances(self) -> list[C.Instance]:
+        return C.list_instances(self.folders())
+
+    def selected(self) -> C.Instance | None:
+        items = self.instances()
+        found = next((i for i in items if i.id == self.settings.get("selected")), None)
+        return found or max(items, key=lambda i: i.last_played, default=None)
+
+    def select(self, inst: C.Instance) -> None:
+        if self.settings.get("selected") != inst.id:
+            self.set_setting("selected", inst.id)
+            self.changed.emit()
+
+    def running_instance(self) -> str | None:
+        if self._session and self.api.app.processes.is_running(self._session[0]):
+            return self._session[1]
+        return None
+
+    # windows
+    def open_new(self) -> None:
+        from .ui import NewInstanceDialog
+        NewInstanceDialog(self, self.api.main_window).exec()
+
+    def open_editor(self, inst: C.Instance) -> None:
+        from .ui import InstanceDialog
+        InstanceDialog(self, inst, self.api.main_window).exec()
+        self.changed.emit()
+
+    def open_mods(self, inst: C.Instance | None, parent=None) -> None:
+        if inst is None:
+            self.open_new()
+            return
+        from .ui import ModBrowser
+        ModBrowser(self, inst, parent or self.api.main_window).exec()
+        self.changed.emit()
+
+    # launching
+    def launch(self, game) -> None:
+        inst = self.selected()
+        if inst is None:
+            self.open_new()
+            return
+        if self.api.app.processes.preparing_text(game.id) is not None:
+            return
+        self.api.set_preparing(game, f"Preparing {inst.name}…")
+
+        def report(text, done, total):
+            pct = f" {done * 100 // total}%" if total else ""
+            self.api.set_preparing(game, f"{text}{pct}")
+
+        def done(result):
+            cmd, env, cwd = result
+            try:
+                self.api.launch_process(game, cmd, env, cwd)
+            except LaunchError as exc:
+                self.api.launch_failed(game, str(exc))
+                return
+            self._session = (game.id, inst.id)
+            self.changed.emit()
+
+        def failed(exc):
+            if isinstance(exc, C.Cancelled):
+                self.api.set_preparing(game, None)
+            else:
+                self.api.launch_failed(game, f"Vintage Story could not be started:\n{exc}")
+
+        run_async(C.prepare, self.folders(), inst, dict(self.settings), C.Progress(report),
+                  on_done=done, on_error=failed)
+
+    def on_game_stopped(self, game, code, seconds) -> None:
+        if self._session and self._session[0] == game.id:
+            inst_id = self._session[1]
+            self._session = None
+            inst = next((i for i in self.instances() if i.id == inst_id), None)
+            if inst is not None:
+                inst.record_session(seconds)
+            self.changed.emit()
+
+    def status(self, game) -> str:
+        running = self.running_instance()
+        inst = self.selected()
+        if running:
+            return f"Playing {running}"
+        return f"Instance: {inst.name} ({inst.version})" if inst else "No instance yet – Play creates one"
+
+    def games(self) -> list[dict]:
+        from .ui import InstancesTab
+        return [{
+            "key": MAIN_KEY, "name": GAME_NAME, "platform": "linux",
+            "metadata": {
+                # https://www.vintagestory.at/
+                "description": "Vintage Story is an uncompromising wilderness survival sandbox game inspired by "
+                               "eldritch horror themes. Find yourself in a ruined world reclaimed by nature and "
+                               "permeated by unnerving temporal disturbances. Relive the advent of human "
+                               "civilization, or take your own path.",
+                "genres": ["Survival", "Sandbox", "Crafting"], "developers": ["Anego Studios"],
+                "publishers": ["Anego Studios"], "game_modes": ["Single player", "Multiplayer"],
+                "player_perspectives": ["First person", "Third person"], "themes": ["Open world", "Survival"],
+                "release_year": 2016,
+            },
+            "images": gamekit.images(ASSETS, (0.5, 0.42, 0.40)),
+            "launch": self.launch,
+            "tabs": [("Instances", lambda game, parent: InstancesTab(self, game, parent))],
+            "default_tab": 1, "status": self.status, "size_path": str(self.folders().root),
+            "actions": [("New Vintage Story instance…", lambda g: self.open_new())],
+        }]
+
+
+class VintageStory(Extension):
+    """Vintage Story – instances, mods and launching."""
+
+    current: "VintageStory | None" = None
+
+    def activate(self) -> None:
+        self.controller = Controller(self.api)
+        type(self).current = self
+        self.api.games.provide(self.controller.games, id="vintage_story")
+        self.api.events.on("game_stopped", self.controller.on_game_stopped)
+        self.api.ui.settings_page("Vintage Story", self._settings_page)
+
+    def deactivate(self) -> None:
+        type(self).current = None
+        self.controller = None
+
+    def _settings_page(self, parent):
+        from .ui import SettingsPage
+        return SettingsPage(self.controller, parent)
+
+
+def controller() -> "Controller | None":
+    """The running controller – for the extension's own pages, and for tests."""
+    return VintageStory.current.controller if VintageStory.current is not None else None

@@ -1,0 +1,26 @@
+{
+  "id": "migoto_mods",
+  "name": "3dmigoto Mods",
+  "version": "3.0.0",
+  "api": 3,
+  "kind": "library",
+  "description": "The 3dmigoto mod loader and its Mods tab, for the games that use it. A library: it adds nothing on its own, and the games that need it bring it along.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Mods",
+    "Library"
+  ],
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.1",
+  "capabilities": [
+    "network",
+    "filesystem",
+    "ui"
+  ],
+  "default_enabled": true
+}

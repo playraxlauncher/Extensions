@@ -1,0 +1,33 @@
+{
+  "id": "zenless_zone_zero",
+  "name": "Zenless Zone Zero",
+  "version": "3.0.0",
+  "api": 3,
+  "kind": "game",
+  "description": "Zenless Zone Zero is an all-new 3D action game from HoYoverse that takes place in a near future, with the world plagued by a mysterious disaster known as “Hollows.”",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Action",
+    "Urban Fantasy",
+    "Gacha"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/hero.jpg",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.1",
+  "requires": [
+    "migoto_mods"
+  ],
+  "capabilities": [
+    "network",
+    "filesystem",
+    "process",
+    "ui"
+  ],
+  "default_enabled": false
+}
