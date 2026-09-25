@@ -6,7 +6,7 @@
     {
       "id": "arknights_endfield",
       "name": "Arknights: Endfield",
-      "version": "3.1.0",
+      "version": "3.1.1",
       "kind": "game",
       "summary": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
       "description": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
@@ -26,9 +26,9 @@
         "migoto_mods"
       ],
       "install_size": "45 GB",
-      "download": "dist/arknights_endfield-3.1.0.zip",
-      "sha256": "693ec2562425c7a3958c793765ab8a0784ed26708cbe5c03ba4776e7456b6570",
-      "size": 416849
+      "download": "dist/arknights_endfield-3.1.1.zip",
+      "sha256": "c5adde689c9a86a4a270d0f3e4c97337a3842249b9929653a3dd0cd7ed2115c5",
+      "size": 417755
     },
     {
       "id": "boom_beach",
@@ -198,7 +198,7 @@
     {
       "id": "minecraft_bedrock",
       "name": "Minecraft: Bedrock",
-      "version": "3.1.0",
+      "version": "3.1.3",
       "kind": "game",
       "summary": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – the Microsoft sign-in, the version picker, the downloaded buil…",
       "description": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – the Microsoft sign-in, the version picker, the downloaded builds and the Wine prefix are all Playrax pages, and no second launcher window ever opens.",
@@ -215,9 +215,9 @@
       "banner": "extensions/minecraft_bedrock/assets/hero.jpg",
       "playrax": ">=2.1",
       "install_size": "3 GB",
-      "download": "dist/minecraft_bedrock-3.1.0.zip",
-      "sha256": "4237d9fcb4850f49dcd1378ffdcf22b2505a5ce2df2acdd1bef7f29e8c935995",
-      "size": 275615
+      "download": "dist/minecraft_bedrock-3.1.3.zip",
+      "sha256": "f6a7d205113e31d362e643055cdbc2a7ab7b12f9ade9a5a55b211ef9a64c4315",
+      "size": 277508
     },
     {
       "id": "minecraft_java",
@@ -240,8 +240,8 @@
       "playrax": ">=2.1",
       "install_size": "2 GB",
       "download": "dist/minecraft_java-3.0.1.zip",
-      "sha256": "7f49049140908897eef59d665e99257b6022c43ec70268c8fcbc95629769797c",
-      "size": 2461911
+      "sha256": "2ae92f3602252eec13b7888f586b159fe9e3fd37b449d7af19af1eb0d4adcdaa",
+      "size": 2462121
     },
     {
       "id": "neverness_to_everness",
@@ -312,8 +312,8 @@
       "playrax": ">=2.1",
       "install_size": "1 GB",
       "download": "dist/vintage_story-3.0.1.zip",
-      "sha256": "543dc1b3c0421953d5ceaaa087f91946a0251bdb71b3114ab18c89be1accaae5",
-      "size": 531523
+      "sha256": "58fc9620dfc394d9555bfe75d7f1026a1208a2d234a357c484a9bd5b45254a85",
+      "size": 531697
     },
     {
       "id": "zenless_zone_zero",

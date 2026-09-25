@@ -26,7 +26,7 @@ from urllib3.util.retry import Retry
 from playrax.api import paths
 from playrax.api import run as gamekit
 from playrax.api import require
-from playrax.api.run import Progress, StepError
+from playrax.api.run import Cancelled, Progress, StepError
 from playrax.api import read_json, write_json
 
 # The 3dmigoto mod loader, named in this extension's manifest.
@@ -51,6 +51,12 @@ API_TIMEOUT = 30
 # A multi-gigabyte transfer may take as long as it takes, but it may not go
 # this long without the server sending anything at all.
 STALL_TIMEOUT = 30
+# How many times one package may be picked up again before its failure is
+# allowed to stop the whole install. Generous, because every attempt resumes
+# from what is already on disk rather than starting over: hg-cdn drops a
+# connection every few hundred megabytes, and each retry makes real progress.
+MAX_ATTEMPTS = 12
+RETRY_PAUSE = 2.0
 
 DEFAULTS = {"use_xxmi": True, "use_gamemode": False, "use_mangohud": False, "use_wayland": True,
             "use_dxvk_async": True, "disable_fsync": False, "disable_esync": False,
@@ -269,8 +275,62 @@ def _stream_to(response, handle, tally: Tally, what: str, progress: Progress,
         last = time.monotonic()
 
 
-def _download_pack(pack: dict, dest: Path, progress: Progress, tally: Tally) -> Path:
-    """One package: kept if it is already right, resumed if it is half here."""
+# What hg-cdn does instead of finishing: cuts the connection part-way through
+# a package. requests reports it half a dozen different ways depending on
+# where in the stack it noticed, and every one of them means the same thing –
+# ask again from where we got to.
+_BROKEN = (
+    requests.exceptions.ChunkedEncodingError,
+    requests.exceptions.ConnectionError,
+    requests.exceptions.ContentDecodingError,
+    requests.exceptions.ReadTimeout,
+    requests.exceptions.Timeout,
+    ConnectionError,
+    OSError,
+)
+
+
+def download_pack(pack: dict, dest: Path, progress: Progress, tally: Tally) -> Path:
+    """One package, picked up again as many times as the CDN needs.
+
+    A dropped connection is the normal case on a 53 GiB download, not an
+    error: hg-cdn cuts one every few hundred megabytes. Because every attempt
+    resumes from the bytes already written, retrying costs nothing and always
+    moves forward — which is the difference between an install that finishes
+    and one that dies two gigabytes in.
+    """
+    name = Path(urlparse(pack["url"]).path).name
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        progress.check()
+        try:
+            return _attempt_pack(pack, dest, progress, tally)
+        except Cancelled:
+            raise
+        except StepError:
+            raise                                  # a checksum failure is not transient
+        except _BROKEN as exc:
+            if attempt >= MAX_ATTEMPTS:
+                raise StepError(
+                    f"{name} could not be downloaded after {MAX_ATTEMPTS} attempts: {exc}. "
+                    "What has been fetched is kept, so pressing Install again carries on "
+                    "from here.") from exc
+            have = (dest / name).stat().st_size if (dest / name).exists() else 0
+            progress.line(f"{name}: the connection dropped at {have / (1024 ** 2):.0f} MB "
+                          f"(attempt {attempt} of {MAX_ATTEMPTS}) – picking it up again.")
+            _pause(progress, RETRY_PAUSE)
+    raise StepError(f"{name} could not be downloaded.")     # unreachable
+
+
+def _pause(progress: Progress, seconds: float) -> None:
+    """Wait, but notice a cancel while waiting."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        progress.check()
+        time.sleep(0.1)
+
+
+def _attempt_pack(pack: dict, dest: Path, progress: Progress, tally: Tally) -> Path:
+    """One go at one package: kept if it is already right, resumed if it is half here."""
     name = Path(urlparse(pack["url"]).path).name
     target = dest / name
     wanted = pack.get("md5") or ""
@@ -279,6 +339,13 @@ def _download_pack(pack: dict, dest: Path, progress: Progress, tally: Tally) -> 
 
     digest = hashlib.md5()
     resume_from = 0
+    if have and expected and have > expected:
+        # More on disk than the package is: something else wrote here, or a
+        # server ignored a Range and appended. Start it over.
+        progress.line(f"{name} is larger than it should be – fetching it again.")
+        tally.drop(have)
+        target.unlink(missing_ok=True)
+        have = 0
     if have and (not expected or have >= expected):
         # It looks complete. Check it – reporting progress, because this is
         # where a resumed install spends its first several minutes.
@@ -392,7 +459,7 @@ def download_game(progress: Progress, *, repair: bool = False) -> str:
     workers = max(1, min(int(cfg.get("download_max_concurrent") or 4), len(packs)))
     files: list[Path] = []
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="endfield-dl") as pool:
-        futures = [pool.submit(_download_pack, pack, DOWNLOAD_DIR, progress, tally)
+        futures = [pool.submit(download_pack, pack, DOWNLOAD_DIR, progress, tally)
                    for pack in packs]
         try:
             for future in as_completed(futures):

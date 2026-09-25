@@ -142,6 +142,80 @@ def test_what_bedrockonlinux_prints_never_lands_in_the_answer(runtime):
     assert runtime.probe("state")["bol_version"] == "9.9.9"
 
 
+AUTH_TALKS = "\n".join([
+    "import time",
+    "def msa_signed_in(): return False",
+    "class NativeAuth:",
+    "    def signed_in(self): return False",
+    "    def _flow(self, on_auth, on_online, epoch=None):",
+    "        print('bol says something on stdout first')",
+    "        on_auth('https://example.com/link', 'ABCD-1234')",
+    "        print('and again, while waiting')",
+    "        time.sleep(0.2)",
+    "        on_online()",
+])
+
+AUTH_WAITS = "\n".join([
+    "import time",
+    "def msa_signed_in(): return False",
+    "class NativeAuth:",
+    "    def signed_in(self): return False",
+    "    def _flow(self, on_auth, on_online, epoch=None):",
+    "        on_auth('https://example.com/link', 'WAITING')",
+    "        time.sleep(600)",
+])
+
+CONFIG = "\n".join([
+    "import os",
+    "from pathlib import Path",
+    "VERSION = '9.9.9'",
+    "DATA = Path(os.environ['BOL_HOME'])",
+])
+
+
+def _auth_zipapp(runtime, auth_source: str):
+    runtime.RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+    path = runtime.RUNTIME_DIR / "bedrock-on-linux-9.9.9.pyz"
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("bol/__init__.py", "")
+        zf.writestr("bol/config.py", CONFIG)
+        zf.writestr("bol/auth.py", auth_source)
+    runtime.save(version="9.9.9", file=path.name, checked=0)
+    return path
+
+
+def test_an_event_reaches_playrax_while_the_answer_is_still_coming(runtime):
+    """The sign-in code has to arrive *during* the wait, not after it.
+
+    It used to go to stderr: descriptor 1 was pointed at stderr to swallow
+    BedrockOnLinux's own printing, and that swallowed the probe's own
+    output with it — so the window sat empty while Microsoft waited for a
+    code nobody could see.
+    """
+    _auth_zipapp(runtime, AUTH_TALKS)
+    seen = []
+    result = runtime.probe("login", timeout=60,
+                           on_event=lambda kind, payload: seen.append((kind, payload)))
+    assert ("code", {"url": "https://example.com/link", "code": "ABCD-1234"}) in seen
+    assert result.get("signed_in") is True
+
+
+def test_a_question_can_be_called_off(runtime):
+    """Closing the sign-in window has to stop the sign-in, not hide it."""
+    import threading
+    from playrax.api.run import Cancelled
+    _auth_zipapp(runtime, AUTH_WAITS)
+    held = {}
+
+    def stop_it(kind, payload):
+        if kind == "code":
+            threading.Timer(0.2, held["asking"].stop).start()
+
+    with pytest.raises(Cancelled):
+        runtime.probe("login", timeout=60, on_event=stop_it,
+                      started=lambda asking: held.__setitem__("asking", asking))
+    assert held["asking"].process.poll() is not None, "the sign-in was left running"
+
 def test_a_probe_that_fails_says_why(runtime):
     runtime.RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
     path = runtime.RUNTIME_DIR / "bedrock-on-linux-9.9.9.pyz"

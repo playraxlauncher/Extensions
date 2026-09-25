@@ -40,7 +40,7 @@ from pathlib import Path
 
 from playrax.api import paths, read_json, write_json
 from playrax.api import run as gamekit
-from playrax.api.run import Progress, StepError
+from playrax.api.run import Cancelled, Progress, StepError
 
 REPO = "Wyze3306/BedrockOnLinux"
 PROJECT_PAGE = f"https://github.com/{REPO}"
@@ -226,21 +226,52 @@ class ProbeError(StepError):
     """BedrockOnLinux could not answer."""
 
 
+class Asking:
+    """One question in flight, so the caller can watch it and call it off.
+
+    A sign-in is a person typing a code on another device, which means the
+    question outlives any sensible wait and the window showing it has to be
+    closable. Closing it has to actually stop the asking, or the flow carries
+    on invisibly and the next attempt races it.
+    """
+
+    def __init__(self, process: subprocess.Popen):
+        self.process = process
+        self.cancelled = False
+
+    def stop(self) -> None:
+        self.cancelled = True
+        if self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+
+
 def probe(command_name: str, *args: str, timeout: float = PROBE_TIMEOUT,
-          on_event=None, log=None) -> dict:
+          on_event=None, log=None, started=None) -> dict:
     """Ask :mod:`probe` a question in a throwaway interpreter, and read the JSON.
 
-    ``on_event`` is called with every object the probe emits before the final
-    one, which is how the sign-in code reaches the screen while the sign-in is
-    still going on.
+    ``on_event(kind, payload)`` is called for everything the probe says before
+    its answer, which is how a sign-in code reaches the screen while the
+    sign-in is still going on. It runs on whichever thread is reading, so a
+    caller that touches widgets has to hand the news over itself.
+
+    ``started(asking)`` is handed an :class:`Asking` as soon as there is one,
+    so the caller can stop it.
     """
     require_runtime()
     cmd = [interpreter(), str(PROBE), command_name, *args]
     process = subprocess.Popen(cmd, env=environment(), cwd=str(BASE),
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                text=True, errors="replace", bufsize=1)
+    asking = Asking(process)
+    if started is not None:
+        started(asking)
     result: dict = {}
     failure = ""
+    noise = ""
     try:
         assert process.stdout is not None
         for line in process.stdout:
@@ -263,11 +294,12 @@ def probe(command_name: str, *args: str, timeout: float = PROBE_TIMEOUT,
         process.kill()
         raise ProbeError(f"BedrockOnLinux did not answer within {int(timeout)} seconds.") from None
     finally:
-        noise = ""
         if process.stderr is not None:
             noise = process.stderr.read() or ""
         if noise and log is not None:
             log(noise)
+    if asking.cancelled:
+        raise Cancelled()
     if failure:
         raise ProbeError(failure)
     if process.returncode != 0 and not result:

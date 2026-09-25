@@ -37,6 +37,9 @@ class MinecraftBedrock(GameController):
     homepage = runtime.PROJECT_PAGE
     legacy_names = ("Minecraft: Bedrock",)
     install_size = "3 GB"
+    # "Install" is wrong for a first step that fetches an engine and then
+    # wants a Microsoft account: nothing of Minecraft is installed by it.
+    install_label = "Set up"
     install_note = (
         "Playrax fetches BedrockOnLinux's engine and keeps it current. Minecraft itself comes "
         "from the Microsoft Store with your own account, which has to own the game — you sign "

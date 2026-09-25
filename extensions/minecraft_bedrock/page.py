@@ -12,13 +12,13 @@ progress on the game's own Play button.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QVBoxLayout, QWidget
 
 from playrax.api import tr
 from playrax.api.run import Step, format_size
-from playrax.api.ui import (Card, ElidedLabel, EmptyState, FormRow, PlayraxDialog, Spinner,
-                            ToggleRow, alert, button, confirm, label, section_label)
+from playrax.api.ui import (Card, ElidedLabel, FormRow, PlayraxDialog, Spinner, alert,
+                            button, confirm, label, section_label)
 
 from . import runtime
 
@@ -29,98 +29,156 @@ def T(key: str, fallback: str, **kwargs) -> str:
     return fallback.format(**kwargs) if text == key else text
 
 
-class SignInDialog(PlayraxDialog):
-    """The Microsoft device-code sign-in.
+class _Relay(QObject):
+    """Carries news from the thread doing the asking to the thread drawing it.
 
-    Microsoft shows the form on its own site; Playrax only shows the address
-    and the code to type there, and waits to be told it went well. No password
-    is ever typed into Playrax, and none could be.
+    ``QTimer.singleShot`` posts to the calling thread's event loop, and a
+    worker thread has none — so a code handed over that way never arrives,
+    which is why this window used to sit empty while the sign-in waited.
+    A queued signal is the one thing that does cross.
+    """
+
+    code = Signal(str, str)
+    line = Signal(str)
+
+
+class SignInDialog(PlayraxDialog):
+    """Signing in to Microsoft, in whichever of the two ways is needed.
+
+    **To play** is a device code: Microsoft issues a short code, you type it
+    on their page on any device, and this waits to be told it worked.
+
+    **To download** is Microsoft's own window, opened by the Store client.
+    There is no code to show, and Playrax cannot see inside it.
+
+    Either way the password is typed on Microsoft's own page. Playrax never
+    sees it and has nowhere to put it if it did.
     """
 
     def __init__(self, controller, parent=None, *, store: bool = False):
-        super().__init__(T("bedrock_signin_title", "Sign in to Microsoft"), parent,
-                         size=(560, 330),
+        title = (T("bedrock_store_signin_title", "Sign in to download Minecraft") if store
+                 else T("bedrock_signin_title", "Sign in to play online"))
+        super().__init__(title, parent, size=(560, 320),
                          subtitle=T("bedrock_signin_sub",
-                                    "Minecraft is downloaded and played with your own account."))
+                                    "On Microsoft's own page — Playrax never sees your password."))
         self.controller = controller
         self.store = store
-        self.done = False
+        self.asking = None
+        self.finished_well = False
 
-        self.spinner = Spinner(16)
+        self.relay = _Relay()
+        self.relay.code.connect(self._show_code)
+        self.relay.line.connect(self._note)
+
         row = QHBoxLayout()
         row.setSpacing(8)
+        self.spinner = Spinner(16)
         row.addWidget(self.spinner)
-        self.status = label(T("bedrock_signin_asking", "Asking Microsoft for a code…"), "muted",
-                            wrap=True)
+        self.status = label("", "muted", wrap=True)
         row.addWidget(self.status, 1)
         self.body.addLayout(row)
 
         self.card = Card()
-        self.address = label("", size=10)
-        self.code = label("", size=22, bold=True)
-        self.code.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.card.add(label(T("bedrock_signin_step1", "1. Open this page:"), "muted", size=9))
-        self.card.add(self.address)
-        self.card.add(label(T("bedrock_signin_step2", "2. Type this code:"), "muted", size=9))
-        self.card.add(self.code)
-        self.buttons = QHBoxLayout()
-        self.open_btn = button(T("bedrock_signin_open", "Open the page"), "primary",
-                               icon_name="external", on_click=self._open)
-        self.copy_btn = button(T("bedrock_signin_copy", "Copy the code"), on_click=self._copy)
-        for widget in (self.open_btn, self.copy_btn):
-            widget.setEnabled(False)
-            self.buttons.addWidget(widget)
-        self.buttons.addStretch()
-        self.card.body.addLayout(self.buttons)
+        if store:
+            self.status.setText(T("bedrock_store_opening",
+                                  "Opening Microsoft's sign-in window…"))
+            self.card.add(label(
+                T("bedrock_store_explain",
+                  "Minecraft is downloaded from the Microsoft Store, and the Store client signs "
+                  "in through a window of its own. Sign in there and this closes itself."),
+                "muted", wrap=True))
+            self.detail = label("", "faint", wrap=True, size=8.5)
+            self.card.add(self.detail)
+        else:
+            self.status.setText(T("bedrock_signin_asking", "Asking Microsoft for a code…"))
+            self.card.add(label(T("bedrock_signin_step1", "1. Open this page"), "muted", size=9))
+            self.address = label("—", size=10)
+            self.card.add(self.address)
+            self.card.add(label(T("bedrock_signin_step2", "2. Type this code"), "muted", size=9))
+            self.code = label("—", size=22, bold=True)
+            self.code.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.code.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            self.card.add(self.code)
+            buttons = QHBoxLayout()
+            buttons.setSpacing(6)
+            self.open_btn = button(T("bedrock_signin_open", "Open the page"), "primary",
+                                   icon_name="external", on_click=self._open)
+            self.copy_btn = button(T("bedrock_signin_copy", "Copy the code"), on_click=self._copy)
+            for widget in (self.open_btn, self.copy_btn):
+                widget.setEnabled(False)
+                buttons.addWidget(widget)
+            buttons.addStretch()
+            self.card.body.addLayout(buttons)
         self.body.addWidget(self.card)
         self.body.addStretch()
-        self.body.addWidget(label(
-            T("bedrock_signin_note",
-              "Playrax never sees your password — you type it on Microsoft's own page. "
-              "This window closes itself once Microsoft says you are signed in."),
-            "faint", wrap=True, size=8.5))
         self.add_footer_button(tr("dlg_close"), on_click=self.reject)
         QTimer.singleShot(0, self._start)
 
     # ── the flow ──
     def _start(self) -> None:
-        api = self.controller.api
         command = "store-login" if self.store else "login"
+        relay = self.relay
+
+        def event(kind: str, payload: dict) -> None:
+            # On the reading thread. Signals are queued, so this is safe.
+            if kind == "code":
+                relay.code.emit(str(payload.get("url") or ""), str(payload.get("code") or ""))
+            elif kind == "line":
+                relay.line.emit(str(payload.get("text") or ""))
 
         def work():
-            return runtime.probe(command, timeout=runtime.LOGIN_TIMEOUT,
-                                 on_event=self._event, log=self.controller.log_line)
+            return runtime.probe(command, timeout=runtime.LOGIN_TIMEOUT, on_event=event,
+                                 log=self.controller.log_line,
+                                 started=lambda asking: setattr(self, "asking", asking))
 
-        api.jobs.run_async(work, on_done=self._finished, on_error=self._failed)
-
-    def _event(self, kind: str, payload: dict) -> None:
-        # Called from the worker thread; Qt is only touched on the next tick.
-        if kind != "code":
-            return
-        url, code = str(payload.get("url") or ""), str(payload.get("code") or "")
-        QTimer.singleShot(0, lambda: self._show_code(url, code))
+        self.controller.api.jobs.run_async(work, on_done=self._finished, on_error=self._failed)
 
     def _show_code(self, url: str, code: str) -> None:
         self.status.setText(T("bedrock_signin_waiting",
-                              "Waiting for Microsoft. This window closes itself when you are done."))
-        self.address.setText(url)
+                              "Waiting for Microsoft. This closes itself when you are done."))
+        self.address.setText(url or "https://www.microsoft.com/link")
         self.code.setText(code)
         for widget in (self.open_btn, self.copy_btn):
             widget.setEnabled(True)
 
+    def _note(self, text: str) -> None:
+        if self.store and text.strip():
+            self.detail.setText(text.strip()[-200:])
+
     def _finished(self, result) -> None:
-        self.done = True
+        self.finished_well = True
         self.spinner.hide()
-        if (result or {}).get("already"):
-            self.accept()
-            return
         self.status.setText(T("bedrock_signin_ok", "Signed in."))
-        QTimer.singleShot(700, self.accept)
+        QTimer.singleShot(600, self.accept)
 
     def _failed(self, exc) -> None:
         self.spinner.hide()
+        from playrax.api.run import Cancelled
+        if isinstance(exc, Cancelled):
+            return
         self.status.setProperty("role", "error")
+        self.status.style().unpolish(self.status)
+        self.status.style().polish(self.status)
         self.status.setText(str(exc))
+
+    # ── getting out ──
+    def reject(self) -> None:
+        """Closing has to actually stop the sign-in.
+
+        Otherwise it carries on in the background, and the next attempt races
+        a flow the person thought they had cancelled.
+        """
+        self._stop()
+        super().reject()
+
+    def _stop(self) -> None:
+        asking, self.asking = self.asking, None
+        if asking is not None and not self.finished_well:
+            asking.stop()
+
+    def closeEvent(self, event):
+        self._stop()
+        super().closeEvent(event)
 
     def _open(self) -> None:
         self.controller.api.ui.open_url(self.address.text())
@@ -134,12 +192,20 @@ class SignInDialog(PlayraxDialog):
 class BedrockPage(QWidget):
     """The whole of Minecraft Bedrock, as one page in Playrax."""
 
+    #: What this page needs to be read without everything being cramped.
+    #: Properties opens at Playrax's own size otherwise, which suits Playrax's
+    #: own pages and not a page with five cards in it.
+    preferred_size = (860, 880)
+
     def __init__(self, controller, parent=None):
         super().__init__(parent)
         self.ctl = controller
         self.state: dict = {}
         self.versions: list[dict] = []
 
+        # A scroll area hides the horizontal bar, so a page that insists on
+        # being wide has its right-hand side quietly cut off instead.
+        self.setMinimumWidth(420)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(24, 16, 24, 24)
         lay.setSpacing(14)
@@ -187,13 +253,33 @@ class BedrockPage(QWidget):
         self.install_btn = button(T("bedrock_install_build", "Install this build"), "primary",
                                   on_click=self._install_build)
         row.addWidget(self.install_btn)
-        row.addWidget(button(T("bedrock_refresh", "Look again"), icon_name="refresh",
-                             on_click=lambda: self._load_versions(refresh=True)))
+        self.refresh_btn = button(T("bedrock_refresh", "Look again"), icon_name="refresh",
+                                  on_click=lambda: self._load_versions(refresh=True))
+        row.addWidget(self.refresh_btn)
         row.addStretch()
         self.version_card.body.addLayout(row)
         self.version_note = label("", "faint", wrap=True, size=8.5)
         self.version_card.add(self.version_note)
+        # Until the Store download is signed in there is nothing to pick from,
+        # and a full list of builds that cannot be fetched only reads as a
+        # download waiting to be started. Same card as the rest of the page
+        # rather than a centred empty state: this is a step, not a dead end.
+        self.version_locked = Card()
+        self.version_locked.add(label(
+            T("bedrock_locked_title", "Sign in to the Store to see the builds"),
+            wrap=True, size=10))
+        self.version_locked.add(label(
+            T("bedrock_locked_text",
+              "Minecraft is downloaded from the Microsoft Store with your own account, which has "
+              "to own the game. Once the download is signed in, every build Microsoft offers is "
+              "listed here."), "muted", wrap=True, size=8.5))
+        locked_row = QHBoxLayout()
+        locked_row.addWidget(button(T("bedrock_store_signin", "Sign in to download"), "primary",
+                                    on_click=self._store_sign_in))
+        locked_row.addStretch()
+        self.version_locked.body.addLayout(locked_row)
         lay.addWidget(self.version_card)
+        lay.addWidget(self.version_locked)
 
         # ── what is downloaded ──
         lay.addWidget(section_label(T("bedrock_builds", "Downloaded builds")))
@@ -251,6 +337,8 @@ class BedrockPage(QWidget):
         self.signin_btn.setVisible(not signed_in)
         self.store_btn.setVisible(not store)
         self.signout_btn.setVisible(signed_in)
+        self.version_card.setVisible(store)
+        self.version_locked.setVisible(not store)
 
         self.engine_line.setText(T(
             "bedrock_engine_line",
@@ -260,7 +348,8 @@ class BedrockPage(QWidget):
         self.version_note.setText(
             T("bedrock_current_build", "Playing build {version}.", version=current) if current
             else T("bedrock_no_build", "No build is installed yet."))
-        self._load_editions()
+        if store:
+            self._load_editions()
         self._load_builds()
 
     def _load_editions(self) -> None:

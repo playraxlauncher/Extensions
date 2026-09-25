@@ -31,20 +31,37 @@ import sys
 import traceback
 
 
+#: The channel Playrax reads, kept on a descriptor of its own.
+_answer = None
+
+
+def _split_channels() -> None:
+    """Keep the answer and the noise apart, properly.
+
+    BedrockOnLinux's logger writes to stdout, and so do the processes it
+    starts — but stdout here is the channel carrying the JSON. Redirecting
+    file descriptor 1 at stderr catches all of that; the catch is that it
+    catches *this module's* writes as well, which is how the sign-in code
+    ended up on stderr and never reached the screen.
+
+    So: duplicate the real stdout first and answer on the copy, then point
+    descriptor 1 at stderr. Anything anyone prints goes to the log; only
+    :func:`say` reaches Playrax.
+    """
+    global _answer
+    if _answer is not None:
+        return
+    _answer = os.fdopen(os.dup(sys.stdout.fileno()), "w", buffering=1)
+    sys.stdout.flush()
+    os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
+
+
 def say(**payload) -> None:
     """One JSON object, flushed, so Playrax sees it as it happens."""
-    sys.stdout.write(json.dumps(payload, default=str) + "\n")
-    sys.stdout.flush()
-
-
-def _quiet():
-    """Send everything BedrockOnLinux prints to stderr.
-
-    Its logger writes to stdout, which here is the channel carrying the
-    answer. Redirecting the file descriptor catches what a child process
-    prints too.
-    """
-    os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
+    line = json.dumps(payload, default=str) + "\n"
+    handle = _answer if _answer is not None else sys.stdout
+    handle.write(line)
+    handle.flush()
 
 
 def state() -> dict:
@@ -199,20 +216,19 @@ def main() -> int:
         say(event="error", message=f"usage: probe.py <{'|'.join(COMMANDS)}>")
         return 2
     command, args = sys.argv[1], sys.argv[2:]
-    real_stdout = os.dup(sys.stdout.fileno())
-    _quiet()
+    _split_channels()
     try:
         answer = COMMANDS[command](args)
+    except KeyboardInterrupt:
+        return 130
     except SystemExit as exc:                       # bol.log.die, mostly
-        os.dup2(real_stdout, sys.stdout.fileno())
-        say(event="error", message=str(exc) or "BedrockOnLinux stopped.")
+        say(event="error", message=str(exc.code if exc.code is not None else exc)
+            or "BedrockOnLinux stopped.")
         return 1
     except Exception as exc:                        # noqa: BLE001 – reported, not raised
-        os.dup2(real_stdout, sys.stdout.fileno())
         say(event="error", message=f"{type(exc).__name__}: {exc}")
         sys.stderr.write(traceback.format_exc())
         return 1
-    os.dup2(real_stdout, sys.stdout.fileno())
     say(event="result", **answer)
     return 0
 
