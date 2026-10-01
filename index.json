@@ -27,8 +27,8 @@
       ],
       "install_size": "61 GB",
       "download": "dist/arknights_endfield-3.3.0.zip",
-      "sha256": "c0b41600b52691ca05d5f0c6cf816b80c79eeef18a873e0d2166cb0cff38c8bc",
-      "size": 5072460
+      "sha256": "1d1aa8784d9062046fb7c3b61db65b67741ba8b3c8a8a8ea77f4d77fab2a3347",
+      "size": 5072443
     },
     {
       "id": "boom_beach",
@@ -51,8 +51,8 @@
       "playrax": ">=2.1",
       "install_size": "1 GB",
       "download": "dist/boom_beach-3.1.0.zip",
-      "sha256": "90f9693f8044bb1d1e4af77773b1d2c443145ed3a0f33583e7d17128b9911b14",
-      "size": 588926
+      "sha256": "9b2198662295e8eabc5e6ab7a3f57c1c839ee093297a59ce01ac35c1d8f28e4a",
+      "size": 588487
     },
     {
       "id": "demonstration_extension",
@@ -71,8 +71,8 @@
       ],
       "playrax": ">=2.1",
       "download": "dist/demonstration_extension-3.0.1.zip",
-      "sha256": "241b6fd6bab8941f7062db3934bbab58206accedaec3bb68b2a3fdc6f126e99f",
-      "size": 5365
+      "sha256": "ffeed79aac91a01d75d6c8a786716e7cc42a7b591602d45bcfbce0fb3c5d5ca9",
+      "size": 5362
     },
     {
       "id": "game_roulette",
@@ -91,8 +91,8 @@
       ],
       "playrax": ">=2.1",
       "download": "dist/game_roulette-3.0.1.zip",
-      "sha256": "f1bf0599a4fe60026241d081d914e07ce1f62ccd10da084d2c47921678a84142",
-      "size": 2123
+      "sha256": "ac404ca7ff3df604d6b97c1ed6b19169ee401689c044ef78090fad4b4934a228",
+      "size": 2124
     },
     {
       "id": "genshin_impact",
@@ -118,8 +118,8 @@
       ],
       "install_size": "141 GB",
       "download": "dist/genshin_impact-3.1.0.zip",
-      "sha256": "13c2bcdfe3274d0afb246da988e39b24ce15430bb62e89e22a98a2ab009c87f5",
-      "size": 1622335
+      "sha256": "df136d0b2f22b0397f919e1d8145cebeb68d332dfb2671927d2fc255fe30486d",
+      "size": 1622206
     },
     {
       "id": "honkai_impact_3rd",
@@ -145,8 +145,8 @@
       ],
       "install_size": "60 GB",
       "download": "dist/honkai_impact_3rd-3.1.0.zip",
-      "sha256": "f2df64bf44cd6cd0a62757866cba130901b92a21bb45aa5a2b3bbef3d62f9a1a",
-      "size": 360584
+      "sha256": "efefb5adb8240ac45c6132d4e7ccee59b7d74cbc84b1bea145394b089fbbf7e9",
+      "size": 360458
     },
     {
       "id": "honkai_star_rail",
@@ -174,8 +174,8 @@
       "status": "partial",
       "status_note": "Playable and updatable. The community patch reports itself unverified against this game build, which is the patch authors' own advice, not a fault here.",
       "download": "dist/honkai_star_rail-3.1.0.zip",
-      "sha256": "4b5cdb5be2625a58f7eea8b49d0f0cf1afba0f28666ab147a0b9df3dcc633ae9",
-      "size": 2065726
+      "sha256": "1b4492a29ef1b7dc262097fd3f22323c9c7985c23e39e12267171e5107c5d896",
+      "size": 2065688
     },
     {
       "id": "migoto_mods",
@@ -194,8 +194,8 @@
       ],
       "playrax": ">=2.1",
       "download": "dist/migoto_mods-3.3.0.zip",
-      "sha256": "1307c1e285789fa8a0c07d567a20fee61e9d2ac623fe0b12a21c8eeebc3c9b98",
-      "size": 26218
+      "sha256": "367de9dcc2e9492b80a4cc44b607ba015a7ef281c33ebd3a649fdccb9ffd7ca0",
+      "size": 26142
     },
     {
       "id": "minecraft_bedrock",
@@ -217,8 +217,8 @@
       "banner": "extensions/minecraft_bedrock/assets/hero.jpg",
       "playrax": ">=2.1",
       "download": "dist/minecraft_bedrock-3.4.0.zip",
-      "sha256": "30393833b40ce854193323b287d825bc4a7a3aa46b89b7853d3a4bdaa9de0357",
-      "size": 2205275
+      "sha256": "3829ef02d68e0e7959c8d9cad4f7c75cf3f6ad1d96c0afada7364d56b15c6624",
+      "size": 2205229
     },
     {
       "id": "minecraft_java",
@@ -240,8 +240,8 @@
       "banner": "extensions/minecraft_java/assets/hero.png",
       "playrax": ">=2.1",
       "download": "dist/minecraft_java-3.0.2.zip",
-      "sha256": "776a8c3d6b8881423e6e4af684644c0f0bf5a52380aca457652ff359be4e50e8",
-      "size": 2462108
+      "sha256": "db545f18d5cde52c1ff1af8ce3cf078c7a11a91f15d035bca965c7821c51c7e9",
+      "size": 2461601
     },
     {
       "id": "neverness_to_everness",
@@ -266,8 +266,8 @@
       "status": "partial",
       "status_note": "The game is in limited testing, so the download can change or disappear without notice.",
       "download": "dist/neverness_to_everness-3.1.0.zip",
-      "sha256": "2b18050ff5ade5f90d7fc879d4a57371a4c9f083f492fb6b0e6cd388c19c192d",
-      "size": 4450254
+      "sha256": "84e19759be368aaf9f3597c0456a590e6ba2d5bbf511679673186a191e7deddb",
+      "size": 4450154
     },
     {
       "id": "roblox_sober",
@@ -290,8 +290,8 @@
       "playrax": ">=2.1",
       "install_size": "1.5 GB",
       "download": "dist/roblox_sober-3.0.1.zip",
-      "sha256": "cdd9a8721eb0372bc838bed222e826364c026361fecebef95a34160edafea140",
-      "size": 207406
+      "sha256": "26a5841481b30c4133e1a317bf3506ae9c42ac3214928ff029a1b81ccd70dbee",
+      "size": 207377
     },
     {
       "id": "vintage_story",
@@ -313,8 +313,8 @@
       "banner": "extensions/vintage_story/assets/hero.jpg",
       "playrax": ">=2.1",
       "download": "dist/vintage_story-3.0.2.zip",
-      "sha256": "4dce1ba6cd723c814cecbc5cc03bd39b5af69abefa34199ff61e7cd5b354c3bb",
-      "size": 1203674
+      "sha256": "2cdc38e9bc0e3cd9d58aebb9ebeb96bbccc8a1f4724127d109b953957bf01589",
+      "size": 1203618
     },
     {
       "id": "yandere_simulator",
@@ -337,8 +337,8 @@
       "playrax": ">=2.1",
       "install_size": "6 GB",
       "download": "dist/yandere_simulator-1.0.0.zip",
-      "sha256": "b514ade979abd7f89e00f16dc343be25d7684a7c3a79e7e87593c5388a3471ab",
-      "size": 1829567
+      "sha256": "1b3b6cdd089cfe71246e880edf123beaa9ff69babd5132b88da9190e97ce9363",
+      "size": 1829464
     },
     {
       "id": "zenless_zone_zero",
@@ -364,8 +364,8 @@
       ],
       "install_size": "61 GB",
       "download": "dist/zenless_zone_zero-3.1.0.zip",
-      "sha256": "5fd9bd77d6802d25e8e658579b272c1ccf012ddb643d1b7a0a5bbf16dbcc6c55",
-      "size": 444636
+      "sha256": "20016a8d1b83f138f831d8d606887b1dd79330dcf6bc9154d6e380ab35bdae4d",
+      "size": 444285
     }
   ]
 }
