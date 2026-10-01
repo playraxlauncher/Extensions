@@ -29,6 +29,9 @@
     "process",
     "ui"
   ],
-  "install_size": "70 GB",
-  "default_enabled": false
+  "install_size": "116 GB",
+  "default_enabled": false,
+  "logo": "assets/logo.png",
+  "status": "partial",
+  "status_note": "Playable and updatable. The community patch reports itself unverified against this game build, which is the patch authors' own advice, not a fault here."
 }

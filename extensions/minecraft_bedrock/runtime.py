@@ -32,6 +32,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import signal
 import subprocess
@@ -104,6 +105,83 @@ def version() -> str:
 
 def update_due() -> bool:
     return installed() and time.time() - float(state().get("checked") or 0) > UPDATE_EVERY
+
+
+# ── is there a newer Minecraft? ──────────────────────────────────────────────
+# Separate from :func:`update_due`, which is about BedrockOnLinux's own release
+# and was the only thing "update waiting" ever meant here – so a new Minecraft
+# build could arrive, the game would keep saying it was current, and the only
+# way to find out was to open Properties and read the version list.
+#
+# The answer costs a Store catalogue lookup, and Playrax asks whether an update
+# is waiting every time the game is drawn. So nothing here goes to the network:
+# the lookup happens in :func:`check_game_update` on a background thread, and
+# what it learns is written down. Asking is a file read.
+#: How long a catalogue answer is trusted. Bedrock ships a build every week or
+#: two, so this only has to be shorter than that.
+GAME_CHECK_EVERY = 6 * 3600
+
+
+def _version_key(version: str) -> tuple:
+    """A build as numbers, so ``1.26.9`` sorts below ``1.26.51``.
+
+    Compared as text, ``1.26.9`` looks *newer* than ``1.26.51`` – which would
+    have the extension offer an update back to an older build.
+    """
+    text = str(version or "").strip()
+    if not text:
+        return ()
+    parts = []
+    for piece in text.replace("-", ".").split("."):
+        parts.append(int(piece) if piece.isdigit() else 0)
+    return tuple(parts)
+
+
+def newer_build() -> str:
+    """The build the Store has that is newer than the installed one, if any."""
+    return str(state().get("newest_build") or "")
+
+
+def game_update_waiting() -> bool:
+    """Whether a newer Minecraft build than the installed one is known about.
+
+    From what was written down, never from the network – see above.
+    """
+    if not installed():
+        return False
+    newest = newer_build()
+    current = str(local_status().get("mc_version") or "")
+    if not newest or not current:
+        return False
+    return _version_key(newest) > _version_key(current)
+
+
+def game_check_due() -> bool:
+    return installed() and \
+        time.time() - float(state().get("game_checked") or 0) > GAME_CHECK_EVERY
+
+
+def check_game_update(*, force: bool = False) -> str:
+    """Ask the Store what the newest build is, and write it down. Background only.
+
+    Quiet about failure: being offline is not an update, and a game that
+    announced "could not check" every time it was drawn would be worse than
+    one that checks again in six hours.
+    """
+    if not installed() or (not force and not game_check_due()):
+        return newer_build()
+    current = local_status()
+    edition = str(current.get("edition") or "release")
+    answer = quiet_probe("versions", edition, default=None)
+    builds = (answer or {}).get("versions") or []
+    newest = ""
+    for item in builds:
+        version = str(item.get("version") or "")
+        if version and (not newest or _version_key(version) > _version_key(newest)):
+            newest = version
+    # Written even when nothing is newer, so the next six hours are quiet.
+    save(game_checked=time.time(), newest_build=newest)
+    return newest
 
 
 # ── getting it ───────────────────────────────────────────────────────────────
@@ -410,7 +488,9 @@ def quiet_probe(command_name: str, *args: str, default=None):
 #: reading this must never have to guard every key.
 UNKNOWN: dict = {"bol_version": "", "data": "", "signed_in": False, "gamertag": "",
                  "game_dir": "", "playable": False, "edition": "", "proton_source": "",
-                 "mc_version": "", "store_signed_in": False, "pending": []}
+                 "mc_version": "", "store_signed_in": False, "pending": [],
+                 "gpu_blocked": False, "gpu_problem": "", "gpu_can_acknowledge": False,
+                 "gpu_message": ""}
 
 
 # ── what BedrockOnLinux writes down, read directly ───────────────────────────
@@ -436,6 +516,14 @@ MSA_TOKEN_FILE = ("msa", "token.json")
 BOL_SETTINGS = ("settings.json",)
 PREAUTH_DEVICE = ("winegdk-preauth", "device.json")
 XODUS_KEYRING = ("xodus-home", ".xodus-keyring.ron")
+#: The marker BedrockOnLinux leaves while a GPU session is in flight, and
+#: refuses to launch over if that session never came back.
+GPU_MARKER = (".gpu-launch-in-progress.json",)
+
+#: Where the kernel keeps the identity of this boot. The marker records the
+#: boot it was written on, and the difference between "this boot" and "a boot
+#: ago" is the difference between "reboot first" and "this can be cleared".
+BOOT_ID_FILE = Path("/proc/sys/kernel/random/boot_id")
 
 #: What the keyring holds once a *person* has signed in, as opposed to the
 #: device credentials every xodus-cli command provisions for itself.
@@ -443,6 +531,15 @@ STORE_USER_TOKENS = b"user-tokens"
 
 NO_BUILD = ("No Minecraft build is installed yet. Pick one in this game's Properties.")
 NO_ACCOUNT = ("No Microsoft account is linked yet. Sign in from this game's Properties.")
+#: Said when a launch is refused over a previous session that never returned.
+#: It names the command, because clearing the block is deliberately not
+#: something Playrax does on somebody's behalf – see :func:`gpu_safety`.
+GPU_BLOCKED = (
+    "BedrockOnLinux will not start Minecraft: the last graphics session did not come back "
+    "cleanly. Check the graphics driver, then clear the block from this game's Properties.")
+GPU_BLOCKED_THIS_BOOT = (
+    "BedrockOnLinux will not start Minecraft: a graphics session was interrupted during this "
+    "boot. Reboot before trying again.")
 
 
 def bol_path(*parts: str) -> Path:
@@ -467,6 +564,60 @@ def store_signed_in_locally() -> bool:
         return False
 
 
+def _boot_id() -> str:
+    try:
+        return BOOT_ID_FILE.read_text().strip()
+    except OSError:
+        return ""
+
+
+def _pid_alive(pid) -> bool:
+    try:
+        os.kill(int(pid), 0)
+    except (OSError, TypeError, ValueError):
+        return False
+    return True
+
+
+def gpu_block_locally() -> dict:
+    """Whether a launch is blocked, decided from the marker file alone.
+
+    The same four cases BedrockOnLinux's own ``_acknowledgement_marker_scope``
+    distinguishes, read here so that the library can say "this will not start"
+    without paying for a probe on every redraw. It is the common case and the
+    cheap one: a marker, a boot id and a ``kill(pid, 0)``.
+
+    It is deliberately not the whole truth – a fatal driver event in the
+    journal blocks a launch with no marker at all, and only BedrockOnLinux
+    looks there. :func:`gpu_safety` asks it, and :func:`confirm` merges that
+    answer over this one.
+    """
+    marker = read_json(bol_path(*GPU_MARKER), None)
+    if not isinstance(marker, dict):
+        return {"gpu_blocked": False, "gpu_problem": "", "gpu_can_acknowledge": False,
+                "gpu_message": ""}
+    boot, written = _boot_id(), str(marker.get("boot_id") or "")
+    if not boot or not written:
+        # It cannot prove which boot it belongs to, which BedrockOnLinux treats
+        # as unclearable rather than harmless.
+        return {"gpu_blocked": True, "gpu_problem": GPU_BLOCKED,
+                "gpu_can_acknowledge": False,
+                "gpu_message": "The interrupted-launch marker cannot prove which boot it "
+                               "belongs to."}
+    if written != boot:
+        return {"gpu_blocked": True, "gpu_problem": GPU_BLOCKED,
+                "gpu_can_acknowledge": True,
+                "gpu_message": "A Minecraft graphics session from a previous boot never "
+                               "returned."}
+    if _pid_alive(marker.get("launcher_pid")):
+        # Minecraft is running right now. Not a block – the opposite.
+        return {"gpu_blocked": False, "gpu_problem": "", "gpu_can_acknowledge": False,
+                "gpu_message": ""}
+    return {"gpu_blocked": True, "gpu_problem": GPU_BLOCKED_THIS_BOOT,
+            "gpu_can_acknowledge": False,
+            "gpu_message": "The interrupted graphics session happened during this boot."}
+
+
 def local_status() -> dict:
     """Everything the library needs, from files alone – no process, no network."""
     if not installed():
@@ -475,12 +626,17 @@ def local_status() -> dict:
     game_dir = str(settings.get("game_dir") or "")
     playable = bool(game_dir) and (Path(game_dir) / "Minecraft.Windows.exe").exists()
     account = signed_in_locally()
+    gpu = gpu_block_locally()
     pending = []
+    if gpu["gpu_blocked"]:
+        # First: it is the one that stops a launch outright, and the only one
+        # whose cause is nothing the player did.
+        pending.append(gpu["gpu_problem"])
     if not playable:
         pending.append(NO_BUILD)
     if not account:
         pending.append(NO_ACCOUNT)
-    return {**UNKNOWN,
+    return {**UNKNOWN, **gpu,
             "bol_version": version(),
             "data": str(BOL_HOME),
             "signed_in": account,
@@ -525,12 +681,108 @@ def engine_label() -> str:
     return Path(proton).name if proton else ""
 
 
+def gpu_safety() -> dict:
+    """What BedrockOnLinux says about the graphics session, authoritatively.
+
+    Costs a probe and a look through the kernel journal, so it is asked when a
+    page is opened rather than whenever the library draws a tile.
+
+    Clearing the block is not here, and that is on purpose. The refusal exists
+    so that a machine which locked up rendering Minecraft is not told to render
+    Minecraft again on the next click; a launcher that quietly cleared it on
+    the way past would have removed the only thing standing between a known
+    driver fault and a hard lock. Playrax's part is to say what is wrong and
+    name the deliberate action — ``bedrock-on-linux doctor
+    --acknowledge-gpu-crash`` — which re-checks eligibility itself.
+    """
+    answer = quiet_probe("gpu-safety", default=None)
+    if not isinstance(answer, dict) or not answer:
+        return gpu_block_locally()
+    problem = str(answer.get("problem") or "")
+    blocked = bool(answer.get("blocked"))
+    return {"gpu_blocked": blocked,
+            "gpu_problem": (GPU_BLOCKED if blocked and answer.get("can_acknowledge")
+                            else problem or (GPU_BLOCKED_THIS_BOOT if blocked else "")),
+            "gpu_can_acknowledge": bool(answer.get("can_acknowledge")),
+            "gpu_message": str(answer.get("message") or ""),
+            "gpu_detail": problem}
+
+
+# ── BedrockOnLinux's own settings ────────────────────────────────────────────
+def game_settings() -> dict:
+    """The BedrockOnLinux settings Playrax offers, and their defaults.
+
+    Read through the probe rather than straight out of ``settings.json``,
+    because the defaults belong to BedrockOnLinux: a key absent from the file
+    is not "off", it is whatever that version assumes, and that is a thing to
+    ask rather than to copy.
+    """
+    answer = quiet_probe("settings", default=None)
+    if isinstance(answer, dict) and isinstance(answer.get("settings"), dict):
+        return {"settings": answer["settings"],
+                "defaults": answer.get("defaults") or {}}
+    return {"settings": {}, "defaults": {}}
+
+
+def env_pairs(text: str) -> dict:
+    """BedrockOnLinux's ``custom_env`` string, as the variables it sets.
+
+    It keeps them as one shell-quoted line rather than a mapping, and splits
+    it with :func:`shlex.split` – so that is what reads it here, or a value
+    with a space in it would come back as two variables.
+    """
+    if not str(text or "").strip():
+        return {}
+    try:
+        tokens = shlex.split(str(text).strip())
+    except ValueError:
+        # An unclosed quote. BedrockOnLinux ignores the lot and says so in its
+        # log; showing nothing matches that rather than guessing a repair.
+        return {}
+    found = {}
+    for token in tokens:
+        if "=" not in token:
+            continue
+        key, _, value = token.partition("=")
+        if key.strip():
+            found[key.strip()] = value
+    return found
+
+
+def env_text(pairs: dict) -> str:
+    """The inverse: variables back into the one line BedrockOnLinux stores."""
+    return " ".join(shlex.quote(f"{key}={value}") for key, value in pairs.items() if key)
+
+
+def set_game_settings(values: dict) -> dict:
+    """Give BedrockOnLinux settings new values, through its own writer."""
+    pairs = []
+    for name, value in values.items():
+        if isinstance(value, bool):
+            value = "true" if value else "false"
+        pairs.append(f"{name}={value}")
+    if not pairs:
+        return {}
+    answer = probe("set-settings", *pairs)
+    return dict(answer.get("changed") or {})
+
+
 def confirm() -> dict:
-    """Ask the probe, and remember what it said. For a background thread."""
+    """Ask the probe, and remember what it said. For a background thread.
+
+    Also the one place the Store catalogue is looked at, for the same reason:
+    this already runs off the interface thread, once, when the extension wakes
+    up — so that is where the cost of finding out about a new Minecraft build
+    belongs.
+    """
     global _confirmed
     answer = quiet_probe("state", default=None)
     if isinstance(answer, dict) and answer:
         _confirmed = answer
+    try:
+        check_game_update()
+    except Exception:                                # noqa: BLE001 – offline is not an update
+        pass
     return status()
 
 

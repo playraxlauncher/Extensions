@@ -25,10 +25,10 @@
       "requires": [
         "migoto_mods"
       ],
-      "install_size": "45 GB",
+      "install_size": "61 GB",
       "download": "dist/arknights_endfield-3.3.0.zip",
-      "sha256": "ed50eee93312288134b8c5bea047dd00b4fca13970c42560ac045519d5930817",
-      "size": 418493
+      "sha256": "c0b41600b52691ca05d5f0c6cf816b80c79eeef18a873e0d2166cb0cff38c8bc",
+      "size": 5072460
     },
     {
       "id": "boom_beach",
@@ -116,10 +116,10 @@
       "requires": [
         "migoto_mods"
       ],
-      "install_size": "80 GB",
+      "install_size": "141 GB",
       "download": "dist/genshin_impact-3.1.0.zip",
-      "sha256": "754b377c76615feb504414694eeb6692906cc3057436a3bcb39567ab5ac0706f",
-      "size": 448111
+      "sha256": "13c2bcdfe3274d0afb246da988e39b24ce15430bb62e89e22a98a2ab009c87f5",
+      "size": 1622335
     },
     {
       "id": "honkai_impact_3rd",
@@ -143,10 +143,10 @@
       "requires": [
         "migoto_mods"
       ],
-      "install_size": "30 GB",
+      "install_size": "60 GB",
       "download": "dist/honkai_impact_3rd-3.1.0.zip",
-      "sha256": "3141d51ae57cc9b4c5530a5734b766b4c9fdf9027f3d63be2525a734f9b36370",
-      "size": 358850
+      "sha256": "f2df64bf44cd6cd0a62757866cba130901b92a21bb45aa5a2b3bbef3d62f9a1a",
+      "size": 360584
     },
     {
       "id": "honkai_star_rail",
@@ -170,15 +170,17 @@
       "requires": [
         "migoto_mods"
       ],
-      "install_size": "70 GB",
+      "install_size": "116 GB",
+      "status": "partial",
+      "status_note": "Playable and updatable. The community patch reports itself unverified against this game build, which is the patch authors' own advice, not a fault here.",
       "download": "dist/honkai_star_rail-3.1.0.zip",
-      "sha256": "36727e748a29e59e844078585d459653a47567f94f26f0a02b773f6c1620103a",
-      "size": 674903
+      "sha256": "4b5cdb5be2625a58f7eea8b49d0f0cf1afba0f28666ab147a0b9df3dcc633ae9",
+      "size": 2065726
     },
     {
       "id": "migoto_mods",
       "name": "3dmigoto Mods",
-      "version": "3.2.0",
+      "version": "3.3.0",
       "kind": "library",
       "summary": "The 3dmigoto mod loader and its Mods tab, for the games that use it. A library: it adds nothing on its own, and the games that need it bring it along.",
       "description": "The 3dmigoto mod loader and its Mods tab, for the games that use it. A library: it adds nothing on its own, and the games that need it bring it along.",
@@ -191,14 +193,14 @@
         "Library"
       ],
       "playrax": ">=2.1",
-      "download": "dist/migoto_mods-3.2.0.zip",
-      "sha256": "2faffa103ccb042e9663325dddf9873a79959fee96ca3d1e9cd5da9208265f40",
-      "size": 25615
+      "download": "dist/migoto_mods-3.3.0.zip",
+      "sha256": "1307c1e285789fa8a0c07d567a20fee61e9d2ac623fe0b12a21c8eeebc3c9b98",
+      "size": 26218
     },
     {
       "id": "minecraft_bedrock",
       "name": "Minecraft: Bedrock",
-      "version": "3.3.0",
+      "version": "3.4.0",
       "kind": "game",
       "summary": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – you sign in to Microsoft on their own page in a Playrax window…",
       "description": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – you sign in to Microsoft on their own page in a Playrax window, and the version picker, the downloaded builds and the Wine prefix are Playrax pages too. No second launcher window ever opens.",
@@ -214,10 +216,9 @@
       "icon": "extensions/minecraft_bedrock/assets/icon.png",
       "banner": "extensions/minecraft_bedrock/assets/hero.jpg",
       "playrax": ">=2.1",
-      "install_size": "3 GB",
-      "download": "dist/minecraft_bedrock-3.3.0.zip",
-      "sha256": "a751b7a8b13bb27d668d600bb8173fff0db756e9cdaa06ea7d93fe6cb6f1e225",
-      "size": 289261
+      "download": "dist/minecraft_bedrock-3.4.0.zip",
+      "sha256": "30393833b40ce854193323b287d825bc4a7a3aa46b89b7853d3a4bdaa9de0357",
+      "size": 2205275
     },
     {
       "id": "minecraft_java",
@@ -238,10 +239,9 @@
       "icon": "extensions/minecraft_java/assets/icon.png",
       "banner": "extensions/minecraft_java/assets/hero.png",
       "playrax": ">=2.1",
-      "install_size": "2 GB",
       "download": "dist/minecraft_java-3.0.2.zip",
-      "sha256": "e3aa2c8b839b1865471861040934755473eefc5c36a6070df26aac1117eb456d",
-      "size": 2462122
+      "sha256": "776a8c3d6b8881423e6e4af684644c0f0bf5a52380aca457652ff359be4e50e8",
+      "size": 2462108
     },
     {
       "id": "neverness_to_everness",
@@ -262,10 +262,12 @@
       "icon": "extensions/neverness_to_everness/assets/icon.png",
       "banner": "extensions/neverness_to_everness/assets/hero.png",
       "playrax": ">=2.1",
-      "install_size": "30 GB",
+      "install_size": "70 GB",
+      "status": "partial",
+      "status_note": "The game is in limited testing, so the download can change or disappear without notice.",
       "download": "dist/neverness_to_everness-3.1.0.zip",
-      "sha256": "9c115394ff5a9675dc03dc11d6092b1b57220337cb9c7d364946f8d73a65a735",
-      "size": 4450184
+      "sha256": "2b18050ff5ade5f90d7fc879d4a57371a4c9f083f492fb6b0e6cd388c19c192d",
+      "size": 4450254
     },
     {
       "id": "roblox_sober",
@@ -310,10 +312,33 @@
       "icon": "extensions/vintage_story/assets/icon.png",
       "banner": "extensions/vintage_story/assets/hero.jpg",
       "playrax": ">=2.1",
-      "install_size": "1 GB",
       "download": "dist/vintage_story-3.0.2.zip",
-      "sha256": "3a440d85b592fa05b3c4a49180e50585638f07644a8acb24db77bd3e9b096697",
-      "size": 531698
+      "sha256": "4dce1ba6cd723c814cecbc5cc03bd39b5af69abefa34199ff61e7cd5b354c3bb",
+      "size": 1203674
+    },
+    {
+      "id": "yandere_simulator",
+      "name": "Yandere Simulator",
+      "version": "1.0.0",
+      "kind": "game",
+      "summary": "YandereDev's stealth game, downloaded from the author's own site and run under Proton. No store and no account: one published archive, fetched and kept current.",
+      "description": "YandereDev's stealth game, downloaded from the author's own site and run under Proton. No store and no account: one published archive, fetched and kept current.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Stealth",
+        "Simulation",
+        "Anime"
+      ],
+      "icon": "extensions/yandere_simulator/assets/icon.png",
+      "banner": "extensions/yandere_simulator/assets/hero.png",
+      "playrax": ">=2.1",
+      "install_size": "6 GB",
+      "download": "dist/yandere_simulator-1.0.0.zip",
+      "sha256": "b514ade979abd7f89e00f16dc343be25d7684a7c3a79e7e87593c5388a3471ab",
+      "size": 1829567
     },
     {
       "id": "zenless_zone_zero",
@@ -337,10 +362,10 @@
       "requires": [
         "migoto_mods"
       ],
-      "install_size": "60 GB",
+      "install_size": "61 GB",
       "download": "dist/zenless_zone_zero-3.1.0.zip",
-      "sha256": "ebec3b8753b61e81e238c2a72933e7f1ca0b9444893834a7a51b1f8fa6505f0b",
-      "size": 442898
+      "sha256": "5fd9bd77d6802d25e8e658579b272c1ccf012ddb643d1b7a0a5bbf16dbcc6c55",
+      "size": 444636
     }
   ]
 }

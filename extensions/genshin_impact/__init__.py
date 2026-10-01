@@ -145,6 +145,11 @@ class Game(GameController):
             else tr("gameext_ready_to_play")
 
     def update_waiting(self) -> bool:
+        """Only what pressing Update can actually clear.
+
+        An advisory from the patch's authors is not an update: counting it
+        as one is what put a permanent badge on a game that had nothing to
+        fetch."""
         return self.state() in aagl.UPDATE_STATES or self._mods_update
 
     def gate(self):
@@ -174,12 +179,37 @@ class Game(GameController):
         ] + self._after()
 
     def update_steps(self) -> list[Step]:
-        steps = [Step("Checking Playrax's helper", lambda p: None if aagl.built() else aagl.build(p)),
-                 Step("Choosing the best Wine build", lambda p: aagl.use_best_wine(p)),
-                 Step("Updating Genshin Impact", lambda p: aagl.cli(["update"], p))]
-        if aagl.mods_ready():
-            steps.append(Step(f"Updating XXMI and {aagl.MOD_NAME}", lambda p: aagl.install_mods(p)))
-        return steps + self._after()
+        """The work this state is actually asking for, and nothing else.
+
+        It used to be the same three steps whatever was wrong: build, pick a
+        Wine, run ``update``. For a game waiting on the community patch that
+        meant running the one command that cannot touch the patch, so the state
+        never changed and Update could be pressed forever. Now the state picks
+        the command, and :func:`aagl.check_moved` refuses to report success if
+        the state came back unchanged.
+        """
+        state = self.state()
+        steps = [Step("Checking Playrax's helper",
+                      lambda p: None if aagl.built() else aagl.build(p))]
+        # Only when there is no usable Wine: it is a network round trip, and
+        # as an unconditional step it made every update look like it was doing
+        # something it was not.
+        if state == "wine-missing" or not self._status.get("wine_selected"):
+            steps.append(Step("Choosing the best Wine build", lambda p: aagl.use_best_wine(p)))
+        for command, title in aagl.update_commands(state):
+            steps.append(Step(title, lambda p, c=command: aagl.cli([c], p)))
+        if aagl.mods_ready() and self._mods_update:
+            steps.append(Step(f"Updating XXMI and {aagl.MOD_NAME}",
+                              lambda p: aagl.install_mods(p)))
+        steps.append(Step("Checking the game over",
+                          lambda p, before=state: self._settled(aagl.check_moved(before, p))))
+        return steps
+
+    def _settled(self, now: dict) -> None:
+        """Take the state ``check_moved`` already fetched, rather than asking twice."""
+        self._status = now
+        self._mods_update = aagl.mods_update_waiting()
+        self._checked_at = time.time()
 
     def repair_steps(self, ask: Ask) -> list[Step]:
         return [Step("Checking Playrax's helper", lambda p: None if aagl.built() else aagl.build(p)),

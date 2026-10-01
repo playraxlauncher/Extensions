@@ -618,3 +618,189 @@ def test_a_download_can_be_stopped_while_it_is_quiet(runtime):
     assert not worker.is_alive()
     assert outcome.get("cancelled"), outcome
     assert took < 20, f"Stop took {took:.0f}s"
+
+
+# ── the graphics block ───────────────────────────────────────────────────────
+# BedrockOnLinux refuses to launch after a Minecraft GPU session that never
+# came back, and the refusal is printed where Playrax was not looking — so the
+# game simply stopped starting, with the library still saying "Ready". These
+# check that the state is read, and read cheaply: the marker, a boot id and a
+# signal of nothing, with no process started.
+def _marker(runtime, **fields) -> None:
+    runtime.BOL_HOME.mkdir(parents=True, exist_ok=True)
+    (runtime.BOL_HOME / runtime.GPU_MARKER[0]).write_text(json.dumps(
+        {"version": 2, "phase": "running", **fields}))
+
+
+def test_no_marker_is_not_a_block(runtime):
+    _fake_zipapp(runtime, {})
+    _bol_home(runtime)
+    assert runtime.gpu_block_locally()["gpu_blocked"] is False
+    assert runtime.status()["gpu_blocked"] is False
+
+
+def test_a_marker_from_a_previous_boot_blocks_and_can_be_cleared(runtime, monkeypatch):
+    _fake_zipapp(runtime, {})
+    _bol_home(runtime)
+    monkeypatch.setattr(runtime.subprocess, "Popen",
+                        lambda *a, **k: pytest.fail("deciding this must not cost a process"))
+    _marker(runtime, boot_id="a-boot-that-has-been-and-gone", launcher_pid=999999)
+    state = runtime.gpu_block_locally()
+    assert state["gpu_blocked"] is True
+    assert state["gpu_can_acknowledge"] is True
+    # And it is the first thing the library is told about.
+    assert runtime.status()["pending"][0] == runtime.GPU_BLOCKED
+
+
+def test_a_marker_from_this_boot_blocks_and_asks_for_a_reboot(runtime, monkeypatch):
+    """Clearing a fault from the boot it happened on is the unsafe case."""
+    _fake_zipapp(runtime, {})
+    _bol_home(runtime)
+    monkeypatch.setattr(runtime, "_boot_id", lambda: "this-boot")
+    _marker(runtime, boot_id="this-boot", launcher_pid=999999)
+    state = runtime.gpu_block_locally()
+    assert state["gpu_blocked"] is True
+    assert state["gpu_can_acknowledge"] is False
+    assert runtime.status()["pending"][0] == runtime.GPU_BLOCKED_THIS_BOOT
+
+
+def test_a_marker_whose_launch_is_still_running_is_not_a_block(runtime, monkeypatch):
+    """Minecraft running right now is the opposite of a problem."""
+    _fake_zipapp(runtime, {})
+    _bol_home(runtime)
+    monkeypatch.setattr(runtime, "_boot_id", lambda: "this-boot")
+    _marker(runtime, boot_id="this-boot", launcher_pid=os.getpid())
+    assert runtime.gpu_block_locally()["gpu_blocked"] is False
+
+
+def test_a_marker_that_cannot_prove_its_boot_is_not_clearable(runtime):
+    _fake_zipapp(runtime, {})
+    _bol_home(runtime)
+    _marker(runtime, launcher_pid=999999)            # no boot_id at all
+    state = runtime.gpu_block_locally()
+    assert state["gpu_blocked"] is True
+    assert state["gpu_can_acknowledge"] is False
+
+
+def test_the_block_stops_an_otherwise_ready_game(runtime):
+    """The case that looked like nothing: signed in, a build installed, and Play
+    leading nowhere. ``pending`` is what ``gate()`` reads, so the block has to
+    reach it even when everything else about the game is in order."""
+    _fake_zipapp(runtime, {})
+    game = runtime.BASE / "builds" / "release"
+    game.mkdir(parents=True)
+    (game / "Minecraft.Windows.exe").write_bytes(b"MZ")
+    _bol_home(runtime, token="refresh", gamertag="Steve", store=True,
+              settings={"game_dir": str(game), "mc_version": "1.26.51.1",
+                        "mc_edition": "release"})
+    assert runtime.status()["pending"] == []          # ready, as it reads today
+
+    _marker(runtime, boot_id="a-boot-that-has-been-and-gone", launcher_pid=999999)
+    state = runtime.status()
+    assert state["gpu_blocked"] is True
+    assert state["playable"] is True                  # nothing is missing
+    assert state["pending"] == [runtime.GPU_BLOCKED]  # and yet it cannot start
+
+
+# ── BedrockOnLinux's own settings ────────────────────────────────────────────
+# It keeps ``custom_env`` as one shell-quoted line and splits it with shlex, so
+# a value with a space in it is one variable and not two.
+def test_custom_env_is_read_the_way_bedrockonlinux_reads_it(runtime):
+    assert runtime.env_pairs("DXVK_HUD=fps MANGOHUD=1") == {"DXVK_HUD": "fps",
+                                                            "MANGOHUD": "1"}
+    assert runtime.env_pairs('FOO="a b c" BAR=1') == {"FOO": "a b c", "BAR": "1"}
+    assert runtime.env_pairs("") == {}
+    assert runtime.env_pairs("   ") == {}
+    # A token with no "=" in it is not a variable; BedrockOnLinux skips it.
+    assert runtime.env_pairs("JUSTAWORD FOO=1") == {"FOO": "1"}
+
+
+def test_an_unclosed_quote_reads_as_nothing_rather_than_a_guess(runtime):
+    """BedrockOnLinux ignores the whole field and says so; showing none matches."""
+    assert runtime.env_pairs('BROKEN="unclosed') == {}
+
+
+def test_custom_env_survives_a_round_trip_through_the_table(runtime):
+    for pairs in ({"DXVK_HUD": "fps"},
+                  {"FOO": "a b c", "BAR": "1"},
+                  {"QUOTED": 'say "hi"'},
+                  {}):
+        assert runtime.env_pairs(runtime.env_text(pairs)) == pairs
+
+
+# ── is there a newer Minecraft? ──────────────────────────────────────────────
+# "Update waiting" only ever meant BedrockOnLinux's own release, so a Minecraft
+# build could arrive — or the game could update itself on launch, which it does
+# — and the extension would go on saying the game was current.
+def test_a_newer_build_in_the_catalogue_is_an_update(runtime):
+    _fake_zipapp(runtime, {})
+    game = runtime.BASE / "builds" / "release"
+    game.mkdir(parents=True)
+    (game / "Minecraft.Windows.exe").write_bytes(b"MZ")
+    _bol_home(runtime, token="t", store=True,
+              settings={"game_dir": str(game), "mc_version": "1.26.51.1",
+                        "mc_edition": "release"})
+    assert runtime.game_update_waiting() is False     # nothing known yet
+    runtime.save(newest_build="1.26.52.3", game_checked=9e9)
+    assert runtime.game_update_waiting() is True
+    assert runtime.newer_build() == "1.26.52.3"
+
+
+def test_the_installed_build_being_newest_is_not_an_update(runtime):
+    _fake_zipapp(runtime, {})
+    game = runtime.BASE / "builds" / "release"
+    game.mkdir(parents=True)
+    (game / "Minecraft.Windows.exe").write_bytes(b"MZ")
+    _bol_home(runtime, settings={"game_dir": str(game), "mc_version": "1.26.52.3"})
+    runtime.save(newest_build="1.26.52.3", game_checked=9e9)
+    assert runtime.game_update_waiting() is False
+
+
+def test_a_build_the_game_updated_itself_to_is_noticed(runtime):
+    """BedrockOnLinux updates the build on launch, so the installed version can
+    move without Playrax doing anything. Reading it back must not keep claiming
+    the older one is current."""
+    _fake_zipapp(runtime, {})
+    game = runtime.BASE / "builds" / "release"
+    game.mkdir(parents=True)
+    (game / "Minecraft.Windows.exe").write_bytes(b"MZ")
+    _bol_home(runtime, settings={"game_dir": str(game), "mc_version": "1.26.51.1"})
+    runtime.save(newest_build="1.26.52.3", game_checked=9e9)
+    assert runtime.game_update_waiting() is True
+    # The game updates itself; the files now say so.
+    _bol_home(runtime, settings={"game_dir": str(game), "mc_version": "1.26.52.3"})
+    assert runtime.game_update_waiting() is False
+
+
+def test_builds_are_compared_as_numbers_not_as_text(runtime):
+    """``1.26.9`` is older than ``1.26.51``, which sorting as text gets wrong."""
+    assert runtime._version_key("1.26.9.1") < runtime._version_key("1.26.51.1")
+    assert runtime._version_key("1.26.51.1") < runtime._version_key("1.26.52.3")
+    assert runtime._version_key("1.27.0.1") > runtime._version_key("1.26.99.9")
+    # A build with something odd in it must not raise.
+    assert runtime._version_key("1.26.beta.3") == (1, 26, 0, 3)
+    assert runtime._version_key("") == ()
+
+
+def test_asking_whether_an_update_waits_never_touches_the_network(runtime, monkeypatch):
+    """Playrax asks this every time the game is drawn."""
+    _fake_zipapp(runtime, {})
+    _bol_home(runtime)
+    monkeypatch.setattr(runtime.subprocess, "Popen",
+                        lambda *a, **k: pytest.fail("the library must not start a probe"))
+    monkeypatch.setattr(runtime.gamekit, "get_json",
+                        lambda *a, **k: pytest.fail("nor go to the network"))
+    runtime.save(newest_build="9.9.9.9", game_checked=9e9)
+    runtime.game_update_waiting()
+    runtime.newer_build()
+    runtime.game_check_due()
+
+
+def test_a_catalogue_that_cannot_be_reached_is_not_an_update(runtime, monkeypatch):
+    _fake_zipapp(runtime, {})
+    _bol_home(runtime)
+    monkeypatch.setattr(runtime, "quiet_probe", lambda *a, **k: None)
+    assert runtime.check_game_update(force=True) == ""
+    assert runtime.game_update_waiting() is False
+    # And it wrote down that it looked, so it is quiet for a while.
+    assert runtime.state().get("game_checked")

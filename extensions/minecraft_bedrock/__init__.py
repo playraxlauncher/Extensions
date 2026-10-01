@@ -76,12 +76,21 @@ class MinecraftBedrock(GameController):
         if not self.installed():
             return tr("gameext_not_installed")
         state = runtime.status()
+        # The graphics block comes first: it is the one that stops a launch
+        # outright, and the only one the player did not cause.
+        if state.get("gpu_blocked"):
+            return (T("bedrock_gpu_blocked", "Graphics session blocked – see Properties")
+                    if state.get("gpu_can_acknowledge")
+                    else T("bedrock_gpu_reboot", "Graphics session interrupted – reboot"))
         if state.get("pending"):
             if not state.get("signed_in") and not state.get("playable"):
                 return T("bedrock_needs_both", "Sign in and pick a build in Properties")
             if not state.get("playable"):
                 return T("bedrock_needs_build", "No Minecraft build installed yet")
             return T("bedrock_needs_signin", "Sign in to Microsoft in Properties")
+        if runtime.game_update_waiting():
+            return T("bedrock_game_update", "Minecraft {version} is available",
+                     version=runtime.newer_build())
         return super().status_text()
 
     def play_state(self) -> str:
@@ -98,6 +107,11 @@ class MinecraftBedrock(GameController):
         if not self.installed():
             return None
         state = runtime.status()
+        if state.get("gpu_blocked"):
+            # Not "Set up": nothing is missing. Something has to be looked at,
+            # and the page is where it is explained.
+            return (T("bedrock_gpu_gate", "Why Minecraft will not start"),
+                    lambda game: self.open_properties())
         if state.get("pending"):
             return (T("bedrock_setup", "Set up Minecraft"), lambda game: self.open_properties())
         return None
@@ -134,11 +148,40 @@ class MinecraftBedrock(GameController):
                      lambda p: runtime.run(["repair"], p, text="Rebuilding the Wine prefix"))]
 
     def update_waiting(self) -> bool:
-        return self.installed() and runtime.update_due()
+        """A newer Minecraft, or a newer BedrockOnLinux – both are updates.
+
+        Only the engine was ever counted, so a Minecraft release could come
+        and go without the game ever saying so.
+        """
+        if not self.installed():
+            return False
+        return runtime.game_update_waiting() or runtime.update_due()
 
     def update_steps(self) -> list[Step]:
-        return [Step(T("bedrock_updating_engine", "Updating BedrockOnLinux"),
-                     lambda p: runtime.fetch(p))]
+        """Whatever is actually out of date: the engine, the game, or both."""
+        steps = [Step(T("bedrock_updating_engine", "Updating BedrockOnLinux"),
+                      lambda p: runtime.fetch(p))]
+        newer = runtime.newer_build()
+        if runtime.game_update_waiting() and newer:
+            edition = str(runtime.status().get("edition") or "")
+            steps.append(Step(
+                T("bedrock_updating_game", "Downloading Minecraft {version}", version=newer),
+                lambda p: runtime.install_build(p, edition, newer)))
+        else:
+            # Nothing new is known about – but the catalogue answer may simply
+            # be stale, so look before saying the game is current.
+            steps.append(Step(
+                T("bedrock_checking_game", "Checking for a new Minecraft build"),
+                lambda p: self._check_game(p)))
+        return steps
+
+    def _check_game(self, progress) -> None:
+        newest = runtime.check_game_update(force=True)
+        current = str(runtime.status().get("mc_version") or "")
+        if runtime.game_update_waiting():
+            progress.line(f"Minecraft {newest} is out – press Update again to fetch it.")
+        elif newest:
+            progress.line(f"Minecraft {current or newest} is the newest build.")
 
     # ── playing ──
     def launch_spec(self):

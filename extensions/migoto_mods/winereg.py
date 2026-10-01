@@ -29,6 +29,31 @@ DLL_OVERRIDES = "Software\\Wine\\DllOverrides"
 
 _SECTION = re.compile(r"^\[(.*)\](?:\s+\d+)?\s*$")
 
+#: Windows exposes the live control set as ``CurrentControlSet``, but that is a
+#: registry *link*: what the prefix actually stores is ``ControlSet001`` (or
+#: whichever number ``System\Select\Current`` names). Writing the literal
+#: ``CurrentControlSet`` path into the file adds a section that resolves to
+#: nothing and that wineserver discards on its next write, so a value set that
+#: way silently never takes effect. Every key under it is therefore resolved to
+#: the real control set before anything is read or written.
+_CURRENT = "System\\CurrentControlSet"
+_SELECT = "System\\Select"
+
+
+def control_set(prefix: Path) -> str:
+    """The control set this prefix is actually using, e.g. ``ControlSet001``."""
+    current = values(prefix, _SELECT, registry="system.reg").get("Current", "")
+    found = re.search(r"dword:([0-9a-fA-F]+)", current or "")
+    number = int(found.group(1), 16) if found else 1
+    return f"ControlSet{number or 1:03d}"
+
+
+def resolve(prefix: Path, key: str) -> str:
+    """``key`` with ``CurrentControlSet`` replaced by the set it stands for."""
+    if not key.lower().startswith(_CURRENT.lower()):
+        return key
+    return f"System\\{control_set(Path(prefix))}{key[len(_CURRENT):]}"
+
 
 def _escape(key: str) -> str:
     """A key path as a .reg section name: every backslash doubled."""
@@ -77,6 +102,10 @@ def values(prefix: Path, key: str, *, registry: str = "user.reg") -> dict[str, s
     lines = _read(Path(prefix) / registry)
     if lines is None:
         return {}
+    # Not resolve(): that reads System\Select through this function, and the
+    # one key that must never recurse is the one naming the control set.
+    if key.lower().startswith(_CURRENT.lower()):
+        key = resolve(prefix, key)
     bounds = _section_bounds(lines, key)
     if bounds is None:
         return {}
@@ -98,6 +127,7 @@ def set_values(prefix: Path, key: str, wanted: dict[str, str], *,
     a caller can say what it did and stay quiet when there was nothing to do.
     """
     prefix, path = Path(prefix), Path(prefix) / registry
+    key = resolve(prefix, key)
     lines = _read(path)
     if lines is None:
         return []

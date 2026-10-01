@@ -113,6 +113,12 @@ def entry_for(folder: Path, base: str) -> dict:
         # What the thing it installs ends up taking – wildly different from the
         # download for a game extension, and the number people actually need.
         "install_size": manifest.get("install_size", ""),
+        # What the author says the state of it is, so the store can warn
+        # before anything is downloaded. Omitted when it is "working", which
+        # is the default and would only be noise in every entry.
+        "status": (manifest.get("status") or "").strip().lower()
+                  if (manifest.get("status") or "working").strip().lower() != "working" else "",
+        "status_note": (manifest.get("status_note") or "").strip(),
         "download": f"{base}dist/{archive.name}",
         "sha256": digest,
         "size": size,

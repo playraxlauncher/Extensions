@@ -1,7 +1,9 @@
 # Artwork
 
-The pictures in this folder come from the game's own publisher.
+The art shipped with this extension, and where it came from.
 
-- Art from the game's own Steam page and endfield.gryphline.com; it belongs to Hypergryph and Gryphline.
+- `cover` — https://cdn2.steamgriddb.com/grid/83d54de90c45accd18b3eb06e959f4c8.png
+- `hero` — https://cdn2.steamgriddb.com/hero/ae844565753d3bf30689eeee1cbd2867.png
 
-They are used to show the game inside Playrax and stay the property of their owners. Playrax claims no rights to them.
+Sourced through SteamGridDB; the rights belong to the game's publisher.
+Replace any of these in Playrax and your choice wins over what ships here.

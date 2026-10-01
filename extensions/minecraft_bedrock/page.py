@@ -16,8 +16,8 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QVBoxLayout, QWidget
 
 from playrax.api import tr
 from playrax.api.run import format_size
-from playrax.api.ui import (Card, ElidedLabel, FormRow, alert, button, confirm, label,
-                            section_label)
+from playrax.api.ui import (Card, ElidedLabel, EnvTable, FormRow, Segmented, ToggleRow, alert,
+                            button, confirm, label, section_label)
 
 from . import runtime, signin
 
@@ -48,6 +48,19 @@ class BedrockPage(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(24, 16, 24, 24)
         lay.setSpacing(14)
+
+        # ── why it will not start, when it will not ──
+        # Above the account, because it outranks everything else on the page:
+        # while it is up, nothing below it can lead to a game that runs.
+        self.gpu_card = Card()
+        self.gpu_title = label(T("bedrock_gpu_title", "Minecraft will not start"), "subtitle")
+        self.gpu_card.add(self.gpu_title)
+        self.gpu_line = label("", "muted", wrap=True, size=9)
+        self.gpu_card.add(self.gpu_line)
+        self.gpu_how = label("", "faint", wrap=True, size=8.5)
+        self.gpu_card.add(self.gpu_how)
+        self.gpu_card.setVisible(False)
+        lay.addWidget(self.gpu_card)
 
         # ── the account ──
         lay.addWidget(section_label(T("bedrock_account", "Microsoft account")))
@@ -134,6 +147,92 @@ class BedrockPage(QWidget):
         self.builds_card.add(self.builds_note)
         lay.addWidget(self.builds_card)
 
+        # ── how it runs ──
+        # BedrockOnLinux's own settings, which Playrax had never offered: with
+        # no launcher window of its own there was nowhere to change them, so a
+        # person who needed OpenGL or an uncapped frame rate had to edit
+        # settings.json by hand. Written through BedrockOnLinux's own writer,
+        # and read with its own defaults, so this page and its command line
+        # cannot disagree about what "unset" means.
+        lay.addWidget(section_label(T("bedrock_graphics", "Graphics and input")))
+        self.settings_card = Card()
+        self.renderer = Segmented([("auto", T("bedrock_renderer_auto", "Automatic")),
+                                   ("opengl", T("bedrock_renderer_gl", "OpenGL"))])
+        self.settings_card.add(FormRow(
+            T("bedrock_renderer", "Renderer"), self.renderer,
+            T("bedrock_renderer_hint",
+              "Minecraft renders with Direct3D 12 through vkd3d-proton. OpenGL is the "
+              "fallback for a driver that cannot manage that.")))
+        self.input_backend = Segmented([("auto", T("bedrock_input_auto", "Automatic")),
+                                        ("wayland", T("bedrock_input_wayland", "Wayland")),
+                                        ("x11", T("bedrock_input_x11", "X11"))])
+        self.settings_card.add(FormRow(
+            T("bedrock_input", "Input"), self.input_backend,
+            T("bedrock_input_hint",
+              "Which backend Wine takes keyboard and mouse through. Automatic picks "
+              "Wayland where the session offers it.")))
+        self.toggles: dict[str, ToggleRow] = {}
+        for name, title, note in (
+            ("limit_frame_rate",
+             T("bedrock_limit_fps", "Limit the frame rate"),
+             T("bedrock_limit_fps_hint",
+               "Caps the frame rate to the display. Off lets it run free, which is "
+               "hotter and, on a compositing desktop, usually no smoother.")),
+            ("ray_tracing",
+             T("bedrock_rt", "Offer ray tracing"),
+             T("bedrock_rt_hint",
+               "Only has an effect where the Vulkan driver exposes ray tracing to begin "
+               "with; Check this system says whether yours does.")),
+            ("confine_cursor",
+             T("bedrock_confine", "Keep the pointer in the window"),
+             T("bedrock_confine_hint",
+               "Stops the mouse leaving the game onto another monitor while you look "
+               "around.")),
+            ("gamescope",
+             T("bedrock_gamescope", "Run inside gamescope"),
+             T("bedrock_gamescope_hint",
+               "A nested compositor. Helps with scaling and a stubborn fullscreen, and "
+               "is ignored when gamescope is not installed.")),
+            ("xbl_presence",
+             T("bedrock_presence", "Xbox Live presence"),
+             T("bedrock_presence_hint",
+               "Shows you online to Xbox friends while you play.")),
+            ("warn_offline_play",
+             T("bedrock_warn_offline", "Warn before playing signed out"),
+             T("bedrock_warn_offline_hint",
+               "Signed out, worlds are single-player and LAN only — no Realms, servers "
+               "or Marketplace.")),
+            ("diagnostics",
+             T("bedrock_diag", "Advanced diagnostics"),
+             T("bedrock_diag_hint",
+               "Verbose logging from BedrockOnLinux and Wine, in this game's log. For "
+               "working out why something failed; slower.")),
+        ):
+            row = ToggleRow(title, note, False)
+            row.toggled.connect(lambda on, key=name: self._save_setting(key, on))
+            self.toggles[name] = row
+            self.settings_card.add(row)
+        self.renderer.changed.connect(lambda key: self._save_setting("renderer", key))
+        self.input_backend.changed.connect(
+            lambda key: self._save_setting("input_backend", key))
+        lay.addWidget(self.settings_card)
+
+        lay.addWidget(section_label(T("bedrock_env", "Extra environment variables")))
+        self.env_card = Card()
+        self.env_table = EnvTable({})
+        self.env_card.add(self.env_table)
+        self.env_card.add(label(
+            T("bedrock_env_hint",
+              "Passed to Minecraft and to Wine. BedrockOnLinux sets some of these itself "
+              "and will say so in the log if one of yours replaces one of its own."),
+            "faint", wrap=True, size=8.5))
+        env_row = QHBoxLayout()
+        env_row.addStretch()
+        env_row.addWidget(button(T("bedrock_env_save", "Save variables"),
+                                 on_click=self._save_env))
+        self.env_card.body.addLayout(env_row)
+        lay.addWidget(self.env_card)
+
         # ── the rest ──
         lay.addWidget(section_label(T("bedrock_maintenance", "Engine and prefix")))
         self.engine_card = Card()
@@ -199,9 +298,97 @@ class BedrockPage(QWidget):
         self.version_note.setText(
             T("bedrock_current_build", "Playing build {version}.", version=current) if current
             else T("bedrock_no_build", "No build is installed yet."))
+        self._show_gpu_block()
         if store:
             self._load_editions()
         self._load_builds()
+        self._load_settings()
+
+    # ── why it will not start ──
+    def _show_gpu_block(self) -> None:
+        """Say what BedrockOnLinux is refusing, and what clears it.
+
+        Playrax does not clear it. The refusal is what stands between a known
+        driver fault and a machine that locks up rendering Minecraft a second
+        time, so acknowledging it is somebody saying they have looked — not a
+        thing a launcher should do on the way past. What this page owes the
+        person is the reason, which is otherwise printed nowhere they looked.
+        """
+        blocked = bool(self.state.get("gpu_blocked"))
+        self.gpu_card.setVisible(blocked)
+        if not blocked:
+            return
+        detail = str(self.state.get("gpu_detail") or self.state.get("gpu_message") or "")
+        self.gpu_line.setText(T(
+            "bedrock_gpu_text",
+            "BedrockOnLinux stopped before starting Wine, Vulkan or Minecraft, because the "
+            "last graphics session did not come back cleanly. Nothing is missing and nothing "
+            "is broken in this installation.") + (f"\n\n{detail}" if detail else ""))
+        if self.state.get("gpu_can_acknowledge"):
+            self.gpu_how.setText(T(
+                "bedrock_gpu_clear",
+                "It was a previous boot, so it can be cleared once you are satisfied the "
+                "graphics driver is in order. In a terminal:\n\n"
+                "    {python} {app} doctor --acknowledge-gpu-crash",
+                python=runtime.interpreter(), app=str(runtime.zipapp() or "")))
+        else:
+            self.gpu_how.setText(T(
+                "bedrock_gpu_reboot_text",
+                "It happened during this boot, so it cannot be cleared yet — look at the "
+                "graphics driver and reboot first."))
+
+    # ── how it runs ──
+    def _load_settings(self) -> None:
+        """Read BedrockOnLinux's settings off the interface thread."""
+        def work():
+            return runtime.game_settings()
+
+        def done(result):
+            values = (result or {}).get("settings") or {}
+            if not values:
+                return
+            self._settings = values
+            # Set without reporting: assigning a value fires the signal, and a
+            # signal here would write the value straight back.
+            self._quiet = True
+            try:
+                self.renderer.set_value(str(values.get("renderer") or "auto"))
+                self.input_backend.set_value(str(values.get("input_backend") or "auto"))
+                for name, row in self.toggles.items():
+                    row.toggle.setChecked(bool(values.get(name)))
+                # EnvTable fills itself from its constructor and has no setter,
+                # so the rows are replaced rather than the widget.
+                self.env_table.table.setRowCount(0)
+                for key, value in runtime.env_pairs(
+                        str(values.get("custom_env") or "")).items():
+                    self.env_table.add_row(key, value)
+            finally:
+                self._quiet = False
+
+        self.ctl.api.jobs.run_async(work, on_done=done, on_error=lambda exc: None)
+
+    def _save_setting(self, name: str, value) -> None:
+        if getattr(self, "_quiet", False):
+            return
+
+        def work():
+            return runtime.set_game_settings({name: value})
+
+        self.ctl.api.jobs.run_async(
+            work, on_done=lambda _: None,
+            on_error=lambda exc: alert(
+                self, T("bedrock_setting_failed", "That setting was not saved"), str(exc)))
+
+    def _save_env(self) -> None:
+        text = runtime.env_text(self.env_table.value())
+
+        def work():
+            return runtime.set_game_settings({"custom_env": text})
+
+        self.ctl.api.jobs.run_async(
+            work, on_done=lambda _: None,
+            on_error=lambda exc: alert(
+                self, T("bedrock_setting_failed", "That setting was not saved"), str(exc)))
 
     def _load_editions(self) -> None:
         def work():

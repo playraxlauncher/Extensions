@@ -29,6 +29,7 @@
     "process",
     "ui"
   ],
-  "install_size": "45 GB",
-  "default_enabled": false
+  "install_size": "61 GB",
+  "default_enabled": false,
+  "cover": "assets/cover.jpg"
 }

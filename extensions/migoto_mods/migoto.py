@@ -109,7 +109,9 @@ SESSION_MANAGER = "System\\CurrentControlSet\\Control\\Session Manager"
 SAFE_DLL_SEARCH = "SafeDllSearchMode"
 # Long enough that compiling a shader cannot look like a hung GPU.
 TDR_DELAY_SECONDS = 60
-GRAPHICS_DRIVERS = "System\\CurrentControlSet\\GraphicsDrivers"
+# ``Control\`` is not optional: without it this writes a key of its own next to
+# the real one, and the real one is the only one Wine reads.
+GRAPHICS_DRIVERS = "System\\CurrentControlSet\\Control\\GraphicsDrivers"
 # The anti-cheat's kernel drivers. They cannot load under Wine anyway; marking
 # them disabled saves the game the attempt and the error it logs about it.
 ANTICHEAT_SERVICES = ("HoYoKProtect", "mhyprot2")

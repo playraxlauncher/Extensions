@@ -26,6 +26,8 @@
     "process",
     "ui"
   ],
-  "install_size": "30 GB",
-  "default_enabled": false
+  "install_size": "70 GB",
+  "default_enabled": false,
+  "status": "partial",
+  "status_note": "The game is in limited testing, so the download can change or disappear without notice."
 }

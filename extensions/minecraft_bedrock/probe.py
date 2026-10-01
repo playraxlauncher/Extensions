@@ -133,6 +133,112 @@ def diagnose() -> dict:
     return {"findings": list(run() or [])}
 
 
+def gpu_safety() -> dict:
+    """Whether BedrockOnLinux will refuse to launch, and whether that is clearable.
+
+    ``require_safe_graphics_session`` is fail-closed by design: after a
+    Minecraft GPU session that never came back cleanly, BedrockOnLinux will not
+    start Wine, Vulkan or Minecraft again until somebody has said the driver is
+    in order. It is the one refusal that looks exactly like "the game stopped
+    launching", because the reason is printed where Playrax was not looking.
+
+    Read-only. The answer separates the two halves — is a launch blocked, and
+    is the block one that may legitimately be cleared — so that Playrax can
+    explain the thing rather than guess. ``can_acknowledge`` is false while the
+    fault belongs to *this* boot, which is the case where a reboot comes first.
+    """
+    out: dict = {"blocked": False, "problem": "", "can_acknowledge": False,
+                 "reason": "", "message": "", "marker_present": False,
+                 "previous_boot_fault": False}
+    try:
+        from bol.gpu_safety import graphics_safety_problem
+        out["problem"] = graphics_safety_problem(os.environ) or ""
+        out["blocked"] = bool(out["problem"])
+    except Exception as exc:                        # noqa: BLE001 – reported, not raised
+        out["message"] = f"the graphics check could not be run: {exc}"
+    try:
+        from bol.gpu_safety import gpu_safety_acknowledgement_status
+        status = gpu_safety_acknowledgement_status()
+        out.update({"can_acknowledge": bool(status.can_acknowledge),
+                    "reason": str(getattr(status, "reason", "") or ""),
+                    "message": str(status.message or ""),
+                    "marker_present": bool(status.marker_present),
+                    "previous_boot_fault": bool(status.previous_boot_fault)})
+    except Exception as exc:                        # noqa: BLE001 – absence is not fatal
+        if not out["message"]:
+            out["message"] = f"the acknowledgement state could not be read: {exc}"
+    return out
+
+
+#: The settings BedrockOnLinux keeps that are worth offering in Playrax, each
+#: with the default BedrockOnLinux itself assumes when the key is absent. Read
+#: out of its own code rather than invented, and deliberately not the whole
+#: file: the keys describing *its* window — the theme, the changelog on
+#: startup, closing on launch, controller navigation of its own interface —
+#: describe a launcher Playrax never opens.
+SETTING_DEFAULTS = {
+    "renderer": "auto",             # "auto" or "opengl"
+    "input_backend": "auto",        # "auto", "wayland", "x11"
+    "limit_frame_rate": True,
+    "ray_tracing": True,
+    "confine_cursor": False,
+    "gamescope": False,
+    "xbl_presence": True,
+    "warn_offline_play": True,
+    "diagnostics": False,
+    "custom_env": "",
+}
+
+
+def read_settings() -> dict:
+    """Every offered setting, as it stands, with the defaults filled in."""
+    from bol.util import load_settings
+    stored = load_settings() or {}
+    values = {}
+    for name, fallback in SETTING_DEFAULTS.items():
+        value = stored.get(name, fallback)
+        if isinstance(fallback, bool):
+            value = bool(value)
+        elif isinstance(fallback, str):
+            value = str(value or "")
+        values[name] = value
+    return {"settings": values, "defaults": dict(SETTING_DEFAULTS)}
+
+
+def write_settings(args: list) -> dict:
+    """Give settings new values, as ``name=value`` pairs.
+
+    Written through BedrockOnLinux's own ``save_settings``, which takes its
+    settings lock and replaces the file atomically — so a write from here
+    cannot tear a file its own interface is reading.
+    """
+    from bol.util import load_settings, save_settings
+
+    stored = load_settings() or {}
+    changed = {}
+    for item in args:
+        if "=" not in item:
+            raise SystemExit(f"{item!r} is not a name=value pair.")
+        name, _, raw = item.partition("=")
+        name = name.strip()
+        if name not in SETTING_DEFAULTS:
+            raise SystemExit(f"There is no setting called {name!r}. There is: "
+                             f"{', '.join(sorted(SETTING_DEFAULTS))}.")
+        fallback = SETTING_DEFAULTS[name]
+        text = raw.strip()
+        if isinstance(fallback, bool):
+            if text.lower() not in ("1", "0", "true", "false", "yes", "no", "on", "off"):
+                raise SystemExit(f"{name} is a yes or a no, not {raw!r}.")
+            value: object = text.lower() in ("1", "true", "yes", "on")
+        else:
+            value = text
+        stored[name] = value
+        changed[name] = value
+    if changed:
+        save_settings(stored)
+    return {"changed": changed}
+
+
 def remove_build(path: str) -> dict:
     from pathlib import Path
     from bol.games import remove_build as remove
@@ -350,6 +456,9 @@ COMMANDS = {
     "versions": lambda a: versions(a[0], "--refresh" in a),
     "builds": lambda a: builds(),
     "diagnose": lambda a: diagnose(),
+    "gpu-safety": lambda a: gpu_safety(),
+    "settings": lambda a: read_settings(),
+    "set-settings": lambda a: write_settings(a),
     "remove-build": lambda a: remove_build(a[0]),
     "login": lambda a: login(),
     "logout": lambda a: logout(),

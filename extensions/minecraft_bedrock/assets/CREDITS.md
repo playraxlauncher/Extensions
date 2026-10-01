@@ -1,7 +1,9 @@
 # Artwork
 
-The pictures in this folder come from the game's own publisher.
+The art shipped with this extension, and where it came from.
 
-- Key art from Minecraft's own site (minecraft.net); it belongs to Mojang Studios and Microsoft.
+- `cover` — https://cdn2.steamgriddb.com/grid/2599183eebce2dae92d1347b39cb2d63.png
+- `hero` — https://cdn2.steamgriddb.com/hero/335f48075837d5d8f092ca29267f4ab6.png
 
-They are used to show the game inside Playrax and stay the property of their owners. Playrax claims no rights to them.
+Sourced through SteamGridDB; the rights belong to the game's publisher.
+Replace any of these in Playrax and your choice wins over what ships here.
