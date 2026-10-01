@@ -47,6 +47,7 @@ that reaches for them is on its own when they change. Everything below is.
   "properties": [(title, factory(game, parent))],
   "actions": [(label, callable(game))],
   "size_path": "/where/it/is",               # for the size shown on its page
+  "runner_label": "GE-Proton10-34",          # what it is actually run with
 
   # a game that has to be fetched, updated or agreed to first
   "state":   callable(game) -> "ready" | "missing" | "update",
@@ -58,6 +59,29 @@ that reaches for them is on its own when they change. Everything below is.
 
 `install`, `update` and `gate` normally hand their work to `api.jobs.start`,
 so the download runs in the background with its progress on the game's page.
+
+`platform` is the *game's*, not the launcher's. A Windows build run under
+Proton is `windows` even when the thing Playrax starts is a Linux binary that
+runs Wine itself — saying `linux` because of that is how a Windows game came
+to be described on its page as native. Say which Proton or Wine build with
+`runner_label`, and the page reads "Windows (GE-Proton10-34)".
+
+A `GameController` has all three as methods to fill in — `platform`,
+`runner_label()` and `version()` — and writes the status line itself from
+them, so every game says where it stands and which build in the same words:
+
+```python
+class MyGame(GameController):
+    platform = "windows"
+
+    def version(self):       return read_the_installed_version()
+    def runner_label(self):  return "dwproton-11.0-13-x86_64"
+    # -> "Ready to play · 5.2.0"   ·   "Windows (dwproton-11.0-13-x86_64)"
+```
+
+Override `status_text()` only for something this cannot say — a game that
+needs signing in to first, say — and call `super().status_text()` for the
+ordinary case.
 
 ---
 
@@ -96,9 +120,23 @@ game is in play, and are called the first time the page is opened.
 
 ### Talking to the person
 
-`notify(title, message)` · `toast(text, kind)` · `alert(title, text, kind=)` ·
+`notify(title, message, action=, key=)` · `notice(key, title, message, kind=, action=, standing=)` ·
+`withdraw(key)` · `toast(text, kind)` · `alert(title, text, kind=)` ·
 `confirm(title, text)` · `ask_text(...)` · `ask_file(...)` · `ask_folder(...)` ·
 `ask_choice(...)` · `open_url(url)` · `open_path(path)`
+
+`notify` is a desktop notification *and* a line in Playrax's own notifications,
+in the top right. `notice` is only the latter, for something that does not
+deserve to interrupt. Both take `action=(label, callback)`, which is what makes
+a notification worth showing – one that can only be read is a sentence.
+
+`standing=True` is for something that is *true* rather than something that
+*happened* ("this game has an update"): saying it again does not make it unread
+again, and `withdraw(key)` takes it back when it stops being true.
+
+Playrax fills the same list itself: every running download with its progress,
+every install or update as it finishes or fails, every game whose `state` says
+`update`, and every extension a source has published a newer version of.
 
 ### Moving about
 
@@ -114,7 +152,7 @@ game is in play, and are called the first time the page is opened.
 ## `api.events` — what Playrax says, and what you can say back
 
 ```python
-api.events.on(event, callback, *, priority=0, once=False)   # also a decorator
+api.events.on(event, callback, *, priority=0, once=False, until=None)  # also a decorator
 api.events.once(event, callback)
 api.events.off(event, callback=None)
 api.events.emit("my_ext.thing_happened", …)                 # your own
@@ -122,6 +160,19 @@ api.events.names()                                          # all of them
 ```
 
 Lower priority runs first, so `priority=-100` gets the first word.
+
+**A handler on a widget must not outlive it.** A Qt connection dies with the
+object it was made on; an event handler does not, so a page rebuilt three
+times leaves three handlers calling into widgets that are gone. Say which
+widget it belongs to:
+
+```python
+api.events.on("game_started", lambda *_: self.refresh(), until=self)
+api.events.on("game_stopped", self.refresh)      # a bound method says so itself
+```
+
+`until` is only needed for a lambda closing over a widget. A bound method of a
+QObject is recognised on its own.
 
 | Event | Handler gets | |
 |---|---|---|
@@ -169,9 +220,15 @@ you do not have to check.
 
 ## `api.process` — starting and stopping things
 
-`launch(game, cmd, env=None, cwd=None, *, in_terminal=False, track_playtime=True,
-output_filter=None)` · `is_running(game)` · `running()` · `stop(game)` ·
-`preparing(game, text)` · `failed(game, message)` · `run_detached(cmd, env)`
+| | |
+|---|---|
+| `launch(game, cmd, env=, cwd=, in_terminal=, track_playtime=, output_filter=)` | Run a command *as* this game. |
+| `play(game)` | Do whatever the big button would do — Play, Install, Update, or the gate. For an extension with its own list of things to start. |
+| `is_running(game)` · `running()` · `stop(game)` | |
+| `busy(game)` | Running, getting ready, or installing — anything under way. |
+| `preparing(game, text)` · `preparing_text(game)` | The line under a busy Play button. |
+| `failed(game, message)` | Report a launch that could not start. |
+| `run_detached(cmd, env)` | Something Playrax does not track at all. |
 
 Anything launched this way is tracked, timed, logged and stoppable like any
 other game, and goes through the `launch_plan` filter first.
@@ -225,8 +282,21 @@ the title.
 from playrax.api import Extension, require, tr, paths, run_async, read_json, write_json
 from playrax.api.types import GameProvider, ToolbarButton, ThemeDef, LibraryFilter, …
 from playrax.api.run import Step, Progress, download, unpack, run, GameSpec, InstalledGame, …
-from playrax.api.ui import Card, ToggleRow, button, label, theme, icon, …
+from playrax.api.ui import Card, ToggleRow, button, label, PlayraxDialog, EnvTable, …
+from playrax.api import theme          # theme.current(), theme.font(), theme.on_change()
+from playrax.api import icons          # icons.icon(), icons.pixmap(), icons.names()
 from playrax.api.game import GameController, FlatpakGameController, WindowsInstallerGameController
+```
+
+`theme` and `icons` are what a widget that paints itself needs:
+
+```python
+from playrax.api import theme
+
+def paintEvent(self, event):
+    t = theme.current()                       # inside paintEvent, never cached
+    painter.fillRect(self.rect(), t.c("raised"))
+    painter.setFont(theme.font(10, QFont.Weight.Bold))
 ```
 
 `playrax.api.events()` and `playrax.api.points()` list every event and every

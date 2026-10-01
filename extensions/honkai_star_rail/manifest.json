@@ -1,7 +1,7 @@
 {
   "id": "honkai_star_rail",
   "name": "Honkai: Star Rail",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "api": 3,
   "kind": "game",
   "description": "Honkai: Star Rail is an all-new strategy-RPG title in the Honkai series that takes players on a cosmic adventure across the stars. Hop aboard the Astral Express and experience the galaxy's infinite wonders on this journey filled with adventure and thrill.",
@@ -29,5 +29,9 @@
     "process",
     "ui"
   ],
-  "default_enabled": false
+  "install_size": "116 GB",
+  "default_enabled": false,
+  "logo": "assets/logo.png",
+  "status": "partial",
+  "status_note": "Playable and updatable. The community patch reports itself unverified against this game build, which is the patch authors' own advice, not a fault here."
 }

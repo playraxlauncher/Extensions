@@ -21,7 +21,7 @@ it has been dealt with. Everything else about a game lives in its
 | **Arknights: Endfield** | The official Gryphline CDN, under dwProton, with 3dmigoto for mods |
 | **Boom Beach** | The official Supercell launcher under Proton, with the fix below |
 | **Genshin Impact**, **Honkai Impact 3rd**, **Honkai: Star Rail**, **Zenless Zone Zero** | Playrax's own helper, built from the an-anime-team launcher SDK: it downloads, updates, repairs and starts the game, picks the Wine build itself, and loads the 3dmigoto mods itself |
-| **Minecraft: Bedrock** | BedrockOnLinux (kept up to date automatically), with real Xbox sign-in, friends, servers and Realms |
+| **Minecraft: Bedrock** | BedrockOnLinux's engine, driven from Playrax – see below |
 | **Neverness to Everness** | umu + dwProton, then the game's own installer |
 | **Roblox** | Sober, the Vinegar team's Android runtime, from Flathub |
 
@@ -48,25 +48,53 @@ builds come from, and Playrax downloads them, checks them against the
 signatures their authors publish, keeps them current, and does the rest. The
 Mods tab is the whole interface.
 
-3dmigoto is a `d3d11.dll` wrapper, so it goes in the game's own folder and the
-game loads it the way it loads any other library; 3dmigoto then chain-loads the
-real `d3d11` – DXVK's, out of `system32` – and everything above it sees a
-normal Direct3D 11. Three things have to be true or the loader is there and
-does nothing, and Playrax sets all three before every start:
+3dmigoto is a `d3d11.dll` wrapper: the game loads it the way it loads any other
+library, 3dmigoto chain-loads the real `d3d11` – DXVK's, out of `system32` –
+and everything above it sees a normal Direct3D 11. Two things have to be true
+or the loader is there and does nothing, and Playrax sets both before every
+start:
 
 - `d3dx.ini` has to name the game as its `[Loader] target`, or 3dmigoto decides
   it is in the wrong process and turns itself off.
 - The prefix has to prefer a native `d3d11` and `d3dcompiler_47`. DXVK's own
   libraries are left alone – 3dmigoto chain-loads DXVK, so taking its DXGI away
   would break both.
-- The game's anti-cheat reads its own folder and deletes `d3d11.dll` out of it
-  part-way through a session. Making that file immutable is what stops it,
-  which needs root once per install; without it mods work until the game gets
-  around to looking, and Playrax says so rather than letting it surprise you.
 
-Mods live in the game's own `Mods` folder, which is where 3dmigoto reads them
-from, and nothing Playrax does ever deletes it. Because the loader goes in
-beside the game, the Mods tab stays closed until the game itself is installed.
+**Where the loader goes** is the other half, and for a game with an anti-cheat
+it is the half that decides whether mods work at all.
+
+*Beside the game* is the simple placement: `d3d11.dll` in the game's own folder,
+loaded as an ordinary import. It is what the HoYoverse games use, where the game
+is started by a launcher of its own and Playrax does not control how.
+
+*Outside it* is what [XXMI](https://github.com/SpectrumQT/XXMI-Launcher) does,
+and what Arknights: Endfield needs. Endfield ships Anti-Cheat Expert, and ACE
+audits the folder its executable is in: a loader left there is found and removed
+part-way through a session, which is the "mods work, then the game crashes"
+that this used to produce. XXMI does not put it there either – its Endfield
+package runs in Inject mode, with the DLL in the launcher's own folder for the
+whole session.
+
+So the whole 3dmigoto tree lives in Playrax's folder and the game is started
+with that folder as its working directory. Wine's DLL search order
+(`get_dll_load_path` in `ntdll`) puts the working directory straight after the
+executable's own folder when `SafeDllSearchMode` is off, which is ahead of
+`system32` – so the game finds this `d3d11.dll` rather than DXVK's, and the
+game's own folder ends up holding nothing of Playrax's at all. 3dmigoto has
+always supported this: `verify_intended_target` reads the `d3dx.ini` next to
+itself, matches `[Loader] target` against the executable it landed in, and
+resolves `Core`, `ShaderFixes`, the shader cache and the log from its own
+module rather than from the game.
+
+Mods are not installed with the game. Installing a game installs the game; the
+loader is fetched from the Mods tab, by somebody who wants it, and a game that
+has never been modded never has one. An update to a loader nobody installed is
+likewise not an update waiting on the game.
+
+Mods live in a `Mods` folder next to whichever copy of `d3dx.ini` is in use,
+which is where 3dmigoto reads them from, and nothing Playrax does ever deletes
+it – mods left in the game's folder by an older Playrax are moved across rather
+than abandoned. The Mods tab stays closed until the game itself is installed.
 
 Game descriptions come from each publisher's own site or store listing, quoted
 as written; the source is noted next to the text in the extension.
@@ -77,6 +105,55 @@ are stamped out of one template with:
 ```bash
 python3 tools/gen_anime_extensions.py
 ```
+
+## Minecraft: Bedrock
+
+Minecraft Bedrock has no Linux build. What runs is the *Windows* one, under
+[BedrockOnLinux](https://github.com/Wyze3306/BedrockOnLinux)'s GDK-Proton
+engine with its Xbox Live GameInput and XUser shims, its prefix fixups, and
+its Store downloader. That project does the hard part and follows Minecraft's
+releases; this extension does not try to.
+
+What it does do is keep BedrockOnLinux out of sight. The extension takes the
+one-megabyte **zipapp** BedrockOnLinux publishes — not the 174 MB AppImage,
+which wants libfuse, unpacks itself into your temp directory, and opens a
+launcher window of its own. A game in Playrax should not need a second
+launcher to be played.
+
+So everything that window would offer is a Playrax page instead, in the
+game's **Properties**:
+
+* the Microsoft account — both sign-ins, one to download from the Store and
+  one to play online
+* which build to install, from Microsoft's own catalogue of releases and
+  previews
+* the builds already downloaded, with their sizes, and removing one
+* the Wine prefix, the system check, and BedrockOnLinux's own version
+
+Play starts the game and nothing else. Until there is an account and a build,
+the Play button is a **Set up Minecraft** button that opens that page, so the
+game can never be started into a failure.
+
+**How Playrax talks to it.** Questions — which builds exist, is an account
+linked, what is installed — go to `probe.py`, which runs in a throwaway
+interpreter with the zipapp on its path and prints JSON. Nothing from
+BedrockOnLinux is ever imported into Playrax's own process: `bol.config`
+decides where everything lives at import time, its logger writes to stdout,
+it calls `sys.exit` on fatal errors, and it brings its own dependencies. Work
+— install, update, repair — runs the zipapp's command line inside a Playrax
+job with its output in the job log. Playing runs `play`, tracked like any
+other game.
+
+**Sign-in.** Twice, the first time: once for the Store, which is what
+downloads the game, and once for Xbox Live, which is what plays it online.
+Both are Microsoft's own pages — Playrax shows the address and the code to
+type there and waits to be told it worked. No password is ever typed into
+Playrax, and none could be. Minecraft itself is downloaded from the Store
+with your own account, which has to own the game; neither BedrockOnLinux nor
+Playrax ships any Minecraft files.
+
+Everything lands in `~/Games/Playrax/games/minecraft_bedrock` — the engine,
+the prefix, the builds and your worlds — rather than in `~/.local/share`.
 
 ## Boom Beach
 

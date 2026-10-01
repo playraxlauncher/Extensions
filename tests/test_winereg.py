@@ -81,16 +81,78 @@ def test_several_at_once_and_only_what_changed_is_reported(winereg, tmp_path):
 
 
 def test_a_key_that_is_not_there_yet_is_created(winereg, tmp_path):
+    """A new key is appended — under the control set the prefix really has.
+
+    ``CurrentControlSet`` is a registry link, so a section by that literal name
+    resolves to nothing and wineserver drops it on its next write. What has to
+    appear is ``ControlSet001``.
+    """
     prefix = _prefix(tmp_path)
     assert winereg.set_dword(prefix, "System\\CurrentControlSet\\GraphicsDrivers",
                              "TdrDelay", 60, registry="user.reg") == ["TdrDelay"]
     written = (prefix / "user.reg").read_text()
-    assert "[System\\\\CurrentControlSet\\\\GraphicsDrivers]" in written
+    assert "[System\\\\ControlSet001\\\\GraphicsDrivers]" in written
+    assert "CurrentControlSet" not in written
     assert '"TdrDelay"=dword:0000003c' in written
+    # Asked for by the name the caller used, and by the name on disk.
     assert winereg.values(prefix, "System\\CurrentControlSet\\GraphicsDrivers") == \
+        {"TdrDelay": "dword:0000003c"}
+    assert winereg.values(prefix, "System\\ControlSet001\\GraphicsDrivers") == \
         {"TdrDelay": "dword:0000003c"}
     # The file it was appended to is otherwise untouched.
     assert written.startswith(USER_REG.rstrip("\n"))
+
+
+#: A prefix as Wine really lays one out: the control set is numbered, and
+#: ``System\Select`` is what says which number is live.
+SYSTEM_REG = """WINE REGISTRY Version 2
+
+#arch=win64
+
+[System\\\\ControlSet001\\\\Control\\\\Session Manager] 1789931275
+"CriticalSectionTimeout"=dword:00278d00
+"GlobalFlag"=dword:00000000
+
+[System\\\\Select] 1789931275
+"Current"=dword:00000001
+"Default"=dword:00000001
+"""
+
+
+def test_the_live_control_set_is_the_one_select_names(winereg, tmp_path):
+    (tmp_path / "system.reg").write_text(SYSTEM_REG)
+    assert winereg.control_set(tmp_path) == "ControlSet001"
+    assert winereg.resolve(tmp_path, "System\\CurrentControlSet\\Control\\X") == \
+        "System\\ControlSet001\\Control\\X"
+    # Anything not under it is handed back exactly as it came in.
+    assert winereg.resolve(tmp_path, "Software\\Wine\\DllOverrides") == \
+        "Software\\Wine\\DllOverrides"
+
+
+def test_a_second_control_set_is_followed(winereg, tmp_path):
+    (tmp_path / "system.reg").write_text(
+        SYSTEM_REG.replace('"Current"=dword:00000001', '"Current"=dword:00000002'))
+    assert winereg.control_set(tmp_path) == "ControlSet002"
+
+
+def test_the_dll_search_order_lands_in_the_key_wine_reads(winereg, tmp_path):
+    """The whole point: ``SafeDllSearchMode`` has to join the *existing* section.
+
+    Appending a section of its own left the real ``Session Manager`` without
+    the value, which is how 3dmigoto came to be staged, enabled, and never
+    loaded — ``system32``'s d3d11 kept winning the search.
+    """
+    (tmp_path / "system.reg").write_text(SYSTEM_REG)
+    assert winereg.set_dword(tmp_path, "System\\CurrentControlSet\\Control\\Session Manager",
+                             "SafeDllSearchMode", 0) == ["SafeDllSearchMode"]
+    written = (tmp_path / "system.reg").read_text()
+    # One Session Manager, with the value inside it.
+    assert written.count("Session Manager]") == 1
+    section = written.index("Session Manager]")
+    assert section < written.index('"SafeDllSearchMode"=dword:00000000')
+    assert written.index('"SafeDllSearchMode"') < written.index("[System\\\\Select]")
+    assert winereg.values(tmp_path, "System\\CurrentControlSet\\Control\\Session Manager",
+                          registry="system.reg")["SafeDllSearchMode"] == "dword:00000000"
 
 
 def test_a_dword_is_written_the_way_wine_writes_one(winereg, tmp_path):

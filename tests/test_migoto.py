@@ -330,6 +330,197 @@ def test_dxvks_own_libraries_are_left_alone(migoto, loader, tmp_path):
     assert "d3d10core" not in migoto.WINE_OVERRIDES
 
 
+# ── keeping it out of the game's folder (the XXMI placement) ─────────────────
+@pytest.fixture
+def outside(tmp_path, monkeypatch, migoto, loader):
+    """The same loader, set up the way a game with an anti-cheat needs it."""
+    mods, versions, flagged = loader
+    away = migoto.ModLoader("GIMI", mods.root, mods.game_dir, outside=True)
+    return away, versions, flagged
+
+
+def test_staging_puts_the_whole_loader_outside_the_game_folder(outside):
+    mods, _, _ = outside
+    mods.install(Progress())
+    folder = mods.stage("GenshinImpact.exe")
+
+    assert folder == mods.loader_dir
+    assert folder != mods.game_dir
+    for name in ("d3d11.dll", "d3dcompiler_47.dll", "3dmloader.dll", "d3dx.ini"):
+        assert (folder / name).is_file(), name
+    assert (folder / "Core" / "GIMI" / "main.ini").is_file()
+    assert (folder / "ShaderFixes" / "fix.txt").is_file()
+    assert (folder / "Mods").is_dir()
+
+
+def test_the_game_folder_is_left_exactly_as_the_installer_left_it(outside):
+    """The whole point: an anti-cheat auditing its own folder finds nothing."""
+    mods, _, _ = outside
+    mods.install(Progress())
+    mods.stage("GenshinImpact.exe")
+    assert sorted(p.name for p in mods.game_dir.iterdir()) == ["GenshinImpact.exe"]
+
+
+def test_an_older_playrax_deployment_is_cleared_out_of_the_game_folder(outside, loader):
+    """Upgrading from the placement that got the game killed has to undo it."""
+    beside, _, _ = loader
+    beside.install(Progress())
+    beside.deploy("GenshinImpact.exe")
+    assert (beside.game_dir / "d3d11.dll").is_file()
+
+    mods, _, _ = outside
+    mods.stage("GenshinImpact.exe")
+    assert sorted(p.name for p in mods.game_dir.iterdir()) == ["GenshinImpact.exe"]
+    assert (mods.loader_dir / "d3d11.dll").is_file()
+
+
+def test_mods_from_the_old_placement_are_carried_over(outside, loader):
+    beside, _, _ = loader
+    beside.install(Progress())
+    beside.deploy("GenshinImpact.exe")
+    (beside.mods_dir() / "Amber Redress").mkdir(parents=True)
+    (beside.mods_dir() / "Amber Redress" / "mod.ini").write_text("; a mod")
+
+    mods, _, _ = outside
+    mods.stage("GenshinImpact.exe")
+    assert (mods.mods_dir() / "Amber Redress" / "mod.ini").read_text() == "; a mod"
+    assert not (mods.game_dir / "Mods").exists()
+
+
+def test_a_carried_over_mod_never_overwrites_a_newer_one(outside, loader):
+    beside, _, _ = loader
+    beside.install(Progress())
+    (beside.game_dir / "Mods" / "Shared").mkdir(parents=True)
+    (beside.game_dir / "Mods" / "Shared" / "mod.ini").write_text("; old")
+    mods, _, _ = outside
+    (mods.mods_dir() / "Shared").mkdir(parents=True)
+    (mods.mods_dir() / "Shared" / "mod.ini").write_text("; new")
+
+    mods.adopt_mods()
+    assert (mods.mods_dir() / "Shared" / "mod.ini").read_text() == "; new"
+
+
+def test_the_loader_folder_stands_in_for_the_game_folder(outside):
+    """The working directory moves, so relative paths have to keep resolving."""
+    mods, _, _ = outside
+    (mods.game_dir / "config.ini").write_text("[game]\n")
+    (mods.game_dir / "GenshinImpact_Data").mkdir()
+    (mods.game_dir / "GenshinImpact_Data" / "app.info").write_text("Genshin")
+    mods.install(Progress())
+    folder = mods.stage("GenshinImpact.exe")
+
+    assert (folder / "config.ini").read_text() == "[game]\n"
+    assert (folder / "GenshinImpact_Data" / "app.info").read_text() == "Genshin"
+    assert (folder / "config.ini").is_symlink()
+    # and writing through one lands where the game expects it
+    (folder / "config.ini").write_text("[game]\nchanged\n")
+    assert (mods.game_dir / "config.ini").read_text() == "[game]\nchanged\n"
+
+
+def test_the_links_follow_a_game_update(outside):
+    mods, _, _ = outside
+    (mods.game_dir / "old.pak").write_bytes(b"old")
+    mods.install(Progress())
+    mods.stage("GenshinImpact.exe")
+    assert (mods.loader_dir / "old.pak").is_symlink()
+
+    (mods.game_dir / "old.pak").unlink()
+    (mods.game_dir / "new.pak").write_bytes(b"new")
+    mods.stage("GenshinImpact.exe")
+    assert not (mods.loader_dir / "old.pak").exists()
+    assert not (mods.loader_dir / "old.pak").is_symlink()
+    assert (mods.loader_dir / "new.pak").is_symlink()
+
+
+def test_the_loaders_own_files_are_never_linked_over(outside):
+    """A game shipping its own d3d11.dll must not shadow 3dmigoto's."""
+    mods, _, _ = outside
+    (mods.game_dir / "d3d11.dll").write_bytes(b"the game's own")
+    mods.install(Progress())
+    folder = mods.stage("GenshinImpact.exe")
+    assert not (folder / "d3d11.dll").is_symlink()
+    assert (folder / "d3d11.dll").read_bytes() == (mods.libs_dir / "d3d11.dll").read_bytes()
+
+
+def test_a_library_the_game_brought_itself_is_not_taken_away(outside):
+    """Clearing out our own deployment must not clear out the game's files."""
+    mods, _, _ = outside
+    mods.install(Progress())
+    (mods.game_dir / "d3dcompiler_47.dll").write_bytes(b"MZ the game's own compiler")
+    mods.stage("GenshinImpact.exe")
+    assert (mods.game_dir / "d3dcompiler_47.dll").read_bytes() == b"MZ the game's own compiler"
+
+
+def test_our_own_deployment_is_still_cleared_away(outside, loader):
+    beside, _, _ = loader
+    beside.install(Progress())
+    beside.deploy("GenshinImpact.exe")
+    mods, _, _ = outside
+    mods.stage("GenshinImpact.exe")
+    for name in mods.libs_dir.iterdir():
+        assert not (mods.game_dir / name.name).exists(), name.name
+
+
+def test_the_ini_beside_the_loader_still_names_the_game(outside):
+    """It is the only thing that tells 3dmigoto it is in the right process.
+
+    Loaded from outside the game's folder, ``verify_intended_target`` reads the
+    ``d3dx.ini`` next to itself and matches ``[Loader] target`` against the
+    executable – so this line is what switches the loader on at all.
+    """
+    mods, _, _ = outside
+    mods.install(Progress())
+    folder = mods.stage("GenshinImpact.exe")
+    ini = _sections((folder / "d3dx.ini").read_text())
+    assert ini["Loader"]["target"] == "GenshinImpact.exe"
+    assert not (mods.game_dir / "d3dx.ini").exists()
+
+
+def test_the_prefix_is_told_to_search_the_working_directory_first(migoto, winereg,
+                                                                 outside, tmp_path):
+    """Without this the game finds DXVK's d3d11 in system32 and never ours."""
+    mods, _, _ = outside
+    mods.install(Progress())
+    prefix = tmp_path / "prefix"
+    prefix.mkdir()
+    (prefix / "user.reg").write_text("WINE REGISTRY Version 2\n")
+    (prefix / "system.reg").write_text("WINE REGISTRY Version 2\n")
+    mods.stage("GenshinImpact.exe", prefix=prefix)
+
+    assert winereg.values(prefix, migoto.SESSION_MANAGER, registry="system.reg") == \
+        {migoto.SAFE_DLL_SEARCH: "dword:00000000"}
+
+
+def test_the_search_order_is_left_alone_for_a_game_that_does_not_need_it(migoto, winereg,
+                                                                        loader, tmp_path):
+    mods, _, _ = loader
+    mods.install(Progress())
+    prefix = tmp_path / "prefix"
+    prefix.mkdir()
+    (prefix / "user.reg").write_text("WINE REGISTRY Version 2\n")
+    (prefix / "system.reg").write_text("WINE REGISTRY Version 2\n")
+    mods.deploy("GenshinImpact.exe", prefix=prefix)
+    assert winereg.values(prefix, migoto.SESSION_MANAGER, registry="system.reg") == {}
+
+
+def test_staging_never_asks_for_a_password(outside, migoto, monkeypatch):
+    """The immutable flag was the old answer and it needed root. Not any more."""
+    mods, _, _ = outside
+    mods.install(Progress())
+
+    def refuse(*_a, **_kw):
+        raise AssertionError("staging must not touch the immutable flag")
+
+    monkeypatch.setattr(migoto, "set_immutable", refuse)
+    mods.stage("GenshinImpact.exe")
+
+
+def test_staging_says_what_is_missing_rather_than_half_doing_it(outside):
+    mods, _, _ = outside
+    with pytest.raises(StepError):
+        mods.stage("GenshinImpact.exe")
+
+
 # ── taking it back out ───────────────────────────────────────────────────────
 def test_removing_it_leaves_the_game_folder_as_it_was(loader):
     mods, _, flagged = loader

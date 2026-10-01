@@ -35,6 +35,7 @@ class Game(GameController):
     folder = HERE
     requires = ("git", "cargo")
     legacy_names = ("Honkai: Star Rail",)
+    platform = "windows"
     homepage = "https://hsr.hoyoverse.com/"
     install_note = ("Playrax builds a small helper from the an-anime-team launcher SDK, which needs "
                     "git and cargo and takes a few minutes the first time. After that it downloads "
@@ -110,16 +111,44 @@ class Game(GameController):
         """The last answer the helper gave, as it was given."""
         return dict(self._status)
 
+    # ── what the page says about it ──
+    def version(self) -> str:
+        return aagl.game_version()
+
+    def runner_label(self) -> str:
+        return aagl.wine_label()
+
     def status_text(self) -> str:
+        """Where it stands, then which build – the same order for every game.
+
+        The states this game has of its own still come first when they are the
+        answer: a game that cannot be played because its Wine build is missing
+        should say so, not "ready to play".
+        """
         if not aagl.built():
-            return "Not installed"
+            return tr("gameext_not_installed")
         if not aagl.installed():
-            return "Not downloaded"
+            return tr("gameext_not_downloaded")
+        version = self.version()
+        state = self.state()
         if self._mods_update:
-            return "XXMI update waiting"
-        return aagl.SHORT_STATE.get(self.state(), "")
+            return tr("gameext_mods_update", version=version) if version \
+                else tr("gameext_mods_update_plain")
+        if state in aagl.UPDATE_STATES:
+            return tr("gameext_update_from", version=version) if version \
+                else tr("gameext_update_ready")
+        if state not in ("ready", "predownload", ""):
+            detail = aagl.SHORT_STATE.get(state, "")
+            return f"{detail} · {version}" if detail and version else detail
+        return tr("gameext_ready_version", version=version) if version \
+            else tr("gameext_ready_to_play")
 
     def update_waiting(self) -> bool:
+        """Only what pressing Update can actually clear.
+
+        An advisory from the patch's authors is not an update: counting it
+        as one is what put a permanent badge on a game that had nothing to
+        fetch."""
         return self.state() in aagl.UPDATE_STATES or self._mods_update
 
     def gate(self):
@@ -146,16 +175,40 @@ class Game(GameController):
             Step("Choosing the best Wine build", lambda p: aagl.use_best_wine(p)),
             Step("Preparing Wine, DXVK and the prefix", lambda p: aagl.cli(["prepare"], p)),
             Step("Downloading Honkai: Star Rail", lambda p: aagl.cli(["update"], p)),
-            Step(f"Setting up XXMI and {aagl.MOD_NAME} (mods)", lambda p: aagl.install_mods(p)),
         ] + self._after()
 
     def update_steps(self) -> list[Step]:
-        steps = [Step("Checking Playrax's helper", lambda p: None if aagl.built() else aagl.build(p)),
-                 Step("Choosing the best Wine build", lambda p: aagl.use_best_wine(p)),
-                 Step("Updating Honkai: Star Rail", lambda p: aagl.cli(["update"], p))]
-        if aagl.mods_ready():
-            steps.append(Step(f"Updating XXMI and {aagl.MOD_NAME}", lambda p: aagl.install_mods(p)))
-        return steps + self._after()
+        """The work this state is actually asking for, and nothing else.
+
+        It used to be the same three steps whatever was wrong: build, pick a
+        Wine, run ``update``. For a game waiting on the community patch that
+        meant running the one command that cannot touch the patch, so the state
+        never changed and Update could be pressed forever. Now the state picks
+        the command, and :func:`aagl.check_moved` refuses to report success if
+        the state came back unchanged.
+        """
+        state = self.state()
+        steps = [Step("Checking Playrax's helper",
+                      lambda p: None if aagl.built() else aagl.build(p))]
+        # Only when there is no usable Wine: it is a network round trip, and
+        # as an unconditional step it made every update look like it was doing
+        # something it was not.
+        if state == "wine-missing" or not self._status.get("wine_selected"):
+            steps.append(Step("Choosing the best Wine build", lambda p: aagl.use_best_wine(p)))
+        for command, title in aagl.update_commands(state):
+            steps.append(Step(title, lambda p, c=command: aagl.cli([c], p)))
+        if aagl.mods_ready() and self._mods_update:
+            steps.append(Step(f"Updating XXMI and {aagl.MOD_NAME}",
+                              lambda p: aagl.install_mods(p)))
+        steps.append(Step("Checking the game over",
+                          lambda p, before=state: self._settled(aagl.check_moved(before, p))))
+        return steps
+
+    def _settled(self, now: dict) -> None:
+        """Take the state ``check_moved`` already fetched, rather than asking twice."""
+        self._status = now
+        self._mods_update = aagl.mods_update_waiting()
+        self._checked_at = time.time()
 
     def repair_steps(self, ask: Ask) -> list[Step]:
         return [Step("Checking Playrax's helper", lambda p: None if aagl.built() else aagl.build(p)),

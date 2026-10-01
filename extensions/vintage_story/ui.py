@@ -23,8 +23,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QHBoxLay
 from playrax.api import tr
 from playrax.api import run_async
 from playrax.api.run import format_last_played, format_playtime
-from playrax.api import ui as icons
-from playrax.api import ui as theme
+from playrax.api import icons
+from playrax.api import theme
 from playrax.api.ui import EnvTable
 from playrax.api.ui import (Card, Chip, ElidedLabel, EmptyState, FlowLayout, FormRow, IconButton,
                                 PlayraxDialog, SearchField, Spinner, ToggleRow, alert, ask_text, button, confirm,
@@ -223,9 +223,12 @@ class InstancesTab(QWidget):
         lay.addWidget(self.empty)
         lay.addStretch()
         ctl.changed.connect(self.rebuild)
-        procs = ctl.api.app.processes
-        procs.started.connect(lambda *_: self._refresh())
-        procs.stopped.connect(lambda *_: QTimer.singleShot(0, self._refresh))
+        # Through the API, not the launcher's process manager. `until=self`
+        # because an event handler, unlike a Qt connection, would otherwise
+        # outlive this widget and keep calling into cards that are gone.
+        ctl.api.events.on("game_started", lambda *_: self._refresh(), until=self)
+        ctl.api.events.on("game_stopped", lambda *_: QTimer.singleShot(0, self._refresh),
+                          until=self)
         self.rebuild()
 
     def rebuild(self) -> None:
@@ -247,6 +250,9 @@ class InstancesTab(QWidget):
         self._refresh()
 
     def _refresh(self) -> None:
+        # A card the grid has already replaced is still in this list until the
+        # next rebuild, and a deleted Qt object raises rather than ignoring you.
+        self._cards = [c for c in self._cards if shiboken6.isValid(c)]
         sel = self.ctl.selected()
         for c in self._cards:
             c.selected = sel is not None and sel.id == c.inst.id

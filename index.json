@@ -6,7 +6,7 @@
     {
       "id": "arknights_endfield",
       "name": "Arknights: Endfield",
-      "version": "3.0.0",
+      "version": "3.3.0",
       "kind": "game",
       "summary": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
       "description": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
@@ -25,14 +25,15 @@
       "requires": [
         "migoto_mods"
       ],
-      "download": "dist/arknights_endfield-3.0.0.zip",
-      "sha256": "ddf27bc6d57f7df6370677bba88b405b2f6772b5baa4c61b62ea6b2c972c4985",
-      "size": 413364
+      "install_size": "61 GB",
+      "download": "dist/arknights_endfield-3.3.0.zip",
+      "sha256": "c0b41600b52691ca05d5f0c6cf816b80c79eeef18a873e0d2166cb0cff38c8bc",
+      "size": 5072460
     },
     {
       "id": "boom_beach",
       "name": "Boom Beach",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "kind": "game",
       "summary": "Supercell's amphibious strategy game – the official Windows PC version, installed into a Proton prefix and fixed up so its launcher works on Linux.",
       "description": "Supercell's amphibious strategy game – the official Windows PC version, installed into a Proton prefix and fixed up so its launcher works on Linux.",
@@ -48,14 +49,15 @@
       "icon": "extensions/boom_beach/assets/icon.png",
       "banner": "extensions/boom_beach/assets/hero.jpg",
       "playrax": ">=2.1",
-      "download": "dist/boom_beach-3.0.0.zip",
-      "sha256": "b4db61c05708941ee030a1ef9696cec0bb76ea0d07311890a45da7600ac4bdae",
-      "size": 588396
+      "install_size": "1 GB",
+      "download": "dist/boom_beach-3.1.0.zip",
+      "sha256": "90f9693f8044bb1d1e4af77773b1d2c443145ed3a0f33583e7d17128b9911b14",
+      "size": 588926
     },
     {
       "id": "demonstration_extension",
       "name": "Demonstration Extension",
-      "version": "3.0.0",
+      "version": "3.0.1",
       "kind": "other",
       "summary": "A commented example that uses every part of the extension API. Enable it to see what extensions can do, or copy it as a starting point for your own.",
       "description": "A commented example that uses every part of the extension API. Enable it to see what extensions can do, or copy it as a starting point for your own.",
@@ -68,14 +70,14 @@
         "Reference"
       ],
       "playrax": ">=2.1",
-      "download": "dist/demonstration_extension-3.0.0.zip",
-      "sha256": "81acd4d64b00fdec1db3b4f1cfbe3b57e99c41134115ee58f1eab4fbbbf65d4b",
-      "size": 5363
+      "download": "dist/demonstration_extension-3.0.1.zip",
+      "sha256": "241b6fd6bab8941f7062db3934bbab58206accedaec3bb68b2a3fdc6f126e99f",
+      "size": 5365
     },
     {
       "id": "game_roulette",
       "name": "Game Roulette",
-      "version": "3.0.0",
+      "version": "3.0.1",
       "kind": "tool",
       "summary": "Can't decide what to play? A dice button in the toolbar picks a random game from the current list – optionally favouring games you've barely touched.",
       "description": "Can't decide what to play? A dice button in the toolbar picks a random game from the current list – optionally favouring games you've barely touched.",
@@ -88,14 +90,14 @@
         "Quality of life"
       ],
       "playrax": ">=2.1",
-      "download": "dist/game_roulette-3.0.0.zip",
-      "sha256": "ed1204082ffbfa56a6865b65710b47fdd4292dbe22c474b44051e45ea3aa5c4c",
-      "size": 2125
+      "download": "dist/game_roulette-3.0.1.zip",
+      "sha256": "f1bf0599a4fe60026241d081d914e07ce1f62ccd10da084d2c47921678a84142",
+      "size": 2123
     },
     {
       "id": "genshin_impact",
       "name": "Genshin Impact",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "kind": "game",
       "summary": "Genshin Impact is an open-world action RPG.",
       "description": "Genshin Impact is an open-world action RPG. In the game, set forth on a journey across a fantasy world called Teyvat. In this vast world, you can explore seven nations, meet a diverse cast of characters with unique personalities and abilities, and fight powerful enemies together with them, all on the way during your quest to find your lost sibling.",
@@ -114,14 +116,15 @@
       "requires": [
         "migoto_mods"
       ],
-      "download": "dist/genshin_impact-3.0.0.zip",
-      "sha256": "24f54dbe2fef39c60dc2174d9f1d512ffa349aade8aed186b417ce87ad08de48",
-      "size": 447462
+      "install_size": "141 GB",
+      "download": "dist/genshin_impact-3.1.0.zip",
+      "sha256": "13c2bcdfe3274d0afb246da988e39b24ce15430bb62e89e22a98a2ab009c87f5",
+      "size": 1622335
     },
     {
       "id": "honkai_impact_3rd",
       "name": "Honkai Impact 3rd",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "kind": "game",
       "summary": "In this Honkai-corrupted world, the Valkyries, brave girls with Honkai resistance, have been fighting for all that is beautiful in the world.",
       "description": "In this Honkai-corrupted world, the Valkyries, brave girls with Honkai resistance, have been fighting for all that is beautiful in the world.",
@@ -140,14 +143,15 @@
       "requires": [
         "migoto_mods"
       ],
-      "download": "dist/honkai_impact_3rd-3.0.0.zip",
-      "sha256": "0f586c3b4e9b44aacbdc2197951d838538571e6dc34bfd9598ffd6ade8d9a335",
-      "size": 358103
+      "install_size": "60 GB",
+      "download": "dist/honkai_impact_3rd-3.1.0.zip",
+      "sha256": "f2df64bf44cd6cd0a62757866cba130901b92a21bb45aa5a2b3bbef3d62f9a1a",
+      "size": 360584
     },
     {
       "id": "honkai_star_rail",
       "name": "Honkai: Star Rail",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "kind": "game",
       "summary": "Honkai: Star Rail is an all-new strategy-RPG title in the Honkai series that takes players on a cosmic adventure across the stars.",
       "description": "Honkai: Star Rail is an all-new strategy-RPG title in the Honkai series that takes players on a cosmic adventure across the stars. Hop aboard the Astral Express and experience the galaxy's infinite wonders on this journey filled with adventure and thrill.",
@@ -166,14 +170,17 @@
       "requires": [
         "migoto_mods"
       ],
-      "download": "dist/honkai_star_rail-3.0.0.zip",
-      "sha256": "6871720fd87ec5cea4f56bdce1ae6d45baeeb329d6ac3784f07c10e1f934deb3",
-      "size": 674253
+      "install_size": "116 GB",
+      "status": "partial",
+      "status_note": "Playable and updatable. The community patch reports itself unverified against this game build, which is the patch authors' own advice, not a fault here.",
+      "download": "dist/honkai_star_rail-3.1.0.zip",
+      "sha256": "4b5cdb5be2625a58f7eea8b49d0f0cf1afba0f28666ab147a0b9df3dcc633ae9",
+      "size": 2065726
     },
     {
       "id": "migoto_mods",
       "name": "3dmigoto Mods",
-      "version": "3.0.0",
+      "version": "3.3.0",
       "kind": "library",
       "summary": "The 3dmigoto mod loader and its Mods tab, for the games that use it. A library: it adds nothing on its own, and the games that need it bring it along.",
       "description": "The 3dmigoto mod loader and its Mods tab, for the games that use it. A library: it adds nothing on its own, and the games that need it bring it along.",
@@ -186,17 +193,17 @@
         "Library"
       ],
       "playrax": ">=2.1",
-      "download": "dist/migoto_mods-3.0.0.zip",
-      "sha256": "70b0140c0cb49998f574086d943a63d41441c6734366a3dd782cbd133f51fe35",
-      "size": 21133
+      "download": "dist/migoto_mods-3.3.0.zip",
+      "sha256": "1307c1e285789fa8a0c07d567a20fee61e9d2ac623fe0b12a21c8eeebc3c9b98",
+      "size": 26218
     },
     {
       "id": "minecraft_bedrock",
       "name": "Minecraft: Bedrock",
-      "version": "3.0.0",
+      "version": "3.4.0",
       "kind": "game",
-      "summary": "The cross-platform edition of Minecraft through BedrockOnLinux: the Windows build with Xbox sign-in, friends, servers and Realms.",
-      "description": "The cross-platform edition of Minecraft through BedrockOnLinux: the Windows build with Xbox sign-in, friends, servers and Realms.",
+      "summary": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – you sign in to Microsoft on their own page in a Playrax window…",
+      "description": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – you sign in to Microsoft on their own page in a Playrax window, and the version picker, the downloaded builds and the Wine prefix are Playrax pages too. No second launcher window ever opens.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -209,14 +216,14 @@
       "icon": "extensions/minecraft_bedrock/assets/icon.png",
       "banner": "extensions/minecraft_bedrock/assets/hero.jpg",
       "playrax": ">=2.1",
-      "download": "dist/minecraft_bedrock-3.0.0.zip",
-      "sha256": "305fe17f2818a396ebb6ed610d0d0ca8f382d06f8f801f21fa939efd6efdf322",
-      "size": 263825
+      "download": "dist/minecraft_bedrock-3.4.0.zip",
+      "sha256": "30393833b40ce854193323b287d825bc4a7a3aa46b89b7853d3a4bdaa9de0357",
+      "size": 2205275
     },
     {
       "id": "minecraft_java",
       "name": "Minecraft: Java Edition",
-      "version": "3.0.0",
+      "version": "3.0.2",
       "kind": "game",
       "summary": "Minecraft instances with Fabric, Quilt, Forge, NeoForge, Ornithe and Babric; mods, resource packs, shaders and modpacks from Modrinth; automatic Java; offline accounts.",
       "description": "Minecraft instances with Fabric, Quilt, Forge, NeoForge, Ornithe and Babric; mods, resource packs, shaders and modpacks from Modrinth; automatic Java; offline accounts.",
@@ -232,14 +239,14 @@
       "icon": "extensions/minecraft_java/assets/icon.png",
       "banner": "extensions/minecraft_java/assets/hero.png",
       "playrax": ">=2.1",
-      "download": "dist/minecraft_java-3.0.0.zip",
-      "sha256": "f02757ee6d233a52ae45316988f679908f15fa7618055534ebefc933044635ee",
-      "size": 2461327
+      "download": "dist/minecraft_java-3.0.2.zip",
+      "sha256": "776a8c3d6b8881423e6e4af684644c0f0bf5a52380aca457652ff359be4e50e8",
+      "size": 2462108
     },
     {
       "id": "neverness_to_everness",
       "name": "Neverness to Everness",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "kind": "game",
       "summary": "Urban open-world RPG. Playrax sets up umu and dwProton and runs the official installer for you.",
       "description": "Urban open-world RPG. Playrax sets up umu and dwProton and runs the official installer for you.",
@@ -255,14 +262,17 @@
       "icon": "extensions/neverness_to_everness/assets/icon.png",
       "banner": "extensions/neverness_to_everness/assets/hero.png",
       "playrax": ">=2.1",
-      "download": "dist/neverness_to_everness-3.0.0.zip",
-      "sha256": "c449a4939f97d71d6d75e4d2703586464a8682998333a097554a6591b1c216d5",
-      "size": 4449995
+      "install_size": "70 GB",
+      "status": "partial",
+      "status_note": "The game is in limited testing, so the download can change or disappear without notice.",
+      "download": "dist/neverness_to_everness-3.1.0.zip",
+      "sha256": "2b18050ff5ade5f90d7fc879d4a57371a4c9f083f492fb6b0e6cd388c19c192d",
+      "size": 4450254
     },
     {
       "id": "roblox_sober",
       "name": "Roblox",
-      "version": "3.0.0",
+      "version": "3.0.1",
       "kind": "game",
       "summary": "Roblox on Linux through Sober, the Vinegar team's Android runtime, installed and kept up to date from Flathub.",
       "description": "Roblox on Linux through Sober, the Vinegar team's Android runtime, installed and kept up to date from Flathub.",
@@ -278,14 +288,15 @@
       "icon": "extensions/roblox_sober/assets/icon.png",
       "banner": "extensions/roblox_sober/assets/hero.jpg",
       "playrax": ">=2.1",
-      "download": "dist/roblox_sober-3.0.0.zip",
-      "sha256": "e542091215b59a0c436d1e921124a67a55a969e696ca2f11aa51e3054a92602c",
-      "size": 207362
+      "install_size": "1.5 GB",
+      "download": "dist/roblox_sober-3.0.1.zip",
+      "sha256": "cdd9a8721eb0372bc838bed222e826364c026361fecebef95a34160edafea140",
+      "size": 207406
     },
     {
       "id": "vintage_story",
       "name": "Vintage Story",
-      "version": "3.0.0",
+      "version": "3.0.2",
       "kind": "game",
       "summary": "Vintage Story with shared game versions, isolated instances (worlds, mods, settings), automatic .NET and the official mod database.",
       "description": "Vintage Story with shared game versions, isolated instances (worlds, mods, settings), automatic .NET and the official mod database.",
@@ -301,14 +312,38 @@
       "icon": "extensions/vintage_story/assets/icon.png",
       "banner": "extensions/vintage_story/assets/hero.jpg",
       "playrax": ">=2.1",
-      "download": "dist/vintage_story-3.0.0.zip",
-      "sha256": "46a2310521c6137a547293546ec1e7296406c8559e736610dcfce7b3482e9a77",
-      "size": 531413
+      "download": "dist/vintage_story-3.0.2.zip",
+      "sha256": "4dce1ba6cd723c814cecbc5cc03bd39b5af69abefa34199ff61e7cd5b354c3bb",
+      "size": 1203674
+    },
+    {
+      "id": "yandere_simulator",
+      "name": "Yandere Simulator",
+      "version": "1.0.0",
+      "kind": "game",
+      "summary": "YandereDev's stealth game, downloaded from the author's own site and run under Proton. No store and no account: one published archive, fetched and kept current.",
+      "description": "YandereDev's stealth game, downloaded from the author's own site and run under Proton. No store and no account: one published archive, fetched and kept current.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Stealth",
+        "Simulation",
+        "Anime"
+      ],
+      "icon": "extensions/yandere_simulator/assets/icon.png",
+      "banner": "extensions/yandere_simulator/assets/hero.png",
+      "playrax": ">=2.1",
+      "install_size": "6 GB",
+      "download": "dist/yandere_simulator-1.0.0.zip",
+      "sha256": "b514ade979abd7f89e00f16dc343be25d7684a7c3a79e7e87593c5388a3471ab",
+      "size": 1829567
     },
     {
       "id": "zenless_zone_zero",
       "name": "Zenless Zone Zero",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "kind": "game",
       "summary": "Zenless Zone Zero is an all-new 3D action game from HoYoverse that takes place in a near future, with the world plagued by a mysterious disaster known as “Hollows.”",
       "description": "Zenless Zone Zero is an all-new 3D action game from HoYoverse that takes place in a near future, with the world plagued by a mysterious disaster known as “Hollows.”",
@@ -327,9 +362,10 @@
       "requires": [
         "migoto_mods"
       ],
-      "download": "dist/zenless_zone_zero-3.0.0.zip",
-      "sha256": "0bdda169604c6b1110a281e288e96978778d659ce99f2af0c6d0df231f574d6a",
-      "size": 441927
+      "install_size": "61 GB",
+      "download": "dist/zenless_zone_zero-3.1.0.zip",
+      "sha256": "5fd9bd77d6802d25e8e658579b272c1ccf012ddb643d1b7a0a5bbf16dbcc6c55",
+      "size": 444636
     }
   ]
 }

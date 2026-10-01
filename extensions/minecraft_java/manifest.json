@@ -1,7 +1,7 @@
 {
   "id": "minecraft_java",
   "name": "Minecraft: Java Edition",
-  "version": "3.0.0",
+  "version": "3.0.2",
   "api": 3,
   "kind": "game",
   "description": "Minecraft instances with Fabric, Quilt, Forge, NeoForge, Ornithe and Babric; mods, resource packs, shaders and modpacks from Modrinth; automatic Java; offline accounts.",

@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QListW
                                QSplitter, QTextBrowser, QVBoxLayout, QWidget)
 
 from playrax.api import run_async
-from playrax.api import ui as theme
+from playrax.api import theme
 from playrax.api.ui import ElidedLabel, PlayraxDialog, SearchField, Spinner, button, label
 
 from . import content as C, modrinth as MR, net, versions as V

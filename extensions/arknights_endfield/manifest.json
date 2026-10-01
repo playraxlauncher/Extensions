@@ -1,7 +1,7 @@
 {
   "id": "arknights_endfield",
   "name": "Arknights: Endfield",
-  "version": "3.0.0",
+  "version": "3.3.0",
   "api": 3,
   "kind": "game",
   "description": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
@@ -29,5 +29,7 @@
     "process",
     "ui"
   ],
-  "default_enabled": false
+  "install_size": "61 GB",
+  "default_enabled": false,
+  "cover": "assets/cover.jpg"
 }

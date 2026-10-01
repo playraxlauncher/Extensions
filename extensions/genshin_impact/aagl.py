@@ -301,9 +301,12 @@ SHORT_STATE = {
     "prefix-missing": "Needs setting up",
     "wine-missing": "Needs a Wine build",
     "dxvk-missing": "Needs DXVK",
+    "mfc140-missing": "Needs the Visual C++ runtime",
     "telemetry": "Telemetry reachable",
     "patch-missing": "Needs the patch",
     "patch-update": "Patch update waiting",
+    "patch-unverified": "Patch not verified yet",
+    "patch-concerning": "Patch flagged as risky",
     "not-built": "Not installed",
 }
 
@@ -317,9 +320,15 @@ STATE_TEXT = {
     "prefix-missing": "The Windows environment has to be created",
     "wine-missing": "No Wine build has been chosen yet",
     "dxvk-missing": "DXVK has to be installed",
+    "mfc140-missing": "The Visual C++ runtime has to be installed in the prefix",
     "telemetry": "The telemetry servers are still reachable",
     "patch-missing": "The community patch has to be installed",
     "patch-update": "The community patch has an update",
+    "patch-unverified": ("The patch's own authors have not verified it against this game "
+                         "build yet. Nothing is missing and nothing can be downloaded to "
+                         "change it – playing is a decision, not an update."),
+    "patch-concerning": ("The patch's own authors have flagged this build as risky to play "
+                         "patched. Nothing can be downloaded to change it."),
     "migration": "The game folder has to be moved",
     "not-built": "Playrax's helper has to be built first",
     "unknown": "",
@@ -327,10 +336,91 @@ STATE_TEXT = {
 
 
 # The states that mean there is something to fetch before the game is current.
-UPDATE_STATES = ("game-update", "voice-update", "patch-update", "patch-missing", "patch-unverified")
+#
+# Only states an update can actually clear belong here, and that is the whole
+# point of the list. ``patch-unverified`` used to be in it, which made the game
+# permanently claim an update was waiting: it is jadeite's own remote advice
+# that it has not checked this patch against this game build, so there is
+# nothing to download and no amount of updating moves it. The game sat on
+# "Update waiting", Update ran, the state came back identical, and it was not
+# possible to get the game out of that loop from Playrax at all.
+UPDATE_STATES = ("game-update", "voice-update", "patch-update", "patch-missing")
+# The states that are the patch authors' advice rather than work waiting. Said
+# in the status line, never counted as an update.
+ADVISORY_STATES = ("patch-unverified", "patch-concerning")
 # The states that mean the game has not been downloaded yet.
 MISSING_STATES = ("game-missing", "voice-missing", "not-built")
 
+# Which of the helper's commands moves a state forward. ``patch`` was never
+# called from anywhere, so a game that wanted the patch asked for an update,
+# got ``update`` – which has nothing to do with the patch – and stayed exactly
+# where it was.
+STATE_COMMAND = {
+    "game-update": ("update", "Updating {name}"),
+    "voice-update": ("update", "Updating the voice pack"),
+    "game-missing": ("update", "Downloading {name}"),
+    "voice-missing": ("update", "Downloading the voice pack"),
+    "patch-missing": ("patch", "Installing the community patch"),
+    "patch-update": ("patch", "Updating the community patch"),
+    "prefix-missing": ("prepare", "Preparing Wine, DXVK and the prefix"),
+    "dxvk-missing": ("prepare", "Installing DXVK"),
+    "mfc140-missing": ("prepare", "Installing the Visual C++ runtime"),
+}
+
+
+def update_commands(state: str) -> list[tuple[str, str]]:
+    """``(command, label)`` for the work ``state`` is actually asking for.
+
+    An unknown state falls back to ``update``, which is what this always did –
+    but a *known* one now gets the command that belongs to it.
+    """
+    found = STATE_COMMAND.get(state)
+    if found is None:
+        return [("update", f"Updating {GAME_NAME}")]
+    command, label = found
+    return [(command, label.format(name=GAME_NAME))]
+
+
+def check_moved(before: str, progress: Progress | None = None) -> dict:
+    """Look again after doing the work, and refuse to call a no-op a success.
+
+    An update that leaves the state exactly as it found it is the failure this
+    whole area had: the job went green, the badge stayed, and pressing Update
+    again did the same nothing. Saying so turns a silent loop into one message
+    that names the state it could not clear.
+    """
+    now = status(progress)
+    state = str(now.get("state") or "")
+    if state in UPDATE_STATES and state == before:
+        raise StepError(
+            f"{GAME_NAME} is still reporting \u201c{STATE_TEXT.get(state, state)}\u201d after "
+            f"that finished, so nothing changed. This is the helper's own state, not "
+            f"Playrax's – try Repair, which checks every file.")
+    return now
+
+
+
+# ── what to call it on the game's page ───────────────────────────────────────
+def game_version() -> str:
+    """The build that is installed, out of the game's own ``config.ini``.
+
+    Its own file, written by its own installer, so it is the version the game
+    would tell you itself – not one Playrax worked out from a folder name.
+    """
+    try:
+        with open(GAME_DIR / "config.ini", encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                name, _, value = line.partition("=")
+                if name.strip().lower() == "game_version" and value.strip():
+                    return value.strip()
+    except OSError:
+        pass
+    return ""
+
+
+def wine_label() -> str:
+    """The Wine build the game is actually run with, as its authors name it."""
+    return str(config().get("game", {}).get("wine", {}).get("selected") or "")
 
 # ── Wine builds ──────────────────────────────────────────────────────────────
 def wine_versions(progress: Progress | None = None) -> dict:
@@ -375,8 +465,12 @@ def mods_dir() -> Path:
 
 
 def mods_enabled() -> bool:
-    """Whether the game starts through the mod loader."""
-    return mods_ready() and bool(loader().state().get("enabled", True))
+    """Whether the game starts through the mod loader.
+
+    Off until it has been installed and switched on from the Mods tab – a mod
+    loader is something somebody chooses, not part of having the game.
+    """
+    return mods_ready() and bool(loader().state().get("enabled", False))
 
 
 def set_mods_enabled(enabled: bool) -> None:

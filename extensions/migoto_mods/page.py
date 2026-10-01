@@ -117,6 +117,35 @@ class ModsPage(QWidget):
             self.options_card.body.addWidget(toggle)
 
         lay.addStretch()
+        self._watch()
+        self.refresh()
+
+    # ── keeping up ───────────────────────────────────────────────────────
+    def _watch(self) -> None:
+        """Redraw when the things this page describes actually change.
+
+        The page used to be drawn once, when it was opened, and never again:
+        installing the loader starts a background job and returns straight
+        away, so the line still said "not installed" until the tab was closed
+        and opened. Downloading the game while the tab was open had the same
+        effect the other way round – the page went on saying the game had to
+        be installed first, long after it was.
+
+        ``until=self`` is what keeps these from outliving the page: a tab is
+        rebuilt every time it is opened, and an event handler does not die
+        with the widget it was made for unless it is told to.
+        """
+        api = getattr(self.ctl, "api", None)
+        if api is None:
+            return
+        for event in ("job_started", "job_finished", "game_installed", "game_uninstalled",
+                      "library_loaded"):
+            api.events.on(event, lambda *_: self.refresh(), until=self)
+        api.events.on("game_updated", lambda *_: self.refresh(), until=self)
+
+    def showEvent(self, event):
+        """Opened again, possibly long after it was last drawn."""
+        super().showEvent(event)
         self.refresh()
 
     # ── drawing ──────────────────────────────────────────────────────────
@@ -128,7 +157,9 @@ class ModsPage(QWidget):
         busy = ctl.busy()
         version = loader.version()
 
-        if not game_installed:
+        if busy:
+            self.state.setText(tr("mods_installing", importer=self.importer))
+        elif not game_installed:
             self.state.setText(tr("mods_game_first", name=ctl.spec.name))
         elif ready:
             self.state.setText(tr("mods_ready", importer=self.importer, version=version) if version
@@ -202,7 +233,11 @@ class ModsPage(QWidget):
     def _install(self) -> None:
         if not self.ctl.installed():
             return                          # the button is disabled; belt and braces
-        self.ctl.install_mods()
+        started = self.ctl.install_mods()
+        # It runs in the background with its progress on the game's own Play
+        # button, so this says so rather than looking as if nothing happened.
+        if started:
+            self.state.setText(tr("mods_installing", importer=self.importer))
         self.refresh()
 
     def _remove_loader(self) -> None:

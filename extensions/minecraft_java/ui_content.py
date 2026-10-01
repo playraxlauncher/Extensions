@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFileDialog, QHB
 
 from playrax.api import run_async
 from playrax.api.run import format_last_played, format_size
-from playrax.api import ui as icons
+from playrax.api import icons
 from playrax.api.ui import (IconButton, PlayraxDialog, SearchField, alert, ask_text, button, confirm, label,
                                 make_menu)
 

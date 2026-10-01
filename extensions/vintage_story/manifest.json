@@ -1,7 +1,7 @@
 {
   "id": "vintage_story",
   "name": "Vintage Story",
-  "version": "3.0.0",
+  "version": "3.0.2",
   "api": 3,
   "kind": "game",
   "description": "Vintage Story with shared game versions, isolated instances (worlds, mods, settings), automatic .NET and the official mod database.",
@@ -26,5 +26,6 @@
     "process",
     "ui"
   ],
-  "default_enabled": true
+  "default_enabled": true,
+  "logo": "assets/logo.png"
 }
