@@ -4,9 +4,30 @@
   "homepage": "https://github.com/playraxlauncher/Extensions",
   "extensions": [
     {
+      "id": "achievements",
+      "name": "Achievements",
+      "version": "1.0.0",
+      "kind": "tool",
+      "summary": "Steam-style achievements for games that are not on Steam.",
+      "description": "Steam-style achievements for games that are not on Steam. Watches the file a Steam emulator writes when something unlocks, asks Steam what each achievement is called and how rare it is, and shows the result on the game's own page — with a pop-up over the window the moment you earn one.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Achievements",
+        "Quality of life"
+      ],
+      "icon": "extensions/achievements/assets/icon.png",
+      "playrax": ">=2.1",
+      "download": "dist/achievements-1.0.0.zip",
+      "sha256": "7df587cd5bc77e173db4dd55276fc8bac5d364599e911aaaabe635bc816aa968",
+      "size": 25302
+    },
+    {
       "id": "arknights_endfield",
       "name": "Arknights: Endfield",
-      "version": "3.4.0",
+      "version": "3.4.1",
       "kind": "game",
       "summary": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
       "description": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
@@ -26,9 +47,9 @@
         "migoto_mods"
       ],
       "install_size": "61 GB",
-      "download": "dist/arknights_endfield-3.4.0.zip",
-      "sha256": "483b1fff0be02f53a2c98112726ea61fe543e49d73320193a7e94dd5fee7cf07",
-      "size": 5072460
+      "download": "dist/arknights_endfield-3.4.1.zip",
+      "sha256": "314af549e60cec4e164bf8a9a2b43053c172aac8a49db5d489e2d2c536e87c83",
+      "size": 5310049
     },
     {
       "id": "boom_beach",
@@ -77,7 +98,7 @@
     {
       "id": "game_roulette",
       "name": "Game Roulette",
-      "version": "3.1.0",
+      "version": "3.1.1",
       "kind": "tool",
       "summary": "Can't decide what to play? A dice button in the toolbar picks a random game from the current list – optionally favouring games you've barely touched.",
       "description": "Can't decide what to play? A dice button in the toolbar picks a random game from the current list – optionally favouring games you've barely touched.",
@@ -90,9 +111,9 @@
         "Quality of life"
       ],
       "playrax": ">=2.1",
-      "download": "dist/game_roulette-3.1.0.zip",
-      "sha256": "3eb4a91822dbd83b9d05f2de9264844c170333def825762a0b1b70a07fe10e5d",
-      "size": 2123
+      "download": "dist/game_roulette-3.1.1.zip",
+      "sha256": "b604499ab1851c20f88672ad93bf20a8d0b83f4ea0f295c0d93829c4cd586611",
+      "size": 5265
     },
     {
       "id": "genshin_impact",
@@ -124,7 +145,7 @@
     {
       "id": "honkai_impact_3rd",
       "name": "Honkai Impact 3rd",
-      "version": "3.3.3",
+      "version": "3.3.4",
       "kind": "game",
       "summary": "In this Honkai-corrupted world, the Valkyries, brave girls with Honkai resistance, have been fighting for all that is beautiful in the world.",
       "description": "In this Honkai-corrupted world, the Valkyries, brave girls with Honkai resistance, have been fighting for all that is beautiful in the world.",
@@ -138,20 +159,20 @@
         "Gacha"
       ],
       "icon": "extensions/honkai_impact_3rd/assets/icon.png",
-      "banner": "extensions/honkai_impact_3rd/assets/hero.jpg",
+      "banner": "extensions/honkai_impact_3rd/assets/hero.png",
       "playrax": ">=2.1",
       "requires": [
         "migoto_mods"
       ],
       "install_size": "60 GB",
-      "download": "dist/honkai_impact_3rd-3.3.3.zip",
-      "sha256": "8eb7c0ac085f74fa5bb17678797857335e0b79ac7a09a1845a66244398e46d29",
-      "size": 361241
+      "download": "dist/honkai_impact_3rd-3.3.4.zip",
+      "sha256": "8c6f7071b1722a090ba0aa32e2e39b0e5dc4a400ef27a33e8dcf13c143d90678",
+      "size": 2321349
     },
     {
       "id": "honkai_star_rail",
       "name": "Honkai: Star Rail",
-      "version": "3.3.3",
+      "version": "3.3.4",
       "kind": "game",
       "summary": "Honkai: Star Rail is an all-new strategy-RPG title in the Honkai series that takes players on a cosmic adventure across the stars.",
       "description": "Honkai: Star Rail is an all-new strategy-RPG title in the Honkai series that takes players on a cosmic adventure across the stars. Hop aboard the Astral Express and experience the galaxy's infinite wonders on this journey filled with adventure and thrill.",
@@ -165,7 +186,7 @@
         "Gacha"
       ],
       "icon": "extensions/honkai_star_rail/assets/icon.png",
-      "banner": "extensions/honkai_star_rail/assets/hero.jpg",
+      "banner": "extensions/honkai_star_rail/assets/hero.png",
       "playrax": ">=2.1",
       "requires": [
         "migoto_mods"
@@ -173,9 +194,9 @@
       "install_size": "116 GB",
       "status": "partial",
       "status_note": "Playable and updatable. The community patch reports itself unverified against this game build, which is the patch authors' own advice, not a fault here.",
-      "download": "dist/honkai_star_rail-3.3.3.zip",
-      "sha256": "e245f8a097b6c1d9f87dbdce14d3bf4439f32e45152f14e95354faa2c88e069a",
-      "size": 2066385
+      "download": "dist/honkai_star_rail-3.3.4.zip",
+      "sha256": "3a14237a18540e1259b3e55c730d9b9bed711743234256f9d9e12064bb6ec4b0",
+      "size": 2983959
     },
     {
       "id": "migoto_mods",
@@ -200,7 +221,7 @@
     {
       "id": "minecraft_bedrock",
       "name": "Minecraft: Bedrock",
-      "version": "3.5.0",
+      "version": "3.5.1",
       "kind": "game",
       "summary": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – you sign in to Microsoft on their own page in a Playrax window…",
       "description": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – you sign in to Microsoft on their own page in a Playrax window, and the version picker, the downloaded builds and the Wine prefix are Playrax pages too. No second launcher window ever opens.",
@@ -214,11 +235,11 @@
         "Multiplayer"
       ],
       "icon": "extensions/minecraft_bedrock/assets/icon.png",
-      "banner": "extensions/minecraft_bedrock/assets/hero.jpg",
+      "banner": "extensions/minecraft_bedrock/assets/hero.png",
       "playrax": ">=2.1",
-      "download": "dist/minecraft_bedrock-3.5.0.zip",
-      "sha256": "83fe76bd6cfb1d1988286c5c0c7595f33e3652b8cc832adbe199d44f2b3094d5",
-      "size": 2205276
+      "download": "dist/minecraft_bedrock-3.5.1.zip",
+      "sha256": "81a35c8ab85a9e77381833b798ec1acf98b53a199047f38f048eb94f596a4053",
+      "size": 2466285
     },
     {
       "id": "minecraft_java",
@@ -266,13 +287,13 @@
       "status": "partial",
       "status_note": "Playrax keeps both the launcher and dwProton current – stock Proton does not run this game. Playing needs an account for the edition you pick.",
       "download": "dist/neverness_to_everness-4.1.0.zip",
-      "sha256": "39d18a285306d59e63da718d6cf5ba494d3e064ad8f7d15b56826b3af047c1c5",
-      "size": 4463051
+      "sha256": "5c3c3ba07be08cd2a0a4533aeddcae12f21e46b4742fe0b47ac038bb3e2ce448",
+      "size": 5297979
     },
     {
       "id": "roblox_sober",
       "name": "Roblox",
-      "version": "3.1.0",
+      "version": "3.1.1",
       "kind": "game",
       "summary": "Roblox on Linux through Sober, the Vinegar team's Android runtime, installed and kept up to date from Flathub.",
       "description": "Roblox on Linux through Sober, the Vinegar team's Android runtime, installed and kept up to date from Flathub.",
@@ -286,17 +307,17 @@
         "Multiplayer"
       ],
       "icon": "extensions/roblox_sober/assets/icon.png",
-      "banner": "extensions/roblox_sober/assets/hero.jpg",
+      "banner": "extensions/roblox_sober/assets/hero.png",
       "playrax": ">=2.1",
       "install_size": "1.5 GB",
-      "download": "dist/roblox_sober-3.1.0.zip",
-      "sha256": "8114ceeefb0712275eded9e40a9ccc07e601df109ecd507d6b816e1e3b424db2",
-      "size": 207406
+      "download": "dist/roblox_sober-3.1.1.zip",
+      "sha256": "1d6b687c77d91e2732d82d854bdc33ead4973e49f12e0233e2c6df9855527073",
+      "size": 2886211
     },
     {
       "id": "vintage_story",
       "name": "Vintage Story",
-      "version": "3.1.1",
+      "version": "3.1.2",
       "kind": "game",
       "summary": "Vintage Story with shared game versions, isolated instances (worlds, mods, settings), automatic .NET and the official mod database.",
       "description": "Vintage Story with shared game versions, isolated instances (worlds, mods, settings), automatic .NET and the official mod database.",
@@ -310,16 +331,16 @@
         "Mods"
       ],
       "icon": "extensions/vintage_story/assets/icon.png",
-      "banner": "extensions/vintage_story/assets/hero.jpg",
+      "banner": "extensions/vintage_story/assets/hero.png",
       "playrax": ">=2.1",
-      "download": "dist/vintage_story-3.1.1.zip",
-      "sha256": "e2b8dff11f276f82bb868a98d4cb138f4188f4f4b924ab5b819119306667d70e",
-      "size": 1204461
+      "download": "dist/vintage_story-3.1.2.zip",
+      "sha256": "e243d4a05d0ab76c0baab28109f2c8c5f05c04f606eaaa611f0c832e97e495c0",
+      "size": 1936377
     },
     {
       "id": "yandere_simulator",
       "name": "Yandere Simulator",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "kind": "game",
       "summary": "YandereDev's stealth game, downloaded from the author's own site and run under Proton. No store and no account: one published archive, fetched and kept current.",
       "description": "YandereDev's stealth game, downloaded from the author's own site and run under Proton. No store and no account: one published archive, fetched and kept current.",
@@ -336,14 +357,14 @@
       "banner": "extensions/yandere_simulator/assets/hero.png",
       "playrax": ">=2.1",
       "install_size": "6 GB",
-      "download": "dist/yandere_simulator-1.1.0.zip",
-      "sha256": "bea62b181b527f8b3d97734a3f37581100dd97840998383208da5e4edaf0f81f",
-      "size": 1830022
+      "download": "dist/yandere_simulator-1.1.1.zip",
+      "sha256": "bcb4978bdb46af479e4936ff07a220a9af7de9059f0aff79fe96a3f03da425e4",
+      "size": 4785629
     },
     {
       "id": "zenless_zone_zero",
       "name": "Zenless Zone Zero",
-      "version": "3.3.3",
+      "version": "3.3.4",
       "kind": "game",
       "summary": "Zenless Zone Zero is an all-new 3D action game from HoYoverse that takes place in a near future, with the world plagued by a mysterious disaster known as “Hollows.”",
       "description": "Zenless Zone Zero is an all-new 3D action game from HoYoverse that takes place in a near future, with the world plagued by a mysterious disaster known as “Hollows.”",
@@ -357,15 +378,15 @@
         "Gacha"
       ],
       "icon": "extensions/zenless_zone_zero/assets/icon.png",
-      "banner": "extensions/zenless_zone_zero/assets/hero.jpg",
+      "banner": "extensions/zenless_zone_zero/assets/hero.png",
       "playrax": ">=2.1",
       "requires": [
         "migoto_mods"
       ],
       "install_size": "61 GB",
-      "download": "dist/zenless_zone_zero-3.3.3.zip",
-      "sha256": "e84ee43694acf4b2c3f2dc335d8f2c71123bf4a319923f6ac2f43733fdf5e452",
-      "size": 445293
+      "download": "dist/zenless_zone_zero-3.3.4.zip",
+      "sha256": "7fabfebbf204b5e6f354e1b00d647a8a5042cc934b00ba2367cd857e1283aede",
+      "size": 2904975
     }
   ]
 }
