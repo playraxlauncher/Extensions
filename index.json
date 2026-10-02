@@ -97,7 +97,7 @@
     {
       "id": "genshin_impact",
       "name": "Genshin Impact",
-      "version": "3.2.0",
+      "version": "3.3.0",
       "kind": "game",
       "summary": "Genshin Impact is an open-world action RPG.",
       "description": "Genshin Impact is an open-world action RPG. In the game, set forth on a journey across a fantasy world called Teyvat. In this vast world, you can explore seven nations, meet a diverse cast of characters with unique personalities and abilities, and fight powerful enemies together with them, all on the way during your quest to find your lost sibling.",
@@ -117,14 +117,14 @@
         "migoto_mods"
       ],
       "install_size": "141 GB",
-      "download": "dist/genshin_impact-3.2.0.zip",
-      "sha256": "80cfe11b7ab921938dd7e10b17e426ccdd7029a9630bdbe232c5dafab77321c0",
-      "size": 1622335
+      "download": "dist/genshin_impact-3.3.0.zip",
+      "sha256": "accf0a12bb8d6be52322b82828e481d9f682737811ce89fcc5db6c0753314936",
+      "size": 1622491
     },
     {
       "id": "honkai_impact_3rd",
       "name": "Honkai Impact 3rd",
-      "version": "3.2.0",
+      "version": "3.3.0",
       "kind": "game",
       "summary": "In this Honkai-corrupted world, the Valkyries, brave girls with Honkai resistance, have been fighting for all that is beautiful in the world.",
       "description": "In this Honkai-corrupted world, the Valkyries, brave girls with Honkai resistance, have been fighting for all that is beautiful in the world.",
@@ -144,14 +144,14 @@
         "migoto_mods"
       ],
       "install_size": "60 GB",
-      "download": "dist/honkai_impact_3rd-3.2.0.zip",
-      "sha256": "ac7af17742136ecdb4fc3f3f447a795105ac506cc0df6b6f09f8eeb6c3755024",
-      "size": 360584
+      "download": "dist/honkai_impact_3rd-3.3.0.zip",
+      "sha256": "6faa21a63795c06d855f6de470347ee1da368a74afcd2ee9218f3111a906a4d4",
+      "size": 360740
     },
     {
       "id": "honkai_star_rail",
       "name": "Honkai: Star Rail",
-      "version": "3.2.0",
+      "version": "3.3.0",
       "kind": "game",
       "summary": "Honkai: Star Rail is an all-new strategy-RPG title in the Honkai series that takes players on a cosmic adventure across the stars.",
       "description": "Honkai: Star Rail is an all-new strategy-RPG title in the Honkai series that takes players on a cosmic adventure across the stars. Hop aboard the Astral Express and experience the galaxy's infinite wonders on this journey filled with adventure and thrill.",
@@ -173,9 +173,9 @@
       "install_size": "116 GB",
       "status": "partial",
       "status_note": "Playable and updatable. The community patch reports itself unverified against this game build, which is the patch authors' own advice, not a fault here.",
-      "download": "dist/honkai_star_rail-3.2.0.zip",
-      "sha256": "6f19252cb59ca7a6fe1ecff42da9627936b2d12ef79ca96c7af12b2f0d0f7a7b",
-      "size": 2065726
+      "download": "dist/honkai_star_rail-3.3.0.zip",
+      "sha256": "6212d32b6939e98000a3f8f5005980a0ca82bf19abda5d1c5f6c8b8567c3d26a",
+      "size": 2065883
     },
     {
       "id": "migoto_mods",
@@ -319,7 +319,7 @@
     {
       "id": "yandere_simulator",
       "name": "Yandere Simulator",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "kind": "game",
       "summary": "YandereDev's stealth game, downloaded from the author's own site and run under Proton. No store and no account: one published archive, fetched and kept current.",
       "description": "YandereDev's stealth game, downloaded from the author's own site and run under Proton. No store and no account: one published archive, fetched and kept current.",
@@ -336,14 +336,14 @@
       "banner": "extensions/yandere_simulator/assets/hero.png",
       "playrax": ">=2.1",
       "install_size": "6 GB",
-      "download": "dist/yandere_simulator-1.0.0.zip",
-      "sha256": "b514ade979abd7f89e00f16dc343be25d7684a7c3a79e7e87593c5388a3471ab",
-      "size": 1829567
+      "download": "dist/yandere_simulator-1.1.0.zip",
+      "sha256": "bea62b181b527f8b3d97734a3f37581100dd97840998383208da5e4edaf0f81f",
+      "size": 1830022
     },
     {
       "id": "zenless_zone_zero",
       "name": "Zenless Zone Zero",
-      "version": "3.2.0",
+      "version": "3.3.0",
       "kind": "game",
       "summary": "Zenless Zone Zero is an all-new 3D action game from HoYoverse that takes place in a near future, with the world plagued by a mysterious disaster known as “Hollows.”",
       "description": "Zenless Zone Zero is an all-new 3D action game from HoYoverse that takes place in a near future, with the world plagued by a mysterious disaster known as “Hollows.”",
@@ -363,9 +363,9 @@
         "migoto_mods"
       ],
       "install_size": "61 GB",
-      "download": "dist/zenless_zone_zero-3.2.0.zip",
-      "sha256": "4581a06e0eddb14481b42bbaddfdbf037845d2487d6cf86c7e40f68a0620849d",
-      "size": 444636
+      "download": "dist/zenless_zone_zero-3.3.0.zip",
+      "sha256": "34e6e6f1208454c6b12af5561f4d2fa0b0bef797a413f289bf05a23f8e75de65",
+      "size": 444792
     }
   ]
 }

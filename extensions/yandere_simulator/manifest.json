@@ -1,7 +1,7 @@
 {
   "id": "yandere_simulator",
   "name": "Yandere Simulator",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "api": 3,
   "kind": "game",
   "description": "YandereDev's stealth game, downloaded from the author's own site and run under Proton. No store and no account: one published archive, fetched and kept current.",

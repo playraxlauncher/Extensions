@@ -17,6 +17,7 @@ other games and uninstalling it takes everything with it.
 from __future__ import annotations
 
 import os
+import platform
 import shutil
 import tarfile
 import zipfile
@@ -101,6 +102,30 @@ def check_for_update() -> str:
 
 
 # ── proton ───────────────────────────────────────────────────────────────────
+#: What this machine's architecture is called in a Proton-GE asset name.
+#: Proton-GE publishes an aarch64 build beside the x86_64 one, and it is listed
+#: first — so taking the first tarball installed an ARM build on an ordinary PC
+#: and the game could not start at all.
+ARCH_NAMES = {"x86_64": ("x86_64", "amd64"), "amd64": ("x86_64", "amd64"),
+              "aarch64": ("aarch64", "arm64"), "arm64": ("aarch64", "arm64")}
+
+
+def _proton_asset(release: dict) -> dict | None:
+    """The tarball built for the machine this is running on."""
+    wanted = ARCH_NAMES.get(platform.machine().lower(), (platform.machine().lower(),))
+    tarballs = [a for a in release.get("assets", [])
+                if str(a.get("name", "")).endswith((".tar.gz", ".tar.xz"))]
+    for asset in tarballs:
+        if any(name in str(asset.get("name", "")).lower() for name in wanted):
+            return asset
+    # An older release that published one build and did not say which: it was
+    # x86_64, so take it rather than refusing to install on the usual machine.
+    unmarked = [a for a in tarballs
+                if not any(other in str(a.get("name", "")).lower()
+                           for others in ARCH_NAMES.values() for other in others)]
+    return unmarked[0] if unmarked and wanted[0] in ("x86_64", "amd64") else None
+
+
 def installed_proton() -> Path | None:
     if not PROTON_DIR.is_dir():
         return None
@@ -118,10 +143,9 @@ def install_proton(progress: Progress) -> Path:
         release = gamekit.get_json(PROTON_RELEASES, timeout=API_TIMEOUT)
     except Exception as exc:                        # noqa: BLE001 – shown to the user
         raise StepError(f"GitHub could not be reached for a Proton build: {exc}") from exc
-    asset = next((a for a in release.get("assets", [])
-                  if str(a.get("name", "")).endswith(".tar.gz")), None)
+    asset = _proton_asset(release)
     if asset is None:
-        raise StepError("That Proton-GE release publishes no tarball.")
+        raise StepError(f"That Proton-GE release publishes no build for {platform.machine()}.")
     PROTON_DIR.mkdir(parents=True, exist_ok=True)
     archive = PROTON_DIR / asset["name"]
     gamekit.download(asset["browser_download_url"], archive, progress,

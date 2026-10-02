@@ -47,7 +47,14 @@ TEMP_DIR = ROOT / "sdk" / "temp"
 GAME_DIR = ROOT / "game"
 PREFIX = paths.PREFIXES_DIR / SHORT
 BINARY = ROOT / "sdk" / "bin" / BIN
-CONFIG_PATH = Path.home() / ".local" / "share" / CONFIG_DIR_NAME / "config.json"
+#: The SDK keeps its config, its runners and its DXVK builds under
+#: ``XDG_DATA_HOME``, which put gigabytes of this game's things in
+#: ``~/.local/share`` under a name nothing here owns — and left them
+#: behind when the game was uninstalled. ``SDK_HOME`` is handed to it as
+#: ``XDG_DATA_HOME`` instead, so all of it lands in this game's own
+#: folder and goes with it.
+SDK_HOME = ROOT / "sdk" / "home"
+CONFIG_PATH = SDK_HOME / CONFIG_DIR_NAME / "config.json"
 COMPONENTS = CONFIG_PATH.parent / "components"
 RUNNERS = CONFIG_PATH.parent / "runners"
 DXVKS = CONFIG_PATH.parent / "dxvks"
@@ -240,7 +247,7 @@ def cli(args: list[str], progress: Progress | None = None, *, timeout: float | N
     write_config()
     answers: list[dict] = []
     env = dict(os.environ)
-    env.setdefault("XDG_DATA_HOME", str(Path.home() / ".local" / "share"))
+    env["XDG_DATA_HOME"] = str(SDK_HOME)
     proc = subprocess.Popen([str(BINARY), *args], cwd=str(ROOT), env=env, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, errors="replace")
     assert proc.stdout is not None
@@ -520,5 +527,5 @@ def launch_command() -> tuple[list[str], dict, str]:
     if environment.pop("WINEDLLOVERRIDES", None) is not None:
         set_config(["game", "environment"], environment)
     env = dict(os.environ)
-    env.setdefault("XDG_DATA_HOME", str(Path.home() / ".local" / "share"))
+    env["XDG_DATA_HOME"] = str(SDK_HOME)
     return [str(BINARY), "launch"], env, str(GAME_DIR)
