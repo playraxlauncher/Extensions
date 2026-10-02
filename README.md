@@ -30,7 +30,9 @@ Playrax treats yours exactly the same as this one.
 | 🎮 | **Neverness to Everness** | Installed into a Proton prefix. |
 | 🎮 | **Roblox** | Through Sober, the Vinegar team's Flatpak. |
 | 🎮 | **Vintage Story** | Instances and mods. |
+| 🔧 | **Achievements** | Steam-style achievements for games that are not on Steam, read from Goldberg, GSE, CODEX or RUNE. |
 | 🔧 | **Game Roulette** | A dice in the toolbar that picks something to play. |
+| 🎨 | **Marquee** | A theme that replaces the whole launcher. Also the worked example for doing that. |
 | 📚 | **3dmigoto Mods** | The mod loader and Mods tab the five HoYoverse-style games share. |
 | 📖 | **Demonstration Extension** | Every extension point, once, commented. Copy it to start your own. |
 
@@ -61,15 +63,24 @@ need to restart Playrax.
 * [docs/api-reference.md](docs/api-reference.md) — everything on `api`
 * [docs/manifest.md](docs/manifest.md) — every manifest field
 * [docs/source-format.md](docs/source-format.md) — hosting your own source
+* [playrax.org/docs](https://playrax.org/docs/) — the same, on the web, with the
+  api reference generated from the source
 * [extensions/demonstration_extension](extensions/demonstration_extension) — a
   working tour of all of it
 
 An extension is ordinary Python running inside Playrax. It can add games,
 metadata, artwork, runners, themes, buttons, menu entries, tabs on any game,
 pages in Settings, whole screens of its own, keyboard shortcuts and
-`playrax://` links; it can veto a launch or rewrite the command that runs. It
-is not sandboxed and is not pretended to be — install extensions the way you
-install anything else that runs on your machine.
+`playrax://` links; it can veto a launch or rewrite the command that runs.
+
+It can also replace the launcher's entire layout. `marquee` does exactly that
+and is in here to be read: a `Shell` for the window, a `LibraryView` for the
+list of games, an `Overlay` over everything, and a `ThemeDef` whose metrics
+change the proportions of the whole application. It is about four hundred
+lines and uses nothing a different extension could not use.
+
+It is not sandboxed and is not pretended to be — install extensions the way
+you install anything else that runs on your machine.
 
 ## Layout
 
@@ -79,7 +90,6 @@ index.json           the source Playrax reads      (generated)
 dist/<id>-<ver>.zip  what Playrax downloads        (generated)
 tools/               the build script and helpers
 tests/               tests for the extensions here
-art/                 artwork for extensions nobody has written yet
 ```
 
 `index.json` and `dist/` are built from `extensions/`:
