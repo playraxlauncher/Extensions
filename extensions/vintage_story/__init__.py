@@ -153,6 +153,10 @@ class VintageStory(Extension):
     current: "VintageStory | None" = None
 
     def activate(self) -> None:
+        # Anything the old standalone launcher left in ~/.vs_launcher comes
+        # in once, so the game stops living outside Playrax entirely.
+        for line in C.migrate_legacy():
+            self.api.log.info("Vintage Story: %s", line)
         self.controller = Controller(self.api)
         type(self).current = self
         self.api.games.provide(self.controller.games, id="vintage_story")

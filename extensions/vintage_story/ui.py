@@ -896,7 +896,7 @@ class SettingsPage(QWidget):
         f = ctl.folders()
         card.add(FormRow(T("vs_data_folder", "Data folder"), label(str(f.root), "muted"),
                          T("vs_data_hint", "Versions, instances and downloads. The old VS launcher's folder "
-                           "(~/.vs_launcher) is reused automatically.")))
+                           "(~/.vs_launcher) is brought in automatically the first time.")))
         for key, text, hint in (
                 ("autoDownloadDotnet", T("vs_auto_dotnet", "Download .NET automatically"),
                  T("vs_auto_dotnet_hint", "Vintage Story 1.20+ needs Microsoft's .NET runtime. If the right "

@@ -134,6 +134,15 @@ class Game(GameController):
         if self._mods_update:
             return tr("gameext_mods_update", version=version) if version \
                 else tr("gameext_mods_update_plain")
+        if state in aagl.ADVISORY_STATES:
+            # The patch authors have not signed this build off, which is their
+            # note about their own work and not a thing wrong with the game:
+            # it installs, it launches and it plays. Saying "Patch not verified
+            # yet" where every other game says whether it is ready made a
+            # working game look broken. The note is on the game's own page,
+            # where somebody who wants it will find it.
+            return tr("gameext_ready_version", version=version) if version \
+                else tr("gameext_ready_to_play")
         if state in aagl.UPDATE_STATES:
             return tr("gameext_update_from", version=version) if version \
                 else tr("gameext_update_ready")

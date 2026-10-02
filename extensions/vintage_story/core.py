@@ -51,20 +51,81 @@ class Folders:
     cache: Path
 
 
+def default_root() -> Path:
+    """Where Playrax keeps this game, unless told otherwise."""
+    return app_paths.INSTALLED_GAMES_DIR / "vintagestory"
+
+
+def _layout(root: Path) -> Folders:
+    return Folders(root, root / "versions", root / "instances", root / "downloads",
+                   root / "dotnet", root / "cache")
+
+
 def folders(settings: dict) -> Folders:
-    """Where everything lives. Reuses the old standalone VS launcher's folders when present."""
+    """Where everything lives.
+
+    ``~/.vs_launcher`` is where the old standalone launcher kept things, and
+    this used to simply adopt it — which meant that for anybody who had ever
+    run that launcher, Playrax quietly kept several gigabytes of versions and
+    instances outside its own folders forever, and uninstalling the game left
+    all of it behind. It is a place to migrate *from* now, once, and the game
+    lives with Playrax's other games afterwards.
+    """
     custom = settings.get("dataFolder")
     if custom:
-        root = Path(custom).expanduser()
-        return Folders(root, root / "versions", root / "instances", root / "downloads", root / "dotnet",
-                       root / "cache")
-    legacy = read_json(LEGACY_CONFIG, None)
-    if isinstance(legacy, dict) and legacy.get("versions_dir"):
-        root = LEGACY_CONFIG.parent
-        return Folders(root, Path(legacy["versions_dir"]), Path(legacy.get("instances_dir") or root / "instances"),
-                       Path(legacy.get("downloads_dir") or root / "downloads"), root / "dotnet", root / "cache")
-    root = app_paths.INSTALLED_GAMES_DIR / "vintagestory"
-    return Folders(root, root / "versions", root / "instances", root / "downloads", root / "dotnet", root / "cache")
+        return _layout(Path(custom).expanduser())
+    return _layout(default_root())
+
+
+def legacy_root() -> Path | None:
+    """The old standalone launcher's folder, if it still holds anything."""
+    root = LEGACY_CONFIG.parent
+    if not root.is_dir():
+        return None
+    return root if any(root.iterdir()) else None
+
+
+def migrate_legacy(log=None) -> list[str]:
+    """Move the old standalone launcher's folder into Playrax's, once.
+
+    Moves rather than copies: it is the same filesystem in every ordinary case
+    and these are gigabytes of game versions. Anything already on the Playrax
+    side wins and the old copy is left, so running it twice is safe.
+    """
+    said: list[str] = []
+
+    def note(text: str) -> None:
+        said.append(text)
+        if log is not None:
+            log(text)
+
+    old = legacy_root()
+    if old is None:
+        return said
+    root = default_root()
+    root.mkdir(parents=True, exist_ok=True)
+    for item in sorted(old.iterdir()):
+        if item.name == "config.json":
+            continue                      # the old launcher's own, not ours
+        target = root / item.name
+        if target.exists():
+            note(f"{item.name} is already in Playrax's folder, left where it is")
+            continue
+        try:
+            item.rename(target)
+        except OSError:
+            shutil.move(str(item), str(target))
+        note(f"{item.name} -> {target}")
+    # The config is what made this folder look adoptable; with it gone nothing
+    # points here again.
+    LEGACY_CONFIG.unlink(missing_ok=True)
+    try:
+        if not any(old.iterdir()):
+            old.rmdir()
+            note(f"{old} was empty and has been removed")
+    except OSError:
+        pass
+    return said
 
 
 def ensure(f: Folders) -> None:
