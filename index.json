@@ -246,10 +246,10 @@
     {
       "id": "neverness_to_everness",
       "name": "Neverness to Everness",
-      "version": "3.2.1",
+      "version": "4.0.0",
       "kind": "game",
-      "summary": "Urban open-world RPG. Playrax sets up umu and dwProton and runs the official installer for you.",
-      "description": "Urban open-world RPG. Playrax sets up umu and dwProton and runs the official installer for you.",
+      "summary": "Urban open-world RPG.",
+      "description": "Urban open-world RPG. Playrax builds the game's own launcher from the manifest it updates itself from, so there is no Windows installer to run; the launcher then downloads the game.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -262,12 +262,12 @@
       "icon": "extensions/neverness_to_everness/assets/icon.png",
       "banner": "extensions/neverness_to_everness/assets/hero.png",
       "playrax": ">=2.1",
-      "install_size": "70 GB",
+      "install_size": "95 GB",
       "status": "partial",
-      "status_note": "The game is in limited testing, so the download can change or disappear without notice.",
-      "download": "dist/neverness_to_everness-3.2.1.zip",
-      "sha256": "cb8f3f2c5e23faf90fb16ce10ed8b5bf1527fe78b62071ba23af5442f352d2f4",
-      "size": 4450381
+      "status_note": "Playrax installs and keeps the launcher current, and the launcher downloads and starts the game. Playing needs an account for the edition you pick.",
+      "download": "dist/neverness_to_everness-4.0.0.zip",
+      "sha256": "a63acc0ac2218c0a181e3e090a951b3690c84d0bf6b6af83f6a0e718fc616e15",
+      "size": 4460660
     },
     {
       "id": "roblox_sober",

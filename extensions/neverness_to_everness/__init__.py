@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 from playrax.api import Extension
-from playrax.api.run import GameSpec, Step
+from playrax.api.run import GameSpec, Step, format_size
 from playrax.api.game import Ask, GameController
 
 from . import game as G
@@ -19,9 +20,10 @@ class Game(GameController):
     folder = HERE
     legacy_names = ("Neverness to Everness",)
     homepage = "https://nte.perfectworld.com/"
-    install_note = ("Playrax downloads umu and a dwProton build, then runs the game's own "
-                    "installer inside that environment – its window does the rest. The download "
-                    "is large, so give it time.")
+    install_note = ("Playrax downloads a dwProton build and then the game's own launcher, "
+                    "file by file, from the manifest the launcher updates itself from – so "
+                    "there is no Windows installer to click through. The launcher downloads "
+                    "the game itself afterwards, and that part is about 90 GiB.")
     spec = GameSpec(
         key="neverness_to_everness", name="Neverness to Everness",
         # https://nte.perfectworld.com/en/index.html
@@ -37,22 +39,40 @@ class Game(GameController):
     def installed(self) -> bool:
         return G.is_installed()
 
+    def version(self) -> str:
+        """The launcher's version – the part Playrax installs and keeps current.
+
+        The game's own version is the launcher's business, and saying both
+        would be two numbers where the page has room for one.
+        """
+        return G.installed_version()
+
     def runner_label(self) -> str:
-        proton = G.installed_proton() if hasattr(G, "installed_proton") else None
+        proton = G.installed_proton()
         return proton.name if proton is not None else ""
 
+    # ── installing ──
     def install_steps(self, ask: Ask) -> list[Step]:
         if not G.is_installed():
-            chosen = ask.choice("Which edition?", "Pick the edition of Neverness to Everness to install:",
-                                list(G.EDITIONS), 0)
+            chosen = ask.choice("Which edition?", "Pick the edition of Neverness to Everness "
+                                "to install:", list(G.EDITIONS), 0)
             if chosen is None:
                 return []
         else:
-            chosen = G.edition()
-        state: dict = {}
+            chosen = G.edition_name()
+        return self._steps(chosen)
 
-        def umu(progress):
-            G.install_umu(progress)
+    def repair_steps(self, ask: Ask) -> list[Step]:
+        """Fetch every launcher file again, whatever is on disk.
+
+        A repair is for a launcher that will not start, so checking the files
+        against the manifest is not enough – that is what an update already
+        does. This replaces them.
+        """
+        return self._steps(G.edition_name(), repair=True)
+
+    def _steps(self, chosen: str, *, repair: bool = False) -> list[Step]:
+        state: dict = {}
 
         def proton(progress):
             state["proton"] = G.install_proton(progress)
@@ -60,15 +80,50 @@ class Game(GameController):
         def prefix(progress):
             G.create_prefix(state["proton"], progress)
 
-        def install(progress):
-            G.run_installer(chosen, state["proton"], progress)
-            G.save(installed=True, edition=chosen)
+        def launcher(progress):
+            G.save(edition=chosen)              # before the sync: it reads this
+            G.sync_launcher(progress, repair=repair)
 
-        return [Step("Getting umu", umu),
-                Step("Getting dwProton", proton),
+        return [Step("Getting dwProton", proton),
                 Step("Preparing the Windows environment", prefix),
-                Step(f"Installing the {chosen} edition", install)]
+                Step(f"{'Reinstalling' if repair else 'Installing'} the {chosen} launcher",
+                     launcher)]
 
+    # ── keeping it current ──
+    def update_waiting(self) -> bool:
+        return G.launcher_update_waiting()
+
+    def update_steps(self) -> list[Step]:
+        def launcher(progress):
+            G.sync_launcher(progress)
+
+        return [Step("Updating the launcher", launcher)]
+
+    def extra_actions(self) -> list[tuple[str, Callable[[], None]]]:
+        if not G.is_installed():
+            return []
+        return [("Check for a launcher update", self._check_now)]
+
+    def _check_now(self) -> None:
+        waiting = G.launcher_update_waiting(force=True)
+        if waiting:
+            self.update_now()
+            return
+        window = self.window()
+        if window is not None:
+            Ask(window).tell("Neverness to Everness",
+                             f"The {G.edition_name()} launcher {G.installed_version()} is the "
+                             "current one.")
+
+    def status_text(self) -> str:
+        """The usual line, with what the launcher will fetch when it is known."""
+        base = super().status_text()
+        if not self.installed():
+            return base
+        size = int((G.game_resources() or {}).get("size") or 0)
+        return f"{base} · game {format_size(size)}" if size else base
+
+    # ── playing, and stopping ──
     def launch_spec(self):
         return G.launch_command()
 
