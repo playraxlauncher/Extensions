@@ -348,3 +348,128 @@ def test_this_games_prefix_is_the_case_that_breaks_protonfixes(nte):
     """Why the id above is not optional. No fixture here: this is the real
     prefix, and a digit anywhere in its name would have hidden the bug."""
     assert not any(ch.isdigit() for ch in nte.PREFIX.name)
+
+
+# ── dwProton, which is this game's whole compatibility story ─────────────────
+def test_the_newest_build_wins_not_the_last_one_alphabetically(nte, monkeypatch, tmp_path):
+    """Sorted as text, "dwproton-11.0-9" comes after "dwproton-11.0-14", so
+    every release past the ninth would have been passed over for an older
+    build."""
+    monkeypatch.setattr(nte, "PROTON_DIR", tmp_path / "proton")
+    for name in ("dwproton-11.0-9-x86_64", "dwproton-11.0-13-x86_64",
+                 "dwproton-11.0-14-x86_64"):
+        build = nte.PROTON_DIR / name
+        build.mkdir(parents=True)
+        (build / "proton").write_text("#!/bin/sh\n")
+    assert nte.installed_proton().name == "dwproton-11.0-14-x86_64"
+    assert nte.installed_proton_tag() == "dwproton-11.0-14"
+
+
+def test_a_newer_build_is_offered_as_an_update(nte, monkeypatch, tmp_path):
+    monkeypatch.setattr(nte, "PROTON_DIR", tmp_path / "proton")
+    monkeypatch.setattr(nte, "_PROTON_CACHE", {"checked": 0.0, "tag": ""})
+    build = nte.PROTON_DIR / "dwproton-11.0-13-x86_64"
+    build.mkdir(parents=True)
+    (build / "proton").write_text("#!/bin/sh\n")
+
+    monkeypatch.setattr(nte, "latest_proton", lambda: ("dwproton-11.0-14", "http://x/y.tar.xz"))
+    assert nte.proton_update_waiting(force=True)
+    monkeypatch.setattr(nte, "latest_proton", lambda: ("dwproton-11.0-13", "http://x/y.tar.xz"))
+    assert not nte.proton_update_waiting(force=True)
+
+
+def test_nothing_is_downloaded_when_the_build_is_already_current(nte, monkeypatch, tmp_path):
+    """An update that is not one must not pull down 300 MB to find that out."""
+    monkeypatch.setattr(nte, "PROTON_DIR", tmp_path / "proton")
+    build = nte.PROTON_DIR / "dwproton-11.0-14-x86_64"
+    build.mkdir(parents=True)
+    (build / "proton").write_text("#!/bin/sh\n")
+    monkeypatch.setattr(nte, "latest_proton", lambda: ("dwproton-11.0-14", "http://x/y.tar.xz"))
+
+    def no(*a, **k):
+        raise AssertionError("downloaded when it did not need to")
+
+    monkeypatch.setattr(nte.gamekit, "download", no)
+    progress, lines = _progress()
+    assert nte.install_proton(progress, update=True) == build
+    assert any("current dwProton" in line for line in lines)
+
+
+def test_a_build_still_running_something_is_not_deleted(nte, monkeypatch, tmp_path):
+    """Updating while the launcher is open is the normal case – it is how the
+    update gets started – and taking Wine's libraries out from under it is
+    not a tidy-up."""
+    monkeypatch.setattr(nte, "PROTON_DIR", tmp_path / "proton")
+    old = nte.PROTON_DIR / "dwproton-11.0-13-x86_64"
+    new = nte.PROTON_DIR / "dwproton-11.0-14-x86_64"
+    for build in (old, new):
+        build.mkdir(parents=True)
+        (build / "proton").write_text("#!/bin/sh\n")
+
+    monkeypatch.setattr(nte, "_in_use", lambda b: b == old)
+    progress, lines = _progress()
+    nte._remove_older_protons(new, progress)
+    assert old.exists()
+    assert any("still running something" in line for line in lines)
+
+    monkeypatch.setattr(nte, "_in_use", lambda b: False)
+    progress, _ = _progress()
+    nte._remove_older_protons(new, progress)
+    assert not old.exists()
+    assert new.exists()
+
+
+def test_offline_is_not_an_update(nte, monkeypatch, tmp_path):
+    monkeypatch.setattr(nte, "PROTON_DIR", tmp_path / "proton")
+    monkeypatch.setattr(nte, "_PROTON_CACHE", {"checked": 0.0, "tag": ""})
+    build = nte.PROTON_DIR / "dwproton-11.0-13-x86_64"
+    build.mkdir(parents=True)
+    (build / "proton").write_text("#!/bin/sh\n")
+
+    def down(*a, **k):
+        raise nte.requests.ConnectionError("no network")
+
+    monkeypatch.setattr(nte, "latest_proton", down)
+    assert not nte.proton_update_waiting(force=True)
+
+
+# ── the prefix setting that lets the login form take typing ──────────────────
+def test_the_focus_fix_is_recognised_once_it_is_there(nte, monkeypatch, tmp_path):
+    monkeypatch.setattr(nte, "PREFIX", tmp_path / "prefix")
+    reg = nte.PREFIX / "pfx" / "user.reg"
+    reg.parent.mkdir(parents=True)
+    reg.write_text("WINE REGISTRY Version 2\n\n[Software\\\\Wine\\\\Explorer] 1\n")
+    assert not nte.focus_fix_applied()
+    reg.write_text('WINE REGISTRY Version 2\n\n[Software\\\\Wine\\\\X11 Driver] 1\n'
+                   '"UseTakeFocus"="N"\n')
+    assert nte.focus_fix_applied()
+
+
+def test_a_prefix_that_already_has_it_is_not_booted_again(nte, monkeypatch, tmp_path):
+    """Running Wine takes seconds, and this only has to be true once."""
+    monkeypatch.setattr(nte, "PREFIX", tmp_path / "prefix")
+    reg = nte.PREFIX / "pfx" / "user.reg"
+    reg.parent.mkdir(parents=True)
+    reg.write_text('[Software\\\\Wine\\\\X11 Driver] 1\n"UseTakeFocus"="N"\n')
+
+    def no(*a, **k):
+        raise AssertionError("ran Wine when the setting was already there")
+
+    monkeypatch.setattr(nte.gamekit, "run", no)
+    progress, _ = _progress()
+    nte.settle_prefix(tmp_path / "proton", progress)
+
+
+def test_an_existing_prefix_still_gets_the_focus_fix(nte, monkeypatch, tmp_path):
+    """The prefix people already have was built before this existed, and
+    create_prefix returns early for it – so the fix has to be applied on the
+    way past, not only when a prefix is made."""
+    monkeypatch.setattr(nte, "PREFIX", tmp_path / "prefix")
+    (nte.PREFIX / "pfx").mkdir(parents=True)
+    (nte.PREFIX / "pfx" / "system.reg").write_text("WINE REGISTRY Version 2\n")
+    ran: list[list[str]] = []
+    monkeypatch.setattr(nte.gamekit, "run", lambda cmd, *a, **k: ran.append(cmd))
+    progress, _ = _progress()
+    nte.create_prefix(tmp_path / "proton", progress)
+    assert any("reg.exe" in part for cmd in ran for part in cmd)
+    assert any("UseTakeFocus" in part for cmd in ran for part in cmd)

@@ -818,19 +818,32 @@ def launcher_update_waiting(*, force: bool = False) -> bool:
 
 
 # ── proton ───────────────────────────────────────────────────────────────────
+# dwProton is not a preference. Stock Proton does not run this game – it quits
+# the moment you press Play, because its anti-cheat is what dawn.wine patches
+# Wine for – so the build is part of the install rather than something picked
+# from Playrax's runner list. Which build matters too: 11.0-14 carries
+# GE-Proton's multi-process-launcher X11 fallback, and NTE's launcher is a
+# multi-process one, Chromium embedded in Qt.
 def installed_proton() -> Path | None:
     if not PROTON_DIR.is_dir():
         return None
     builds = [p for p in PROTON_DIR.iterdir() if p.is_dir() and (p / "proton").exists()]
-    return sorted(builds)[-1] if builds else None
+    if not builds:
+        return None
+    # By version, not by name. Sorted as text, "dwproton-11.0-9" comes after
+    # "dwproton-11.0-14", so the newest build would have been ignored in favour
+    # of an older one for every release past the ninth.
+    return max(builds, key=lambda p: gamekit.version_key(p.name))
 
 
-def install_proton(progress: Progress) -> Path:
-    existing = installed_proton()
-    if existing is not None:
-        progress.line(f"Using {existing.name}.")
-        return existing
-    progress.text("Looking for a dwProton build")
+def installed_proton_tag() -> str:
+    """The build on disk, named as dawn.wine names its releases."""
+    build = installed_proton()
+    return build.name.removesuffix("-x86_64") if build is not None else ""
+
+
+def latest_proton() -> tuple[str, str]:
+    """``(tag, url)`` of the newest dwProton build dawn.wine is offering."""
     try:
         release = http.get(f"{DWPROTON_URL}/latest", timeout=API_TIMEOUT).json()
     except requests.Timeout as exc:
@@ -844,9 +857,51 @@ def install_proton(progress: Progress) -> Path:
                   if "x86_64" in a["name"] and a["name"].endswith(".tar.xz")), None)
     if asset is None:
         raise StepError("No suitable dwProton build was offered by dawn.wine.")
-    archive = PROTON_DIR / asset["name"]
-    gamekit.download(asset["browser_download_url"], archive, progress,
-                     f"Downloading {release.get('tag_name', 'dwProton')}")
+    return str(release.get("tag_name") or ""), asset["browser_download_url"]
+
+
+_PROTON_CACHE: dict = {"checked": 0.0, "tag": ""}
+
+
+def proton_update_waiting(*, force: bool = False) -> bool:
+    """Whether dawn.wine has a newer dwProton than the one installed.
+
+    Worth asking, because the build is this game's whole compatibility story
+    and the fixes that matter arrive in it rather than in anything here.
+    """
+    installed = installed_proton_tag()
+    if not installed:
+        return False
+    if not force and time.time() - _PROTON_CACHE["checked"] < _UPDATE_AGE:
+        return bool(_PROTON_CACHE["tag"]) and _PROTON_CACHE["tag"] != installed
+    try:
+        newest = latest_proton()[0]
+    except Exception:                        # noqa: BLE001 – offline is not an update
+        _PROTON_CACHE["checked"] = time.time()
+        return False
+    _PROTON_CACHE.update({"checked": time.time(), "tag": newest})
+    return bool(newest) and newest != installed
+
+
+def install_proton(progress: Progress, *, update: bool = False) -> Path:
+    """The dwProton build, fetched if it is not here or if a newer one is.
+
+    ``update`` is what makes this different from how it started: a build was
+    downloaded once and then kept for good, so an installation stayed on
+    whatever dwProton was current the day it was made while the fixes this
+    game needs went on landing in later ones.
+    """
+    existing = installed_proton()
+    if existing is not None and not update:
+        progress.line(f"Using {existing.name}.")
+        return existing
+    progress.text("Asking dawn.wine for the current dwProton")
+    tag, url = latest_proton()
+    if existing is not None and tag == installed_proton_tag():
+        progress.line(f"{existing.name} is the current dwProton.")
+        return existing
+    archive = PROTON_DIR / f"{tag}-x86_64.tar.xz"
+    gamekit.download(url, archive, progress, f"Downloading {tag or 'dwProton'}")
     progress.text("Unpacking dwProton")
     with tarfile.open(archive, "r:xz") as tf:
         tf.extractall(PROTON_DIR, filter="data")
@@ -854,7 +909,42 @@ def install_proton(progress: Progress) -> Path:
     build = installed_proton()
     if build is None:
         raise StepError("The dwProton archive had no proton binary in it.")
+    _remove_older_protons(build, progress)
+    _PROTON_CACHE.update({"checked": time.time(), "tag": tag})
+    if existing is not None and build != existing:
+        progress.line(f"dwProton is now {build.name}.")
     return build
+
+
+def _in_use(build: Path) -> bool:
+    """Whether anything running is loaded out of this build.
+
+    Asked because deleting one that is in use takes Wine's own libraries away
+    from a launcher mid-session. The game can be open while an update runs –
+    the launcher is how people start the update in the first place.
+    """
+    needle = str(build).encode()
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            if needle in (entry / "cmdline").read_bytes():
+                return True
+        except OSError:
+            continue                      # it exited, or it is not ours to read
+    return False
+
+
+def _remove_older_protons(keep: Path, progress: Progress) -> None:
+    """Builds are well over a gigabyte unpacked; keeping every one of them adds up."""
+    for path in sorted(PROTON_DIR.iterdir()):
+        if not path.is_dir() or path == keep or not (path / "proton").exists():
+            continue
+        if _in_use(path):
+            progress.line(f"{path.name} is still running something – leaving it for now.")
+            continue
+        shutil.rmtree(path, ignore_errors=True)
+        progress.line(f"Removed the old {path.name}.")
 
 
 # ── the prefix ───────────────────────────────────────────────────────────────
@@ -911,15 +1001,59 @@ def _stale_umu_prefix() -> bool:
 def create_prefix(proton: Path, progress: Progress) -> None:
     if (PREFIX / "pfx" / "system.reg").exists():
         progress.line("The Windows environment is already here.")
+    else:
+        if _stale_umu_prefix():
+            progress.line("Clearing the half-built environment the old installer left behind.")
+            shutil.rmtree(PREFIX, ignore_errors=True)
+        PREFIX.mkdir(parents=True, exist_ok=True)
+        gamekit.run([str(proton / "proton"), "run", "wineboot.exe", "-u"], progress,
+                    env=environment(proton), text="Creating the Windows environment")
+        if not (PREFIX / "pfx" / "system.reg").exists():
+            raise StepError("The Windows environment was not created – see the log above.")
+    settle_prefix(proton, progress)
+
+
+#: Wine hands focus back to the window manager and waits to be given it again
+#: the way Windows would. Compositors do not all play that game, and a Wine
+#: window that never gets focus the way Wine expects stops taking keyboard
+#: input – you can click a field and type into nothing. It is why the login
+#: form would not accept a verification code. ``N`` makes Wine take focus
+#: itself instead, and WineHQ has an open bug (57585) to make that the default
+#: on Linux for exactly this reason.
+FOCUS_FIX = (r"HKCU\Software\Wine\X11 Driver", "UseTakeFocus", "N")
+
+
+def focus_fix_applied() -> bool:
+    """Read off the prefix's own registry file, so asking costs nothing."""
+    try:
+        text = (PREFIX / "pfx" / "user.reg").read_text(errors="replace")
+    except OSError:
+        return False
+    return f'"{FOCUS_FIX[1]}"="{FOCUS_FIX[2]}"' in text
+
+
+def settle_prefix(proton: Path, progress: Progress) -> None:
+    """The settings this launcher needs that a fresh prefix does not have.
+
+    Applied here rather than at launch: it runs Wine, which takes a few
+    seconds, and it only has to be true once per prefix. Done on every install,
+    update and repair, so a prefix built before this existed gets it too.
+    """
+    if focus_fix_applied():
         return
-    if _stale_umu_prefix():
-        progress.line("Clearing the half-built environment the old installer left behind.")
-        shutil.rmtree(PREFIX, ignore_errors=True)
-    PREFIX.mkdir(parents=True, exist_ok=True)
-    gamekit.run([str(proton / "proton"), "run", "wineboot.exe", "-u"], progress,
-                env=environment(proton), text="Creating the Windows environment")
-    if not (PREFIX / "pfx" / "system.reg").exists():
-        raise StepError("The Windows environment was not created – see the log above.")
+    key, name, value = FOCUS_FIX
+    progress.text("Letting the launcher keep keyboard focus")
+    gamekit.run([str(proton / "proton"), "run", "reg.exe", "add", key,
+                 "/v", name, "/t", "REG_SZ", "/d", value, "/f"], progress,
+                env=environment(proton), text="Letting the launcher keep keyboard focus")
+    if not focus_fix_applied():
+        # Not fatal: the launcher runs either way, it is typing into it that
+        # may not, and saying so beats failing an install that otherwise worked.
+        progress.line(f"{name} could not be set – if the login form will not take "
+                      "typing, that is the first thing to look at.")
+    else:
+        progress.line("The launcher will keep keyboard focus now (close it and "
+                      "reopen it for this to take effect).")
 
 
 # ── launching ────────────────────────────────────────────────────────────────

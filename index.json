@@ -246,7 +246,7 @@
     {
       "id": "neverness_to_everness",
       "name": "Neverness to Everness",
-      "version": "4.0.1",
+      "version": "4.1.0",
       "kind": "game",
       "summary": "Urban open-world RPG.",
       "description": "Urban open-world RPG. Playrax builds the game's own launcher from the manifest it updates itself from, so there is no Windows installer to run; the launcher then downloads the game.",
@@ -264,10 +264,10 @@
       "playrax": ">=2.1",
       "install_size": "95 GB",
       "status": "partial",
-      "status_note": "Playrax installs and keeps the launcher current, and the launcher downloads and starts the game. Playing needs an account for the edition you pick.",
-      "download": "dist/neverness_to_everness-4.0.1.zip",
-      "sha256": "0323adc907998016afc100bd11b07fc662b9b8772d0683b7a9296914a08232e1",
-      "size": 4460995
+      "status_note": "Playrax keeps both the launcher and dwProton current – stock Proton does not run this game. Playing needs an account for the edition you pick.",
+      "download": "dist/neverness_to_everness-4.1.0.zip",
+      "sha256": "39d18a285306d59e63da718d6cf5ba494d3e064ad8f7d15b56826b3af047c1c5",
+      "size": 4463051
     },
     {
       "id": "roblox_sober",

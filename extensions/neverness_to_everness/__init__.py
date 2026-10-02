@@ -75,7 +75,10 @@ class Game(GameController):
         state: dict = {}
 
         def proton(progress):
-            state["proton"] = G.install_proton(progress)
+            # A repair is the one place to insist on the current build: it is
+            # dwProton that carries this game's compatibility, so "reinstall
+            # and see" should not leave a stale one in place.
+            state["proton"] = G.install_proton(progress, update=repair)
 
         def prefix(progress):
             G.create_prefix(state["proton"], progress)
@@ -91,29 +94,40 @@ class Game(GameController):
 
     # ── keeping it current ──
     def update_waiting(self) -> bool:
-        return G.launcher_update_waiting()
+        return G.launcher_update_waiting() or G.proton_update_waiting()
 
     def update_steps(self) -> list[Step]:
+        state: dict = {}
+
+        def proton(progress):
+            state["proton"] = G.install_proton(progress, update=True)
+
+        def prefix(progress):
+            G.settle_prefix(state["proton"], progress)
+
         def launcher(progress):
             G.sync_launcher(progress)
 
-        return [Step("Updating the launcher", launcher)]
+        return [Step("Updating dwProton", proton),
+                Step("Checking the Windows environment", prefix),
+                Step("Updating the launcher", launcher)]
 
     def extra_actions(self) -> list[tuple[str, Callable[[], None]]]:
         if not G.is_installed():
             return []
-        return [("Check for a launcher update", self._check_now)]
+        return [("Check for updates", self._check_now)]
 
     def _check_now(self) -> None:
-        waiting = G.launcher_update_waiting(force=True)
-        if waiting:
+        launcher = G.launcher_update_waiting(force=True)
+        proton = G.proton_update_waiting(force=True)
+        if launcher or proton:
             self.update_now()
             return
         window = self.window()
         if window is not None:
             Ask(window).tell("Neverness to Everness",
-                             f"The {G.edition_name()} launcher {G.installed_version()} is the "
-                             "current one.")
+                             f"The {G.edition_name()} launcher {G.installed_version()} and "
+                             f"{G.installed_proton_tag()} are both current.")
 
     # ── playing, and stopping ──
     def launch_spec(self):
