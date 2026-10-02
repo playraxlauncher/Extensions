@@ -205,12 +205,18 @@ def write_config() -> dict:
         game["path"]["china"] = str(GAME_DIR)
         wine = game.setdefault("wine", {})
         wine["prefix"] = str(PREFIX)
-        wine.setdefault("builds", str(RUNNERS))
-        game.setdefault("dxvk", {}).setdefault("builds", str(DXVKS))
+        # Set, not defaulted. These are Playrax's own folders, so the value
+        # here is the truth and whatever the file already said is stale — and
+        # a stale one is not harmless: when the folders moved, the SDK kept
+        # looking for its Wine builds where they used to be, reported
+        # "wine-missing" with a build sitting right there, and the game became
+        # impossible to start or to fix from inside Playrax.
+        wine["builds"] = str(RUNNERS)
+        game.setdefault("dxvk", {})["builds"] = str(DXVKS)
         launcher = config.setdefault("launcher", {})
         launcher["temp"] = str(TEMP_DIR)
         components = config.setdefault("components", {})
-        components.setdefault("path", str(COMPONENTS))
+        components["path"] = str(COMPONENTS)
         components.setdefault("servers", ["https://github.com/an-anime-team/components"])
         # Older Playrax versions left permanent Wine debug logging behind.
         env = game.get("environment") or {}
