@@ -26,6 +26,7 @@ cd extension_tests
 | `arknights_endfield.py` | `extensions/arknights_endfield`, with the mods |
 | `migoto.py` | `extensions/migoto_mods/migoto.py` — the 3dmigoto loader |
 | `winereg.py` | a verbatim copy of that extension's `winereg.py` |
+| `neverness_to_everness.py` | `extensions/neverness_to_everness`, each install step on its own |
 | `shim.py` | the parts of `playrax.api` they need, and the menu |
 
 Nothing here imports Playrax, and nothing here is imported by the extensions.
@@ -60,6 +61,29 @@ the extension now surfaces the block on the game's tile and its page. Neither
 clears it: that is `doctor --acknowledge-gpu-crash`, which re-checks that the
 fault belongs to a previous boot, and it is a thing somebody decides having
 looked at the driver — not something a launcher should do on the way past.
+
+## Neverness to Everness
+
+Installing it is four things in order — fetch umu, fetch dwProton, build a
+prefix, run the official Windows installer inside it — and from inside Playrax
+any one of them failing looks the same: a job that stopped. Each is its own
+subcommand here, so the one that fails can be run again by itself and watched.
+
+```bash
+./neverness_to_everness.py umu          # the Steam runtime wrapper
+./neverness_to_everness.py proton       # the Windows engine
+./neverness_to_everness.py prefix       # where this usually fails
+./neverness_to_everness.py installer    # the game's own installer window
+./neverness_to_everness.py wine winecfg # anything, inside the prefix
+```
+
+What it found straight away: umu, dwProton and the prefix all work, and the
+official installer downloads and runs — the extension was passing `/DIR=`,
+which is InnoSetup's switch, to an installer that is NSIS (the published .exe
+carries the Nullsoft marker). NSIS wants `/D=`, unquoted and last, so the
+target folder was being ignored and the extension was running the installer a
+second time and moving the result afterwards to paper over it. The Bilibili
+edition's download also answers 403, so only Global and China can be fetched.
 
 ## Running them
 

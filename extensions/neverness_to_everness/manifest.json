@@ -1,7 +1,7 @@
 {
   "id": "neverness_to_everness",
   "name": "Neverness to Everness",
-  "version": "3.2.0",
+  "version": "3.2.1",
   "api": 3,
   "kind": "game",
   "description": "Urban open-world RPG. Playrax sets up umu and dwProton and runs the official installer for you.",

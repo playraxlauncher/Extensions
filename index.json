@@ -246,7 +246,7 @@
     {
       "id": "neverness_to_everness",
       "name": "Neverness to Everness",
-      "version": "3.2.0",
+      "version": "3.2.1",
       "kind": "game",
       "summary": "Urban open-world RPG. Playrax sets up umu and dwProton and runs the official installer for you.",
       "description": "Urban open-world RPG. Playrax sets up umu and dwProton and runs the official installer for you.",
@@ -265,9 +265,9 @@
       "install_size": "70 GB",
       "status": "partial",
       "status_note": "The game is in limited testing, so the download can change or disappear without notice.",
-      "download": "dist/neverness_to_everness-3.2.0.zip",
-      "sha256": "4fe8630a67db00f074510589b038046ea19b68e57296ae6a9ad01823f8dfcca2",
-      "size": 4450254
+      "download": "dist/neverness_to_everness-3.2.1.zip",
+      "sha256": "cb8f3f2c5e23faf90fb16ce10ed8b5bf1527fe78b62071ba23af5442f352d2f4",
+      "size": 4450381
     },
     {
       "id": "roblox_sober",

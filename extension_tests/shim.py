@@ -58,23 +58,43 @@ class StepError(Exception):
 
 
 # ── where everything lives ───────────────────────────────────────────────────
+def _xdg(variable: str, fallback: Path) -> Path:
+    told = os.environ.get(variable, "").strip()
+    return Path(told).expanduser() if told.startswith("/") else fallback
+
+
 def _paths() -> SimpleNamespace:
     """Playrax's folder layout, resolved the way Playrax resolves it.
 
-    Read at call time rather than at import, so a test can set
-    ``PLAYRAX_HOME`` and get a folder of its own.
+    The XDG layout Playrax moved to: what you chose under ``~/.config``, what
+    it installed under ``~/.local/share``, logs under ``~/.local/state``.
+    ``PLAYRAX_HOME`` still puts everything back under one folder, which is what
+    a throwaway run wants, and ``PLAYRAX_GAMES_DIR`` moves just the games.
+
+    Read at call time rather than at import so those variables are honoured.
     """
     home = Path.home()
-    base = Path(os.environ.get("PLAYRAX_HOME") or home / "Games" / "Playrax").expanduser()
+    single = os.environ.get("PLAYRAX_HOME", "").strip()
+    if single:
+        root = Path(single).expanduser()
+        config = data = state = root
+    else:
+        config = _xdg("XDG_CONFIG_HOME", home / ".config") / "playrax"
+        data = _xdg("XDG_DATA_HOME", home / ".local" / "share") / "playrax"
+        state = _xdg("XDG_STATE_HOME", home / ".local" / "state") / "playrax"
+    games = os.environ.get("PLAYRAX_GAMES_DIR", "").strip()
     return SimpleNamespace(
-        HOME=home, BASE=base,
-        DATA_DIR=base / "data",
-        LOGS_DIR=base / "logs",
-        PROTON_DIR=base / "Proton-GE",
-        PREFIXES_DIR=base / "Prefixes",
-        INSTALLED_GAMES_DIR=base / "games",
-        TOOLS_DIR=base / "tools",
-        EXTENSION_DATA_DIR=base / "extension_data",
+        HOME=home, BASE=data, CONFIG_DIR=config, DATA_HOME=data, STATE_DIR=state,
+        DATA_DIR=config / "library",
+        KEYS_DIR=config / "keys",
+        LOGS_DIR=state / "logs",
+        RUNNERS_DIR=data / "runners",
+        PROTON_DIR=data / "runners",          # the old name, same folder
+        PREFIXES_DIR=data / "prefixes",
+        INSTALLED_GAMES_DIR=Path(games).expanduser() if games else data / "games",
+        TOOLS_DIR=data / "tools",
+        EXTENSION_DATA_DIR=data / "extension-data",
+        EXTENSIONS_DIR=data / "extensions",
     )
 
 
@@ -320,6 +340,47 @@ def seven_zip() -> str | None:
         if found:
             return found
     return None
+
+
+def unpack(archive: Path, dest: Path, progress: Progress) -> None:
+    """Unpack a tar or zip, reporting as it goes.
+
+    The same shapes ``playrax.api.run.unpack`` handles, which is what the
+    extracted code calls: a Proton build arrives as ``.tar.gz``, ``.tar.xz``
+    or ``.tar.zst``, and zstd needs an external tool because the standard
+    library has no reader for it.
+    """
+    archive, dest = Path(archive), Path(dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    name = archive.name.lower()
+    progress.text(f"Unpacking {archive.name}")
+    if name.endswith(".zip"):
+        import zipfile
+        with zipfile.ZipFile(archive) as zf:
+            members = zf.namelist()
+            for index, member in enumerate(members, 1):
+                progress.check()
+                zf.extract(member, dest)
+                progress.text(f"Unpacking {archive.name}", index, len(members))
+        return
+    if name.endswith(".tar.zst"):
+        tool = shutil.which("zstd") or shutil.which("unzstd")
+        if tool is None:
+            raise StepError(f"{archive.name} needs zstd to unpack (package “zstd”).")
+        # Written out and read back rather than piped: a pipe would need a
+        # shell, and the tar is wanted on disk for the next step anyway.
+        plain = archive.with_suffix("")
+        run([tool, "-d", "-f", "-o", str(plain), str(archive)], progress,
+            text=f"Decompressing {archive.name}")
+        archive = plain
+    import tarfile
+    with tarfile.open(archive) as tf:
+        members = tf.getmembers()
+        for index, member in enumerate(members, 1):
+            progress.check()
+            tf.extract(member, dest, filter="data")
+            if index % 50 == 0 or index == len(members):
+                progress.text(f"Unpacking {archive.name}", index, len(members))
 
 
 def _end(proc: subprocess.Popen) -> None:

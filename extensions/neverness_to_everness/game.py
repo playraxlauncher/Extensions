@@ -176,7 +176,11 @@ def run_installer(name: str, proton: Path, progress: Progress) -> None:
     # default location and move the result if that is ignored.
     wine_dest = "Z:" + str(GAME_DIR).replace("/", "\\")
     progress.text("Running the official installer – use its window")
-    gamekit.run([str(umu), str(installer), f"/DIR={wine_dest}"], progress, env=env,
+    # NSIS, not InnoSetup. The installer is a Nullsoft one, and its switch for
+    # the target folder is /D= — unquoted, and the last thing on the command
+    # line. /DIR= is InnoSetup's and NSIS simply ignores it, which is why this
+    # used to run the installer twice and then move the folder afterwards.
+    gamekit.run([str(umu), str(installer), f"/D={wine_dest}"], progress, env=env,
                 text="The game's own installer is open")
     if not (GAME_DIR / info["launcher"]).exists():
         progress.line("The installer ignored the folder – running it again with its default one.")
