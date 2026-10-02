@@ -58,6 +58,7 @@ CONFIG_PATH = SDK_HOME / CONFIG_DIR_NAME / "config.json"
 COMPONENTS = CONFIG_PATH.parent / "components"
 RUNNERS = CONFIG_PATH.parent / "runners"
 DXVKS = CONFIG_PATH.parent / "dxvks"
+PATCH_DIR = CONFIG_PATH.parent / "patch"
 MIGOTO_DIR = ROOT / "migoto"
 HERE = Path(__file__).resolve().parent
 UA = {"User-Agent": "Playrax"}
@@ -215,6 +216,10 @@ def write_config() -> dict:
         game.setdefault("dxvk", {})["builds"] = str(DXVKS)
         launcher = config.setdefault("launcher", {})
         launcher["temp"] = str(TEMP_DIR)
+        # The community patch, for the same reason as the rest: left to itself
+        # it is written under the SDK's old data home and stays outside this
+        # game's folder, which is where the last of it kept escaping to.
+        config.setdefault("patch", {})["path"] = str(PATCH_DIR)
         components = config.setdefault("components", {})
         components["path"] = str(COMPONENTS)
         components.setdefault("servers", ["https://github.com/an-anime-team/components"])
@@ -222,7 +227,7 @@ def write_config() -> dict:
         env = game.get("environment") or {}
         if env.pop("WINEDEBUG", None) is not None or env.pop("WINEDLLPATH", None) is not None:
             game["environment"] = env
-    for folder in (GAME_DIR, TEMP_DIR, PREFIX, COMPONENTS, RUNNERS, DXVKS):
+    for folder in (GAME_DIR, TEMP_DIR, PREFIX, COMPONENTS, RUNNERS, DXVKS, PATCH_DIR):
         folder.mkdir(parents=True, exist_ok=True)
     write_json(CONFIG_PATH, config)
     return config

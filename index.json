@@ -97,7 +97,7 @@
     {
       "id": "genshin_impact",
       "name": "Genshin Impact",
-      "version": "3.3.2",
+      "version": "3.3.3",
       "kind": "game",
       "summary": "Genshin Impact is an open-world action RPG.",
       "description": "Genshin Impact is an open-world action RPG. In the game, set forth on a journey across a fantasy world called Teyvat. In this vast world, you can explore seven nations, meet a diverse cast of characters with unique personalities and abilities, and fight powerful enemies together with them, all on the way during your quest to find your lost sibling.",
@@ -117,14 +117,14 @@
         "migoto_mods"
       ],
       "install_size": "141 GB",
-      "download": "dist/genshin_impact-3.3.2.zip",
-      "sha256": "6023f7bb3bd5720a9046d2f259f349c1a19d23b4c2d732c49496ff01f6b4ffbe",
-      "size": 1622881
+      "download": "dist/genshin_impact-3.3.3.zip",
+      "sha256": "d53e1a6ab5058bee474a818f1559291961142adb4e6c1143bf2733e7561667cb",
+      "size": 1622993
     },
     {
       "id": "honkai_impact_3rd",
       "name": "Honkai Impact 3rd",
-      "version": "3.3.2",
+      "version": "3.3.3",
       "kind": "game",
       "summary": "In this Honkai-corrupted world, the Valkyries, brave girls with Honkai resistance, have been fighting for all that is beautiful in the world.",
       "description": "In this Honkai-corrupted world, the Valkyries, brave girls with Honkai resistance, have been fighting for all that is beautiful in the world.",
@@ -144,14 +144,14 @@
         "migoto_mods"
       ],
       "install_size": "60 GB",
-      "download": "dist/honkai_impact_3rd-3.3.2.zip",
-      "sha256": "fd1ff2d3c0aa7db3cdcf5c98a9215083b314a078d806a52f59dd6c56cfb3e99e",
-      "size": 361128
+      "download": "dist/honkai_impact_3rd-3.3.3.zip",
+      "sha256": "8eb7c0ac085f74fa5bb17678797857335e0b79ac7a09a1845a66244398e46d29",
+      "size": 361241
     },
     {
       "id": "honkai_star_rail",
       "name": "Honkai: Star Rail",
-      "version": "3.3.2",
+      "version": "3.3.3",
       "kind": "game",
       "summary": "Honkai: Star Rail is an all-new strategy-RPG title in the Honkai series that takes players on a cosmic adventure across the stars.",
       "description": "Honkai: Star Rail is an all-new strategy-RPG title in the Honkai series that takes players on a cosmic adventure across the stars. Hop aboard the Astral Express and experience the galaxy's infinite wonders on this journey filled with adventure and thrill.",
@@ -173,9 +173,9 @@
       "install_size": "116 GB",
       "status": "partial",
       "status_note": "Playable and updatable. The community patch reports itself unverified against this game build, which is the patch authors' own advice, not a fault here.",
-      "download": "dist/honkai_star_rail-3.3.2.zip",
-      "sha256": "240640813a14c5dbe6d468c6232191d4f30a4bd3cea1b56a5c7457f910875b30",
-      "size": 2066273
+      "download": "dist/honkai_star_rail-3.3.3.zip",
+      "sha256": "e245f8a097b6c1d9f87dbdce14d3bf4439f32e45152f14e95354faa2c88e069a",
+      "size": 2066385
     },
     {
       "id": "migoto_mods",
@@ -343,7 +343,7 @@
     {
       "id": "zenless_zone_zero",
       "name": "Zenless Zone Zero",
-      "version": "3.3.2",
+      "version": "3.3.3",
       "kind": "game",
       "summary": "Zenless Zone Zero is an all-new 3D action game from HoYoverse that takes place in a near future, with the world plagued by a mysterious disaster known as “Hollows.”",
       "description": "Zenless Zone Zero is an all-new 3D action game from HoYoverse that takes place in a near future, with the world plagued by a mysterious disaster known as “Hollows.”",
@@ -363,9 +363,9 @@
         "migoto_mods"
       ],
       "install_size": "61 GB",
-      "download": "dist/zenless_zone_zero-3.3.2.zip",
-      "sha256": "9f58c1ab00267e62f53d6ec4f0cff322b15550bd26f84195064b2b26e82b9ee0",
-      "size": 445183
+      "download": "dist/zenless_zone_zero-3.3.3.zip",
+      "sha256": "e84ee43694acf4b2c3f2dc335d8f2c71123bf4a319923f6ac2f43733fdf5e452",
+      "size": 445293
     }
   ]
 }
