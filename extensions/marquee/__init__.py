@@ -16,7 +16,8 @@ that Playrax does not offer any other extension:
                    the stylesheet.
 ``Shell``          the layout, in ``shell.py``.
 ``LibraryView``    the cover rail, in ``rail.py``. Playrax hands it the games
-                   already searched, filtered and sorted.
+                   already searched, filtered and sorted, and the shell takes
+                   that same live widget rather than building a second one.
 ``Overlay``        the clock in the corner, which is three lines and sits over
                    everything.
 
@@ -125,20 +126,24 @@ class Marquee(Extension):
         layout, and it lets clicks through.
         """
         from PySide6.QtCore import QTimer
-        from PySide6.QtWidgets import QWidget
+        from PySide6.QtWidgets import QHBoxLayout, QWidget
         from playrax.api.ui import label
 
         holder = QWidget(parent)
         holder.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        clock = label("", "faint", size=8, parent=holder)
+        # Laid out rather than positioned by hand: Playrax gives an overlay
+        # the whole window, so top-right is a margin and a stretch.
+        row = QHBoxLayout(holder)
+        # Clear of the top bar: an overlay is given the whole window, and the
+        # top right of that is where this shell keeps its buttons.
+        row.setContentsMargins(0, shell_mod.TOP_BAR + 14, 20, 0)
+        row.addStretch()
+        clock = label("", "faint", size=8)
+        row.addWidget(clock, 0, Qt.AlignmentFlag.AlignTop)
 
         def tick():
             import time
             clock.setText(time.strftime("%H:%M"))
-            clock.adjustSize()
-            area = parent.rect()
-            holder.setGeometry(area)
-            clock.move(area.width() - clock.width() - 18, 18)
 
         timer = QTimer(holder)
         timer.timeout.connect(tick)

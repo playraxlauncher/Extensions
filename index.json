@@ -216,8 +216,8 @@
       "icon": "extensions/marquee/assets/icon.png",
       "playrax": ">=2.2",
       "download": "dist/marquee-1.0.0.zip",
-      "sha256": "f46f0cbf50beb57db641ac9991596b5ddee48345924bcfb7c64d4447b217170d",
-      "size": 11939
+      "sha256": "d71d8ac25294434580a91e3da458e6cdf97768b705738057f8f925932265b22e",
+      "size": 12471
     },
     {
       "id": "migoto_mods",

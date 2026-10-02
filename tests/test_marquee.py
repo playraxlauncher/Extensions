@@ -96,11 +96,42 @@ def test_playraxs_library_panel_is_parked_not_destroyed(window):
     assert not panel.isVisible()
 
 
-def test_the_cover_rail_is_the_library_view(window):
+def test_the_shell_shows_the_live_library_view_not_a_copy_of_it(window):
+    """Playrax feeds one widget. A second copy would never be fed anything."""
     win, _ = window
-    view = win.library_panel.view_stack.currentWidget()
-    assert type(view).__name__ == "Rail"
+    shell = win.body.currentWidget()
     assert win.library_panel._ext_view_id == "marquee"
+    # The rail in the shell is the very widget Playrax hands the games to.
+    assert shell.rail is win.library_panel._ext_view
+    assert type(shell.rail).__name__ == "Rail"
+    # Qt hides a widget taken out of a stacked widget; the shell has to undo
+    # that. (isHidden rather than isVisible: the window is never shown here.)
+    assert not shell.rail.isHidden()
+
+
+def test_the_borrowed_rail_still_gets_the_games(window):
+    """Borrowed, not detached: a filter still reaches it inside the shell."""
+    win, app = window
+    shell = win.body.currentWidget()
+    _add_game(app, "Alpha")
+    _add_game(app, "Beta")
+    assert len(shell.rail.rail._covers) == 2
+
+    win.library_panel.search.setText("Alph")
+    win.library_panel.apply_filters()
+    assert [c.game.name for c in shell.rail.rail._covers] == ["Alpha"]
+
+
+def test_the_rail_goes_home_when_the_shell_does(window):
+    """Otherwise Playrax's panel is left with an empty stack."""
+    win, _ = window
+    from playrax.core.settings import settings
+    rail = win.body.currentWidget().rail
+
+    settings.set("shell", "playrax")
+    win.refresh_extension_shell()
+
+    assert win.library_panel.view_stack.currentWidget() is rail
 
 
 def test_the_clock_overlay_is_over_everything(window):

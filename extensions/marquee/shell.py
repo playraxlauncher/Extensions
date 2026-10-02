@@ -40,6 +40,8 @@ from PySide6.QtWidgets import (QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 from playrax.api.ui import IconButton, SearchField, font, label, theme
 
 TOP_BAR = 54
+#: Tall enough for a cover and the lift a selected one gets.
+RAIL_HEIGHT = 226
 
 
 class Hero(QWidget):
@@ -136,11 +138,23 @@ class MarqueeShell(QWidget):
         root.addWidget(self._action_bar())
         root.addWidget(self.host.fill_slot("window.bottom", _slot()))
 
-        # The library: our own rail, not Playrax's panel. The panel itself is
-        # parked rather than thrown away — the search box above drives its
-        # real filtering, and going back to Playrax's layout is instant.
-        self.rail = extension.build_rail(self)
-        root.addWidget(self.rail)
+        # The library: the cover rail, taken out of Playrax's panel rather
+        # than built again here. It is the live widget — the one Playrax hands
+        # the games to on every search, filter and refresh — so building a
+        # second copy would get a rail that is never fed anything.
+        #
+        # The panel around it is parked rather than thrown away: the search
+        # box above drives its real filtering, and going back to Playrax's
+        # layout is instant. Playrax takes the rail back when that happens.
+        self.rail = self.host.library_view
+        if self.rail is not None:
+            # It came out of a stacked widget, which gave it whatever height
+            # that had. Down here it has to ask for its own.
+            self.rail.setFixedHeight(RAIL_HEIGHT)
+            root.addWidget(self.rail, 0)
+            # Qt hides a widget taken out of a stacked widget, and the rail
+            # was in one. Adding it to a layout does not undo that.
+            self.rail.show()
         self.host.park(self.host.library_panel)
 
         self.ext.on("game_selected", self._selected, until=self)
@@ -244,7 +258,11 @@ class MarqueeShell(QWidget):
                  "progress": "Working…", "busy": "Please wait", "disabled": "Play"}
         self.play.setText(words.get(mode, mode.title()))
         self.play.setEnabled(mode not in ("disabled", "progress", "busy"))
-        self.state.setText("" if game is None else "  ·  ".join(self.ext.facts(game)[-1:]))
+        # The hero already carries the facts; this says only what the button
+        # cannot, which is why it is disabled when it is.
+        self.state.setText({"progress": "Something is already running for this game",
+                            "busy": "Getting it ready",
+                            "disabled": "Nothing selected"}.get(mode, ""))
 
     def _play(self) -> None:
         self.host.play()
