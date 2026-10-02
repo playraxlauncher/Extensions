@@ -21,8 +21,8 @@
       "icon": "extensions/achievements/assets/icon.png",
       "playrax": ">=2.1",
       "download": "dist/achievements-1.0.0.zip",
-      "sha256": "7df587cd5bc77e173db4dd55276fc8bac5d364599e911aaaabe635bc816aa968",
-      "size": 25302
+      "sha256": "b0cb9af895507f4f141fe8150bf501ae3f6f331864ef269fe3a727a8f1ab29d2",
+      "size": 25314
     },
     {
       "id": "arknights_endfield",
@@ -48,8 +48,8 @@
       ],
       "install_size": "61 GB",
       "download": "dist/arknights_endfield-3.4.1.zip",
-      "sha256": "314af549e60cec4e164bf8a9a2b43053c172aac8a49db5d489e2d2c536e87c83",
-      "size": 5310049
+      "sha256": "c1a6be20093b27b55240dd93c8925a22c1a7580867364836c3542f784d75d35e",
+      "size": 5309558
     },
     {
       "id": "boom_beach",
@@ -72,8 +72,8 @@
       "playrax": ">=2.1",
       "install_size": "1 GB",
       "download": "dist/boom_beach-3.2.0.zip",
-      "sha256": "ecc23b910da0d1e1304c5b92babf75f8b289d09ba7d071d66527b7472f21064c",
-      "size": 588926
+      "sha256": "d0ca416478b0f0c0e8a930b4aed92697f5c551526380e5dfce60fedd0f1ec6da",
+      "size": 588487
     },
     {
       "id": "demonstration_extension",
@@ -92,8 +92,8 @@
       ],
       "playrax": ">=2.1",
       "download": "dist/demonstration_extension-3.1.0.zip",
-      "sha256": "09daf8cfb79e63d1297dfe1ff70fad99e98e409f277486448d9f254eb095131b",
-      "size": 5367
+      "sha256": "38bf604d8e82ec813f0cee5fc9d01dd8e9c27539d3ced4c4e6027c966f9c9eca",
+      "size": 5364
     },
     {
       "id": "game_roulette",
@@ -112,8 +112,8 @@
       ],
       "playrax": ">=2.1",
       "download": "dist/game_roulette-3.1.1.zip",
-      "sha256": "b604499ab1851c20f88672ad93bf20a8d0b83f4ea0f295c0d93829c4cd586611",
-      "size": 5265
+      "sha256": "79f60ef6be7b86694937f26a05789e8b440be076afb797f7fec5757788d3ede1",
+      "size": 5266
     },
     {
       "id": "genshin_impact",
@@ -139,8 +139,8 @@
       ],
       "install_size": "141 GB",
       "download": "dist/genshin_impact-3.3.3.zip",
-      "sha256": "d53e1a6ab5058bee474a818f1559291961142adb4e6c1143bf2733e7561667cb",
-      "size": 1622993
+      "sha256": "6386740c123d7ebe8ae869a6925d99893d8b0d7c8b5a71aec89842531a39e865",
+      "size": 1622831
     },
     {
       "id": "honkai_impact_3rd",
@@ -166,8 +166,8 @@
       ],
       "install_size": "60 GB",
       "download": "dist/honkai_impact_3rd-3.3.4.zip",
-      "sha256": "8c6f7071b1722a090ba0aa32e2e39b0e5dc4a400ef27a33e8dcf13c143d90678",
-      "size": 2321349
+      "sha256": "598c96441aad24845b01dc01b814ab2b334ac82bf5a927e200b34ec39e4abfc7",
+      "size": 2319618
     },
     {
       "id": "honkai_star_rail",
@@ -195,8 +195,8 @@
       "status": "partial",
       "status_note": "Playable and updatable. The community patch reports itself unverified against this game build, which is the patch authors' own advice, not a fault here.",
       "download": "dist/honkai_star_rail-3.3.4.zip",
-      "sha256": "3a14237a18540e1259b3e55c730d9b9bed711743234256f9d9e12064bb6ec4b0",
-      "size": 2983959
+      "sha256": "b24256b9a3b7e1b99bcfaff697dcde0a29c8286de6f55dad75731d1e2acab9f8",
+      "size": 2983890
     },
     {
       "id": "marquee",
@@ -216,8 +216,8 @@
       "icon": "extensions/marquee/assets/icon.png",
       "playrax": ">=2.2",
       "download": "dist/marquee-1.0.0.zip",
-      "sha256": "d71d8ac25294434580a91e3da458e6cdf97768b705738057f8f925932265b22e",
-      "size": 12471
+      "sha256": "40317b4d249d18624366d5c8d5dd438da57d08aac47d62c5193c15e32c41060e",
+      "size": 12472
     },
     {
       "id": "migoto_mods",
@@ -236,8 +236,8 @@
       ],
       "playrax": ">=2.1",
       "download": "dist/migoto_mods-3.4.0.zip",
-      "sha256": "c7462bbfed7f070b7eeb7f6a739df6a78dbc3e79c90166cef7164ecb6b61f1b5",
-      "size": 26219
+      "sha256": "a7fba80fae2b547f8e9bb942a0d9957aa13fa827d8ebe727585736a6f5f1c7cf",
+      "size": 26144
     },
     {
       "id": "minecraft_bedrock",
@@ -259,8 +259,8 @@
       "banner": "extensions/minecraft_bedrock/assets/hero.png",
       "playrax": ">=2.1",
       "download": "dist/minecraft_bedrock-3.5.1.zip",
-      "sha256": "81a35c8ab85a9e77381833b798ec1acf98b53a199047f38f048eb94f596a4053",
-      "size": 2466285
+      "sha256": "6bbff7edf1e9e5971c335045574edc24dda28e5f27ffadd2c9678ff29f026ecb",
+      "size": 2466225
     },
     {
       "id": "minecraft_java",
@@ -282,8 +282,8 @@
       "banner": "extensions/minecraft_java/assets/hero.png",
       "playrax": ">=2.1",
       "download": "dist/minecraft_java-3.1.0.zip",
-      "sha256": "00711774470ebfd2ee63f1ba38e6b45d2c0cfca6b75ddebd679c356aa5ff610c",
-      "size": 2462108
+      "sha256": "e99c69d3ffb758aefcf6ea8db74ca9b66f0f60cea66a008159de796e25baff11",
+      "size": 2461602
     },
     {
       "id": "neverness_to_everness",
@@ -308,8 +308,8 @@
       "status": "partial",
       "status_note": "Playrax keeps both the launcher and dwProton current – stock Proton does not run this game. Playing needs an account for the edition you pick.",
       "download": "dist/neverness_to_everness-4.1.0.zip",
-      "sha256": "5c3c3ba07be08cd2a0a4533aeddcae12f21e46b4742fe0b47ac038bb3e2ce448",
-      "size": 5297979
+      "sha256": "b9194f96a85eb525a19ec18c413de01c29a714c8eabeff76bbbb6e4c232acfa3",
+      "size": 5297833
     },
     {
       "id": "roblox_sober",
@@ -332,8 +332,8 @@
       "playrax": ">=2.1",
       "install_size": "1.5 GB",
       "download": "dist/roblox_sober-3.1.1.zip",
-      "sha256": "1d6b687c77d91e2732d82d854bdc33ead4973e49f12e0233e2c6df9855527073",
-      "size": 2886211
+      "sha256": "d39a0270d4e34787c302789be6f2eb64598a6c9a831c7cb5fd66afb4a9fe5ff8",
+      "size": 2885665
     },
     {
       "id": "vintage_story",
@@ -355,8 +355,8 @@
       "banner": "extensions/vintage_story/assets/hero.png",
       "playrax": ">=2.1",
       "download": "dist/vintage_story-3.1.2.zip",
-      "sha256": "e243d4a05d0ab76c0baab28109f2c8c5f05c04f606eaaa611f0c832e97e495c0",
-      "size": 1936377
+      "sha256": "831cfaf991a943244200be2e52355cd6277a5d4baac61e881eafe4fd3831f6bc",
+      "size": 1936366
     },
     {
       "id": "yandere_simulator",
@@ -379,8 +379,8 @@
       "playrax": ">=2.1",
       "install_size": "6 GB",
       "download": "dist/yandere_simulator-1.1.1.zip",
-      "sha256": "bcb4978bdb46af479e4936ff07a220a9af7de9059f0aff79fe96a3f03da425e4",
-      "size": 4785629
+      "sha256": "81148a5a74fa5c1918f7fb2b090621aa620e3202f30aee8eac6b2229cd780e18",
+      "size": 4779642
     },
     {
       "id": "zenless_zone_zero",
@@ -406,8 +406,8 @@
       ],
       "install_size": "61 GB",
       "download": "dist/zenless_zone_zero-3.3.4.zip",
-      "sha256": "7fabfebbf204b5e6f354e1b00d647a8a5042cc934b00ba2367cd857e1283aede",
-      "size": 2904975
+      "sha256": "e71130b755426a43a83ac3db5c13a30bf0a4afd2315306aa2fdc0f4b0a58c767",
+      "size": 2904568
     }
   ]
 }
