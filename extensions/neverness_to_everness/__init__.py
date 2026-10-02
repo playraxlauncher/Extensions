@@ -6,7 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from playrax.api import Extension
-from playrax.api.run import GameSpec, Step, format_size
+from playrax.api.run import GameSpec, Step
 from playrax.api.game import Ask, GameController
 
 from . import game as G
@@ -114,14 +114,6 @@ class Game(GameController):
             Ask(window).tell("Neverness to Everness",
                              f"The {G.edition_name()} launcher {G.installed_version()} is the "
                              "current one.")
-
-    def status_text(self) -> str:
-        """The usual line, with what the launcher will fetch when it is known."""
-        base = super().status_text()
-        if not self.installed():
-            return base
-        size = int((G.game_resources() or {}).get("size") or 0)
-        return f"{base} · game {format_size(size)}" if size else base
 
     # ── playing, and stopping ──
     def launch_spec(self):

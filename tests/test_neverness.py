@@ -285,22 +285,66 @@ def test_a_prefix_from_the_old_umu_route_is_recognised(nte, tmp_path, monkeypatc
     assert not nte._stale_umu_prefix()
 
 
-def test_nothing_is_launched_through_a_drive_letter(nte, monkeypatch, tmp_path):
-    """The whole reason the installer failed: umu insisted on mapping the
-    executable onto ``Z:`` before running it, and refused a unix path."""
+@pytest.fixture
+def ready_to_launch(nte, monkeypatch, tmp_path):
     proton = tmp_path / "proton" / "build"
     proton.mkdir(parents=True)
     (proton / "proton").write_text("#!/bin/sh\n")
     monkeypatch.setattr(nte, "installed_proton", lambda: proton)
     monkeypatch.setattr(nte, "GAME_DIR", tmp_path / "game")
     monkeypatch.setattr(nte, "PREFIX", tmp_path / "prefix")
+    monkeypatch.setattr(nte, "PROTON_DIR", tmp_path / "proton")
     monkeypatch.setattr(nte, "state", lambda: {"edition": "Global"})
     exe = nte.GAME_DIR / "NTEGlobalLauncher.exe"
     exe.parent.mkdir(parents=True)
     exe.write_bytes(b"exe")
+    return proton, exe
 
+
+def test_nothing_is_launched_through_a_drive_letter(nte, ready_to_launch, tmp_path):
+    """The whole reason the installer failed: umu insisted on mapping the
+    executable onto ``Z:`` before running it, and refused a unix path."""
+    proton, exe = ready_to_launch
     cmd, env, cwd = nte.launch_command()
-    assert cmd == [str(proton / "proton"), "run", str(exe)]
+    assert cmd[0] == str(proton / "proton")
+    assert cmd[-1] == str(exe)
     assert not any("Z:" in part or "\\" in part for part in cmd)
     assert cwd == str(nte.GAME_DIR)
     assert env["STEAM_COMPAT_DATA_PATH"] == str(tmp_path / "prefix")
+
+
+def test_the_launcher_is_waited_for_not_just_started(nte, ready_to_launch):
+    """``NTEGlobalLauncher.exe`` starts the real launcher and exits in seconds.
+
+    Under ``run`` that exit is all Playrax sees, so the game reads as stopped
+    while it is still starting. ``waitforexitandrun`` holds on until the
+    prefix's wineserver goes.
+    """
+    cmd, _, _ = nte.launch_command()
+    assert "waitforexitandrun" in cmd
+    assert "run" not in cmd
+
+
+def test_the_launcher_is_not_handed_to_a_wayland_compositor(nte, ready_to_launch,
+                                                            monkeypatch):
+    """As a Wayland client the launcher gets tiled into a tall, narrow strip –
+    950x1008 of half-screen with its layout squeezed into it. Through XWayland
+    it is the 1280x720 it is designed around."""
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-1")
+    _, env, _ = nte.launch_command()
+    assert "PROTON_ENABLE_WAYLAND" not in env
+
+
+def test_protonfixes_is_given_a_game_id(nte, ready_to_launch):
+    """It scrapes one out of STEAM_COMPAT_DATA_PATH when nothing sets it, and
+    this prefix's name has no digits in it to scrape – so dwProton dies on an
+    IndexError before Wine is reached."""
+    _, env, _ = nte.launch_command()
+    assert env["SteamGameId"] == "0"
+    assert env["SteamAppId"] == "0"
+
+
+def test_this_games_prefix_is_the_case_that_breaks_protonfixes(nte):
+    """Why the id above is not optional. No fixture here: this is the real
+    prefix, and a digit anywhere in its name would have hidden the bug."""
+    assert not any(ch.isdigit() for ch in nte.PREFIX.name)

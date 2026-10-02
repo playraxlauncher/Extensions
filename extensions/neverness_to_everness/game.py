@@ -866,6 +866,13 @@ def environment(proton: Path | None = None) -> dict:
     use, and it is a plain unix path all the way through – which is the whole
     reason the old umu route failed, since umu insists on mapping the
     executable onto a drive letter before it will run it.
+
+    Nothing asks for Proton's native Wayland driver. As a Wayland client the
+    launcher is a window the compositor is entitled to size, and a tiling one
+    does: it came up 950x1008, half a screen tall and narrow, with its own
+    layout squeezed into that. Through XWayland it is the 1280x720 it means to
+    be. The game is a different question from the launcher and can be given
+    Wayland on its own if it ever wants it.
     """
     proton = proton or installed_proton()
     steam_root = Path.home() / ".steam" / "steam"
@@ -876,13 +883,15 @@ def environment(proton: Path | None = None) -> dict:
         "STEAM_COMPAT_CLIENT_INSTALL_PATH": str(steam_root if steam_root.exists()
                                                 else PROTON_DIR),
         "STEAM_COMPAT_DATA_PATH": str(PREFIX),
+        # Not optional, however little sense a Steam id makes here: dwProton's
+        # protonfixes wants one, and with nothing to read it scrapes the digits
+        # out of the prefix path instead. "Neverness to Everness" has none, so
+        # it comes apart on an IndexError before Wine is ever reached.
+        "SteamGameId": "0",
+        "SteamAppId": "0",
         "WINEDEBUG": "-all",
         "DXVK_LOG_LEVEL": "none",
     })
-    # Only where there is a Wayland session to hand it to; on X11 asking for
-    # this gets a warning and nothing else.
-    if os.environ.get("WAYLAND_DISPLAY"):
-        env["PROTON_ENABLE_WAYLAND"] = "1"
     if Path("/dev/ntsync").exists():
         env["PROTON_ENABLE_NTSYNC"] = "1"
     return env
@@ -915,10 +924,20 @@ def create_prefix(proton: Path, progress: Progress) -> None:
 
 # ── launching ────────────────────────────────────────────────────────────────
 def launch_command() -> tuple[list[str], dict, str]:
-    """What Playrax runs: the launcher, which fetches and starts the game."""
+    """What Playrax runs: the launcher, which fetches and starts the game.
+
+    ``waitforexitandrun``, not ``run``. ``NTEGlobalLauncher.exe`` is a half-
+    megabyte bootstrap: it runs the updater, starts the real launcher and
+    exits within seconds. Under ``run`` that exit is the only thing Playrax
+    sees, so the game was marked stopped while it was still starting up – no
+    playtime, no Stop button, and a second Play on top of the first. This verb
+    holds the process open until the prefix's wineserver goes, which is when
+    the launcher and the game are both actually gone.
+    """
     proton = installed_proton()
     exe = launcher_exe()
     if proton is None or not exe.exists():
         raise StepError("Neverness to Everness is not fully installed yet.")
     PREFIX.mkdir(parents=True, exist_ok=True)
-    return [str(proton / "proton"), "run", str(exe)], environment(proton), str(GAME_DIR)
+    return ([str(proton / "proton"), "waitforexitandrun", str(exe)],
+            environment(proton), str(GAME_DIR))
