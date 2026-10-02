@@ -15,7 +15,7 @@
     "Multiplayer"
   ],
   "icon": "assets/icon.png",
-  "banner": "assets/hero.jpg",
+  "banner": "assets/hero.png",
   "platforms": [
     "linux"
   ],
@@ -27,5 +27,5 @@
     "ui"
   ],
   "default_enabled": false,
-  "cover": "assets/cover.jpg"
+  "cover": "assets/cover.png"
 }
