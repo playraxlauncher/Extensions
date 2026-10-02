@@ -199,6 +199,27 @@
       "size": 2983959
     },
     {
+      "id": "marquee",
+      "name": "Marquee",
+      "version": "1.0.0",
+      "kind": "theme",
+      "summary": "A theme that replaces the whole of Playrax: a thin top bar, the selected game filling everything below it as one large picture, and the library as a single row of covers along the bottom.",
+      "description": "A theme that replaces the whole of Playrax: a thin top bar, the selected game filling everything below it as one large picture, and the library as a single row of covers along the bottom. Built only from what any extension can use, as a demonstration that a layout can be replaced outright and still be a working launcher.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Theme",
+        "Layout"
+      ],
+      "icon": "extensions/marquee/assets/icon.png",
+      "playrax": ">=2.2",
+      "download": "dist/marquee-1.0.0.zip",
+      "sha256": "f46f0cbf50beb57db641ac9991596b5ddee48345924bcfb7c64d4447b217170d",
+      "size": 11939
+    },
+    {
       "id": "migoto_mods",
       "name": "3dmigoto Mods",
       "version": "3.4.0",

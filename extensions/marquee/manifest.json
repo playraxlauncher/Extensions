@@ -1,0 +1,32 @@
+{
+  "id": "marquee",
+  "name": "Marquee",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "theme",
+  "description": "A theme that replaces the whole of Playrax: a thin top bar, the selected game filling everything below it as one large picture, and the library as a single row of covers along the bottom. Built only from what any extension can use, as a demonstration that a layout can be replaced outright and still be a working launcher.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Theme",
+    "Layout"
+  ],
+  "keywords": [
+    "theme",
+    "shell",
+    "layout",
+    "example"
+  ],
+  "icon": "assets/icon.png",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.2",
+  "capabilities": [
+    "ui"
+  ],
+  "default_enabled": false,
+  "status": "working"
+}
