@@ -6,10 +6,10 @@
     {
       "id": "achievements",
       "name": "Achievements",
-      "version": "1.1.0",
+      "version": "2.0.0",
       "kind": "tool",
-      "summary": "Steam-style achievements for games that are not on Steam.",
-      "description": "Steam-style achievements for games that are not on Steam. Watches the file a Steam emulator writes when something unlocks, asks Steam what each achievement is called and how rare it is, and shows the result on the game's own page — with a pop-up over the window the moment you earn one.",
+      "summary": "Steam-style achievements, for games on Steam and games that are not.",
+      "description": "Steam-style achievements, for games on Steam and games that are not. Reads what a Steam emulator writes — Goldberg, GSE, CODEX, RUNE or TENOKE — and for real Steam games reads Steam's own cached files, so a list appears with Steam closed and nothing asked for. Names, icons and how rare each one is come from Steam when a game needs them.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -20,9 +20,9 @@
       ],
       "icon": "extensions/achievements/assets/icon.png",
       "playrax": ">=2.1",
-      "download": "dist/achievements-1.1.0.zip",
-      "sha256": "b0dc2d988386eccddc2464b8f4f4139227fbd92aa20fb6844bbbcb9dcf6133d9",
-      "size": 25511
+      "download": "dist/achievements-2.0.0.zip",
+      "sha256": "eea96c3c5fdc8c67c4db2369b34c42bb8166e2dc94811bd576433290f74033ca",
+      "size": 33267
     },
     {
       "id": "arknights_endfield",

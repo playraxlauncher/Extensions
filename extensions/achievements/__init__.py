@@ -38,6 +38,7 @@ from playrax.api.run import download
 
 from . import schema as schema_mod
 from . import sources
+from . import steamlocal
 from .page import AchievementsPage, ToastStack
 
 SETTINGS = [
@@ -96,30 +97,38 @@ class Achievements(Extension):
 
     # ── finding a game's achievements ──
     #
-    # The app id is *discovered*, not required. An emulator names its save
-    # folder after the app id the game was told to pretend to be, and for a
-    # game that is not on Steam there is no app id anywhere in the library to
-    # match it against — which is most of what this extension is for. So the
-    # link is the prefix: whatever app id folder sits inside a game's own
-    # prefix belongs to that game.
+    # Three places, because there are three kinds of game:
+    #
+    # 1. **The game's own folder.** TENOKE keeps everything there — the app
+    #    id, the whole schema and the unlock state. Nothing is in the prefix,
+    #    so a game using it looked like a game with no achievements.
+    # 2. **The prefix.** Goldberg, GSE, CODEX and RUNE write a folder named
+    #    after the app id the game was told to pretend to be. The app id is
+    #    read off the folder, not required up front.
+    # 3. **Steam itself.** A real Steam game has both files cached on disk,
+    #    so nothing needs asking for.
+    #
+    # And the app id, when none of those supply one, comes from Playrax —
+    # which already looks a title up on the Steam store for its description
+    # and keeps what it matched.
 
     def save_file(self, game):
-        """The achievement file for this game, or ``None``.
+        """Where this game's achievements are recorded, or ``None``."""
+        folder = self.game_folder(game)
+        if folder is not None:
+            found = sources.find_in_game_folder(folder)
+            if found:
+                return found[0]
 
-        Looked for in this order, stopping at the first that answers:
-
-        1. the game's own prefix — any app id folder in it is this game's,
-           whatever it is numbered, which is what makes a non-Steam game work;
-        2. for a Steam game, the prefix Steam made for that app id;
-        3. every other prefix, matched on the game's app id if it has one.
-        """
         prefix = self.api.library.prefix(game)
         if prefix is not None:
             found = sources.find_in_prefix(prefix)
             if found:
                 return sources.newest(found)
 
-        appid = self.declared_appid(game)
+        # Playrax's id, not appid_of — that asks this method, and two
+        # functions asking each other is a stack overflow, not a lookup.
+        appid = self.api.metadata.steam_appid(game)
         if not appid:
             return None
         found = []
@@ -128,60 +137,187 @@ class Achievements(Extension):
         return sources.newest(found)
 
     @staticmethod
-    def declared_appid(game) -> str:
-        """The app id the library already knows, if any. Often there is none."""
-        entry = getattr(game, "entry", {}) or {}
-        for source in (getattr(game, "appid", ""), entry.get("appid"),
-                       entry.get("steam_appid")):
-            if source and str(source).isdigit():
-                return str(source)
-        return ""
+    def game_folder(game):
+        """The folder the game runs from, for the emulators that live there."""
+        exe = getattr(game, "exe", "") or ""
+        if not exe:
+            return None
+        path = Path(exe)
+        if path.is_file():
+            return path.parent
+        return path if path.is_dir() else None
 
     def appid_of(self, game) -> str:
-        """The app id this game's achievements are filed under.
+        """The Steam app id this game's achievements belong to.
 
-        The folder wins over the library: an emulator writes whatever id the
-        game was patched to use, and that is the id Steam's own achievement
-        list has to be looked up by for the names to match.
+        An emulator's own answer wins — it is the id the game was actually
+        patched to use, and the id Steam's achievement list has to be looked
+        up by for the names to match. Otherwise Playrax's, which knows one for
+        almost every game whether or not it came from Steam.
         """
+        cache = getattr(self, "_appids", None)
+        if cache is None:
+            cache = self._appids = {}
+        game_id = getattr(game, "id", "")
+        if game_id in cache:
+            return cache[game_id]
+
         found = self.save_file(game)
-        if found is not None:
-            return found.appid
-        return self.declared_appid(game)
+        answer = (found.appid if found is not None and found.appid else "") or \
+            self.api.metadata.steam_appid(game)
+        cache[game_id] = answer
+        return answer
+
+    def steam_stats(self):
+        """Steam's own cached stats folder and the account using it."""
+        cached = getattr(self, "_steam_stats", None)
+        if cached is not None:
+            return cached
+        folder = steamlocal.stats_dir(self.api.steam.root)
+        account = ""
+        if folder is not None:
+            accounts = steamlocal.account_ids(folder)
+            account = accounts[0] if accounts else ""
+        cached = self._steam_stats = (folder, account)
+        return cached
 
     def handles(self, game) -> bool:
-        """Whether to offer the tab: there is a save file, or an app id to use.
+        """Whether to offer the tab.
 
         Cached, because this is a predicate asked for every game on every
-        redraw and answering it walks a prefix.
+        redraw and answering it walks a folder.
         """
         game_id = getattr(game, "id", "")
         cache = getattr(self, "_handles", None)
         if cache is None:
             cache = self._handles = {}
         if game_id not in cache:
-            cache[game_id] = bool(self.save_file(game) or self.declared_appid(game))
+            cache[game_id] = self._would_show(game)
         return cache[game_id]
+
+    def _would_show(self, game) -> bool:
+        if self.save_file(game) is not None:
+            return True
+        appid = self.appid_of(game)
+        if not appid:
+            return False
+        folder, account = self.steam_stats()
+        if folder is not None and account:
+            return bool(steamlocal.read_schema(folder, appid))
+        return bool(getattr(game, "is_steam", False))
 
     def forget(self, game=None) -> None:
         """Look again — after a game is played, or the library is rebuilt."""
-        cache = getattr(self, "_handles", None)
-        if cache is None:
-            return
-        if game is None:
-            cache.clear()
-        else:
-            cache.pop(getattr(game, "id", ""), None)
+        for name in ("_handles", "_appids"):
+            cache = getattr(self, name, None)
+            if cache is None:
+                continue
+            if game is None:
+                cache.clear()
+            else:
+                cache.pop(getattr(game, "id", ""), None)
 
     # ── reading ──
     def state_for(self, game):
-        """``(schema, states, where)`` for a game, or ``None`` if there is nothing."""
+        """``(schema, states, where)`` for a game, or ``None``.
+
+        The schema and the state come from different places and are looked for
+        separately — an emulator that records two unlocks still has twenty
+        more achievements to show, and a game whose state file is empty should
+        say "0 of 22", not "nothing here".
+        """
+        appid = self.appid_of(game)
         found = self.save_file(game)
+        states: dict = {}
+        where = ""
+
+        if found is not None:
+            where = found.emulator
+            states = self._read_state(found)
+            if found.schema_path is not None:
+                own = sources.read_tenoke_schema(found.schema_path)
+                if own:
+                    return self._schema_from_emulator(appid, own), states, where
+
+        built = self._local_schema(appid)
+        if built is None:
+            built = self.schema_for(appid)
+            if built is not None and len(built):
+                built = schema_mod.Schema(appid=appid, entries=dict(built.entries))
+        if built is None or not len(built):
+            # No description of the achievements from anywhere. The state file
+            # alone is still worth showing: the keys are not pretty but the
+            # count is right.
+            if not states and found is None:
+                return None
+            built = schema_mod.Schema(appid=appid, entries={})
+
         if found is None:
+            # A real Steam game: the state is in Steam's files beside the schema.
+            folder, account = self.steam_stats()
+            if folder is None or not account or not appid:
+                return None
+            entries = steamlocal.read(folder, appid, account)
+            if not entries:
+                return None
+            states = {e.key: sources.Unlocked(key=e.key, earned=e.unlocked) for e in entries}
+            where = "Steam"
+        return built, states, where
+
+    def _local_schema(self, appid: str):
+        """Steam's own cached description of a game's achievements, if it has one.
+
+        Works with Steam closed and no network, which is why it is tried
+        before asking anything. Steam only caches a game it has shown you, so
+        a non-Steam copy of something you do not own will not be here.
+        """
+        if not appid:
             return None
-        states = sources.read(found.path)
-        # The id the file is filed under, not the one the library guessed.
-        return self.schema_for(found.appid), states, found.emulator
+        folder, account = self.steam_stats()
+        if folder is None:
+            return None
+        entries = steamlocal.read_schema(folder, appid)
+        if not entries:
+            return None
+        built = schema_mod.Schema(appid=appid, entries={})
+        for group in entries.values():
+            for achievement in group.values():
+                built.entries[achievement.key] = schema_mod.Definition(
+                    key=achievement.key, name=achievement.name,
+                    description=achievement.description, icon=achievement.icon,
+                    icon_locked=achievement.icon_locked, hidden=achievement.hidden)
+        self._merge_percentages(appid, built)
+        return built
+
+    def _schema_from_emulator(self, appid: str, own: dict) -> schema_mod.Schema:
+        """A schema the emulator shipped, with Steam's rarity added if we have it."""
+        built = schema_mod.Schema(appid=appid, entries={
+            key: schema_mod.Definition(
+                key=key, name=item.get("name") or key,
+                description=item.get("description", ""), icon=item.get("icon", ""),
+                icon_locked=item.get("icon_locked", ""), hidden=bool(item.get("hidden")))
+            for key, item in own.items()})
+        self._merge_percentages(appid, built)
+        return built
+
+    def _merge_percentages(self, appid: str, built) -> None:
+        """Put Steam's global unlock percentages onto a schema from elsewhere.
+
+        Rarity is the one thing no local file has, and the one that makes an
+        achievement feel like something. It is fetched in the background and
+        joined on the key, case-insensitively, because emulators disagree with
+        Steam about capitalisation.
+        """
+        known = self._schemas.get(appid)
+        if known is None:
+            if self.config.get("fetch_details"):
+                self._fetch_schema(appid)
+            return
+        by_key = {k.lower(): v for k, v in known.entries.items()}
+        for key, definition in built.entries.items():
+            other = by_key.get(key.lower())
+            if other is not None and other.percent is not None:
+                definition.percent = other.percent
 
     def schema_for(self, appid: str) -> schema_mod.Schema:
         """Steam's description of a game's achievements, cached hard.
@@ -290,11 +426,17 @@ class Achievements(Extension):
         if self.handles(game):
             QTimer.singleShot(1500, lambda: self._check(game))
 
+    def _read_state(self, found) -> dict:
+        """Whichever format this emulator writes."""
+        if found.schema_path is not None:
+            return sources.read_tenoke_state(found.path)
+        return sources.read(found.path)
+
     def _remember(self, game) -> None:
         found = self.save_file(game)
         if found is None:
             return
-        self._seen[game.id] = sources.read(found.path)
+        self._seen[game.id] = self._read_state(found)
         self._mtimes[game.id] = found.mtime
 
     def _poll(self) -> None:
@@ -312,14 +454,14 @@ class Achievements(Extension):
         if mtime and self._mtimes.get(game.id) == mtime:
             return                              # untouched since we last read it
         self._mtimes[game.id] = mtime
-        now = sources.read(found.path)
+        now = self._read_state(found)
         change = sources.compare(self._seen.get(game.id, {}), now)
         self._seen[game.id] = now
         if not change.any:
             return
 
-        appid = self.appid_of(game)
-        found_schema = self.schema_for(appid)
+        data = self.state_for(game)
+        found_schema = data[0] if data else schema_mod.Schema(appid=self.appid_of(game))
         for entry in change.unlocked:
             self._announce(game, found_schema.get(entry.key))
         if self.config.get("notify_progress"):

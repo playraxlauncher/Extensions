@@ -5,8 +5,10 @@ standing in for the real API writes a file every time an achievement unlocks,
 and that file is the whole story — there is no service to ask and no account
 to log into. Finding and reading it is all an achievement watcher does.
 
-Five of them, writing to two formats, all inside a Wine or Proton prefix under
-``drive_c``:
+They fall into two families, and missing the second is why this found nothing
+for a game that plainly had achievements.
+
+**In the prefix.** Five emulators, two formats, all under ``drive_c``:
 
 ======================  ==================================================
 Goldberg / GSE          ``users/steamuser/AppData/Roaming/GSE Saves``
@@ -26,8 +28,14 @@ file is rewritten wholesale on every unlock, the game writes it at most a few
 times a minute, and a poll has no inotify limits to run into on a prefix that
 contains tens of thousands of files.
 
-The layout and the two formats are as
-`Sentinel <https://github.com/RemakeCode/sentinel>`_ documents them.
+**In the game folder.** TENOKE keeps everything beside the executable instead:
+``tenoke.ini`` holds the real Steam app id *and the whole achievement schema*,
+and ``SteamData/user_stats.ini`` holds what has been unlocked. Nothing of it is
+in the prefix, so looking only there finds a game with no achievements at all.
+
+The prefix layouts and their two formats are as
+`Sentinel <https://github.com/RemakeCode/sentinel>`_ documents them; TENOKE's
+is read off a real installation.
 """
 
 from __future__ import annotations
@@ -49,6 +57,12 @@ EMULATORS: tuple[tuple[str, str, str], ...] = (
 )
 
 _APPID = re.compile(r"^\d+$")
+
+#: Emulators that keep their files in the game's own folder rather than in the
+#: prefix. ``marker`` identifies one; ``state`` is what it writes.
+GAME_FOLDER_EMULATORS: tuple[tuple[str, str, str], ...] = (
+    ("TENOKE", "tenoke.ini", "SteamData/user_stats.ini"),
+)
 
 
 @dataclass(frozen=True)
@@ -83,11 +97,15 @@ class Unlocked:
 
 @dataclass(frozen=True)
 class SaveFile:
-    """One game's achievement file, found inside one prefix."""
+    """One game's achievement state, wherever it turned out to be."""
 
     path: Path
     appid: str
     emulator: str
+    #: The emulator's own description of its achievements, when it ships one.
+    #: TENOKE does, which means a game using it needs nothing from Steam at
+    #: all — names, descriptions and icons are already on the disk.
+    schema_path: Path | None = None
 
     @property
     def mtime(self) -> float:
@@ -275,3 +293,132 @@ def compare(old: dict[str, Unlocked], new: dict[str, Unlocked]) -> Change:
             progressed.append(entry)
     unlocked.sort(key=lambda e: e.earned_at)
     return Change(unlocked, progressed)
+
+
+# ── emulators that live in the game's folder ─────────────────────────────────
+def find_in_game_folder(folder: Path) -> list[SaveFile]:
+    """Emulators that keep their files beside the executable.
+
+    TENOKE is the one in the wild: ``tenoke.ini`` names the real Steam app id
+    and describes every achievement, and ``SteamData/user_stats.ini`` records
+    what has been unlocked. Both are in the game folder; nothing is written to
+    the prefix, which is why looking only there finds nothing.
+    """
+    folder = Path(folder)
+    if not folder.is_dir():
+        return []
+    out: list[SaveFile] = []
+    for name, marker, state in GAME_FOLDER_EMULATORS:
+        config = folder / marker
+        if not config.is_file():
+            continue
+        out.append(SaveFile(path=folder / state, appid=tenoke_appid(config) or "",
+                            emulator=name, schema_path=config))
+    return out
+
+
+def tenoke_appid(config: Path) -> str:
+    """The Steam app id out of a ``tenoke.ini``.
+
+    Written as ``id = 2533600 # Bloodthief``, so the trailing comment has to
+    come off before it is a number.
+    """
+    for key, value in _plain_ini(config).get("tenoke", {}).items():
+        if key == "id":
+            digits = value.split("#")[0].strip().strip('"')
+            return digits if digits.isdigit() else ""
+    return ""
+
+
+def read_tenoke_state(path: Path) -> dict[str, Unlocked]:
+    """TENOKE's ``user_stats.ini``.
+
+    One line per unlocked achievement, in a shape that is neither INI nor
+    JSON::
+
+        [ACHIEVEMENTS]
+        "beat_level_1" = {unlocked = true, time = 1781022610}
+
+    Only unlocked ones are written, so anything absent is simply locked. The
+    keys are lower-cased here while the schema spells them in capitals, so
+    callers match case-insensitively.
+    """
+    out: dict[str, Unlocked] = {}
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return out
+    section = ""
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith((";", "#")):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip().lower()
+            continue
+        if section != "achievements" or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip().strip('"').strip()
+        if not key:
+            continue
+        unlocked = "unlocked" not in value or "true" in value.lower()
+        stamp = re.search(r"time\s*=\s*(\d+)", value)
+        out[key] = Unlocked(key=key, earned=unlocked,
+                            earned_at=int(stamp.group(1)) if stamp else 0)
+    return out
+
+
+def read_tenoke_schema(config: Path) -> dict[str, dict]:
+    """The achievement descriptions TENOKE ships in its own ``tenoke.ini``.
+
+    ``[ACHIEVEMENTS.NAME]`` carries the icons and the hidden flag, and
+    ``[ACHIEVEMENTS.NAME.name]`` / ``[ACHIEVEMENTS.NAME.desc]`` carry the
+    localised strings. Having these means a TENOKE game needs nothing from
+    Steam to show a complete, named list.
+    """
+    data = _plain_ini(config)
+    out: dict[str, dict] = {}
+    for section, values in data.items():
+        if not section.startswith("achievements."):
+            continue
+        rest = section[len("achievements."):]
+        parts = rest.split(".")
+        key = parts[0]
+        entry = out.setdefault(key, {"key": key})
+        if len(parts) == 1:
+            entry["icon"] = values.get("icon", "").strip('"')
+            entry["icon_locked"] = values.get("icon_gray", "").strip('"')
+            entry["hidden"] = values.get("hidden", "0").strip('"') not in ("0", "", "false")
+        elif parts[1] in ("name", "desc"):
+            text = (values.get("english") or next(iter(values.values()), "")).strip('"')
+            entry["name" if parts[1] == "name" else "description"] = text
+    return {k: v for k, v in out.items() if v.get("name") or v.get("icon")}
+
+
+def _plain_ini(path: Path) -> dict[str, dict[str, str]]:
+    """A forgiving INI read that keeps section names as written, lower-cased.
+
+    Not ``configparser``: TENOKE's files use duplicate-looking dotted sections
+    and values with braces in them, and configparser is stricter about both
+    than there is any need to be here.
+    """
+    out: dict[str, dict[str, str]] = {}
+    section = ""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return out
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith((";", "#")):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip().lower()
+            out.setdefault(section, {})
+            continue
+        if "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        out.setdefault(section, {})[key.strip().lower()] = value.split("#")[0].strip()
+    return out

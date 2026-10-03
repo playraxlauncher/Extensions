@@ -272,16 +272,12 @@ def test_a_non_steam_game_is_found_by_its_prefix_not_by_an_app_id(ach, manager, 
     }))
 
     extension = _instance()
-
-    class _Game:
-        id, name, appid, entry = "playrax_mine", "My Game", "", {}
-        is_steam = False
-
-    game = _Game()
+    game = _game("My Game")
     monkeypatch.setattr(extension.api.library, "prefix", lambda g: prefix)
+    extension.forget()
 
     # No app id in the library at all...
-    assert extension.declared_appid(game) == ""
+    assert extension.api.metadata.steam_appid(game) == ""
     # ...but the save folder names one, and that is the one used.
     assert extension.appid_of(game) == "501300"
     assert extension.handles(game) is True
@@ -293,12 +289,7 @@ def test_a_non_steam_game_is_found_by_its_prefix_not_by_an_app_id(ach, manager, 
 
 def test_a_game_with_no_prefix_and_no_app_id_gets_no_tab(ach, manager, monkeypatch):
     extension = _instance()
-
-    class _Game:
-        id, name, appid, entry = "playrax_bare", "Bare", "", {}
-        is_steam = False
-
-    game = _Game()
+    game = _game("Bare")
     monkeypatch.setattr(extension.api.library, "prefix", lambda g: None)
     monkeypatch.setattr(extension.api.library, "prefixes", list)
     extension.forget()
@@ -318,32 +309,177 @@ def test_the_app_id_from_the_folder_beats_the_one_in_the_library(ach, manager, t
     (save / "achievements.ini").write_text("[SteamAchievements]\nCount=0\n")
 
     extension = _instance()
-
-    class _Game:
-        id, name, appid, entry = "steam_999", "Patched", "999", {}
-        is_steam = True
-
-    game = _Game()
+    game = _game("Patched", appid="999", steam=True)
     monkeypatch.setattr(extension.api.library, "prefix", lambda g: prefix)
     extension.forget()
-    assert extension.declared_appid(game) == "999"
+    # Playrax would say 999; the folder says what the game was patched to use.
+    assert extension.api.metadata.steam_appid(game) == "999"
     assert extension.appid_of(game) == "1229490"
 
 
 def test_it_offers_a_tab_for_a_steam_game_with_an_app_id(ach, manager, monkeypatch):
     extension = _instance()
-
-    class _Game:
-        id, name, appid, entry = "steam_480", "Spacewar", "480", {}
-        is_steam = True
-
-    game = _Game()
+    game = _game("Spacewar", appid="480", steam=True)
     monkeypatch.setattr(extension.api.library, "prefix", lambda g: None)
     monkeypatch.setattr(extension.api.library, "prefixes", list)
+    monkeypatch.setattr(extension, "steam_stats", lambda: (None, ""))
     extension.forget()
     assert extension.handles(game) is True
+
+
+def _game(name, *, appid="", steam=False):
+    """A real Game: the metadata lookup needs more than a stub provides."""
+    from playrax.core.games import Game
+    return Game(id=("steam_" + appid) if steam else ("playrax_" + name.lower().replace(" ", "_")),
+                name=name, source="steam" if steam else "playrax",
+                appid=appid or None, exe="/tmp/x.exe", platform="windows")
 
 
 def _instance():
     from playrax.ext import manager as ext_manager
     return ext_manager.current().extensions["achievements"].instance
+
+
+# ── TENOKE, which keeps everything in the game folder ────────────────────────
+#
+# The emulator that made this extension look broken: nothing it writes is in
+# the prefix, so looking only there found a game with no achievements at all.
+
+TENOKE_INI = '''
+[TENOKE]
+id = 2533600 # Bloodthief
+user = "SOMEBODY"
+
+[ACHIEVEMENTS.BEAT_LEVEL_1]
+icon = "a.jpg"
+icon_gray = "a_gray.jpg"
+hidden = "1"
+
+[ACHIEVEMENTS.FIRST_MEDAL]
+icon = "b.jpg"
+icon_gray = "b_gray.jpg"
+hidden = "0"
+
+[ACHIEVEMENTS.BEAT_LEVEL_1.name]
+english = "A journey begins..."
+
+[ACHIEVEMENTS.BEAT_LEVEL_1.desc]
+english = "Escape Varu Underbelly"
+
+[ACHIEVEMENTS.FIRST_MEDAL.name]
+english = "Better than dung"
+
+[ACHIEVEMENTS.FIRST_MEDAL.desc]
+english = "Get a medal other than Dung"
+'''.lstrip()
+
+TENOKE_STATE = '''
+[ACHIEVEMENTS]
+"beat_level_1" = {unlocked = true, time = 1781022610}
+'''.lstrip()
+
+
+@pytest.fixture
+def tenoke_game(tmp_path):
+    folder = tmp_path / "Bloodthief"
+    (folder / "SteamData").mkdir(parents=True)
+    (folder / "bloodthief.exe").write_bytes(b"MZ")
+    (folder / "tenoke.ini").write_text(TENOKE_INI)
+    (folder / "SteamData" / "user_stats.ini").write_text(TENOKE_STATE)
+    return folder
+
+
+def test_a_game_folder_emulator_is_found(ach, tenoke_game):
+    found = ach.sources.find_in_game_folder(tenoke_game)
+    assert len(found) == 1
+    assert found[0].emulator == "TENOKE"
+    # The app id comes out of the emulator's own config, trailing comment and all.
+    assert found[0].appid == "2533600"
+    assert found[0].schema_path is not None
+
+
+def test_tenoke_ships_its_own_descriptions(ach, tenoke_game):
+    """Which means such a game needs nothing from Steam to show a full list."""
+    schema = ach.sources.read_tenoke_schema(tenoke_game / "tenoke.ini")
+    assert len(schema) == 2
+    first = schema["beat_level_1"]
+    assert first["name"] == "A journey begins..."
+    assert first["description"] == "Escape Varu Underbelly"
+    assert first["hidden"] is True and first["icon"] == "a.jpg"
+
+
+def test_tenoke_state_records_only_what_is_unlocked(ach, tenoke_game):
+    state = ach.sources.read_tenoke_state(tenoke_game / "SteamData" / "user_stats.ini")
+    assert set(state) == {"beat_level_1"}
+    assert state["beat_level_1"].earned
+    assert state["beat_level_1"].earned_at == 1781022610
+
+
+def test_the_schema_and_the_state_agree_on_case(ach, tenoke_game):
+    """The config spells them in capitals and the state file does not."""
+    schema = ach.sources.read_tenoke_schema(tenoke_game / "tenoke.ini")
+    state = ach.sources.read_tenoke_state(tenoke_game / "SteamData" / "user_stats.ini")
+    assert set(state) <= set(schema), "a state key with no matching description"
+
+
+# ── Steam's own files, which need no network and no Steam running ────────────
+def test_steams_binary_keyvalues_round_trip(ach, tmp_path):
+    """The format Steam writes its stats cache in."""
+    import struct
+    blob = (b"\x00" + b"root\x00"
+            + b"\x01" + b"name\x00" + b"Thing\x00"
+            + b"\x02" + b"count\x00" + struct.pack("<i", 7)
+            + b"\x07" + b"big\x00" + struct.pack("<Q", 2**40)
+            + b"\x08" + b"\x08")
+    path = tmp_path / "x.bin"
+    path.write_bytes(blob)
+    out = ach.binvdf.load(path)
+    assert out == {"root": {"name": "Thing", "count": 7, "big": 2**40}}
+
+
+def test_a_truncated_steam_file_is_not_a_crash(ach, tmp_path):
+    """Steam rewrites these while it runs, so half a file is ordinary."""
+    path = tmp_path / "x.bin"
+    path.write_bytes(b"\x00root\x00\x01name\x00Thing")
+    assert ach.binvdf.load_quietly(path) is None
+
+
+def test_unlock_state_is_decoded_from_the_bit_masks(ach, tmp_path):
+    """Steam stores achievements as bits in a mask per stat group."""
+    import struct
+
+    def kv(pairs):
+        out = b""
+        for key, value in pairs:
+            if isinstance(value, bytes):
+                out += b"\x00" + key.encode() + b"\x00" + value + b"\x08"
+            elif isinstance(value, int):
+                out += b"\x02" + key.encode() + b"\x00" + struct.pack("<i", value)
+            else:
+                out += b"\x01" + key.encode() + b"\x00" + value.encode() + b"\x00"
+        return out
+
+    schema = kv([("440", kv([("stats", kv([("1", kv([
+        ("type", "ACHIEVEMENTS"),
+        ("bits", kv([
+            ("0", kv([("name", "FIRST"), ("display", kv([("name", kv([("english", "The First")]))]))])),
+            ("1", kv([("name", "SECOND"), ("display", kv([("name", kv([("english", "The Second")]))]))])),
+            ("2", kv([("name", "THIRD"), ("display", kv([("name", kv([("english", "The Third")]))]))])),
+        ])),
+    ]))]))]))])
+    # Bits 0 and 2 set: the first and third are unlocked.
+    user = kv([("cache", kv([("crc", 1), ("1", kv([("data", 0b101)]))]))])
+    (tmp_path / "UserGameStatsSchema_440.bin").write_bytes(schema)
+    (tmp_path / "UserGameStats_99_440.bin").write_bytes(user)
+
+    got = ach.steamlocal.read(tmp_path, "440", "99")
+    assert {a.key: a.unlocked for a in got} == {"FIRST": True, "SECOND": False, "THIRD": True}
+    assert next(a for a in got if a.key == "FIRST").name == "The First"
+
+
+def test_the_account_with_the_most_games_is_picked(ach, tmp_path):
+    """A shared machine has several, and guessing beats asking."""
+    for appid in ("1", "2", "3"):
+        (tmp_path / f"UserGameStats_100_{appid}.bin").write_bytes(b"\x08")
+    (tmp_path / "UserGameStats_200_1.bin").write_bytes(b"\x08")
+    assert ach.steamlocal.account_ids(tmp_path)[0] == "100"

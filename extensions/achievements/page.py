@@ -17,7 +17,7 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, QRect, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QHBoxLayout, QProgressBar, QScrollArea, QVBoxLayout, QWidget)
 
 from playrax.api.ui import Card, EmptyState, SearchField, label, section_label, theme
@@ -136,14 +136,23 @@ class _IconLabel(QWidget):
             painter.drawPath(path)
             return
         if self._locked:
-            painter.setOpacity(0.35)
-        painter.drawPixmap(0, 0, self._pixmap)
-        if self._locked:
-            # Grey it as well as dim it: a dimmed colour picture still reads
-            # as "available", which is the opposite of what is meant.
+            # Grey as well as dim. A dimmed colour picture still reads as
+            # "available", which is the opposite of what is meant — so the
+            # colour comes out of the image itself rather than being painted
+            # over, which Qt has no composition mode for.
             painter.setOpacity(0.45)
-            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Saturation)
-            painter.fillRect(self.rect(), QColor(128, 128, 128))
+            painter.drawPixmap(0, 0, self._grey())
+        else:
+            painter.drawPixmap(0, 0, self._pixmap)
+
+    def _grey(self) -> QPixmap:
+        """The picture with its colour taken out, made once and kept."""
+        cached = getattr(self, "_grey_cache", None)
+        if cached is None:
+            image = self._pixmap.toImage().convertToFormat(
+                QImage.Format.Format_Grayscale8)
+            cached = self._grey_cache = QPixmap.fromImage(image)
+        return cached
 
 
 class AchievementsPage(QWidget):
