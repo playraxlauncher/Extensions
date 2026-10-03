@@ -199,6 +199,28 @@
       "size": 2983959
     },
     {
+      "id": "howlongtobeat",
+      "name": "HowLongToBeat",
+      "version": "1.0.0",
+      "kind": "metadata",
+      "summary": "How long each game takes, over its artwork and above the Play button: the main story, the main story with the side things, and everything.",
+      "description": "How long each game takes, over its artwork and above the Play button: the main story, the main story with the side things, and everything. Every game is looked up once by its title and kept, and the id it matched is in Edit metadata so a wrong match can be corrected.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Metadata",
+        "Library",
+        "Quality of life"
+      ],
+      "icon": "extensions/howlongtobeat/assets/icon.png",
+      "playrax": ">=2.3",
+      "download": "dist/howlongtobeat-1.0.0.zip",
+      "sha256": "cba8b9822cd2dcc675ae4d4224f4ea8dc28f6a53778089fddfcf0289b6ac7e82",
+      "size": 20729
+    },
+    {
       "id": "migoto_mods",
       "name": "3dmigoto Mods",
       "version": "3.4.0",

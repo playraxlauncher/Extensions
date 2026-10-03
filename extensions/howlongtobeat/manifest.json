@@ -1,0 +1,35 @@
+{
+  "id": "howlongtobeat",
+  "name": "HowLongToBeat",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "metadata",
+  "description": "How long each game takes, over its artwork and above the Play button: the main story, the main story with the side things, and everything. Every game is looked up once by its title and kept, and the id it matched is in Edit metadata so a wrong match can be corrected.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Metadata",
+    "Library",
+    "Quality of life"
+  ],
+  "keywords": [
+    "howlongtobeat",
+    "hltb",
+    "playtime",
+    "length"
+  ],
+  "icon": "assets/icon.png",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.3",
+  "capabilities": [
+    "network",
+    "ui",
+    "library"
+  ],
+  "default_enabled": false,
+  "status": "working"
+}
