@@ -217,8 +217,8 @@
       "icon": "extensions/howlongtobeat/assets/icon.png",
       "playrax": ">=2.3",
       "download": "dist/howlongtobeat-1.0.0.zip",
-      "sha256": "cba8b9822cd2dcc675ae4d4224f4ea8dc28f6a53778089fddfcf0289b6ac7e82",
-      "size": 20729
+      "sha256": "e035f7396dd12e56984cb9f73a67c9827a237c8dc73aed3fc5daa14d43c6a5eb",
+      "size": 21627
     },
     {
       "id": "migoto_mods",
