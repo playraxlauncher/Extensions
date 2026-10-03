@@ -9,6 +9,7 @@ the extension runs is the obvious way to get this wrong.
 from __future__ import annotations
 
 import json
+import pathlib
 import time
 
 import pytest
@@ -483,3 +484,64 @@ def test_the_account_with_the_most_games_is_picked(ach, tmp_path):
         (tmp_path / f"UserGameStats_100_{appid}.bin").write_bytes(b"\x08")
     (tmp_path / "UserGameStats_200_1.bin").write_bytes(b"\x08")
     assert ach.steamlocal.account_ids(tmp_path)[0] == "100"
+
+
+# ── unlocking one, which is a different matter from reading it ───────────────
+def test_the_switches_are_off_unless_cheat_mode_is_on(ach, manager, monkeypatch):
+    extension = _instance()
+    game = _game("Spacewar", appid="480", steam=True)
+    extension.config.set("cheat_mode", False)
+    # Off is off, whatever else is true — not even a look at the Steam install.
+    assert extension.can_cheat(game) is False
+
+
+def test_they_are_never_offered_for_an_emulated_game(ach, manager, monkeypatch):
+    """An emulator's file is the game's own, and editing it behind its back
+    breaks it as often as not."""
+    extension = _instance()
+    game = _game("Something")                      # not a Steam game
+    extension.config.set("cheat_mode", True)
+    try:
+        assert extension.can_cheat(game) is False
+    finally:
+        extension.config.set("cheat_mode", False)
+
+
+def test_steams_own_library_is_what_is_looked_for(ach, tmp_path):
+    """Games bundle their own, built against whatever SDK they shipped with.
+    Steam's is the one that matches the client that is running."""
+    assert ach.steamworks.library(None) is None
+    assert ach.steamworks.library(tmp_path) is None
+    runtime = tmp_path / "steamrt64"
+    runtime.mkdir()
+    (runtime / "libsteam_api.so").write_bytes(b"\x7fELF")
+    assert ach.steamworks.library(tmp_path) == runtime / "libsteam_api.so"
+    assert ach.steamworks.available(tmp_path) is True
+
+
+def test_asking_for_no_change_does_not_start_steam(ach, tmp_path):
+    """Nothing to do is not worth binding a process to an app id for."""
+    runtime = tmp_path / "steamrt64"
+    runtime.mkdir()
+    (runtime / "libsteam_api.so").write_bytes(b"\x7fELF")
+    result = ach.steamworks.apply(tmp_path, "480", [], [])
+    assert result.ok and result.changed == ()
+
+
+def test_a_missing_library_is_reported_rather_than_raised(ach, tmp_path):
+    result = ach.steamworks.apply(tmp_path, "480", ["ACH"], [])
+    assert not result.ok and "libsteam_api" in result.error
+
+
+def test_the_helper_runs_in_a_process_of_its_own(ach):
+    """SteamAPI_Init binds a process to one app for as long as it lives.
+
+    Playrax must not become "in game: Terraria" because somebody opened an
+    achievement list, so the connection has to live in a child that exits.
+    """
+    import ast
+    source = pathlib.Path(ach.__file__).parent / "steamworks.py"
+    text = source.read_text()
+    assert "subprocess.run" in text
+    # And the child must be valid Python, since it is passed as source.
+    ast.parse(ach.steamworks._CHILD)

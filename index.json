@@ -21,8 +21,8 @@
       "icon": "extensions/achievements/assets/icon.png",
       "playrax": ">=2.1",
       "download": "dist/achievements-2.0.0.zip",
-      "sha256": "eea96c3c5fdc8c67c4db2369b34c42bb8166e2dc94811bd576433290f74033ca",
-      "size": 33267
+      "sha256": "e540d6a62a3c26e9127ab9e89fa2c1ac93401825495db8d479cbee7c943d9e29",
+      "size": 37277
     },
     {
       "id": "arknights_endfield",

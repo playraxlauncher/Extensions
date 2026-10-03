@@ -39,6 +39,7 @@ from playrax.api.run import download
 from . import schema as schema_mod
 from . import sources
 from . import steamlocal
+from . import steamworks
 from .page import AchievementsPage, ToastStack
 
 SETTINGS = [
@@ -55,6 +56,10 @@ SETTINGS = [
     {"key": "fetch_details", "type": "bool", "default": True,
      "title": "Get names and pictures from Steam",
      "hint": "Off shows the raw achievement keys and no icons, and asks Steam nothing."},
+    {"key": "cheat_mode", "type": "bool", "default": False,
+     "title": "Let me unlock and re-lock Steam achievements",
+     "hint": "Adds a switch to each achievement of a Steam game. This changes your real "
+             "Steam profile and other people can see it. Steam must be running."},
     {"key": "poll_seconds", "type": "int", "default": 5, "min": 2, "max": 60,
      "title": "How often to look while a game is running",
      "hint": "Seconds. The file is only looked at while something is actually playing."},
@@ -486,6 +491,54 @@ class Achievements(Extension):
     def build_overlay(self, parent):
         self._stack = ToastStack(parent)
         return self._stack
+
+    # ── changing a Steam achievement ──
+    #
+    # Reading needs nothing; changing needs Steam, because Steam holds its own
+    # files open and rewrites them when it exits. So this goes through the
+    # same library a game uses, in a child process — see steamworks.py for why
+    # it is never done in Playrax's own.
+
+    def can_cheat(self, game) -> bool:
+        """Whether the switches should be offered for this game."""
+        if not self.config.get("cheat_mode"):
+            return False
+        if not getattr(game, "is_steam", False):
+            # Only a real Steam game. An emulator's file is the game's own
+            # business and editing it behind its back breaks it as often as not.
+            return False
+        return steamworks.available(self.api.steam.root)
+
+    def set_unlocked(self, game, key: str, unlocked: bool, *, on_done=None) -> None:
+        """Unlock or re-lock one achievement, through Steam."""
+        appid = self.appid_of(game)
+        root = self.api.steam.root
+        if not appid or root is None:
+            return
+        if not self.api.steam.is_running():
+            self.api.ui.alert(
+                "Steam is not running",
+                "Changing an achievement means telling Steam, and there is nobody to tell. "
+                "Start Steam, sign in, and try again.", kind="warning")
+            return
+
+        def work():
+            return steamworks.apply(root, appid,
+                                    [key] if unlocked else [],
+                                    [] if unlocked else [key])
+
+        def finished(result):
+            if not result.ok:
+                self.api.ui.alert("Steam would not change it", result.error, kind="error")
+            else:
+                self.forget(game)
+                self.toast(f"{'Unlocked' if unlocked else 'Re-locked'} {key}.", "success")
+            if callable(on_done):
+                on_done(result.ok)
+
+        self.run_async(work, on_done=finished,
+                       on_error=lambda exc: self.api.ui.alert(
+                           "Steam would not change it", str(exc), kind="error"))
 
     def refresh_selected(self) -> None:
         game = self.api.library.selected()

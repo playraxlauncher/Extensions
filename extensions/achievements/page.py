@@ -60,8 +60,10 @@ def _when(stamp: int) -> str:
 class AchievementRow(QWidget):
     """One achievement: picture, name, description, and how rare it is."""
 
-    def __init__(self, definition, state, icon: QPixmap | None, parent=None):
+    def __init__(self, definition, state, icon: QPixmap | None, parent=None,
+                 *, on_toggle=None):
         super().__init__(parent)
+        self.key = definition.key
         self.earned = bool(state is not None and state.earned)
         # What the search box matches against, decided here where the row
         # knows what it is showing — including not matching the description of
@@ -113,6 +115,17 @@ class AchievementRow(QWidget):
             bar.setFixedHeight(16)
             text.addWidget(bar)
         row.addLayout(text, 1)
+
+        # Cheat mode: a switch per achievement, only when it is turned on and
+        # only for a real Steam game.
+        self.switch = None
+        if on_toggle is not None:
+            from playrax.api.ui import Toggle
+            switch = Toggle(self.earned)
+            switch.setToolTip("Unlock or re-lock this in Steam")
+            switch.toggled.connect(lambda value, k=definition.key: on_toggle(k, bool(value)))
+            row.addWidget(switch, 0, Qt.AlignmentFlag.AlignVCenter)
+            self.switch = switch
 
 
 class _IconLabel(QWidget):
@@ -237,7 +250,13 @@ class AchievementsPage(QWidget):
         self.search.show()
         self.summary.show()
 
+    def _toggle(self, key: str, unlocked: bool) -> None:
+        """A switch was flipped: tell Steam, then redraw from what it says."""
+        self.ext.set_unlocked(self.game, key, unlocked,
+                              on_done=lambda ok: self.reload() if ok else None)
+
     def _fill(self, schema, states, keys, earned, appid="") -> None:
+        cheating = self.ext.can_cheat(self.game)
         while self.list.count():
             item = self.list.takeAt(0)
             widget = item.widget()
@@ -262,7 +281,8 @@ class AchievementsPage(QWidget):
             self.list.addWidget(heading)
             for key in group:
                 row = AchievementRow(schema.get(key), states.get(key),
-                                     self.ext.icon_for(self.game, schema.get(key), appid))
+                                     self.ext.icon_for(self.game, schema.get(key), appid),
+                                     on_toggle=self._toggle if cheating else None)
                 self.list.addWidget(row)
                 self._rows.append(row)
         self.list.addStretch()
