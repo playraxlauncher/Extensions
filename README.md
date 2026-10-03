@@ -32,7 +32,6 @@ Playrax treats yours exactly the same as this one.
 | 🎮 | **Vintage Story** | Instances and mods. |
 | 🔧 | **Achievements** | Steam-style achievements for games that are not on Steam, read from Goldberg, GSE, CODEX or RUNE. |
 | 🔧 | **Game Roulette** | A dice in the toolbar that picks something to play. |
-| 🎨 | **Marquee** | A theme that replaces the whole launcher. Also the worked example for doing that. |
 | 📚 | **3dmigoto Mods** | The mod loader and Mods tab the five HoYoverse-style games share. |
 | 📖 | **Demonstration Extension** | Every extension point, once, commented. Copy it to start your own. |
 
@@ -73,19 +72,40 @@ metadata, artwork, runners, themes, buttons, menu entries, tabs on any game,
 pages in Settings, whole screens of its own, keyboard shortcuts and
 `playrax://` links; it can veto a launch or rewrite the command that runs.
 
-It can also replace the launcher's entire layout. `marquee` does exactly that
-and is in here to be read: a `Shell` for the window, a `LibraryView` for the
-list of games, an `Overlay` over everything, and a `ThemeDef` whose metrics
-change the proportions of the whole application. It is about four hundred
-lines and uses nothing a different extension could not use.
+It can also replace the launcher's entire layout.
 
 It is not sandboxed and is not pretended to be — install extensions the way
 you install anything else that runs on your machine.
+
+## Themes
+
+Themes are not extensions. They have no manifest, no version and no place in
+the store — a theme is a file or a folder you drop in
+`~/.config/playrax/themes`, and Playrax finds it.
+
+```
+themes/marquee/
+    theme.json      colours, metrics, fonts
+    style.qss       its own stylesheet
+    assets/         pictures and fonts it ships
+    layout.py       a whole window, if it goes that far
+```
+
+`themes/marquee` in this repository is the worked example, and it goes as far
+as a theme can: its metrics square every corner in the application, and its
+`layout.py` replaces the window outright — a thin top bar, the selected game
+filling everything below it, and the library as one row of covers along the
+bottom. Copy the folder into your themes directory and pick it in
+**Settings → Appearance**.
+
+Only the theme actually in use has its `layout.py` imported, and it is
+forgotten again when you switch away, so editing one does not need a restart.
 
 ## Layout
 
 ```
 extensions/<id>/     one extension, everything it needs inside it
+themes/<id>/         one theme, to copy into ~/.config/playrax/themes
 index.json           the source Playrax reads      (generated)
 dist/<id>-<ver>.zip  what Playrax downloads        (generated)
 tools/               the build script and helpers

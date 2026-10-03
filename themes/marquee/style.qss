@@ -1,0 +1,16 @@
+/* Marquee's own, on top of the stylesheet Playrax generates from the metrics
+   above. Only the things a number cannot say. */
+
+QLabel[role="section"] { text-transform: uppercase; }
+
+/* The search box is a line, not a box. */
+QLineEdit[role="search"] {
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 0;
+    padding-left: 26px;
+}
+QLineEdit[role="search"]:focus { border-bottom-color: #ffb627; }
+
+QPushButton[variant="primary"] { text-transform: uppercase; letter-spacing: 1.4px; }

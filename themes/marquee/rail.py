@@ -17,7 +17,7 @@ from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, QRectF, Qt,
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QScrollArea, QWidget
 
-from playrax.api.ui import font, theme
+from playrax.api.ui import font, library_view_base, theme
 
 CARD_W, CARD_H = 132, 198
 GAP = 14
@@ -111,9 +111,9 @@ class CoverRail(QScrollArea):
     is ordinary Qt.
     """
 
-    def __init__(self, extension, base, parent=None):
+    def __init__(self, art, base, parent=None):
         super().__init__(parent)
-        self.ext = extension
+        self.art = art
         self._base = base
         self._covers: list[Cover] = []
         self._selected_id = ""
@@ -139,7 +139,7 @@ class CoverRail(QScrollArea):
 
         x = PAD
         for game in games:
-            cover = Cover(game, self.ext.cover_for(game), self._strip)
+            cover = Cover(game, self.art.cover(game), self._strip)
             cover.move(x, PAD // 2)
             cover.show()
             cover.clicked.connect(self._pick)
@@ -234,23 +234,23 @@ class CoverRail(QScrollArea):
         super().paintEvent(event)
 
 
-def build(extension, parent):
-    """A rail, as a ``LibraryView`` factory.
+def build(art, parent):
+    """The rail, wearing the contract Playrax's library views use.
 
-    The base class has to be fetched at build time rather than at import,
-    because it is the one piece of this that needs Qt to exist already.
+    The base class is fetched here rather than at import because it is the one
+    piece of this that needs Qt to exist already. Using it even though this
+    rail is a theme's own means the three signals are the ones Playrax already
+    understands, so the context menu and double-click-to-play are its.
     """
-    Base = extension.api.ui.library_view_base()
+    Base = library_view_base()
 
     class Rail(Base):
-        """The rail, wearing the contract Playrax expects."""
-
         def __init__(self, parent=None):
             super().__init__(parent)
             from PySide6.QtWidgets import QVBoxLayout
             box = QVBoxLayout(self)
             box.setContentsMargins(0, 0, 0, 0)
-            self.rail = CoverRail(extension, self, self)
+            self.rail = CoverRail(art, self, self)
             box.addWidget(self.rail)
 
         def set_games(self, games):
@@ -259,6 +259,4 @@ def build(extension, parent):
         def show_selected(self, game):
             self.rail.show_selected(game)
 
-    widget = Rail(parent)
-    extension.rail = widget
-    return widget
+    return Rail(parent)

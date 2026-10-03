@@ -94,68 +94,84 @@ class Achievements(Extension):
         self._timer.stop()
         self._watching.clear()
 
-    # ── which games ──
-    def appid_of(self, game) -> str:
-        """The Steam app id a save folder would be named after.
+    # ── finding a game's achievements ──
+    #
+    # The app id is *discovered*, not required. An emulator names its save
+    # folder after the app id the game was told to pretend to be, and for a
+    # game that is not on Steam there is no app id anywhere in the library to
+    # match it against — which is most of what this extension is for. So the
+    # link is the prefix: whatever app id folder sits inside a game's own
+    # prefix belongs to that game.
 
-        An emulator names the folder after the app id it was told to pretend
-        to be, so a game with no app id anywhere cannot be matched to a folder
-        — there is nothing to match on.
+    def save_file(self, game):
+        """The achievement file for this game, or ``None``.
+
+        Looked for in this order, stopping at the first that answers:
+
+        1. the game's own prefix — any app id folder in it is this game's,
+           whatever it is numbered, which is what makes a non-Steam game work;
+        2. for a Steam game, the prefix Steam made for that app id;
+        3. every other prefix, matched on the game's app id if it has one.
         """
-        for source in (getattr(game, "appid", ""), (getattr(game, "entry", {}) or {}).get("appid"),
-                       (getattr(game, "entry", {}) or {}).get("steam_appid")):
+        prefix = self.api.library.prefix(game)
+        if prefix is not None:
+            found = sources.find_in_prefix(prefix)
+            if found:
+                return sources.newest(found)
+
+        appid = self.declared_appid(game)
+        if not appid:
+            return None
+        found = []
+        for other in self.api.library.prefixes():
+            found.extend(sources.find_in_prefix(other, appid))
+        return sources.newest(found)
+
+    @staticmethod
+    def declared_appid(game) -> str:
+        """The app id the library already knows, if any. Often there is none."""
+        entry = getattr(game, "entry", {}) or {}
+        for source in (getattr(game, "appid", ""), entry.get("appid"),
+                       entry.get("steam_appid")):
             if source and str(source).isdigit():
                 return str(source)
         return ""
 
-    def prefixes(self, game) -> list[Path]:
-        """Where this game's Wine prefix might be.
+    def appid_of(self, game) -> str:
+        """The app id this game's achievements are filed under.
 
-        A game's own prefix first, then every prefix Playrax knows about. The
-        second part matters because a fix often runs the game in a prefix set
-        up for something else, and the save folder is wherever the emulator
-        actually ran.
+        The folder wins over the library: an emulator writes whatever id the
+        game was patched to use, and that is the id Steam's own achievement
+        list has to be looked up by for the names to match.
         """
-        from playrax.api import paths
-        out: list[Path] = []
-        entry = getattr(game, "entry", {}) or {}
-        for key in ("prefix", "compat_data", "wineprefix"):
-            value = entry.get(key)
-            if value:
-                out.append(Path(str(value)))
-        exe = getattr(game, "exe", "") or ""
-        if exe:
-            # Playrax keeps a prefix per game beside its own data.
-            out.append(Path(paths.PREFIXES_DIR) / _safe(getattr(game, "id", "")))
-        root = Path(paths.PREFIXES_DIR)
-        if root.is_dir():
-            out.extend(p for p in sorted(root.iterdir()) if p.is_dir())
-        seen, unique = set(), []
-        for path in out:
-            key = str(path)
-            if key not in seen:
-                seen.add(key)
-                unique.append(path)
-        return unique
-
-    def save_file(self, game) -> sources.SaveFile | None:
-        """The achievement file for this game, newest if there are several."""
-        appid = self.appid_of(game)
-        if not appid:
-            return None
-        found: list[sources.SaveFile] = []
-        for prefix in self.prefixes(game):
-            found.extend(sources.find_in_prefix(prefix, appid))
-        return sources.newest(found)
+        found = self.save_file(game)
+        if found is not None:
+            return found.appid
+        return self.declared_appid(game)
 
     def handles(self, game) -> bool:
-        """Show the tab when there is either a save file or a schema to show.
+        """Whether to offer the tab: there is a save file, or an app id to use.
 
-        Not only when a file exists: a game that has one *coming* should have
-        somewhere to say so, which is better than the tab appearing out of
-        nowhere after the first unlock.
+        Cached, because this is a predicate asked for every game on every
+        redraw and answering it walks a prefix.
         """
-        return bool(self.appid_of(game))
+        game_id = getattr(game, "id", "")
+        cache = getattr(self, "_handles", None)
+        if cache is None:
+            cache = self._handles = {}
+        if game_id not in cache:
+            cache[game_id] = bool(self.save_file(game) or self.declared_appid(game))
+        return cache[game_id]
+
+    def forget(self, game=None) -> None:
+        """Look again — after a game is played, or the library is rebuilt."""
+        cache = getattr(self, "_handles", None)
+        if cache is None:
+            return
+        if game is None:
+            cache.clear()
+        else:
+            cache.pop(getattr(game, "id", ""), None)
 
     # ── reading ──
     def state_for(self, game):
@@ -164,8 +180,8 @@ class Achievements(Extension):
         if found is None:
             return None
         states = sources.read(found.path)
-        appid = self.appid_of(game)
-        return self.schema_for(appid), states, found.emulator
+        # The id the file is filed under, not the one the library guessed.
+        return self.schema_for(found.appid), states, found.emulator
 
     def schema_for(self, appid: str) -> schema_mod.Schema:
         """Steam's description of a game's achievements, cached hard.
@@ -216,11 +232,16 @@ class Achievements(Extension):
         # know is a normal thing to be watching, and the keys still show.
         self.log.info("Steam had nothing about app %s: %s", appid, exc)
 
-    def icon_for(self, game, definition) -> QPixmap | None:
-        """An achievement's picture, from disk, fetched the first time."""
+    def icon_for(self, game, definition, appid: str = "") -> QPixmap | None:
+        """An achievement's picture, from disk, fetched the first time.
+
+        ``appid`` is passed in by the page, which already knows it: working it
+        out walks a prefix, and a list of five hundred achievements would
+        otherwise do that five hundred times.
+        """
         if not self.config.get("fetch_details") or not definition.icon:
             return None
-        appid = self.appid_of(game)
+        appid = appid or self.appid_of(game)
         key = (appid, definition.icon)
         if key in self._icons:
             return self._icons[key]
@@ -373,7 +394,3 @@ class Achievements(Extension):
         lay.addWidget(card)
         lay.addStretch()
         return widget
-
-
-def _safe(text: str) -> str:
-    return "".join(c if c.isalnum() or c in "-_" else "_" for c in str(text))

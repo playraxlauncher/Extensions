@@ -6,7 +6,7 @@
     {
       "id": "achievements",
       "name": "Achievements",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "kind": "tool",
       "summary": "Steam-style achievements for games that are not on Steam.",
       "description": "Steam-style achievements for games that are not on Steam. Watches the file a Steam emulator writes when something unlocks, asks Steam what each achievement is called and how rare it is, and shows the result on the game's own page — with a pop-up over the window the moment you earn one.",
@@ -20,9 +20,9 @@
       ],
       "icon": "extensions/achievements/assets/icon.png",
       "playrax": ">=2.1",
-      "download": "dist/achievements-1.0.0.zip",
-      "sha256": "7df587cd5bc77e173db4dd55276fc8bac5d364599e911aaaabe635bc816aa968",
-      "size": 25302
+      "download": "dist/achievements-1.1.0.zip",
+      "sha256": "b0dc2d988386eccddc2464b8f4f4139227fbd92aa20fb6844bbbcb9dcf6133d9",
+      "size": 25511
     },
     {
       "id": "arknights_endfield",
@@ -197,27 +197,6 @@
       "download": "dist/honkai_star_rail-3.3.4.zip",
       "sha256": "3a14237a18540e1259b3e55c730d9b9bed711743234256f9d9e12064bb6ec4b0",
       "size": 2983959
-    },
-    {
-      "id": "marquee",
-      "name": "Marquee",
-      "version": "1.0.0",
-      "kind": "theme",
-      "summary": "A theme that replaces the whole of Playrax: a thin top bar, the selected game filling everything below it as one large picture, and the library as a single row of covers along the bottom.",
-      "description": "A theme that replaces the whole of Playrax: a thin top bar, the selected game filling everything below it as one large picture, and the library as a single row of covers along the bottom. Built only from what any extension can use, as a demonstration that a layout can be replaced outright and still be a working launcher.",
-      "author": "Playrax",
-      "license": "GPL-3.0-or-later",
-      "homepage": "https://github.com/playraxlauncher/Extensions",
-      "repository": "https://github.com/playraxlauncher/Extensions",
-      "tags": [
-        "Theme",
-        "Layout"
-      ],
-      "icon": "extensions/marquee/assets/icon.png",
-      "playrax": ">=2.2",
-      "download": "dist/marquee-1.0.0.zip",
-      "sha256": "d71d8ac25294434580a91e3da458e6cdf97768b705738057f8f925932265b22e",
-      "size": 12471
     },
     {
       "id": "migoto_mods",

@@ -1,35 +1,46 @@
-"""Marquee: the theme that replaces the whole window.
+"""Marquee: a theme that replaces the whole window, from the themes folder.
 
-These build the real Playrax main window with Marquee selected, because the
-claim being tested is that a layout can be replaced outright *and everything
-else still works*. A test that only checked the widgets existed would prove
-the easy half.
+A theme is not an extension. It is a folder you drop in
+``~/.config/playrax/themes`` — colours, metrics, a stylesheet, assets, and
+optionally a ``layout.py`` that replaces the window outright. No manifest, no
+version, no place in the store.
 
-So: that the shell goes up, that other extensions' screens and regions are
-still reachable inside it, that the Play button asks Playrax what it should
-say rather than guessing, and that turning it off gives the stock layout back
-with its parts intact.
+These build the real Playrax main window with the theme installed, because the
+claim being tested is that a layout can be replaced *and everything else still
+works*. A test that only checked the widgets existed would prove the easy half.
 """
 
 from __future__ import annotations
 
-import json
-import textwrap
+import shutil
+from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import QLabel, QWidget
+
+THEME = Path(__file__).resolve().parents[1] / "themes" / "marquee"
 
 
-@pytest.fixture(scope="module")
-def marquee(manager):
-    return manager.require("marquee")
+@pytest.fixture
+def installed(tmp_path, monkeypatch):
+    """The Marquee theme, in a themes folder of this test's own."""
+    from playrax.core import paths
+    from playrax.ui import theme as theme_mod
+
+    folder = tmp_path / "themes"
+    folder.mkdir()
+    shutil.copytree(THEME, folder / "marquee")
+    monkeypatch.setattr(paths, "THEMES_USER_DIR", folder)
+    theme_mod.rescan()
+    yield folder
+    theme_mod.rescan()
 
 
 class _StubApp(QObject):
     """Enough application to build a window, with the real managers."""
 
     library_changed = Signal()
+    quitting = True
 
     def __init__(self, extensions):
         super().__init__()
@@ -49,7 +60,6 @@ class _StubApp(QObject):
         self.asked = []
 
     def game_action(self, game):
-        """Record that the shell asked, and answer something distinctive."""
         self.asked.append(game)
         return ("install", None)
 
@@ -61,83 +71,122 @@ class _StubApp(QObject):
 
 
 @pytest.fixture
-def window(qapp, manager, marquee):
-    """The real main window with Marquee's shell in it."""
+def window(qapp, manager, installed):
+    """The real main window with Marquee's layout in it."""
     from playrax.core.settings import settings
+    from playrax.ui import theme as theme_mod
     from playrax.ui.main_window import MainWindow
 
-    settings.set("shell", "marquee")
-    settings.set("library_view", "marquee")
+    settings.set("theme", "marquee")
+    settings.set("shell", "")
+    theme_mod.apply(qapp)
     app = _StubApp(manager)
     manager.app = app
+    theme_mod.install_layout(manager)
     win = MainWindow(app)
     app.window = win
     yield win, app
+    settings.set("theme", "obsidian")
     settings.set("shell", "")
-    settings.set("library_view", "")
+    for owner in [o for o in manager.registry.owners() if o.startswith("theme:")]:
+        manager.registry.drop(owner)
     win.deleteLater()
 
 
-# ── it goes up ───────────────────────────────────────────────────────────────
-def test_the_shell_replaces_playraxs_layout(window):
+# ── it is a theme, not an extension ──────────────────────────────────────────
+def test_the_theme_is_read_from_the_themes_folder(installed):
+    from playrax.ui import theme as theme_mod
+
+    packs = theme_mod.packs()
+    assert "marquee" in packs
+    pack = packs["marquee"]
+    assert pack.name == "Marquee"
+    # Everything a theme can carry, in one folder.
+    assert pack.layout_file is not None and pack.layout_file.name == "layout.py"
+    assert pack.qss and "text-transform" in pack.qss
+    assert pack.metrics["radius"] == 2
+    assert Path(pack.assets).is_dir()
+
+
+def test_it_is_not_an_extension(manager):
+    """It used to be one, which was the wrong shape for a theme."""
+    assert "marquee" not in manager.extensions
+
+
+def test_the_metrics_square_every_corner_in_the_application(installed):
+    """A theme changing proportions sets numbers, not forty stylesheet rules."""
+    import re
+    from playrax.ui import theme as theme_mod
+
+    found = theme_mod.all_presets()["marquee"]
+    qss = theme_mod.build_qss(found)
+    assert sorted(set(re.findall(r"border-radius: (\d+)px", qss))) == ["2", "3", "9"]
+    # The 9px is the radio indicator, round on purpose: round means "pick one"
+    # and square means "pick any".
+    assert "QRadioButton::indicator { border-radius: 9px" in qss
+
+
+def test_its_stylesheet_resolves_its_own_assets(installed):
+    from playrax.ui import theme as theme_mod
+    resolved = theme_mod._resolve_qss_urls("QWidget { background: url(bg.png); }",
+                                           "/themes/marquee/assets")
+    assert "url(/themes/marquee/assets/bg.png)" in resolved
+
+
+# ── the layout it brings ─────────────────────────────────────────────────────
+def test_the_theme_registers_its_layout_as_a_shell(window):
     win, _ = window
-    assert win._shell_id == "marquee"
-    # The stock arrangement is not what is on screen any more.
+    assert win._shell_id == "theme:marquee"
     assert win.body.currentWidget() is not win._stock
     assert type(win.body.currentWidget()).__name__ == "MarqueeShell"
 
 
-def test_playraxs_library_panel_is_parked_not_destroyed(window):
-    """Parked, so the search box can drive it and switching back is instant."""
-    win, _ = window
-    import shiboken6
-    panel = win.library_panel
-    assert shiboken6.isValid(panel)
-    assert not panel.isVisible()
+def test_the_layout_is_only_imported_for_the_theme_in_use(installed, manager, qapp):
+    """A folder full of themes is not a folder full of code that runs.
 
-
-def test_the_shell_shows_the_live_library_view_not_a_copy_of_it(window):
-    """Playrax feeds one widget. A second copy would never be fed anything."""
-    win, _ = window
-    shell = win.body.currentWidget()
-    assert win.library_panel._ext_view_id == "marquee"
-    # The rail in the shell is the very widget Playrax hands the games to.
-    assert shell.rail is win.library_panel._ext_view
-    assert type(shell.rail).__name__ == "Rail"
-    # Qt hides a widget taken out of a stacked widget; the shell has to undo
-    # that. (isHidden rather than isVisible: the window is never shown here.)
-    assert not shell.rail.isHidden()
-
-
-def test_the_borrowed_rail_still_gets_the_games(window):
-    """Borrowed, not detached: a filter still reaches it inside the shell."""
-    win, app = window
-    shell = win.body.currentWidget()
-    _add_game(app, "Alpha")
-    _add_game(app, "Beta")
-    assert len(shell.rail.rail._covers) == 2
-
-    win.library_panel.search.setText("Alph")
-    win.library_panel.apply_filters()
-    assert [c.game.name for c in shell.rail.rail._covers] == ["Alpha"]
-
-
-def test_the_rail_goes_home_when_the_shell_does(window):
-    """Otherwise Playrax's panel is left with an empty stack."""
-    win, _ = window
+    And it is forgotten on the way out, so editing a layout does not need a
+    restart — which is the thing that made themes-as-extensions painful.
+    """
     from playrax.core.settings import settings
-    rail = win.body.currentWidget().rail
+    from playrax.ui import theme as theme_mod, themepack
 
-    settings.set("shell", "playrax")
-    win.refresh_extension_shell()
+    settings.set("theme", "obsidian")
+    theme_mod.apply(qapp)
+    theme_mod.install_layout(manager)
+    assert themepack.layout_module("marquee") is None
+    assert not [s for s in manager.shells() if s.id == "theme:marquee"]
 
-    assert win.library_panel.view_stack.currentWidget() is rail
+    settings.set("theme", "marquee")
+    theme_mod.apply(qapp)
+    assert theme_mod.install_layout(manager) == "theme:marquee"
+    assert themepack.layout_module("marquee") is not None
+
+    settings.set("theme", "obsidian")
+    theme_mod.apply(qapp)
+    theme_mod.install_layout(manager)
+    assert themepack.layout_module("marquee") is None
 
 
-def test_the_clock_overlay_is_over_everything(window):
-    win, _ = window
-    assert win._overlay_host is not None
-    assert win._overlay_host.findChildren(QWidget)
+def test_a_theme_whose_layout_is_broken_leaves_playrax_usable(tmp_path, monkeypatch,
+                                                              manager, qapp):
+    from playrax.core import paths
+    from playrax.core.settings import settings
+    from playrax.ui import theme as theme_mod
+
+    folder = tmp_path / "themes" / "broken"
+    folder.mkdir(parents=True)
+    (folder / "theme.json").write_text('{"key": "broken", "name": "Broken"}')
+    (folder / "layout.py").write_text("raise RuntimeError('no')\n")
+    monkeypatch.setattr(paths, "THEMES_USER_DIR", tmp_path / "themes")
+    theme_mod.rescan()
+
+    settings.set("theme", "broken")
+    theme_mod.apply(qapp)
+    # The colours still apply; only the window it wanted does not.
+    assert theme_mod.install_layout(manager) == ""
+    assert theme_mod.current().key == "broken"
+    settings.set("theme", "obsidian")
+    theme_mod.rescan()
 
 
 # ── it is a good host, which is the part that matters ────────────────────────
@@ -149,13 +198,11 @@ def test_the_play_button_asks_playrax_what_it_should_say(window):
     win.library_panel.select(game.id)
     shell._refresh_action()
 
-    assert app.asked, "the shell never asked what the button should be"
-    # Our stub says "install", so that is what the button has to read.
+    assert app.asked, "the layout never asked what the button should be"
     assert shell.play.text() == "Install"
 
 
 def test_the_search_box_drives_playraxs_real_filtering(window):
-    """One line in the shell, and every filter and sort keeps working."""
     win, app = window
     shell = win.body.currentWidget()
     _add_game(app, "Alpha")
@@ -163,13 +210,29 @@ def test_the_search_box_drives_playraxs_real_filtering(window):
 
     shell.search.setText("Alph")
     assert win.library_panel.search.text() == "Alph"
+    assert [c.game.name for c in shell.rail.rail._covers] == ["Alpha"]
+
+
+def test_the_rail_shows_the_games_the_filters_leave(window):
+    win, app = window
+    shell = win.body.currentWidget()
+    _add_game(app, "Alpha")
+    _add_game(app, "Beta")
+    shell._reload_games()
+    assert sorted(c.game.name for c in shell.rail.rail._covers) == ["Alpha", "Beta"]
+
+
+def test_playraxs_library_panel_is_parked_not_destroyed(window):
+    """Parked, so the search box can drive it and switching back is instant."""
+    import shiboken6
+    win, _ = window
+    assert shiboken6.isValid(win.library_panel)
+    assert not win.library_panel.isVisible()
 
 
 def test_another_extensions_screen_is_reachable_from_the_top_bar(window):
-    """A shell that loses the other extensions breaks them."""
     win, _ = window
     shell = win.body.currentWidget()
-    # Every sidebar item any extension registered has a button.
     expected = {shell.host.page_key(item) for item in shell.host.sidebar_items()}
     assert set(shell._page_buttons) == expected
 
@@ -183,50 +246,6 @@ def test_opening_an_extensions_screen_shows_playraxs_own_stack(window):
     assert shell.stack.currentWidget() is shell.hero
 
 
-def test_a_region_written_for_the_stock_window_turns_up_here_too(qapp, manager, marquee, tmp_path,
-                                                                monkeypatch):
-    """The slots are honoured, so a region does not have to know about shells."""
-    from playrax.core import paths
-    from playrax.core.settings import settings
-    from playrax.ui.main_window import MainWindow
-
-    folder = paths.EXTENSIONS_DIR / "marquee_region_probe"
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "manifest.json").write_text(json.dumps(
-        {"id": "marquee_region_probe", "name": "probe", "version": "1.0.0", "api": 3}))
-    (folder / "__init__.py").write_text(textwrap.dedent("""
-        from playrax.api import Extension
-
-        class Probe(Extension):
-            def activate(self):
-                self.api.ui.region("window.top", self.strip, id="strip")
-
-            def strip(self, parent):
-                from PySide6.QtWidgets import QLabel
-                w = QLabel("probe", parent)
-                w.setObjectName("probe_strip")
-                return w
-    """))
-    try:
-        manager.discover()
-        manager.set_enabled("marquee_region_probe", True)
-        manager.load_all()
-
-        settings.set("shell", "marquee")
-        app = _StubApp(manager)
-        manager.app = app
-        win = MainWindow(app)
-        app.window = win
-        assert win.findChild(QLabel, "probe_strip") is not None
-    finally:
-        settings.set("shell", "")
-        manager.unload("marquee_region_probe")
-        for path in sorted(folder.rglob("*"), reverse=True):
-            path.unlink() if path.is_file() else path.rmdir()
-        folder.rmdir()
-
-
-# ── and it gives the window back ─────────────────────────────────────────────
 def test_switching_back_to_playrax_restores_every_part(window):
     win, _ = window
     from playrax.core.settings import settings
@@ -236,44 +255,8 @@ def test_switching_back_to_playrax_restores_every_part(window):
 
     assert win._shell_id == ""
     assert win.body.currentWidget() is win._stock
-    # The same library panel, back where it belongs.
     assert win.splitter.indexOf(win.library_panel) == 0
     assert win.splitter.indexOf(win.right) == 1
-
-
-# ── the theme half ───────────────────────────────────────────────────────────
-def test_the_theme_squares_every_corner_through_metrics(marquee, manager):
-    """A theme changing proportions sets numbers, not forty stylesheet rules."""
-    from playrax.ui import theme as theme_mod
-
-    presets = theme_mod.all_presets()
-    assert "marquee" in presets
-    found = presets["marquee"]
-    assert found.m("radius") == 2
-    # And that number is what the generated stylesheet actually uses.
-    qss = theme_mod.build_qss(found)
-    assert "border-radius: 2px" in qss
-    # Playrax's own 7px default is gone everywhere — buttons, inputs, cards,
-    # menus and the slider handle all follow the theme instead.
-    import re
-    assert sorted(set(re.findall(r"border-radius: (\d+)px", qss))) == ["2", "3", "9"]
-    # The 9px is the radio indicator, which stays round on purpose: round
-    # means "pick one" and square means "pick any".
-    assert "QRadioButton::indicator { border-radius: 9px" in qss
-
-
-def test_the_theme_names_the_shell_it_belongs_with(marquee, manager):
-    """Choosing the look in Settings should bring its layout."""
-    from playrax.ui import theme as theme_mod
-    assert theme_mod.theme_shell("marquee") == "marquee"
-
-
-def test_the_theme_resolves_its_own_assets_in_its_stylesheet(marquee, manager):
-    """So a theme can write url(paper.png) for a file it ships."""
-    from playrax.ui import theme as theme_mod
-    resolved = theme_mod._resolve_qss_urls("QWidget { background: url(bg.png); }",
-                                           "/themes/marquee/assets")
-    assert "url(/themes/marquee/assets/bg.png)" in resolved
 
 
 def _add_game(app, name: str):

@@ -156,7 +156,8 @@ class AchievementsPage(QWidget):
         self._rows: list[AchievementRow] = []
 
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
+        # The game page's stack adds no padding, so the tab sets its own.
+        outer.setContentsMargins(28, 22, 28, 28)
         outer.setSpacing(10)
 
         self.summary = Card()
@@ -201,6 +202,7 @@ class AchievementsPage(QWidget):
                 "come back.")
             return
         schema, states, where = data
+        appid = schema.appid
         if not states and not len(schema):
             self._nothing(
                 "No achievements found",
@@ -220,13 +222,13 @@ class AchievementsPage(QWidget):
             bits.append(f"read from {where}")
         self.detail.setText("  ·  ".join(bits))
 
-        self._fill(schema, states, keys, earned)
+        self._fill(schema, states, keys, earned, appid)
         self.empty.hide()
         self.scroll.show()
         self.search.show()
         self.summary.show()
 
-    def _fill(self, schema, states, keys, earned) -> None:
+    def _fill(self, schema, states, keys, earned, appid="") -> None:
         while self.list.count():
             item = self.list.takeAt(0)
             widget = item.widget()
@@ -251,7 +253,7 @@ class AchievementsPage(QWidget):
             self.list.addWidget(heading)
             for key in group:
                 row = AchievementRow(schema.get(key), states.get(key),
-                                     self.ext.icon_for(self.game, schema.get(key)))
+                                     self.ext.icon_for(self.game, schema.get(key), appid))
                 self.list.addWidget(row)
                 self._rows.append(row)
         self.list.addStretch()

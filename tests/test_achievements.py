@@ -254,14 +254,96 @@ def test_it_offers_a_tab_and_an_overlay(ach, manager):
     assert len(overlays) == 1
 
 
-def test_the_tab_is_offered_only_for_games_with_an_app_id(ach, manager):
-    tabs = [e.value for e in manager.registry.get("game_tabs") if e.owner == "achievements"]
+def test_a_non_steam_game_is_found_by_its_prefix_not_by_an_app_id(ach, manager, tmp_path,
+                                                                 monkeypatch):
+    """The whole point, and what was broken.
 
-    class _WithId:
-        appid, entry = "480", {}
+    A game that is not on Steam has no app id anywhere in the library. The
+    emulator still names its save folder after whatever id the game was
+    patched to use, so the link has to be the prefix — not an id the library
+    does not have.
+    """
+    prefix = tmp_path / "My Game" / "pfx"
+    save = prefix / "drive_c" / "users" / "steamuser" / "AppData" / "Roaming" / "GSE Saves" / "501300"
+    save.mkdir(parents=True)
+    (save / "achievements.json").write_text(json.dumps({
+        "AllStories": {"earned": True, "earned_time": 1780934178},
+        "EfficientOwl": {"earned": False},
+    }))
 
-    class _Without:
-        appid, entry = "", {}
+    extension = _instance()
 
-    assert tabs[0].predicate(_WithId()) is True
-    assert tabs[0].predicate(_Without()) is False
+    class _Game:
+        id, name, appid, entry = "playrax_mine", "My Game", "", {}
+        is_steam = False
+
+    game = _Game()
+    monkeypatch.setattr(extension.api.library, "prefix", lambda g: prefix)
+
+    # No app id in the library at all...
+    assert extension.declared_appid(game) == ""
+    # ...but the save folder names one, and that is the one used.
+    assert extension.appid_of(game) == "501300"
+    assert extension.handles(game) is True
+
+    schema, states, where = extension.state_for(game)
+    assert where == "Goldberg / GSE"
+    assert states["AllStories"].earned and not states["EfficientOwl"].earned
+
+
+def test_a_game_with_no_prefix_and_no_app_id_gets_no_tab(ach, manager, monkeypatch):
+    extension = _instance()
+
+    class _Game:
+        id, name, appid, entry = "playrax_bare", "Bare", "", {}
+        is_steam = False
+
+    game = _Game()
+    monkeypatch.setattr(extension.api.library, "prefix", lambda g: None)
+    monkeypatch.setattr(extension.api.library, "prefixes", list)
+    extension.forget()
+    assert extension.handles(game) is False
+
+
+def test_the_app_id_from_the_folder_beats_the_one_in_the_library(ach, manager, tmp_path,
+                                                                monkeypatch):
+    """An emulator writes whatever id the game was patched to use.
+
+    Steam's achievement list has to be looked up by *that* id, or the names
+    do not match the keys in the file.
+    """
+    prefix = tmp_path / "Patched" / "pfx"
+    save = prefix / "drive_c" / "users" / "Public" / "Documents" / "Steam" / "RUNE" / "1229490"
+    save.mkdir(parents=True)
+    (save / "achievements.ini").write_text("[SteamAchievements]\nCount=0\n")
+
+    extension = _instance()
+
+    class _Game:
+        id, name, appid, entry = "steam_999", "Patched", "999", {}
+        is_steam = True
+
+    game = _Game()
+    monkeypatch.setattr(extension.api.library, "prefix", lambda g: prefix)
+    extension.forget()
+    assert extension.declared_appid(game) == "999"
+    assert extension.appid_of(game) == "1229490"
+
+
+def test_it_offers_a_tab_for_a_steam_game_with_an_app_id(ach, manager, monkeypatch):
+    extension = _instance()
+
+    class _Game:
+        id, name, appid, entry = "steam_480", "Spacewar", "480", {}
+        is_steam = True
+
+    game = _Game()
+    monkeypatch.setattr(extension.api.library, "prefix", lambda g: None)
+    monkeypatch.setattr(extension.api.library, "prefixes", list)
+    extension.forget()
+    assert extension.handles(game) is True
+
+
+def _instance():
+    from playrax.ext import manager as ext_manager
+    return ext_manager.current().extensions["achievements"].instance
