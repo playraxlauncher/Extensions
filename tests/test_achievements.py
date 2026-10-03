@@ -636,3 +636,160 @@ def test_the_community_page_is_read_for_the_games_the_api_will_not_describe(ach)
     assert ach.schema._plain(found[1].group("name")) == "Café owner"
     # No description on the page means Steam is hiding it.
     assert ach.schema._plain(found[1].group("desc")) == ""
+
+
+# ── the order the list is in ─────────────────────────────────────────────────
+def _schema(ach, **percents):
+    """A schema of ``key -> percent``; a percent of ``None`` means unknown."""
+    entries = {key: ach.schema.Definition(key=key, name=key, percent=percent)
+               for key, percent in percents.items()}
+    return ach.schema.Schema(appid="480", entries=entries)
+
+
+def _states(ach, **earned_at):
+    return {key: ach.sources.Unlocked(key=key, earned=True, earned_at=when)
+            for key, when in earned_at.items()}
+
+
+def test_what_is_left_to_do_comes_before_what_is_done(ach):
+    """The page opened on things already earned, which is the wrong way round."""
+    schema = _schema(ach, DONE=90.0, EASY=80.0, HARD=2.0)
+    states = _states(ach, DONE=1700000000)
+    groups = ach.page.groups_for("progress", schema, states, list(schema.entries), ["DONE"])
+    assert [heading for heading, _ in groups] == ["locked", "unlocked"]
+    assert groups[0][1] == ["EASY", "HARD"]
+    assert groups[1][1] == ["DONE"]
+
+
+def test_locked_ones_are_commonest_first(ach):
+    """The ones most people manage are probably the ones you will manage next."""
+    schema = _schema(ach, RARE=1.2, COMMON=88.0, MIDDLING=40.0)
+    groups = ach.page.groups_for("progress", schema, {}, list(schema.entries), [])
+    assert groups[0][1] == ["COMMON", "MIDDLING", "RARE"]
+
+
+def test_the_newest_unlock_is_at_the_top_of_the_unlocked(ach):
+    schema = _schema(ach, FIRST=50.0, LAST=50.0, MIDDLE=50.0)
+    states = _states(ach, FIRST=1000, MIDDLE=2000, LAST=3000)
+    groups = ach.page.groups_for("progress", schema, states, list(schema.entries),
+                                 ["FIRST", "MIDDLE", "LAST"])
+    assert groups[1][1] == ["LAST", "MIDDLE", "FIRST"]
+
+
+def test_global_is_one_flat_list_by_how_many_players_have_each(ach):
+    """What the second screenshot shows: 92.0%, 47.4%, 46.5%, … in one run."""
+    schema = _schema(ach, RARE=1.2, COMMON=92.0, DONE=47.4)
+    states = _states(ach, DONE=1700000000)
+    groups = ach.page.groups_for("global", schema, states, list(schema.entries), ["DONE"])
+    assert len(groups) == 1 and groups[0][0] == "", "global should not be split into groups"
+    assert groups[0][1] == ["COMMON", "DONE", "RARE"]
+
+
+def test_an_achievement_nobody_has_a_figure_for_sorts_last_not_first(ach):
+    """``None`` is "we do not know", which must not read as "0% have it"."""
+    schema = _schema(ach, KNOWN=30.0, UNKNOWN=None)
+    groups = ach.page.groups_for("global", schema, {}, list(schema.entries), [])
+    assert groups[0][1] == ["KNOWN", "UNKNOWN"]
+
+
+def test_by_name_is_one_flat_list_in_alphabetical_order(ach):
+    schema = _schema(ach, Zebra=1.0, apple=2.0, Mango=3.0)
+    groups = ach.page.groups_for("name", schema, {}, list(schema.entries), [])
+    assert len(groups) == 1 and groups[0][1] == ["apple", "Mango", "Zebra"]
+
+
+def test_the_order_is_remembered(ach, monkeypatch):
+    kept = {}
+    monkeypatch.setattr(ach.Achievements, "config",
+                        property(lambda self: type("C", (), {
+                            "get": lambda _s, key, default=None: kept.get(key, default),
+                            "set": lambda _s, key, value: kept.__setitem__(key, value)})()))
+    extension = ach.Achievements.__new__(ach.Achievements)
+    assert extension.sort_order() == "progress"
+    extension.set_sort_order("global")
+    assert kept["sort"] == "global" and extension.sort_order() == "global"
+    # Something that is not an order at all falls back rather than breaking.
+    kept["sort"] = "sideways"
+    assert extension.sort_order() == "progress"
+
+
+# ── a hidden achievement gives nothing away until it is asked ────────────────
+#
+# It used to print the name and say "Hidden until you earn it", which hides
+# the one part nobody minds seeing and shows the part the game was hiding.
+def _row(ach, qapp, **definition):
+    from playrax.ui import theme as th
+    th.apply(qapp)
+    state = definition.pop("state", None)
+    return ach.page.AchievementRow(ach.schema.Definition(**definition), state, None)
+
+
+def test_a_hidden_one_shows_nothing_but_the_word_hidden(ach, qapp):
+    row = _row(ach, qapp, key="ACH_SECRET", name="Killed the final boss",
+               description="Finish the game.", hidden=True)
+    assert row.concealed
+    assert row._name.text() == "Hidden"
+    assert "Killed the final boss" not in row._name.text()
+    assert "Finish the game." not in row._description.text()
+    assert row.picture._concealed, "the picture would have given it away"
+
+
+def test_clicking_a_hidden_one_shows_all_of_it(ach, qapp):
+    row = _row(ach, qapp, key="ACH_SECRET", name="Killed the final boss",
+               description="Finish the game.", hidden=True, percent=4.2)
+    row.reveal()
+    assert not row.concealed
+    assert row._name.text() == "Killed the final boss"
+    assert row._description.text() == "Finish the game."
+    assert not row.picture._concealed
+    assert "4.2% of players" in row._footer.text()
+
+
+def test_searching_cannot_find_what_the_page_will_not_show(ach, qapp):
+    """A search box that matches a concealed one is a spoiler with extra steps."""
+    row = _row(ach, qapp, key="ACH_SECRET", name="Killed the final boss",
+               description="Finish the game.", hidden=True)
+    assert row.haystack == ""
+    row.reveal()
+    assert "killed the final boss" in row.haystack
+    assert "finish the game." in row.haystack
+
+
+def test_a_hidden_one_already_earned_has_nothing_left_to_hide(ach, qapp):
+    state = ach.sources.Unlocked(key="ACH_SECRET", earned=True, earned_at=1700000000)
+    row = _row(ach, qapp, key="ACH_SECRET", name="Killed the final boss",
+               description="Finish the game.", hidden=True, state=state)
+    assert not row.concealed
+    assert row._name.text() == "Killed the final boss"
+
+
+def test_an_ordinary_locked_one_is_not_concealed(ach, qapp):
+    row = _row(ach, qapp, key="ACH_PLAIN", name="Jump", description="Jump once.")
+    assert not row.concealed
+    assert row._name.text() == "Jump"
+
+
+def test_a_click_anywhere_on_a_hidden_row_shows_it(ach, qapp):
+    """The whole row is the target, not a small link in it."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtGui import QMouseEvent
+    row = _row(ach, qapp, key="ACH_SECRET", name="Killed the final boss",
+               description="Finish the game.", hidden=True)
+    row.resize(400, 60)
+    for child in (row, row.picture, row._name):
+        if row.concealed:
+            where = child.rect().center()
+            press = QMouseEvent(QMouseEvent.Type.MouseButtonPress, where, where,
+                                Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
+                                Qt.KeyboardModifier.NoModifier)
+            qapp.sendEvent(child, press)
+    assert not row.concealed, "clicking the row did not show it"
+    assert row._name.text() == "Killed the final boss"
+
+
+def test_the_one_you_have_is_ticked(ach, qapp):
+    state = ach.sources.Unlocked(key="ACH", earned=True, earned_at=1700000000)
+    earned = _row(ach, qapp, key="ACH", name="Done", state=state)
+    locked = _row(ach, qapp, key="ACH2", name="Not done")
+    assert not earned.tick.pixmap().isNull(), "an unlocked one has no tick"
+    assert locked.tick.pixmap().isNull(), "a locked one was ticked"

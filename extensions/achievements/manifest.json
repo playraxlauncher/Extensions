@@ -1,7 +1,7 @@
 {
   "id": "achievements",
   "name": "Achievements",
-  "version": "2.2.0",
+  "version": "2.5.0",
   "api": 3,
   "kind": "tool",
   "description": "Steam-style achievements, for games on Steam and games that are not. Reads what a Steam emulator writes — Goldberg, GSE, CODEX, RUNE or TENOKE — and for real Steam games reads Steam's own cached files, so a list appears with Steam closed and nothing asked for. Names, icons and how rare each one is come from Steam when a game needs them.",

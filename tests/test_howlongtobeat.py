@@ -318,18 +318,19 @@ def test_a_colour_that_already_reads_is_left_alone(hltb, qapp):
 
 
 def test_every_theme_reads_on_the_brightest_hero_there_could_be(hltb, qapp):
-    """The real check: the worst case is a dark pane over pure white."""
+    """The real check: the theme's own colours, on the theme's own surface,
+    measured against the worst the key art can make of that surface."""
+    from playrax.core.settings import settings
     from playrax.ui import theme as th
     strip = _strip(hltb, qapp)
     for key in th.all_presets():
-        from playrax.core.settings import settings
         settings.set("theme", key)
         th.apply(qapp)
         t = th.current()
         widget = strip.TimesStrip()
         floor = widget.worst_case()
         caption = strip.readable(t.c("text_muted"), floor, strip.LABEL_CONTRAST)
-        figure = strip.readable(t.c("accent"), floor, strip.VALUE_CONTRAST)
+        figure = strip.readable(t.c("text"), floor, strip.VALUE_CONTRAST)
         assert strip.contrast(caption, floor) >= strip.LABEL_CONTRAST, f"{key}: caption"
         assert strip.contrast(figure, floor) >= strip.VALUE_CONTRAST, f"{key}: figure"
         # The number is what somebody came for, so it outshines its caption.
@@ -337,12 +338,43 @@ def test_every_theme_reads_on_the_brightest_hero_there_could_be(hltb, qapp):
         widget.deleteLater()
 
 
-def test_the_pane_stays_dark_even_under_a_light_theme(hltb, qapp):
+def test_the_strip_is_the_theme_and_nothing_is_invented(hltb, qapp):
+    """The complaint that followed the first fix: it looked the same in every
+    theme and the colours were always slightly off. They were invented ones.
+
+    The pane is the theme's own raised surface and the text is the theme's own
+    text, so no theme needs a single colour moved — and two themes cannot
+    produce the same strip."""
+    from playrax.core.settings import settings
+    from playrax.ui import theme as th
+    strip = _strip(hltb, qapp)
+    panes = {}
+    for key in th.all_presets():
+        settings.set("theme", key)
+        th.apply(qapp)
+        t = th.current()
+        widget = strip.TimesStrip()
+        floor = widget.worst_case()
+        assert widget.pane_color().rgb() == t.c("elevated").rgb(), f"{key}: not the theme's surface"
+        for token, target in (("text_muted", strip.LABEL_CONTRAST), ("text", strip.VALUE_CONTRAST)):
+            wanted = t.c(token)
+            assert strip.readable(wanted, floor, target).rgb() == wanted.rgb(), \
+                f"{key}: {token} had to be changed to be read"
+        panes[key] = widget.pane_color().name()
+        widget.deleteLater()
+    assert len(set(panes.values())) > 1, f"every theme drew the same strip: {panes}"
+
+
+def test_a_light_theme_gets_a_light_strip(hltb, qapp):
+    """It used to force a dark scrim whatever the theme, which is what made it
+    look like somebody else's widget sitting on the page."""
     from playrax.core.settings import settings
     from playrax.ui import theme as th
     strip = _strip(hltb, qapp)
     settings.set("theme", "daylight")
     th.apply(qapp)
-    widget = strip.TimesStrip()
-    assert widget.pane_color().lightnessF() <= strip.PANE_LIGHTNESS + 0.01
-    widget.deleteLater()
+    light = strip.TimesStrip().pane_color().lightnessF()
+    settings.set("theme", "obsidian")
+    th.apply(qapp)
+    dark = strip.TimesStrip().pane_color().lightnessF()
+    assert light > 0.5 > dark, f"light theme {light:.2f}, dark theme {dark:.2f}"

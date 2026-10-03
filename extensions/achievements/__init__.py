@@ -70,6 +70,10 @@ SETTINGS = [
      "title": "Let me unlock and re-lock Steam achievements",
      "hint": "Adds a switch to each achievement of a Steam game. This changes your real "
              "Steam profile and other people can see it. Steam must be running."},
+    {"key": "sort", "type": "choice", "default": "progress",
+     "options": ["progress", "global", "name"],
+     "title": "How the achievement list is ordered",
+     "hint": "Chosen on the list itself rather than here, and remembered."},
     {"key": "poll_seconds", "type": "int", "default": 5, "min": 2, "max": 60,
      "title": "How often to look while a game is running",
      "hint": "Seconds. The file is only looked at while something is actually playing."},
@@ -131,6 +135,16 @@ class Achievements(Extension):
     def icons_ready(self):
         """Emitted when some achievement pictures have been fetched."""
         return self._bridge.icons
+
+    # ── how the list is ordered ──
+    def sort_order(self) -> str:
+        """``progress`` | ``global`` | ``name`` – remembered between games."""
+        from .page import SORTS
+        chosen = str(self.config.get("sort") or "progress")
+        return chosen if chosen in {key for key, *_ in SORTS} else "progress"
+
+    def set_sort_order(self, order: str) -> None:
+        self.config.set("sort", order)
 
     def deactivate(self) -> None:
         self._timer.stop()

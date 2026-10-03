@@ -9,18 +9,24 @@ on the end, and a painter says that in sixty lines where a layout of labels
 would take two hundred and still need its own spacing rules to line the
 baselines up.
 
-**It is drawn on somebody's key art, which can be any colour at all.** That is
-the whole difficulty, and the first version ignored it: a pane of the theme's
-background at 62% with the caption in the faint text colour and the figure in
-the accent. On a dark hero that reads; on a bright one — a pale sky, snow, a
-white logo — the pane goes milky, the faint caption disappears into it and a
-blue accent on pale blue is a guess rather than a number.
+Every colour here is one of the theme's own, used for what the theme means it
+for, so the strip looks like the rest of Playrax in whichever theme is on. The
+difficulty is that it is drawn on somebody's key art, which can be any colour:
+a pane of the theme's background at 62% went milky over a bright hero and took
+the text with it. The answer is not to invent colours — that gave every theme
+the same slightly-wrong strip — but to make the pane opaque enough that what
+is behind it barely counts, and then to use the theme's surface and the
+theme's text on it, exactly as a card elsewhere in Playrax would.
 
-So nothing here trusts what is behind it. The pane is dark enough that the art
-under it changes the result very little, and every colour drawn on top is
-checked against the *worst* the art could make that pane — a dark scrim over
-pure white — and lightened until it clears the contrast a person can actually
-read. The theme still picks the hues; it just cannot pick an unreadable one.
+The figure is in ``text`` rather than ``accent``. An accent is a fill colour,
+not a text colour: measured on each theme's own raised surface it comes out
+between 1.95 and 3.58, and small text needs 4.5. That is what made the numbers
+hard to read, and no amount of adjusting the colour fixes it without turning
+it into a different colour.
+
+:func:`readable` is still here as a floor, so a theme that ships an
+unreadable pairing cannot produce an unreadable strip — but with the themes
+Playrax has it never fires, and nothing is nudged.
 """
 
 from __future__ import annotations
@@ -40,18 +46,15 @@ LABEL_GAP = 7
 #: The link button on the end.
 BUTTON = 22
 
-#: How opaque the pane is. Enough that the brightest hero only shifts it a
-#: little, not so much that the picture stops showing through.
-PANE_ALPHA = 0.80
-#: The lightness the pane is held under, whatever the theme's background is.
-#: A light theme's pane would otherwise be a pale block on pale art.
-PANE_LIGHTNESS = 0.14
-#: Contrast a figure must have against the worst the pane can become, and
-#: contrast a caption must have. 4.5 and 3.0 are the readable-text and
-#: secondary-text thresholds everybody uses; the figure is held well above
-#: its own so that it stays the brightest thing on the strip — it is the
-#: number somebody came for, and a caption that outshines it reads backwards.
-VALUE_CONTRAST = 6.5
+#: How opaque the pane is. Enough that the brightest hero shifts it by a
+#: twentieth, not so much that the picture stops showing through at all.
+PANE_ALPHA = 0.94
+#: The floor every colour on the strip has to clear against the pane: 4.5 for
+#: a figure and 3.0 for a caption, the readable-text and secondary-text
+#: thresholds everybody uses. The themes Playrax ships clear both without
+#: being touched — this is here so that one which does not cannot produce an
+#: unreadable strip.
+VALUE_CONTRAST = 4.5
 LABEL_CONTRAST = 3.0
 
 
@@ -175,15 +178,15 @@ class TimesStrip(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(pane)
         p.drawPath(path)
-        # A light edge rather than the theme's border: on a bright hero a dark
-        # border and a dark pane are the same colour, and the strip loses its
-        # shape against the picture.
-        p.setPen(QPen(QColor(255, 255, 255, 38), max(1.0, t.m("border_width"))))
+        p.setPen(QPen(t.c("border"), max(1.0, t.m("border_width"))))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(path)
 
+        # The theme's own text on the theme's own surface, which is what every
+        # other panel in Playrax does. readable() is a floor, not a style: on
+        # the themes Playrax ships it hands both of these straight back.
         label_colour = readable(t.c("text_muted"), floor, LABEL_CONTRAST)
-        value_colour = readable(t.c("accent"), floor, VALUE_CONTRAST)
+        value_colour = readable(t.c("text"), floor, VALUE_CONTRAST)
 
         label_font, value_font = self._fonts()
         lm, vm = QFontMetricsF(label_font), QFontMetricsF(value_font)
@@ -208,24 +211,27 @@ class TimesStrip(QWidget):
         if self._link:
             rect = self._button_rect()
             if self._hover_button:
+                # The one place the accent belongs: a fill, which is what an
+                # accent is for, rather than text nobody can read.
                 p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(QColor(255, 255, 255, 30))
+                p.setBrush(t.c("accent", 0.22))
                 p.drawRoundedRect(rect, radius, radius)
             size = 14
-            tint = readable(t.c("text"), floor, VALUE_CONTRAST) if self._hover_button \
-                else label_colour
+            tint = value_colour if self._hover_button else label_colour
             pixmap = icon("info", size, tint).pixmap(size, size)
             p.drawPixmap(int(rect.center().x() - size / 2),
                          int(rect.center().y() - size / 2), pixmap)
 
     # ── the pane, and the worst the art can make of it ──
     def pane_color(self) -> QColor:
-        """The scrim, held dark whatever the theme's own background is."""
+        """The theme's own raised surface, nearly opaque.
+
+        The same colour a card has elsewhere in Playrax, so a light theme gets
+        a light strip and a dark one a dark strip. It is what makes this look
+        like part of the launcher rather than a thing bolted onto the hero.
+        """
         t = theme()
-        colour = QColor(t.c("base"))
-        hue, saturation, lightness, _ = colour.getHslF()
-        colour = QColor.fromHslF(max(hue, 0.0), min(saturation, 0.5),
-                                 min(lightness, PANE_LIGHTNESS))
+        colour = QColor(t.c("elevated"))
         colour.setAlphaF(PANE_ALPHA)
         return colour
 

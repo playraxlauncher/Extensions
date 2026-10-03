@@ -17,12 +17,62 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, QRect, Qt, QTimer
-from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import (QHBoxLayout, QProgressBar, QScrollArea, QVBoxLayout, QWidget)
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLabel, QProgressBar, QScrollArea,
+                               QVBoxLayout, QWidget)
 
-from playrax.api.ui import Card, EmptyState, SearchField, label, section_label, theme
+from playrax.api.ui import Chip, EmptyState, SearchField, label, section_label, theme
+# Aliased: a row is handed its own picture in an argument called ``icon``,
+# and the two names would be the same name.
+from playrax.api.ui import icon as ui_icon
 
 ICON_SIZE = 44
+#: The tick beside one you have unlocked.
+TICK_SIZE = 16
+
+#: How the list can be ordered: the key, the chip, and what the chip says it
+#: does when you hover it.
+SORTS = [
+    ("progress", "Progress", "What is left to do first, then what you have done"),
+    ("global", "Global", "Everything in one list, from what most players have "
+                         "unlocked down to what almost nobody has"),
+    ("name", "Name", "Everything in one list, A to Z"),
+]
+
+
+def groups_for(order: str, schema, states, keys, earned) -> list[tuple[str, list[str]]]:
+    """The rows in order, as ``(heading, keys)``. An empty heading draws none.
+
+    ``progress`` keeps the two halves apart and puts the **locked** ones
+    first. What is left to do is what somebody opens this page for, and the
+    list used to open on the things they had already done.
+
+    ``global`` is one flat list by how many players have each, commonest
+    first — the order Steam's own achievement page uses, which reads as a
+    difficulty curve: everything most people manage at the top, the handful
+    almost nobody has at the bottom.
+
+    ``name`` is one flat list, A to Z, for finding a particular one.
+    """
+    commonest_first = {k: -(schema.get(k).percent or 0.0) for k in keys}
+
+    def by_rarity(group):
+        return sorted(group, key=lambda k: (commonest_first[k], schema.get(k).label.lower()))
+
+    def by_name(group):
+        return sorted(group, key=lambda k: schema.get(k).label.lower())
+
+    if order == "global":
+        return [("", by_rarity(keys))]
+    if order == "name":
+        return [("", by_name(keys))]
+    got = set(earned)
+    locked = [k for k in keys if k not in got]
+    # Newest first among the unlocked: the one just earned is the one
+    # somebody came to look at.
+    unlocked = sorted(got, key=lambda k: (getattr(states.get(k), "earned_at", 0) or 0),
+                      reverse=True)
+    return [("locked", by_rarity(locked)), ("unlocked", unlocked)]
 
 
 def _rounded(pixmap: QPixmap, size: int, radius: int = 8) -> QPixmap:
@@ -58,55 +108,66 @@ def _when(stamp: int) -> str:
 
 
 class AchievementRow(QWidget):
-    """One achievement: picture, name, description, and how rare it is."""
+    """One achievement: picture, name, description, and how rare it is.
+
+    A hidden one that has not been earned is *concealed*: no picture, no name,
+    nothing but the word Hidden. Clicking it shows everything. That is how
+    Steam does it, and it is the right way round — a game hides an achievement
+    because knowing about it spoils something, so it stays hidden until
+    somebody decides for themselves that they want to know.
+    """
+
+    HIDDEN_NAME = "Hidden"
+    HIDDEN_HINT = "Click to show what this is."
 
     def __init__(self, definition, state, icon: QPixmap | None, parent=None,
                  *, on_toggle=None):
         super().__init__(parent)
         self.key = definition.key
+        self.definition = definition
         self.earned = bool(state is not None and state.earned)
-        # What the search box matches against, decided here where the row
-        # knows what it is showing — including not matching the description of
-        # a hidden achievement, which is not on screen to be searched.
-        self.haystack = definition.label.lower()
-        if definition.description and not (definition.hidden and not self.earned):
-            self.haystack += " " + definition.description.lower()
+        #: Hidden, not yet earned, and not yet asked about.
+        self.concealed = bool(definition.hidden and not self.earned)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        if self.concealed:
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.setToolTip(self.HIDDEN_HINT)
+
         row = QHBoxLayout(self)
         row.setContentsMargins(4, 6, 4, 6)
         row.setSpacing(10)
 
+        # A tick on the ones you have. The grey picture says so too, but in
+        # the flat Global list the unlocked ones are scattered through the
+        # rest and a greyed picture is not something you can scan for.
+        tick = QLabel()
+        tick.setFixedWidth(TICK_SIZE)
+        if self.earned:
+            tick.setPixmap(ui_icon("check", TICK_SIZE,
+                                   theme().c("accent")).pixmap(TICK_SIZE, TICK_SIZE))
+            tick.setToolTip("Unlocked")
+        row.addWidget(tick, 0, Qt.AlignmentFlag.AlignTop)
+        self.tick = tick
+
         self._icon = _rounded(icon or QPixmap(), ICON_SIZE)
         self._locked = not self.earned
-        self.picture = _IconLabel(self._icon, self._locked)
+        self.picture = _IconLabel(self._icon, self._locked, concealed=self.concealed)
         self.has_icon = icon is not None and not icon.isNull()
         row.addWidget(self.picture, 0, Qt.AlignmentFlag.AlignTop)
 
         text = QVBoxLayout()
         text.setContentsMargins(0, 0, 0, 0)
         text.setSpacing(2)
-        name = definition.label
-        # A hidden achievement that is still locked is hidden on purpose, and
-        # printing its description would be the one thing the game did not
-        # want. Once it is earned there is nothing left to spoil.
-        if definition.hidden and not self.earned:
-            text.addWidget(label(name, wrap=True))
-            text.addWidget(label("Hidden until you earn it.", "faint", wrap=True, size=8))
-        else:
-            text.addWidget(label(name, wrap=True))
-            if definition.description:
-                text.addWidget(label(definition.description, "muted", wrap=True, size=8))
-
-        footer = []
-        if self.earned and state.earned_at:
-            footer.append(f"Unlocked {_when(state.earned_at)}")
-        if definition.percent is not None:
-            footer.append(f"{definition.percent:.1f}% of players"
-                          + (f" — {definition.rarity}" if definition.rarity else ""))
-        if footer:
-            text.addWidget(label("  ·  ".join(footer), "faint", size=8))
+        self._name = label("", wrap=True)
+        text.addWidget(self._name)
+        self._description = label("", "muted", wrap=True, size=8)
+        text.addWidget(self._description)
+        self._footer = label("", "faint", size=8)
+        text.addWidget(self._footer)
 
         # A counter part-way along gets a bar; a plain locked one does not,
         # because an empty bar on forty rows is just noise.
+        self._bar = None
         if state is not None and state.partial:
             bar = QProgressBar()
             bar.setRange(0, max(1, state.target))
@@ -115,7 +176,11 @@ class AchievementRow(QWidget):
             bar.setFormat(f"{state.progress} / {state.target}")
             bar.setFixedHeight(16)
             text.addWidget(bar)
+            self._bar = bar
         row.addLayout(text, 1)
+
+        self._state = state
+        self._fill_text()
 
         # Cheat mode: a switch per achievement, only when it is turned on and
         # only for a real Steam game.
@@ -128,6 +193,54 @@ class AchievementRow(QWidget):
             row.addWidget(switch, 0, Qt.AlignmentFlag.AlignVCenter)
             self.switch = switch
 
+    # ── what it says ──
+    def _fill_text(self) -> None:
+        definition, state = self.definition, self._state
+        if self.concealed:
+            self._name.setText(self.HIDDEN_NAME)
+            self._description.setText(self.HIDDEN_HINT)
+            self._description.setVisible(True)
+            self._footer.setVisible(False)
+            # Nothing about a concealed one is searchable, including its name:
+            # a search box that finds what the page will not show is a spoiler
+            # with extra steps.
+            self.haystack = ""
+            return
+
+        self._name.setText(definition.label)
+        self._description.setText(definition.description)
+        self._description.setVisible(bool(definition.description))
+
+        footer = []
+        if self.earned and state is not None and state.earned_at:
+            footer.append(f"Unlocked {_when(state.earned_at)}")
+        if definition.percent is not None:
+            footer.append(f"{definition.percent:.1f}% of players"
+                          + (f" — {definition.rarity}" if definition.rarity else ""))
+        self._footer.setText("  ·  ".join(footer))
+        self._footer.setVisible(bool(footer))
+
+        self.haystack = definition.label.lower()
+        if definition.description:
+            self.haystack += " " + definition.description.lower()
+
+    def reveal(self) -> None:
+        """Show what a hidden one actually is, because somebody asked."""
+        if not self.concealed:
+            return
+        self.concealed = False
+        self.setCursor(Qt.CursorShape.ArrowCursor)
+        self.setToolTip("")
+        self.picture.set_concealed(False)
+        self._fill_text()
+
+    def mousePressEvent(self, event):
+        if self.concealed and event.button() == Qt.MouseButton.LeftButton:
+            self.reveal()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
     def set_icon(self, icon: QPixmap | None) -> None:
         """Put the picture in once it has been fetched."""
         if icon is None or icon.isNull():
@@ -138,12 +251,17 @@ class AchievementRow(QWidget):
 
 
 class _IconLabel(QWidget):
-    """The picture, drawn dimmed and grey while the achievement is locked."""
+    """The picture, drawn dimmed and grey while the achievement is locked.
 
-    def __init__(self, pixmap: QPixmap, locked: bool, parent=None):
+    A concealed one is not drawn at all – a question mark in its place, so the
+    artwork gives nothing away before somebody asks to see it.
+    """
+
+    def __init__(self, pixmap: QPixmap, locked: bool, parent=None, *, concealed: bool = False):
         super().__init__(parent)
         self._pixmap = pixmap
         self._locked = locked
+        self._concealed = concealed
         self.setFixedSize(ICON_SIZE, ICON_SIZE)
 
     def set_pixmap(self, pixmap: QPixmap) -> None:
@@ -152,16 +270,27 @@ class _IconLabel(QWidget):
         self._grey_cache = None
         self.update()
 
+    def set_concealed(self, concealed: bool) -> None:
+        self._concealed = concealed
+        self.update()
+
     def paintEvent(self, _):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         t = theme()
-        if self._pixmap.isNull():
+        if self._concealed or self._pixmap.isNull():
             path = QPainterPath()
             path.addRoundedRect(0, 0, ICON_SIZE, ICON_SIZE, 8, 8)
             painter.setPen(QPen(t.c("border"), 1))
             painter.setBrush(t.c("text", 0.05))
             painter.drawPath(path)
+            if self._concealed:
+                mark = painter.font()
+                mark.setPointSizeF(max(10.0, ICON_SIZE * 0.42))
+                mark.setWeight(QFont.Weight.Bold)
+                painter.setFont(mark)
+                painter.setPen(t.c("text", 0.32))
+                painter.drawText(self.rect(), int(Qt.AlignmentFlag.AlignCenter), "?")
             return
         if self._locked:
             # Grey as well as dim. A dimmed colour picture still reads as
@@ -203,20 +332,34 @@ class AchievementsPage(QWidget):
         outer.setContentsMargins(28, 22, 28, 28)
         outer.setSpacing(10)
 
-        self.summary = Card()
-        self.headline = label("", size=12, bold=True)
-        self.summary.add(self.headline)
-        self.bar = QProgressBar()
-        self.bar.setTextVisible(False)
-        self.bar.setFixedHeight(8)
-        self.summary.add(self.bar)
-        self.detail = label("", "faint", wrap=True, size=8)
-        self.summary.add(self.detail)
+        # One line, not a panel. How far through you are is two numbers, and a
+        # card with a heading, a bar and a sentence about which emulator wrote
+        # the file took a fifth of the page to say them. Where it was read from
+        # is still worth knowing and is in the tooltip.
+        self.summary = label("", size=11, bold=True)
         outer.addWidget(self.summary)
 
+        controls = QHBoxLayout()
+        controls.setContentsMargins(0, 0, 0, 0)
+        controls.setSpacing(10)
         self.search = SearchField("Search achievements")
         self.search.textChanged.connect(self._filter)
-        outer.addWidget(self.search)
+        controls.addWidget(self.search, 1)
+        # Chips, the same as the store's filters: this picks which of several
+        # lists you are looking at, which is what a chip is for in Playrax.
+        self.sort_group = QButtonGroup(self)
+        self.sort_group.setExclusive(True)
+        self.sort_chips: dict[str, Chip] = {}
+        chosen = self.ext.sort_order()
+        for key, text, hint in SORTS:
+            chip = Chip(text, parent=self)
+            chip.setToolTip(hint)
+            chip.setChecked(key == chosen)
+            chip.clicked.connect(lambda _=False, k=key: self._sort_changed(k))
+            self.sort_group.addButton(chip)
+            self.sort_chips[key] = chip
+            controls.addWidget(chip, 0)
+        outer.addLayout(controls)
 
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
@@ -256,19 +399,16 @@ class AchievementsPage(QWidget):
         keys = sorted(set(schema.entries) | set(states))
         earned = [k for k in keys if states.get(k) is not None and states[k].earned]
         total = len(keys)
-        self.headline.setText(f"{len(earned)} of {total} unlocked")
-        self.bar.setRange(0, max(1, total))
-        self.bar.setValue(len(earned))
         percent = (100.0 * len(earned) / total) if total else 0.0
-        bits = [f"{percent:.0f}% complete"]
-        if where:
-            bits.append(f"read from {where}")
-        self.detail.setText("  ·  ".join(bits))
+        self.summary.setText(f"{len(earned)} of {total} unlocked  ·  {percent:.0f}%")
+        self.summary.setToolTip(f"Read from {where}" if where else "")
 
         self._fill(schema, states, keys, earned, appid)
         self.empty.hide()
         self.scroll.show()
         self.search.show()
+        for chip in self.sort_chips.values():
+            chip.show()
         self.summary.show()
 
     def _toggle(self, key: str, unlocked: bool) -> None:
@@ -299,20 +439,13 @@ class AchievementsPage(QWidget):
                 widget.deleteLater()
         self._rows = []
 
-        # Newest first among the unlocked: the one you just got is the one you
-        # came to look at.
-        got = sorted(earned, key=lambda k: states[k].earned_at or 0, reverse=True)
-        left = [k for k in keys if k not in set(earned)]
-        # Then the locked ones commonest first, which puts the ones most
-        # people manage — and so probably the next ones you will — at the top.
-        left.sort(key=lambda k: (-(schema.get(k).percent or 0.0), schema.get(k).label))
-
-        for title, group in (("unlocked", got), ("locked", left)):
+        for title, group in self._groups(schema, states, keys, earned):
             if not group:
                 continue
-            heading = section_label(f"{title} — {len(group)}")
-            heading.setContentsMargins(2, 10, 2, 2)
-            self.list.addWidget(heading)
+            if title:
+                heading = section_label(f"{title} — {len(group)}")
+                heading.setContentsMargins(2, 10, 2, 2)
+                self.list.addWidget(heading)
             for key in group:
                 row = AchievementRow(schema.get(key), states.get(key),
                                      self.ext.icon_for(self.game, schema.get(key), appid),
@@ -321,9 +454,19 @@ class AchievementsPage(QWidget):
                 self._rows.append(row)
         self.list.addStretch()
 
+    def _groups(self, schema, states, keys, earned) -> list[tuple[str, list[str]]]:
+        return groups_for(self.ext.sort_order(), schema, states, keys, earned)
+
+    def _sort_changed(self, order: str) -> None:
+        self.ext.set_sort_order(order)
+        if self._schema is not None:
+            self.reload()
+
     def _nothing(self, title: str, text: str) -> None:
         self.summary.hide()
         self.search.hide()
+        for chip in self.sort_chips.values():
+            chip.hide()
         self.scroll.hide()
         self.empty.set_text(title, text)
         self.empty.show()
