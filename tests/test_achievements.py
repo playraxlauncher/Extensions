@@ -742,7 +742,7 @@ def test_clicking_a_hidden_one_shows_all_of_it(ach, qapp):
     assert row._name.text() == "Killed the final boss"
     assert row._description.text() == "Finish the game."
     assert not row.picture._concealed
-    assert "4.2% of players" in row._footer.text()
+    assert row._percent.text() == "4.2%"
 
 
 def test_searching_cannot_find_what_the_page_will_not_show(ach, qapp):
@@ -787,9 +787,46 @@ def test_a_click_anywhere_on_a_hidden_row_shows_it(ach, qapp):
     assert row._name.text() == "Killed the final boss"
 
 
-def test_the_one_you_have_is_ticked(ach, qapp):
+def test_the_one_you_have_is_ticked_on_its_picture(ach, qapp):
+    """On the picture, not in a column: a column indented every row away from
+    its own heading, including the locked ones with no tick to show."""
     state = ach.sources.Unlocked(key="ACH", earned=True, earned_at=1700000000)
     earned = _row(ach, qapp, key="ACH", name="Done", state=state)
     locked = _row(ach, qapp, key="ACH2", name="Not done")
-    assert not earned.tick.pixmap().isNull(), "an unlocked one has no tick"
-    assert locked.tick.pixmap().isNull(), "a locked one was ticked"
+    assert earned.picture._earned and not locked.picture._earned
+    # Both rows start their content at the same place.
+    assert earned.layout().itemAt(0).widget() is earned.picture
+    assert locked.layout().itemAt(0).widget() is locked.picture
+
+
+# ── how rare it is, as a shape rather than a sentence ────────────────────────
+def test_how_rare_it_is_is_a_figure_and_a_bar_not_a_sentence(ach, qapp):
+    row = _row(ach, qapp, key="ACH", name="Done", description="Do it.", percent=73.0)
+    assert row._percent.text() == "73.0%"
+    # The words that used to be read forty times down a page.
+    assert "of players" not in row._footer.text()
+    assert "common" not in row._footer.text()
+    # …still there for anyone who wants them.
+    assert "73.0% of players have this" in row._percent.toolTip()
+    assert "common" in row._percent.toolTip()
+
+
+def test_a_row_nobody_has_a_figure_for_says_nothing_rather_than_zero(ach, qapp):
+    row = _row(ach, qapp, key="ACH", name="Done", percent=None)
+    assert row._percent.text() == ""
+
+
+def test_the_date_it_was_unlocked_is_still_said(ach, qapp):
+    state = ach.sources.Unlocked(key="ACH", earned=True, earned_at=1700000000)
+    row = _row(ach, qapp, key="ACH", name="Done", percent=73.0, state=state)
+    assert row._footer.text().startswith("Unlocked ")
+    assert row._percent.text() == "73.0%"
+
+
+def test_a_concealed_one_does_not_give_its_rarity_away(ach, qapp):
+    """On a list sorted by rarity the figure alone says roughly what it is."""
+    row = _row(ach, qapp, key="ACH", name="Secret", description="Shh.",
+               hidden=True, percent=0.4)
+    assert row.concealed and row._percent.text() == ""
+    row.reveal()
+    assert row._percent.text() == "0.4%"

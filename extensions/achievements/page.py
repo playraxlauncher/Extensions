@@ -16,19 +16,21 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, QRect, Qt, QTimer
+from PySide6.QtCore import (QEasingCurve, QPoint, QPropertyAnimation, QRect, QRectF, Qt,
+                            QTimer)
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLabel, QProgressBar, QScrollArea,
+from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QProgressBar, QScrollArea,
                                QVBoxLayout, QWidget)
 
 from playrax.api.ui import Chip, EmptyState, SearchField, label, section_label, theme
-# Aliased: a row is handed its own picture in an argument called ``icon``,
-# and the two names would be the same name.
-from playrax.api.ui import icon as ui_icon
 
 ICON_SIZE = 44
-#: The tick beside one you have unlocked.
-TICK_SIZE = 16
+#: The tick on the corner of a picture you have unlocked.
+TICK_SIZE = 15
+#: Room for the figure at the end of a row – "100.0%" and a little air.
+PERCENT_WIDTH = 54
+#: The bright edge at the end of the rarity bar.
+EDGE_WIDTH = 2
 
 #: How the list can be ordered: the key, the chip, and what the chip says it
 #: does when you hover it.
@@ -137,21 +139,13 @@ class AchievementRow(QWidget):
         row.setContentsMargins(4, 6, 4, 6)
         row.setSpacing(10)
 
-        # A tick on the ones you have. The grey picture says so too, but in
-        # the flat Global list the unlocked ones are scattered through the
-        # rest and a greyed picture is not something you can scan for.
-        tick = QLabel()
-        tick.setFixedWidth(TICK_SIZE)
-        if self.earned:
-            tick.setPixmap(ui_icon("check", TICK_SIZE,
-                                   theme().c("accent")).pixmap(TICK_SIZE, TICK_SIZE))
-            tick.setToolTip("Unlocked")
-        row.addWidget(tick, 0, Qt.AlignmentFlag.AlignTop)
-        self.tick = tick
-
         self._icon = _rounded(icon or QPixmap(), ICON_SIZE)
         self._locked = not self.earned
-        self.picture = _IconLabel(self._icon, self._locked, concealed=self.concealed)
+        # The tick sits on the corner of the picture rather than in a column
+        # of its own: a column indents every row away from its own heading,
+        # including the locked ones that have no tick to show.
+        self.picture = _IconLabel(self._icon, self._locked, concealed=self.concealed,
+                                  earned=self.earned)
         self.has_icon = icon is not None and not icon.isNull()
         row.addWidget(self.picture, 0, Qt.AlignmentFlag.AlignTop)
 
@@ -164,6 +158,14 @@ class AchievementRow(QWidget):
         text.addWidget(self._description)
         self._footer = label("", "faint", size=8)
         text.addWidget(self._footer)
+        row.addLayout(text, 1)
+
+        # How many people have it, at the right-hand end. The bar behind the
+        # row says the same thing at a glance; this is the number itself.
+        self._percent = label("", "muted", size=9.5, bold=True)
+        self._percent.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self._percent.setFixedWidth(PERCENT_WIDTH)
+        row.addWidget(self._percent, 0, Qt.AlignmentFlag.AlignVCenter)
 
         # A counter part-way along gets a bar; a plain locked one does not,
         # because an empty bar on forty rows is just noise.
@@ -177,7 +179,6 @@ class AchievementRow(QWidget):
             bar.setFixedHeight(16)
             text.addWidget(bar)
             self._bar = bar
-        row.addLayout(text, 1)
 
         self._state = state
         self._fill_text()
@@ -201,6 +202,10 @@ class AchievementRow(QWidget):
             self._description.setText(self.HIDDEN_HINT)
             self._description.setVisible(True)
             self._footer.setVisible(False)
+            # Not even how rare it is: on a list sorted by rarity, the figure
+            # on a concealed row says roughly what it is.
+            self._percent.setText("")
+            self.update()
             # Nothing about a concealed one is searchable, including its name:
             # a search box that finds what the page will not show is a spoiler
             # with extra steps.
@@ -211,14 +216,24 @@ class AchievementRow(QWidget):
         self._description.setText(definition.description)
         self._description.setVisible(bool(definition.description))
 
-        footer = []
-        if self.earned and state is not None and state.earned_at:
-            footer.append(f"Unlocked {_when(state.earned_at)}")
+        # How rare it is is the bar behind the row and the figure at the end
+        # of it, not a sentence: "73.0% of players — common" on forty rows is
+        # forty copies of the same sentence to read instead of one shape to
+        # glance at.
         if definition.percent is not None:
-            footer.append(f"{definition.percent:.1f}% of players"
-                          + (f" — {definition.rarity}" if definition.rarity else ""))
-        self._footer.setText("  ·  ".join(footer))
-        self._footer.setVisible(bool(footer))
+            self._percent.setText(f"{definition.percent:.1f}%")
+            self._percent.setToolTip(
+                f"{definition.percent:.1f}% of players have this"
+                + (f" — {definition.rarity}" if definition.rarity else ""))
+        else:
+            self._percent.setText("")
+            self._percent.setToolTip("")
+
+        when = (f"Unlocked {_when(state.earned_at)}"
+                if self.earned and state is not None and state.earned_at else "")
+        self._footer.setText(when)
+        self._footer.setVisible(bool(when))
+        self.update()
 
         self.haystack = definition.label.lower()
         if definition.description:
@@ -249,6 +264,30 @@ class AchievementRow(QWidget):
         self.picture.set_pixmap(self._icon)
         self.has_icon = True
 
+    # ── how rare it is, drawn behind the row ──
+    def paintEvent(self, _):
+        """A bar across the row as wide as the share of players who have it.
+
+        The number alone makes you read and compare forty of them; the bar is
+        the same fact as a shape, so a list sorted by rarity reads as a slope.
+        Behind the row rather than beside it, because a column of bars would
+        take width from the only thing that needs it, which is the name.
+        """
+        percent = None if self.concealed else self.definition.percent
+        if percent is None:
+            return
+        t = theme()
+        painter = QPainter(self)
+        width = self.width() * max(0.0, min(100.0, percent)) / 100.0
+        if width < 1:
+            return
+        # A lift rather than a colour: it is behind the text, and text on a
+        # coloured band is the thing this is meant to avoid.
+        painter.fillRect(QRectF(0, 0, width, self.height()), t.c("text", 0.05))
+        # The edge is the part you actually read the length from.
+        painter.fillRect(QRectF(width - EDGE_WIDTH, 0, EDGE_WIDTH, self.height()),
+                         t.c("accent", 0.85))
+
 
 class _IconLabel(QWidget):
     """The picture, drawn dimmed and grey while the achievement is locked.
@@ -257,12 +296,16 @@ class _IconLabel(QWidget):
     artwork gives nothing away before somebody asks to see it.
     """
 
-    def __init__(self, pixmap: QPixmap, locked: bool, parent=None, *, concealed: bool = False):
+    def __init__(self, pixmap: QPixmap, locked: bool, parent=None, *, concealed: bool = False,
+                 earned: bool = False):
         super().__init__(parent)
         self._pixmap = pixmap
         self._locked = locked
         self._concealed = concealed
+        self._earned = earned
         self.setFixedSize(ICON_SIZE, ICON_SIZE)
+        if earned:
+            self.setToolTip("Unlocked")
 
     def set_pixmap(self, pixmap: QPixmap) -> None:
         """The picture arrived after the row was drawn, which is the usual way."""
@@ -291,6 +334,7 @@ class _IconLabel(QWidget):
                 painter.setFont(mark)
                 painter.setPen(t.c("text", 0.32))
                 painter.drawText(self.rect(), int(Qt.AlignmentFlag.AlignCenter), "?")
+            self._draw_tick(painter, t)
             return
         if self._locked:
             # Grey as well as dim. A dimmed colour picture still reads as
@@ -301,6 +345,31 @@ class _IconLabel(QWidget):
             painter.drawPixmap(0, 0, self._grey())
         else:
             painter.drawPixmap(0, 0, self._pixmap)
+        painter.setOpacity(1.0)
+        self._draw_tick(painter, t)
+
+    def _draw_tick(self, painter: QPainter, t) -> None:
+        """A tick on the corner of one you have.
+
+        The greyed picture says it too, but in a flat list the unlocked ones
+        are scattered through the rest and greyness is not something the eye
+        can pick out of a column.
+        """
+        if not self._earned:
+            return
+        box = QRectF(ICON_SIZE - TICK_SIZE, ICON_SIZE - TICK_SIZE, TICK_SIZE, TICK_SIZE)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(t.c("accent"))
+        painter.drawEllipse(box)
+        tick = QPainterPath()
+        tick.moveTo(box.left() + TICK_SIZE * 0.26, box.top() + TICK_SIZE * 0.52)
+        tick.lineTo(box.left() + TICK_SIZE * 0.44, box.top() + TICK_SIZE * 0.70)
+        tick.lineTo(box.left() + TICK_SIZE * 0.76, box.top() + TICK_SIZE * 0.32)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(t.c("on_accent") if hasattr(t, "on_accent") else QColor("#ffffff"),
+                            2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                            Qt.PenJoinStyle.RoundJoin))
+        painter.drawPath(tick)
 
     def _grey(self) -> QPixmap:
         """The picture with its colour taken out, made once and kept."""

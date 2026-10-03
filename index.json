@@ -6,7 +6,7 @@
     {
       "id": "achievements",
       "name": "Achievements",
-      "version": "2.5.0",
+      "version": "2.6.0",
       "kind": "tool",
       "summary": "Steam-style achievements, for games on Steam and games that are not.",
       "description": "Steam-style achievements, for games on Steam and games that are not. Reads what a Steam emulator writes — Goldberg, GSE, CODEX, RUNE or TENOKE — and for real Steam games reads Steam's own cached files, so a list appears with Steam closed and nothing asked for. Names, icons and how rare each one is come from Steam when a game needs them.",
@@ -20,9 +20,9 @@
       ],
       "icon": "extensions/achievements/assets/icon.png",
       "playrax": ">=2.4",
-      "download": "dist/achievements-2.5.0.zip",
-      "sha256": "e6f61c1c8749a61ae6d3343a59df5f6184691a80751b847eddadb5518e195359",
-      "size": 43875
+      "download": "dist/achievements-2.6.0.zip",
+      "sha256": "ecd5bab94e615d3caefa773d202be656d840c6707d89704f43e89bbcac3b5441",
+      "size": 44757
     },
     {
       "id": "arknights_endfield",
