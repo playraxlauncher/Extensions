@@ -31,6 +31,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import schema
 from .binvdf import load_quietly
 
 #: Steam's account id (the 32-bit one) is the middle number in the file name.
@@ -39,7 +40,9 @@ _SCHEMA_FILE = re.compile(r"^UserGameStatsSchema_(\d+)\.bin$")
 
 #: Where an achievement's picture comes from. Steam caches these next to the
 #: stats, but not reliably, so the CDN is the dependable answer.
-ICON_URL = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/{appid}/{icon}"
+#: Where an achievement's picture is. Kept in one place – see
+#: :data:`achievements.schema.ICON_HOSTS` for why there is more than one.
+ICON_URL = schema.ICON_URL
 
 
 @dataclass

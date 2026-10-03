@@ -265,3 +265,84 @@ def test_the_status_line_says_what_it_is_doing(hltb, monkeypatch):
     extension._bridge.said.connect(extension.api.ui.status)
     extension._say("Getting play times — 3 of 10", "Some Game")
     assert said and "3 of 10" in said[-1] and "Some Game" in said[-1]
+
+
+# ── the strip has to be readable on anybody's key art ────────────────────────
+#
+# It is drawn over the hero, which can be any colour. The first version used
+# the theme's background at 62% with the caption in the faint text colour and
+# the figure in the accent: on a pale hero that put the figure at 1.01 against
+# its own background in one theme, which is invisible. Nothing on the strip may
+# depend on what is behind it.
+def _strip(hltb, qapp):
+    from playrax.ui import theme as th
+    th.apply(qapp)
+    return hltb.strip
+
+
+def test_colours_are_measured_the_way_contrast_is_measured(hltb, qapp):
+    from PySide6.QtGui import QColor
+    strip = _strip(hltb, qapp)
+    black, white = QColor(0, 0, 0), QColor(255, 255, 255)
+    assert strip.contrast(black, white) == pytest.approx(21.0, abs=0.1)
+    assert strip.contrast(white, white) == pytest.approx(1.0, abs=0.01)
+    assert strip.contrast(black, white) == strip.contrast(white, black)
+
+
+def test_a_half_transparent_pane_is_measured_as_it_will_look(hltb, qapp):
+    from PySide6.QtGui import QColor
+    strip = _strip(hltb, qapp)
+    half = QColor(0, 0, 0)
+    half.setAlphaF(0.5)
+    blended = strip.over(half, QColor(255, 255, 255))
+    assert blended.red() == pytest.approx(128, abs=2)
+    assert blended.alpha() == 255
+
+
+def test_an_unreadable_colour_is_lightened_until_it_can_be_read(hltb, qapp):
+    from PySide6.QtGui import QColor
+    strip = _strip(hltb, qapp)
+    pane = QColor(60, 60, 64)
+    nearly_the_same = QColor(70, 70, 80)
+    fixed = strip.readable(nearly_the_same, pane, 4.5)
+    assert strip.contrast(fixed, pane) >= 4.5
+    # Its own colour, not white: only the lightness moved.
+    assert fixed.hslHueF() == pytest.approx(nearly_the_same.hslHueF(), abs=0.02)
+    assert fixed.hslSaturationF() == pytest.approx(nearly_the_same.hslSaturationF(), abs=0.02)
+
+
+def test_a_colour_that_already_reads_is_left_alone(hltb, qapp):
+    from PySide6.QtGui import QColor
+    strip = _strip(hltb, qapp)
+    assert strip.readable(QColor(255, 255, 255), QColor(20, 20, 24), 4.5) == QColor(255, 255, 255)
+
+
+def test_every_theme_reads_on_the_brightest_hero_there_could_be(hltb, qapp):
+    """The real check: the worst case is a dark pane over pure white."""
+    from playrax.ui import theme as th
+    strip = _strip(hltb, qapp)
+    for key in th.all_presets():
+        from playrax.core.settings import settings
+        settings.set("theme", key)
+        th.apply(qapp)
+        t = th.current()
+        widget = strip.TimesStrip()
+        floor = widget.worst_case()
+        caption = strip.readable(t.c("text_muted"), floor, strip.LABEL_CONTRAST)
+        figure = strip.readable(t.c("accent"), floor, strip.VALUE_CONTRAST)
+        assert strip.contrast(caption, floor) >= strip.LABEL_CONTRAST, f"{key}: caption"
+        assert strip.contrast(figure, floor) >= strip.VALUE_CONTRAST, f"{key}: figure"
+        # The number is what somebody came for, so it outshines its caption.
+        assert strip.contrast(figure, floor) > strip.contrast(caption, floor), f"{key}: order"
+        widget.deleteLater()
+
+
+def test_the_pane_stays_dark_even_under_a_light_theme(hltb, qapp):
+    from playrax.core.settings import settings
+    from playrax.ui import theme as th
+    strip = _strip(hltb, qapp)
+    settings.set("theme", "daylight")
+    th.apply(qapp)
+    widget = strip.TimesStrip()
+    assert widget.pane_color().lightnessF() <= strip.PANE_LIGHTNESS + 0.01
+    widget.deleteLater()

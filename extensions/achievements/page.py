@@ -77,8 +77,9 @@ class AchievementRow(QWidget):
 
         self._icon = _rounded(icon or QPixmap(), ICON_SIZE)
         self._locked = not self.earned
-        picture = _IconLabel(self._icon, self._locked)
-        row.addWidget(picture, 0, Qt.AlignmentFlag.AlignTop)
+        self.picture = _IconLabel(self._icon, self._locked)
+        self.has_icon = icon is not None and not icon.isNull()
+        row.addWidget(self.picture, 0, Qt.AlignmentFlag.AlignTop)
 
         text = QVBoxLayout()
         text.setContentsMargins(0, 0, 0, 0)
@@ -127,6 +128,14 @@ class AchievementRow(QWidget):
             row.addWidget(switch, 0, Qt.AlignmentFlag.AlignVCenter)
             self.switch = switch
 
+    def set_icon(self, icon: QPixmap | None) -> None:
+        """Put the picture in once it has been fetched."""
+        if icon is None or icon.isNull():
+            return
+        self._icon = _rounded(icon, ICON_SIZE)
+        self.picture.set_pixmap(self._icon)
+        self.has_icon = True
+
 
 class _IconLabel(QWidget):
     """The picture, drawn dimmed and grey while the achievement is locked."""
@@ -136,6 +145,12 @@ class _IconLabel(QWidget):
         self._pixmap = pixmap
         self._locked = locked
         self.setFixedSize(ICON_SIZE, ICON_SIZE)
+
+    def set_pixmap(self, pixmap: QPixmap) -> None:
+        """The picture arrived after the row was drawn, which is the usual way."""
+        self._pixmap = pixmap
+        self._grey_cache = None
+        self.update()
 
     def paintEvent(self, _):
         painter = QPainter(self)
@@ -176,6 +191,12 @@ class AchievementsPage(QWidget):
         self.ext = extension
         self.game = game
         self._rows: list[AchievementRow] = []
+        self._appid = ""
+        self._schema = None
+        # Pictures arrive after the list is drawn — there are hundreds of them
+        # and they come one request at a time — so the page is told when some
+        # have landed and puts them into the rows that are already there.
+        self.ext.icons_ready.connect(self._icons_arrived)
 
         outer = QVBoxLayout(self)
         # The game page's stack adds no padding, so the tab sets its own.
@@ -255,8 +276,21 @@ class AchievementsPage(QWidget):
         self.ext.set_unlocked(self.game, key, unlocked,
                               on_done=lambda ok: self.reload() if ok else None)
 
+    def _icons_arrived(self) -> None:
+        """Some pictures were fetched. Put them in the rows waiting for them."""
+        if self._schema is None:
+            return
+        for row in self._rows:
+            if row.has_icon:
+                continue
+            try:
+                row.set_icon(self.ext.icon_for(self.game, self._schema.get(row.key), self._appid))
+            except RuntimeError:            # the row went while we were looking
+                return
+
     def _fill(self, schema, states, keys, earned, appid="") -> None:
         cheating = self.ext.can_cheat(self.game)
+        self._schema, self._appid = schema, appid
         while self.list.count():
             item = self.list.takeAt(0)
             widget = item.widget()

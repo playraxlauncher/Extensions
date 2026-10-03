@@ -1,20 +1,32 @@
 """The times, over the hero and above the Play bar.
 
-Three figures and a link, drawn in whatever the current theme makes of them —
-the caption in the small spaced capitals Playrax uses for a field name, the
-figure in the accent colour beside it. It sits on the control bar's top edge,
-pushed right, which is the space that was empty.
+Three figures and a link — the caption in the small spaced capitals Playrax
+uses for a field name, the figure beside it. It sits on the control bar's top
+edge, pushed right, which is the space that was empty.
 
 Painted rather than built out of widgets. It is one row of text with a button
 on the end, and a painter says that in sixty lines where a layout of labels
 would take two hundred and still need its own spacing rules to line the
 baselines up.
+
+**It is drawn on somebody's key art, which can be any colour at all.** That is
+the whole difficulty, and the first version ignored it: a pane of the theme's
+background at 62% with the caption in the faint text colour and the figure in
+the accent. On a dark hero that reads; on a bright one — a pale sky, snow, a
+white logo — the pane goes milky, the faint caption disappears into it and a
+blue accent on pale blue is a guess rather than a number.
+
+So nothing here trusts what is behind it. The pane is dark enough that the art
+under it changes the result very little, and every colour drawn on top is
+checked against the *worst* the art could make that pane — a dark scrim over
+pure white — and lightened until it clears the contrast a person can actually
+read. The theme still picks the hues; it just cannot pick an unreadable one.
 """
 
 from __future__ import annotations
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QFont, QFontMetricsF, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 
 from playrax.api.ui import icon, theme
@@ -27,6 +39,67 @@ GAP = 18
 LABEL_GAP = 7
 #: The link button on the end.
 BUTTON = 22
+
+#: How opaque the pane is. Enough that the brightest hero only shifts it a
+#: little, not so much that the picture stops showing through.
+PANE_ALPHA = 0.80
+#: The lightness the pane is held under, whatever the theme's background is.
+#: A light theme's pane would otherwise be a pale block on pale art.
+PANE_LIGHTNESS = 0.14
+#: Contrast a figure must have against the worst the pane can become, and
+#: contrast a caption must have. 4.5 and 3.0 are the readable-text and
+#: secondary-text thresholds everybody uses; the figure is held well above
+#: its own so that it stays the brightest thing on the strip — it is the
+#: number somebody came for, and a caption that outshines it reads backwards.
+VALUE_CONTRAST = 6.5
+LABEL_CONTRAST = 3.0
+
+
+# ── making sure it can be read ───────────────────────────────────────────────
+def _luminance(colour: QColor) -> float:
+    """Relative luminance, 0 for black and 1 for white."""
+    channels = []
+    for raw in (colour.redF(), colour.greenF(), colour.blueF()):
+        channels.append(raw / 12.92 if raw <= 0.04045 else ((raw + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+
+
+def contrast(one: QColor, other: QColor) -> float:
+    """How far apart two colours are to read, 1 (identical) to 21 (black on white)."""
+    a, b = _luminance(one), _luminance(other)
+    light, dark = max(a, b), min(a, b)
+    return (light + 0.05) / (dark + 0.05)
+
+
+def over(top: QColor, bottom: QColor) -> QColor:
+    """``top`` painted on ``bottom``, as the screen will end up showing it."""
+    alpha = top.alphaF()
+    return QColor.fromRgbF(
+        top.redF() * alpha + bottom.redF() * (1 - alpha),
+        top.greenF() * alpha + bottom.greenF() * (1 - alpha),
+        top.blueF() * alpha + bottom.blueF() * (1 - alpha))
+
+
+def readable(colour: QColor, on: QColor, target: float) -> QColor:
+    """``colour``, moved away from ``on`` until it can be read against it.
+
+    Only the lightness moves, so a theme's accent stays its own colour — a
+    blue that cannot be read on this pane becomes a lighter blue, never a
+    different hue and never plain white.
+    """
+    if contrast(colour, on) >= target:
+        return colour
+    hue, saturation, lightness, _ = colour.getHslF()
+    up = _luminance(on) < 0.5
+    best = QColor(colour)
+    for step in range(1, 41):
+        moved = lightness + step * 0.025 * (1 if up else -1)
+        if not 0.0 <= moved <= 1.0:
+            break
+        best = QColor.fromHslF(max(hue, 0.0), saturation, moved)
+        if contrast(best, on) >= target:
+            return best
+    return best
 
 
 class TimesStrip(QWidget):
@@ -93,34 +166,39 @@ class TimesStrip(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
 
-        # A dark pane rather than a solid block: it sits on key art, and the
-        # picture should still be there behind it.
+        pane = self.pane_color()
+        floor = self.worst_case()
         box = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         radius = t.m("radius")
         path = QPainterPath()
         path.addRoundedRect(box, radius, radius)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(t.c("base", 0.62))
+        p.setBrush(pane)
         p.drawPath(path)
-        p.setPen(QPen(t.c("border"), t.m("border_width")))
+        # A light edge rather than the theme's border: on a bright hero a dark
+        # border and a dark pane are the same colour, and the strip loses its
+        # shape against the picture.
+        p.setPen(QPen(QColor(255, 255, 255, 38), max(1.0, t.m("border_width"))))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(path)
 
+        label_colour = readable(t.c("text_muted"), floor, LABEL_CONTRAST)
+        value_colour = readable(t.c("accent"), floor, VALUE_CONTRAST)
+
         label_font, value_font = self._fonts()
         lm, vm = QFontMetricsF(label_font), QFontMetricsF(value_font)
-        middle = self.height() / 2
         x = PAD_X
 
         for index, (caption, value) in enumerate(self._fields):
             text = caption.upper()
             p.setFont(label_font)
-            p.setPen(t.c("text_faint"))
+            p.setPen(label_colour)
             p.drawText(QRectF(x, 0, lm.horizontalAdvance(text), self.height()),
                        int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), text)
             x += lm.horizontalAdvance(text) + LABEL_GAP
 
             p.setFont(value_font)
-            p.setPen(t.c("accent"))
+            p.setPen(value_colour)
             p.drawText(QRectF(x, 0, vm.horizontalAdvance(value), self.height()),
                        int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), value)
             x += vm.horizontalAdvance(value)
@@ -131,13 +209,34 @@ class TimesStrip(QWidget):
             rect = self._button_rect()
             if self._hover_button:
                 p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(t.c("text", 0.10))
+                p.setBrush(QColor(255, 255, 255, 30))
                 p.drawRoundedRect(rect, radius, radius)
             size = 14
-            pixmap = icon("info", size, t.c("text") if self._hover_button
-                          else t.c("text_muted")).pixmap(size, size)
+            tint = readable(t.c("text"), floor, VALUE_CONTRAST) if self._hover_button \
+                else label_colour
+            pixmap = icon("info", size, tint).pixmap(size, size)
             p.drawPixmap(int(rect.center().x() - size / 2),
                          int(rect.center().y() - size / 2), pixmap)
+
+    # ── the pane, and the worst the art can make of it ──
+    def pane_color(self) -> QColor:
+        """The scrim, held dark whatever the theme's own background is."""
+        t = theme()
+        colour = QColor(t.c("base"))
+        hue, saturation, lightness, _ = colour.getHslF()
+        colour = QColor.fromHslF(max(hue, 0.0), min(saturation, 0.5),
+                                 min(lightness, PANE_LIGHTNESS))
+        colour.setAlphaF(PANE_ALPHA)
+        return colour
+
+    def worst_case(self) -> QColor:
+        """The pane as it looks over the brightest hero there could be.
+
+        Every colour drawn on the strip is checked against this rather than
+        against the pane on its own, so a game with pale key art is the case
+        the strip was designed for instead of the case that breaks it.
+        """
+        return over(self.pane_color(), QColor(255, 255, 255))
 
     def _button_rect(self) -> QRectF:
         return QRectF(self.width() - PAD_X - BUTTON, (self.height() - BUTTON) / 2,

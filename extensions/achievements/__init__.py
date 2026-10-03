@@ -30,11 +30,11 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QPixmap
 
 from playrax.api import Extension
-from playrax.api.run import download
+from playrax.api.run import fetch
 
 from . import schema as schema_mod
 from . import sources
@@ -42,13 +42,23 @@ from . import steamlocal
 from . import steamworks
 from .page import AchievementsPage, ToastStack
 
+#: Where the pop-up over the game goes, and what each is called on the page.
+CORNERS = [("bottom-left", "Bottom left"), ("bottom-right", "Bottom right"),
+           ("top-left", "Top left"), ("top-right", "Top right")]
+
 SETTINGS = [
     {"key": "notify", "type": "bool", "default": True,
      "title": "Announce an achievement when it unlocks",
-     "hint": "A pop-up in the corner of Playrax, over whatever you are looking at."},
+     "hint": "A card in the corner of the screen, over the game — the way Steam does it."},
+    {"key": "notify_corner", "type": "choice", "default": "bottom-left",
+     "options": [key for key, _ in CORNERS],
+     "title": "Which corner the pop-up appears in",
+     "hint": "Bottom left by default, which is where Steam puts it and the corner games "
+             "are least likely to be using."},
     {"key": "notify_desktop", "type": "bool", "default": False,
      "title": "Also send a desktop notification",
-     "hint": "For when Playrax is behind the game, which it usually is."},
+     "hint": "A line in the desktop's notification tray as well as the card over the game. "
+             "Off: the card is the announcement."},
     {"key": "notify_progress", "type": "bool", "default": False,
      "title": "Announce progress as well as unlocks",
      "hint": "Counters like \"47 of 100 wins\". Off by default: a game that counts every "
@@ -66,6 +76,17 @@ SETTINGS = [
 ]
 
 
+class _Bridge(QObject):
+    """Carries news from the fetching threads back to the interface thread.
+
+    ``icons`` says some pictures have arrived; an open page puts them into the
+    rows already drawn. A plain callback would be called on the wrong thread,
+    and a signal queues onto the right one for us.
+    """
+
+    icons = Signal()
+
+
 class Achievements(Extension):
     """Watches the save files, and shows what is in them."""
 
@@ -77,6 +98,16 @@ class Achievements(Extension):
         self._icons: dict[tuple[str, str], QPixmap] = {}
         self._stack: ToastStack | None = None
         self._watching: set[str] = set()
+        self._bridge = _Bridge()
+        self._icon_queue: list[tuple[str, str]] = []
+        self._icon_wanted: set[tuple[str, str]] = set()
+        self._icon_running = 0
+        # A moment's wait, so the whole list is queued before anything is
+        # fetched rather than the first row starting a fetch of its own.
+        self._icon_timer = QTimer()
+        self._icon_timer.setSingleShot(True)
+        self._icon_timer.setInterval(60)
+        self._icon_timer.timeout.connect(self._start_icon_fetch)
 
         self.api.ui.game_tab("Achievements", self.tab, predicate=self.handles,
                              id="achievements", order=35)
@@ -96,9 +127,16 @@ class Achievements(Extension):
         self._timer = QTimer()
         self._timer.timeout.connect(self._poll)
 
+    @property
+    def icons_ready(self):
+        """Emitted when some achievement pictures have been fetched."""
+        return self._bridge.icons
+
     def deactivate(self) -> None:
         self._timer.stop()
+        self._icon_timer.stop()
         self._watching.clear()
+        self._icon_queue.clear()
 
     # ── finding a game's achievements ──
     #
@@ -374,7 +412,11 @@ class Achievements(Extension):
         self.log.info("Steam had nothing about app %s: %s", appid, exc)
 
     def icon_for(self, game, definition, appid: str = "") -> QPixmap | None:
-        """An achievement's picture, from disk, fetched the first time.
+        """An achievement's picture, from disk. Asks for it if it is not there.
+
+        Never fetches here: this is called once per row while a list of five
+        hundred is being drawn. A picture that is not on disk yet is queued,
+        and the page is told when some have landed.
 
         ``appid`` is passed in by the page, which already knows it: working it
         out walks a prefix, and a list of five hundred achievements would
@@ -388,26 +430,72 @@ class Achievements(Extension):
             return self._icons[key]
         path = schema_mod.cached_icon(self.api.storage.dir, appid, definition.icon)
         if path is None:
-            self._fetch_icon(appid, definition.icon)
+            self._want_icon(appid, definition.icon)
             return None
         pixmap = QPixmap(str(path))
+        if pixmap.isNull():
+            return None
         self._icons[key] = pixmap
         return pixmap
 
-    def _fetch_icon(self, appid: str, name: str) -> None:
-        pending = getattr(self, "_pending_icons", None)
-        if pending is None:
-            pending = self._pending_icons = set()
-        key = (appid, name)
-        if key in pending:
+    # ── fetching the pictures ──
+    #
+    # There is one per achievement and a game can have five hundred, so this
+    # used to start five hundred background tasks, each downloading one file.
+    # That took every thread Playrax had and left the window unusable while a
+    # list drew. They are queued instead, fetched by a few workers in this
+    # extension's own lane, and the page is told in batches so the rows fill
+    # in as they arrive rather than all at the end.
+
+    #: How many go to one worker before it says so.
+    REPORT_EVERY = 12
+    #: How many workers share the queue. The lane has four threads; using all
+    #: of them to hammer one CDN is neither faster nor polite.
+    WORKERS = 3
+
+    def _want_icon(self, appid: str, name: str) -> None:
+        if not name:
             return
-        pending.add(key)
+        key = (appid, name)
+        if key in self._icon_wanted:
+            return
+        self._icon_wanted.add(key)
+        self._icon_queue.append(key)
+        # Not at once: icon_for is called in a tight loop while the list is
+        # built, and starting on the first row would fetch them one at a time.
+        if not self._icon_timer.isActive():
+            self._icon_timer.start()
 
-        def work():
-            return schema_mod.cached_icon(self.api.storage.dir, appid, name, download=download)
+    def _start_icon_fetch(self) -> None:
+        queued, self._icon_queue = self._icon_queue, []
+        if not queued:
+            return
+        chunks = [queued[i::self.WORKERS] for i in range(self.WORKERS)]
+        for chunk in chunks:
+            if chunk:
+                self._icon_running += 1
+                self.run_async(self._fetch_icons, chunk, on_done=self._icons_done,
+                               on_error=self._icons_done)
 
-        self.run_async(work, on_done=lambda path: pending.discard(key),
-                       on_error=lambda exc: pending.discard(key))
+    def _fetch_icons(self, wanted) -> int:
+        """Fetch a share of the queue, saying so every so often."""
+        folder = self.api.storage.dir
+        got = 0
+        for index, (appid, name) in enumerate(wanted, start=1):
+            try:
+                if schema_mod.cached_icon(folder, appid, name, fetch=fetch) is not None:
+                    got += 1
+            except Exception:                   # noqa: BLE001 – one picture of hundreds
+                self.log.debug("could not fetch the icon %s for %s", name, appid)
+            if got and index % self.REPORT_EVERY == 0:
+                self._bridge.icons.emit()
+        return got
+
+    def _icons_done(self, _result) -> None:
+        self._icon_running = max(0, self._icon_running - 1)
+        self._bridge.icons.emit()
+        if self._icon_queue and not self._icon_timer.isActive():
+            self._icon_timer.start()
 
     # ── watching ──
     def _started(self, game) -> None:
@@ -476,13 +564,56 @@ class Achievements(Extension):
         self.api.games.changed()
 
     def _announce(self, game, definition) -> None:
+        """Say so, over the game.
+
+        The game is what is on the screen when an achievement unlocks, so that
+        is where the announcement has to be. Playrax's own overlay draws
+        inside its window, which is behind the game at exactly that moment, so
+        it is the fallback rather than the plan — used when the session cannot
+        put a window over everything, and when Playrax is what you are looking
+        at anyway.
+        """
         self.log.info("%s unlocked %s", game.name, definition.label)
-        if self.config.get("notify") and self._stack is not None:
-            self._stack.show_unlock(definition, self.icon_for(game, definition))
+        if not self.config.get("notify"):
+            return
+        icon = self.icon_for(game, definition)
+        heading = "Achievement unlocked"
+        if definition.rarity:
+            heading += f" · {definition.rarity}"
+        note = (f"{definition.percent:.1f}% of players have this"
+                if definition.percent is not None else game.name)
+        rare = definition.percent is not None and definition.percent < 5
+
+        over_the_game = self.api.ui.screen_notice(
+            heading, definition.label, note=note,
+            icon=self.icon_path(game, definition),
+            corner=str(self.config.get("notify_corner") or "bottom-left"),
+            highlight=rare)
+        if not over_the_game and self._stack is not None:
+            self._stack.show_unlock(definition, icon)
         if self.config.get("notify_desktop"):
-            rarity = f" · {definition.rarity}" if definition.rarity else ""
-            self.notify(f"Achievement unlocked{rarity}",
-                        f"{definition.label} — {game.name}")
+            self.notify(heading, f"{definition.label} — {game.name}")
+
+    def icon_path(self, game, definition, appid: str = "") -> str:
+        """The achievement's picture as a file on disk, for the pop-up.
+
+        The card over the game is drawn in a process of its own, which cannot
+        be handed a pixmap – only a path to open.
+
+        From the disk only. This is called the instant an achievement unlocks,
+        on the interface thread, and a card that waits for a download is a card
+        that arrives after the moment it is about. A picture that is not there
+        is asked for in the background, so the next one has it, and this one
+        goes out without it.
+        """
+        if not definition.icon:
+            return ""
+        appid = appid or self.appid_of(game)
+        found = schema_mod.cached_icon(self.api.storage.dir, appid, definition.icon)
+        if found is None:
+            self._want_icon(appid, definition.icon)
+            return ""
+        return str(found)
 
     # ── what it puts on the screen ──
     def tab(self, game, parent):
@@ -552,6 +683,28 @@ class Achievements(Extension):
         self._check(game)
         self.toast("Looking again.", "info")
 
+    def _corner_row(self):
+        """Which corner the pop-up goes in, and a line saying what it is for."""
+        from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+        from playrax.api.ui import Segmented, label
+
+        row = QWidget()
+        line = QHBoxLayout(row)
+        line.setContentsMargins(0, 0, 0, 0)
+        text = QVBoxLayout()
+        text.setContentsMargins(0, 0, 0, 0)
+        text.setSpacing(1)
+        text.addWidget(label("Which corner the pop-up appears in"))
+        text.addWidget(label("Bottom left by default, which is where Steam puts it and the "
+                             "corner games are least likely to be using.",
+                             "faint", wrap=True, size=8))
+        line.addLayout(text, 1)
+        picker = Segmented(CORNERS)
+        picker.set_value(str(self.config.get("notify_corner") or "bottom-left"))
+        picker.changed.connect(lambda key: self.config.set("notify_corner", key))
+        line.addWidget(picker, 0)
+        return row
+
     def settings_page(self, parent):
         from PySide6.QtWidgets import QVBoxLayout, QWidget
         from playrax.api.ui import Card, ToggleRow, label
@@ -572,14 +725,22 @@ class Achievements(Extension):
             "counts correctly; it just shows the keys.", "faint", wrap=True, size=8))
         card = Card()
         for field in SETTINGS:
-            if field["type"] != "bool":
-                continue
-            row = ToggleRow(field["title"], field.get("hint", ""),
-                            bool(self.config.get(field["key"])))
-            row.toggled.connect(
-                lambda value, key=field["key"]: self.config.set(key, bool(value)))
-            card.add(row)
+            if field["type"] == "bool":
+                row = ToggleRow(field["title"], field.get("hint", ""),
+                                bool(self.config.get(field["key"])))
+                row.toggled.connect(
+                    lambda value, key=field["key"]: self.config.set(key, bool(value)))
+                card.add(row)
+            elif field["key"] == "notify_corner":
+                card.add(self._corner_row())
         lay.addWidget(card)
+
+        if not self.api.ui.screen_notices_available():
+            lay.addWidget(label(
+                "This session cannot put a window over everything, so the pop-up appears "
+                "inside Playrax instead of over the game. On Wayland that needs the "
+                "layer-shell support Playrax uses for it; on X11 it always works.",
+                "faint", wrap=True, size=8))
 
         card = Card()
         card.add(label("Where it looks", bold=True))

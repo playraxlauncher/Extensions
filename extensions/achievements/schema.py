@@ -26,15 +26,36 @@ fetched twice.
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
+from html import unescape
 from pathlib import Path
 
 SCHEMA_URL = "https://api.steampowered.com/IPlayerService/GetGameAchievements/v1/"
-ICON_URL = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/{appid}/{icon}"
+
+#: Where an achievement's picture lives, best address first.
+#:
+#: Steam moved these. ``community_assets`` is where they are now and has
+#: everything, old games included; the ``steamcommunity/public`` path is the
+#: one every schema still names and every other tool still uses, and it works
+#: for games that existed before the move and 404s for the ones that did not.
+#: That is why no picture appeared for a game released this year while an old
+#: one was fine — so both are tried, the one that has everything first.
+ICON_HOSTS = (
+    "https://shared.fastly.steamstatic.com/community_assets/images/apps/{appid}/{icon}",
+    "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/{appid}/{icon}",
+)
+#: The first of them, for anything that wants one address rather than a list.
+ICON_URL = ICON_HOSTS[0]
+COMMUNITY_URL = "https://steamcommunity.com/stats/{appid}/achievements"
 HEADERS = {"User-Agent": "Playrax-Achievements (+https://github.com/playraxlauncher/Playrax)"}
+#: The community pages answer a plain script with a sign-in page, so this one
+#: asks the way a browser does. The content is public either way.
+BROWSER_HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                                 "(KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"}
 TIMEOUT = 20.0
 
 #: How long a cached schema is trusted. A game adding achievements in an
@@ -81,9 +102,7 @@ class Definition:
 
     def icon_url(self, appid: str, *, locked: bool = False) -> str:
         name = (self.icon_locked or self.icon) if locked else self.icon
-        if not name:
-            return ""
-        return ICON_URL.format(appid=appid, icon=name)
+        return icon_address(appid, name)
 
 
 @dataclass
@@ -107,12 +126,63 @@ class Schema:
         return len(self.entries)
 
 
+def icon_addresses(appid: str, name: str) -> list[str]:
+    """Everywhere one achievement's picture might be, best first.
+
+    The three places a schema comes from say it three different ways, and all
+    three arrive here:
+
+    * a bare file name – ``2b002…ce4.jpg`` – which is what Steam's own API,
+      Steam's cached files and the emulators all write. That one is looked for
+      on each of :data:`ICON_HOSTS` in turn.
+    * a whole address, which is what the community page gives, and what some
+      emulator schemas carry. Taken as it is.
+    * a path to a file on this machine, which a few emulators ship beside the
+      game rather than naming Steam's copy.
+    """
+    name = (name or "").strip()
+    if not name:
+        return []
+    if name.startswith(("http://", "https://")):
+        return [name]
+    if name.startswith("/") and Path(name).is_file():
+        return [name]
+    leaf = name.lstrip("/")
+    return [host.format(appid=appid, icon=leaf) for host in ICON_HOSTS]
+
+
+def icon_address(appid: str, name: str) -> str:
+    """The best address for one achievement's picture, or ``""``."""
+    found = icon_addresses(appid, name)
+    return found[0] if found else ""
+
+
 class SchemaError(Exception):
     """Steam would not say what this game's achievements are."""
 
 
 def fetch(appid: str, *, language: str = "english") -> Schema:
-    """Ask Steam what ``appid``'s achievements are."""
+    """What ``appid``'s achievements are, from Steam, by whichever route works.
+
+    The API is asked first: it is a documented endpoint, it answers in JSON,
+    and it carries the rarity percentages. When it has nothing — which happens
+    for a game whose achievements exist but are not published through it — the
+    community stats page is read instead, which is the same list rendered as
+    HTML and has the pictures in it. Sentinel does the same two in the same
+    order, and it is the reason a game can have pictures at all when the API
+    shrugs.
+    """
+    try:
+        return fetch_from_api(appid, language=language)
+    except SchemaError as api_failed:
+        try:
+            return fetch_from_community(appid, language=language)
+        except SchemaError:
+            raise api_failed from None
+
+
+def fetch_from_api(appid: str, *, language: str = "english") -> Schema:
+    """Ask Steam's own endpoint what ``appid``'s achievements are."""
     query = urllib.parse.urlencode({"appid": str(appid), "language": language})
     request = urllib.request.Request(f"{SCHEMA_URL}?{query}", headers=HEADERS)
     try:
@@ -123,6 +193,49 @@ def fetch(appid: str, *, language: str = "english") -> Schema:
     except ValueError as exc:
         raise SchemaError(f"Steam sent something that is not JSON: {exc}") from exc
     return parse(appid, payload)
+
+
+#: One ``<div class="achieveRow">`` from the community stats page: the picture,
+#: then the name, then the description. Read with a regular expression rather
+#: than a parser because this extension may not add a dependency to read one
+#: page, and the shape of a row is simple and has not moved in years.
+_ROW = re.compile(
+    r'achieveImgHolder.*?<img[^>]+src="(?P<icon>[^"]+)".*?'
+    r'<h3[^>]*>(?P<name>.*?)</h3>\s*<h5[^>]*>(?P<desc>.*?)</h5>',
+    re.DOTALL)
+
+
+def fetch_from_community(appid: str, *, language: str = "english") -> Schema:
+    """Read the game's public achievement list off steamcommunity.com.
+
+    No key and no account, same as the API. The keys are not in this page —
+    only the display names are — so what it is really for is the pictures and
+    the descriptions of a game the API will not describe.
+    """
+    url = COMMUNITY_URL.format(appid=appid) + "?" + urllib.parse.urlencode({"l": language})
+    request = urllib.request.Request(url, headers=BROWSER_HEADERS)
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            page = response.read().decode("utf-8", "replace")
+    except (urllib.error.URLError, OSError) as exc:
+        raise SchemaError(f"could not reach the community page: {exc}") from exc
+    entries: dict[str, Definition] = {}
+    for match in _ROW.finditer(page):
+        name = _plain(match.group("name"))
+        if not name:
+            continue
+        entries[name] = Definition(key=name, name=name,
+                                   description=_plain(match.group("desc")),
+                                   icon=match.group("icon").strip(),
+                                   hidden=not _plain(match.group("desc")))
+    if not entries:
+        raise SchemaError("the community page listed no achievements for this game")
+    return Schema(appid=str(appid), entries=entries)
+
+
+def _plain(html: str) -> str:
+    """The text of a snippet of HTML, with the entities put back."""
+    return unescape(re.sub(r"<[^>]+>", "", html or "")).strip()
 
 
 def parse(appid: str, payload: dict) -> Schema:
@@ -204,24 +317,44 @@ def save_cached(folder: Path, schema: Schema) -> None:
         json.dumps(payload, indent=1), encoding="utf-8")
 
 
-def cached_icon(folder: Path, appid: str, name: str, *, download=None) -> Path | None:
+def icon_cache_path(folder: Path, appid: str, name: str) -> Path:
+    """Where this app's copy of ``name`` is kept.
+
+    Named after the address rather than whatever the schema called it: the
+    community page gives whole URLs and Steam's API gives bare file names for
+    the same picture, and a slash in a file name is not a file name.
+    """
+    leaf = urllib.parse.unquote(name.rstrip("/").rsplit("/", 1)[-1]) or "icon"
+    leaf = "".join(c if (c.isalnum() or c in "._-") else "_" for c in leaf)[:80]
+    if "." not in leaf:
+        leaf += ".jpg"
+    return Path(folder) / "icons" / str(appid) / leaf
+
+
+def cached_icon(folder: Path, appid: str, name: str, *, fetch=None) -> Path | None:
     """An achievement's picture on disk, fetching it the first time.
 
     Icons are small and there is one per achievement, so they are kept
     forever once fetched: the alternative is a list that flickers in from the
     network every time it is opened.
+
+    ``fetch`` is :func:`playrax.api.run.fetch`. Without one, this only ever
+    answers from what is already on disk.
     """
-    if not name:
+    addresses = icon_addresses(appid, name)
+    if not addresses:
         return None
-    path = Path(folder) / "icons" / str(appid) / name
+    if not addresses[0].startswith(("http://", "https://")):
+        # Already a file on this machine – the emulator shipped it.
+        local = Path(addresses[0])
+        return local if local.is_file() else None
+    path = icon_cache_path(folder, appid, addresses[0])
     if path.is_file() and path.stat().st_size > 0:
         return path
-    if download is None:
+    if fetch is None:
         return None
-    path.parent.mkdir(parents=True, exist_ok=True)
-    url = ICON_URL.format(appid=appid, icon=name)
-    try:
-        download(url, path, lambda *_a, **_k: None)
-    except Exception:
-        return None
-    return path if path.is_file() and path.stat().st_size > 0 else None
+    for address in addresses:
+        got = fetch(address, path, headers=HEADERS)
+        if got is not None:
+            return got
+    return None

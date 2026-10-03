@@ -545,3 +545,94 @@ def test_the_helper_runs_in_a_process_of_its_own(ach):
     assert "subprocess.run" in text
     # And the child must be valid Python, since it is passed as source.
     ast.parse(ach.steamworks._CHILD)
+
+
+# ── where an achievement's picture is ────────────────────────────────────────
+#
+# Nothing here goes to the network. What is worth testing is the addressing,
+# which is where this went wrong: every icon was looked for under
+# ``steamcommunity/public/images/apps``, which Steam has stopped filling for
+# games released since the move, so a game from this year had no pictures at
+# all while an old one was fine.
+def test_a_bare_icon_name_is_looked_for_everywhere_steam_keeps_them(ach):
+    found = ach.schema.icon_addresses("3516590", "115af600a1.jpg")
+    assert len(found) >= 2, "only one address was tried"
+    assert all(a.endswith("/3516590/115af600a1.jpg") for a in found)
+    assert "community_assets" in found[0], "the path that has every game is not tried first"
+    assert any("steamcommunity/public" in a for a in found), "the old path is no longer tried"
+
+
+def test_an_icon_that_is_already_an_address_is_taken_as_it_is(ach):
+    """The community page gives whole URLs, on a host of its own."""
+    url = "https://shared.fastly.steamstatic.com/community_assets/images/apps/1/a.jpg"
+    assert ach.schema.icon_addresses("322170", url) == [url]
+
+
+def test_an_icon_an_emulator_shipped_beside_the_game_is_used_from_disk(ach, tmp_path):
+    picture = tmp_path / "ach.png"
+    picture.write_bytes(b"\x89PNG")
+    assert ach.schema.icon_addresses("480", str(picture)) == [str(picture)]
+    assert ach.schema.cached_icon(tmp_path / "cache", "480", str(picture)) == picture
+
+
+def test_an_icon_with_no_name_asks_for_nothing(ach):
+    assert ach.schema.icon_addresses("480", "") == []
+    assert ach.schema.cached_icon("/nowhere", "480", "") is None
+
+
+def test_the_same_picture_is_kept_once_whichever_address_named_it(ach, tmp_path):
+    """A schema from the API and one from the community page name one file."""
+    bare = ach.schema.icon_cache_path(tmp_path, "322170", "2b00242a.jpg")
+    whole = ach.schema.icon_cache_path(
+        tmp_path, "322170",
+        "https://shared.fastly.steamstatic.com/community_assets/images/apps/322170/2b00242a.jpg")
+    assert bare == whole
+
+
+def test_a_picture_already_on_disk_is_not_fetched_again(ach, tmp_path):
+    path = ach.schema.icon_cache_path(tmp_path, "480", "a.jpg")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"a picture")
+    asked = []
+    found = ach.schema.cached_icon(tmp_path, "480", "a.jpg",
+                                   fetch=lambda *a, **k: asked.append(a))
+    assert found == path and asked == []
+
+
+def test_every_address_is_tried_before_giving_up(ach, tmp_path):
+    tried = []
+
+    def fetch(url, dest, **kwargs):
+        tried.append(url)
+        return None
+
+    assert ach.schema.cached_icon(tmp_path, "3516590", "a.jpg", fetch=fetch) is None
+    assert len(tried) == len(ach.schema.ICON_HOSTS)
+
+
+def test_with_no_way_to_fetch_it_answers_from_disk_alone(ach, tmp_path):
+    assert ach.schema.cached_icon(tmp_path, "480", "a.jpg") is None
+
+
+# ── reading the community page ───────────────────────────────────────────────
+def test_the_community_page_is_read_for_the_games_the_api_will_not_describe(ach):
+    """Sentinel's fallback, and what gets a game pictures when the API shrugs."""
+    page = """
+      <div class="achieveRow">
+        <div class="achieveImgHolder"><img src="https://x/a.jpg"></div>
+        <div class="achieveTxt"><h3>Stereo Madness!</h3><h5>Complete it in Normal mode</h5></div>
+      </div>
+      <div class="achieveRow">
+        <div class="achieveImgHolder"><img src="https://x/b.jpg"></div>
+        <div class="achieveTxt"><h3>Caf&eacute; owner</h3><h5></h5></div>
+      </div>
+    """
+    found = list(ach.schema._ROW.finditer(page))
+    assert len(found) == 2
+    assert ach.schema._plain(found[0].group("name")) == "Stereo Madness!"
+    assert ach.schema._plain(found[0].group("desc")) == "Complete it in Normal mode"
+    assert found[0].group("icon") == "https://x/a.jpg"
+    # Entities come back as the characters they stand for.
+    assert ach.schema._plain(found[1].group("name")) == "Café owner"
+    # No description on the page means Steam is hiding it.
+    assert ach.schema._plain(found[1].group("desc")) == ""

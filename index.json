@@ -6,7 +6,7 @@
     {
       "id": "achievements",
       "name": "Achievements",
-      "version": "2.0.0",
+      "version": "2.2.0",
       "kind": "tool",
       "summary": "Steam-style achievements, for games on Steam and games that are not.",
       "description": "Steam-style achievements, for games on Steam and games that are not. Reads what a Steam emulator writes — Goldberg, GSE, CODEX, RUNE or TENOKE — and for real Steam games reads Steam's own cached files, so a list appears with Steam closed and nothing asked for. Names, icons and how rare each one is come from Steam when a game needs them.",
@@ -19,10 +19,10 @@
         "Quality of life"
       ],
       "icon": "extensions/achievements/assets/icon.png",
-      "playrax": ">=2.1",
-      "download": "dist/achievements-2.0.0.zip",
-      "sha256": "e540d6a62a3c26e9127ab9e89fa2c1ac93401825495db8d479cbee7c943d9e29",
-      "size": 37277
+      "playrax": ">=2.4",
+      "download": "dist/achievements-2.2.0.zip",
+      "sha256": "5a57af804aebfec1bd478387c572ddd7332d9def1205571ca5eab75e9167b0a9",
+      "size": 41905
     },
     {
       "id": "arknights_endfield",
@@ -201,7 +201,7 @@
     {
       "id": "howlongtobeat",
       "name": "HowLongToBeat",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "kind": "metadata",
       "summary": "How long each game takes, over its artwork and above the Play button: the main story, the main story with the side things, and everything.",
       "description": "How long each game takes, over its artwork and above the Play button: the main story, the main story with the side things, and everything. Every game is looked up once by its title and kept, and the id it matched is in Edit metadata so a wrong match can be corrected.",
@@ -216,9 +216,9 @@
       ],
       "icon": "extensions/howlongtobeat/assets/icon.png",
       "playrax": ">=2.3",
-      "download": "dist/howlongtobeat-1.0.0.zip",
-      "sha256": "e035f7396dd12e56984cb9f73a67c9827a237c8dc73aed3fc5daa14d43c6a5eb",
-      "size": 21627
+      "download": "dist/howlongtobeat-1.1.0.zip",
+      "sha256": "793009b414306d24ea6dd1bc6c34dbb3edb762e69fd17b1afbef578665d59f0a",
+      "size": 23334
     },
     {
       "id": "migoto_mods",
