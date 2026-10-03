@@ -168,3 +168,100 @@ def _game(name):
 def _instance():
     from playrax.ext import manager as ext_manager
     return ext_manager.current().extensions["howlongtobeat"].instance
+
+
+# ── the sweep must not touch the library ─────────────────────────────────────
+#
+# api.games.changed() rebuilds the library, which re-emits library_loaded,
+# which starts another sweep. With fifty games in flight that was a full
+# library reload every third of a second — which starved artwork loading and
+# made every game's hero and logo fail to appear.
+
+def test_a_sweep_never_rebuilds_the_library(hltb, monkeypatch, qapp):
+    import time
+    extension = _instance()
+    games = [_game(f"Sweep Game {i}") for i in range(6)]
+
+    rebuilds, sweeps = [], []
+    original = extension._library_loaded
+
+    class _Games:
+        @staticmethod
+        def changed():
+            rebuilds.append(1)
+            original(games)             # what the real one causes
+
+        @staticmethod
+        def updated(_game):
+            pass
+
+    monkeypatch.setattr(extension.api, "games", _Games())
+    monkeypatch.setattr(extension.api.ui, "status", lambda text="": None)
+    monkeypatch.setattr(extension.client, "search", lambda title, limit=8: [])
+    monkeypatch.setattr(hltb, "MISS_TTL", 0, raising=False)
+
+    def counted(found):
+        sweeps.append(1)
+        original(found)
+
+    monkeypatch.setattr(extension, "_library_loaded", counted)
+    for game in games:
+        extension._times.pop(extension.key(game), None)
+
+    try:
+        counted(games)
+        deadline = time.time() + 20
+        while extension._sweeping and time.time() < deadline:
+            qapp.processEvents()
+            time.sleep(0.02)
+        for _ in range(40):
+            qapp.processEvents()
+            time.sleep(0.01)
+
+        assert rebuilds == [], "the sweep rebuilt the library"
+        assert len(sweeps) == 1, f"the sweep re-entered {len(sweeps)} times"
+        assert not extension._sweeping
+    finally:
+        for game in games:
+            extension._times.pop(extension.key(game), None)
+        extension._sweeping = False
+        extension._looking.clear()
+
+
+def test_a_second_sweep_is_refused_while_one_is_running(hltb, monkeypatch):
+    extension = _instance()
+    monkeypatch.setattr(extension.api.ui, "status", lambda text="": None)
+    extension._sweeping = True
+    try:
+        started = []
+        monkeypatch.setattr(extension, "run_async",
+                            lambda *a, **k: started.append(1))
+        extension._library_loaded([_game("Anything")])
+        assert started == []
+    finally:
+        extension._sweeping = False
+
+
+def test_one_bad_game_does_not_end_the_sweep(hltb, monkeypatch):
+    """Fifty lookups, and one site hiccup should not stop the other forty-nine."""
+    extension = _instance()
+    game = _game("Explodes")
+
+    def boom(_title, limit=8):
+        raise RuntimeError("the site fell over")
+
+    monkeypatch.setattr(extension.client, "search", boom)
+    try:
+        assert extension._look_up(game) is False
+    finally:
+        extension._times.pop(extension.key(game), None)
+
+
+def test_the_status_line_says_what_it_is_doing(hltb, monkeypatch):
+    """The same quiet line at the foot of the library that artwork uses."""
+    extension = _instance()
+    said = []
+    monkeypatch.setattr(extension.api.ui, "status", said.append)
+    extension._bridge.said.connect(extension.api.ui.status)
+    extension._say("Getting play times — 3 of 10", "Some Game")
+    assert said and "3 of 10" in said[-1] and "Some Game" in said[-1]
