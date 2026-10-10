@@ -266,7 +266,7 @@
     {
       "id": "minecraft_java",
       "name": "Minecraft: Java Edition",
-      "version": "3.2.0",
+      "version": "3.2.1",
       "kind": "game",
       "summary": "Instances in sections you arrange; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric and Better than Adventure!; queued Modrinth installs; modpacks with updates; automatic Java.",
       "description": "Instances in sections you arrange; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric and Better than Adventure!; queued Modrinth installs; modpacks with updates; automatic Java.",
@@ -282,9 +282,9 @@
       "icon": "extensions/minecraft_java/assets/icon.png",
       "banner": "extensions/minecraft_java/assets/hero.png",
       "playrax": ">=2.1",
-      "download": "dist/minecraft_java-3.2.0.zip",
-      "sha256": "c483a8f28323c65c031e8fc226e1f8e3231d62d7bc1fd28a44bccdaf7bb3ca8d",
-      "size": 2520776
+      "download": "dist/minecraft_java-3.2.1.zip",
+      "sha256": "2d8ed8f875829f73dad13d66252ee90586c7cfe7f9bcd2cc17d6fc792852ddb9",
+      "size": 2522026
     },
     {
       "id": "neverness_to_everness",

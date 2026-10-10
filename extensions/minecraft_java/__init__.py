@@ -64,11 +64,16 @@ class Controller(QObject):
         V.ensure_dirs()
 
     def start(self) -> None:
+        self._gc_guard = tasks.GcGuard()
+        self._gc_guard.start()
         self._update_timer.start()
         QTimer.singleShot(15_000, self.check_updates)
 
     def stop(self) -> None:
         self._update_timer.stop()
+        guard = getattr(self, "_gc_guard", None)
+        if guard is not None:
+            guard.stop()
 
     # ── settings ──
     def set_setting(self, key: str, value) -> None:

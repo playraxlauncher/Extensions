@@ -31,7 +31,7 @@ from . import icons as mc_icons, instances as IM, versions as V
 from .instances import Instance
 from .ui_common import T, run_with_progress
 
-TILE_W, TILE_H = 214, 58
+TILE_W, TILE_H = 224, 70
 MIME_INSTANCE = "application/x-playrax-mc-instance"
 MIME_SECTION = "application/x-playrax-mc-section"
 
@@ -91,6 +91,8 @@ class Tile(QWidget):
         self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         mins = inst.total_seconds / 60
+        played = format_last_played(inst.last_played) if inst.last_played else T("mc_never_played", "Never played")
+        self.stats = f"{format_playtime(mins)}  ·  {played}" if mins >= 1 else played
         parts = [inst.name, self.detail]
         if inst.modpack.get("name"):
             parts.append(T("mc_tile_pack", "Modpack: {name} {version}", name=inst.modpack.get("name", ""),
@@ -202,7 +204,7 @@ class Tile(QWidget):
         p.setFont(f)
         p.setPen(t.c("text"))
         name_w = w - (14 if self.pending_update else 0)
-        p.drawText(QRectF(x, 9, name_w, 20), Qt.AlignmentFlag.AlignVCenter,
+        p.drawText(QRectF(x, 8, name_w, 20), Qt.AlignmentFlag.AlignVCenter,
                    QFontMetrics(f).elidedText(self.name, Qt.TextElideMode.ElideRight, int(name_w)))
         if self.pending_update:
             used = min(QFontMetrics(f).horizontalAdvance(self.name), int(name_w))
@@ -217,8 +219,14 @@ class Tile(QWidget):
         else:
             p.setPen(t.c("text_muted"))
             line = self.detail
-        p.drawText(QRectF(x, 29, w, 18), Qt.AlignmentFlag.AlignVCenter,
+        p.drawText(QRectF(x, 27, w, 18), Qt.AlignmentFlag.AlignVCenter,
                    QFontMetrics(f2).elidedText(line, Qt.TextElideMode.ElideRight, int(w)))
+        f3 = theme.font(7.5)
+        p.setFont(f3)
+        p.setPen(t.c("accent") if self.pending_update else t.c("text_faint"))
+        third = T("mc_tile_needs_update", "Update available") if self.pending_update else self.stats
+        p.drawText(QRectF(x, 44, w, 16), Qt.AlignmentFlag.AlignVCenter,
+                   QFontMetrics(f3).elidedText(third, Qt.TextElideMode.ElideRight, int(w)))
 
         if self._hover or self.running:
             pr = QRectF(self._play_rect())
@@ -342,7 +350,7 @@ class SectionView(QWidget):
         self.flow = FlowLayout(self.body, 8, 8)
         lay.addWidget(self.body)
         self.hint = label(T("mc_section_empty", "Empty – drag instances here"), "muted", size=8.5)
-        self.hint.setContentsMargins(4, 6, 0, 10)
+        self.hint.setContentsMargins(18, 6, 0, 10)
         lay.addWidget(self.hint)
         self.tiles: list[Tile] = []
         self._indicator: QRect | None = None
