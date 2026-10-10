@@ -2,29 +2,29 @@
 
 from __future__ import annotations
 
-import gzip
+import functools
 import os
 import shutil
 from pathlib import Path
 
+import shiboken6
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
                                QLineEdit, QPlainTextEdit, QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from playrax.api import run_async
 from playrax.api.run import format_playtime
-from playrax.api import theme
 from playrax.api.ui import EnvTable
 from playrax.api.ui import (Card, FormRow, IconButton, NavList, NavPanel, PlayraxDialog, Spinner, ToggleRow,
                                 alert, button, confirm, label, section_label)
 
-from . import content as C, install as I, java as J, loaders as LD, versions as V
+from . import content as C, install as I, java as J, loaders as LD, tasks, versions as V
 from .instances import GLOBAL_DEFAULTS, Instance
 from . import icons as mc_icons
 from .ui_common import T, run_with_progress
 from .ui_content import ContentPage, PageBase, ScreenshotsPage, ServersPage, WorldsPage, _open
+from .ui_logs import LogsPage
 
 PAGES = (("version", "cube", "Version & loader"), ("mods", "puzzle", "Mods"),
          ("resourcepacks", "palette", "Resource packs"), ("shaderpacks", "bolt", "Shader packs"),
@@ -45,14 +45,16 @@ class InstanceEditor(PlayraxDialog):
     _open: dict[str, "InstanceEditor"] = {}
 
     @classmethod
-    def open(cls, ctl, inst: Instance, parent, page: str = "") -> None:
+    def open(cls, ctl, inst: Instance, parent, page: str = "", *, log_file: Path | None = None) -> None:
         existing = cls._open.get(inst.id)
-        if existing is not None:
+        if existing is not None and shiboken6.isValid(existing):
+            existing._log_file = log_file
             existing.go(page)
             existing.raise_()
             existing.activateWindow()
             return
         dlg = cls(ctl, inst, parent)
+        dlg._log_file = log_file
         cls._open[inst.id] = dlg
         dlg.go(page)
         dlg.setModal(False)
@@ -63,6 +65,7 @@ class InstanceEditor(PlayraxDialog):
     def __init__(self, ctl, inst: Instance, parent=None):
         super().__init__(inst.name, parent, size=(1100, 740), subtitle=inst.describe())
         self.ctl, self.inst = ctl, inst
+        self._log_file: Path | None = None
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         self.body.setContentsMargins(0, 0, 0, 0)
         play = button(T("mc_menu_play", "Play"), "primary", icon_name="play", on_click=self._play)
@@ -96,7 +99,7 @@ class InstanceEditor(PlayraxDialog):
         if not self._built.get(row):
             key = PAGES[row][0]
             factories = {
-                "version": lambda: _scroll(VersionPage(self)),
+                "version": lambda: _scroll(BtaVersionPage(self) if self.inst.is_bta else VersionPage(self)),
                 "mods": lambda: ContentPage(self.ctl, self.inst, C.KINDS["mod"]),
                 "resourcepacks": lambda: ContentPage(self.ctl, self.inst, C.KINDS["resourcepack"]),
                 "shaderpacks": lambda: ContentPage(self.ctl, self.inst, C.KINDS["shader"]),
@@ -104,7 +107,7 @@ class InstanceEditor(PlayraxDialog):
                 "servers": lambda: ServersPage(self.ctl, self.inst),
                 "screenshots": lambda: ScreenshotsPage(self.ctl, self.inst),
                 "notes": lambda: NotesPage(self.inst),
-                "logs": lambda: LogsPage(self.inst),
+                "logs": lambda: LogsPage(self.inst, self._log_file),
                 "settings": lambda: _scroll(SettingsPage(self.ctl, self.inst)),
             }
             try:
@@ -117,17 +120,15 @@ class InstanceEditor(PlayraxDialog):
             self.stack.removeWidget(old)
             old.deleteLater()
             self._built[row] = True
+        elif PAGES[row][0] == "logs" and self._log_file is not None:
+            page = self.stack.widget(row)
+            if isinstance(page, LogsPage):
+                page.show_file(self._log_file)
+        self._log_file = None
         self.stack.setCurrentIndex(row)
 
     def _play(self) -> None:
-        game = self.ctl.game_for(self.inst)
-        if game is None:
-            return
-        if game.entry.get("key") == "minecraft_java":
-            self.ctl.select(self.inst)
-        win = self.ctl.api.main_window
-        if win is not None and not self.ctl.api.is_running(game):
-            win.play_or_stop(game)
+        self.ctl.play(self.inst)
 
     def refresh_header(self) -> None:
         self.inst.reload()
@@ -189,6 +190,15 @@ class VersionPage(PageBase):
         self.lv_spin.hide()
         lvl.addWidget(self.lv_spin)
         card2.add(FormRow(T("mc_add_loader_version", "Loader version"), lv, control_stretch=2))
+        self.generation = QComboBox()
+        self.generation.addItem(T("mc_ornithe_gen2", "Mappings generation 2 – current mods"), 2)
+        self.generation.addItem(T("mc_ornithe_gen1", "Mappings generation 1 – older mods"), 1)
+        self.generation.setCurrentIndex(max(0, self.generation.findData(self.inst.ornithe_generation)))
+        self.generation.currentIndexChanged.connect(lambda _i: self._load_loader_versions())
+        self.generation_row = FormRow(T("mc_ornithe_gen", "Ornithe mappings"), self.generation,
+                                      T("mc_ornithe_gen_tip", "Ornithe mods are built for one generation of its "
+                                        "mappings and do not load on the other."), control_stretch=2)
+        card2.add(self.generation_row)
         apply_row = QHBoxLayout()
         self.warn = label(T("mc_change_warn", "Mods and worlds are kept. Mods made for another version or loader "
                             "won't load – update them in the Mods page. Back up worlds before a big version jump."),
@@ -203,6 +213,9 @@ class VersionPage(PageBase):
         self.lay.addWidget(card3)
         self.java_info = label(T("mc_loading", "Loading…"), wrap=True)
         card3.add(self.java_info)
+        if self.inst.modpack:
+            self.lay.addWidget(section_label(T("mc_modpack", "Modpack")))
+            self.lay.addWidget(ModpackCard(editor))
         self.lay.addStretch()
 
         self._versions: list[dict] = []
@@ -211,7 +224,7 @@ class VersionPage(PageBase):
         self.mc_combo.currentIndexChanged.connect(self._load_loader_versions)
         self.loader_combo.currentIndexChanged.connect(self._load_loader_versions)
         self._update_current()
-        run_async(lambda: V.list_versions(("release", "snapshot", "experimental", "beta", "alpha")),
+        tasks.run(self, V.list_versions, ("release", "snapshot", "experimental", "beta", "alpha"),
                   on_done=self._got_versions, on_error=lambda e: self._got_versions([]))
 
     def _choose_icon(self) -> None:
@@ -232,14 +245,7 @@ class VersionPage(PageBase):
             detail += "\n" + T("mc_loader_backup", "A disabled loader is remembered: {vid} – pick it again "
                                "below to restore it.", vid=backup)
         self.cur_detail.setText(detail)
-
-        def java_text():
-            merged = V.resolve(inst.version)
-            major = V.java_major(merged)
-            custom = inst.config.get("javaExecutable") if inst.config.get("overrideJava") else ""
-            chosen = J.probe(custom) if custom else J.pick(major, exact_only=bool(
-                self.ctl.settings.get("autoDownloadJava", True)))
-            return major, custom, chosen
+        auto = bool(self.ctl.settings.get("autoDownloadJava", True))
 
         def done(res):
             major, custom, chosen = res
@@ -257,7 +263,9 @@ class VersionPage(PageBase):
                       "manager or enable automatic Java downloads in Settings → Minecraft.", major=major)
             self.java_info.setText(txt)
 
-        run_async(java_text, on_done=done, on_error=lambda e: self.java_info.setText(str(e)))
+        tasks.run(self, _java_text, inst.version, inst.config.get("javaExecutable") if
+                  inst.config.get("overrideJava") else "", auto, on_done=done,
+                  on_error=lambda e: self.java_info.setText(str(e)))
 
     def _got_versions(self, versions: list[dict]) -> None:
         self._versions = versions
@@ -291,6 +299,7 @@ class VersionPage(PageBase):
 
     def _load_loader_versions(self) -> None:
         loader, mc = self.loader_combo.currentData(), self.mc_combo.currentData()
+        self.generation_row.setVisible(loader == "ornithe")
         self.lv_combo.clear()
         if loader == "none" or not mc:
             self.lv_combo.setEnabled(False)
@@ -314,7 +323,8 @@ class VersionPage(PageBase):
                     self.lv_combo.setCurrentIndex(idx)
             self.lv_combo.setEnabled(bool(items))
 
-        run_async(LD.versions_for, loader, mc, on_done=done, on_error=lambda e: done([]))
+        tasks.run(self, LD.versions_for, loader, mc, self.generation.currentData() or 2, on_done=done,
+                  on_error=lambda e: done([]))
 
     def _apply(self) -> None:
         mc, loader = self.mc_combo.currentData(), self.loader_combo.currentData()
@@ -322,7 +332,9 @@ class VersionPage(PageBase):
         if not mc or (loader != "none" and not lv):
             return
         cur_loader, cur_lv = self.inst.loader
-        if mc == self.inst.mc_version and loader == cur_loader and (loader == "none" or lv == cur_lv):
+        generation = self.generation.currentData() or 2
+        if mc == self.inst.mc_version and loader == cur_loader and (loader == "none" or lv == cur_lv) and \
+                (loader != "ornithe" or generation == self.inst.ornithe_generation):
             return
         if mc != self.inst.mc_version and not confirm(
                 self, T("mc_change_confirm", "Switch to Minecraft {mc}?", mc=mc),
@@ -332,19 +344,8 @@ class VersionPage(PageBase):
             return
         settings = dict(self.ctl.settings)
         old_version = self.inst.version
-
-        def job(progress):
-            V.ensure_vanilla_json(mc)
-            java_path = None
-            if loader in ("forge", "neoforge"):
-                merged = V.resolve(mc)
-                java_path = J.ensure(V.java_major(merged), V.java_component(merged), progress,
-                                     allow_download=bool(settings.get("autoDownloadJava", True))).path
-            vid = LD.install(loader, mc, lv, progress, java_path)
-            I.install_version(vid, progress, workers=int(settings.get("downloadWorkers") or 8))
-            return vid
-
-        ok, vid = run_with_progress(self.window(), T("mc_installing_version", "Installing…"), job)
+        ok, vid = run_with_progress(self.window(), T("mc_installing_version", "Installing…"),
+                                    functools.partial(_change_version_job, mc, loader, lv, settings, generation))
         if ok and vid:
             if loader == "none" and cur_loader != "none":
                 self.inst.set("loaderBackup", old_version, save=False)
@@ -359,14 +360,254 @@ class VersionPage(PageBase):
     def _repair(self) -> None:
         workers = int(self.ctl.settings.get("downloadWorkers") or 8)
         ok, _ = run_with_progress(self.window(), T("mc_repairing", "Verifying {name}…", name=self.inst.name),
-                                  lambda progress: I.install_version(self.inst.version, progress, workers=workers,
-                                                                     verify=True))
+                                  functools.partial(_repair_job, self.inst.version, workers))
         if ok:
             alert(self, T("mc_repaired_title", "All good"),
                   T("mc_repaired", "{name}: all game files are OK.", name=self.inst.name))
 
 
-# ── notes & logs ─────────────────────────────────────────────────────────────
+def _java_text(version: str, custom: str, auto: bool):
+    merged = V.resolve(version)
+    major = V.java_major(merged)
+    chosen = J.probe(custom) if custom else J.pick(major, exact_only=auto)
+    return major, custom, chosen
+
+
+def _change_version_job(mc: str, loader: str, lv: str, settings: dict, generation: int, progress):
+    if loader != "ornithe":
+        V.ensure_vanilla_json(mc)
+    java_path = None
+    if loader in ("forge", "neoforge"):
+        merged = V.resolve(mc)
+        java_path = J.ensure(V.java_major(merged), V.java_component(merged), progress,
+                             allow_download=bool(settings.get("autoDownloadJava", True))).path
+    vid = LD.install(loader, mc, lv, progress, java_path, generation=generation)
+    I.install_version(vid, progress, workers=int(settings.get("downloadWorkers") or 8))
+    return vid
+
+
+def _repair_job(version: str, workers: int, progress) -> None:
+    I.install_version(version, progress, workers=workers, verify=True)
+
+
+def _bta_job(channel: str, version: str, babric: bool, mods_dir: Path, settings: dict, progress) -> str:
+    from . import bta
+    vid = bta.install_full(channel, version, babric, progress, mods_dir)
+    I.install_version(vid, progress, workers=int(settings.get("downloadWorkers") or 8))
+    return vid
+
+
+def _modpack_check(instance_id: str):
+    from . import instances as IM, modpacks
+    inst = IM.get(instance_id)
+    return modpacks.latest_for(inst) if inst is not None else None
+
+
+# ── modpack ──────────────────────────────────────────────────────────────────
+class ModpackCard(Card):
+    """Which modpack an instance came from, and its update, right where its version is."""
+
+    def __init__(self, editor: "InstanceEditor"):
+        super().__init__()
+        self.editor, self.ctl, self.inst = editor, editor.ctl, editor.inst
+        pack = self.inst.modpack
+        row = QHBoxLayout()
+        col = QVBoxLayout()
+        col.setSpacing(2)
+        col.addWidget(label(pack.get("name") or pack.get("title") or "?", size=11, bold=True))
+        col.addWidget(label(T("mc_modpack_version", "Version {v}", v=pack.get("version_number") or
+                              pack.get("version") or "?"), "muted", size=8.5))
+        self.state = label("", "muted", wrap=True, size=8.5)
+        col.addWidget(self.state)
+        row.addLayout(col, 1)
+        self.check_btn = button(T("mc_check_updates", "Check for updates"), icon_name="refresh", on_click=self._check)
+        self.check_btn.setVisible(bool(pack.get("project_id")))
+        row.addWidget(self.check_btn)
+        self.update_btn = button(T("mc_update", "Update"), "primary", icon_name="download", on_click=self._update)
+        self.update_btn.hide()
+        row.addWidget(self.update_btn)
+        if pack.get("slug") or pack.get("project_id"):
+            page = IconButton("external", T("mc_open_page", "Modrinth page"), 32)
+            page.clicked.connect(lambda: self.ctl.api.ui.open_url(
+                f"https://modrinth.com/modpack/{pack.get('slug') or pack.get('project_id')}"))
+            row.addWidget(page)
+        self.body.addLayout(row)
+        self._pending: dict | None = self.ctl.update_for(self.inst)
+        self._show()
+
+    def _show(self) -> None:
+        if not self.inst.modpack.get("project_id"):
+            self.state.setText(T("mc_modpack_file", "Installed from a file, so there is nothing to check for "
+                                 "updates against."))
+        elif self._pending:
+            self.state.setText(T("mc_modpack_newer", "Version {v} is available.",
+                                 v=self._pending.get("version_number", "")))
+            self.update_btn.show()
+        else:
+            self.state.setText(T("mc_modpack_current", "Up to date as of the last check."))
+            self.update_btn.hide()
+
+    def _check(self) -> None:
+        self.check_btn.setEnabled(False)
+        self.state.setText(T("mc_updates_checking", "Checking Modrinth…"))
+        tasks.run(self, _modpack_check, self.inst.id, on_done=self._checked,
+                  on_error=lambda exc: (self.check_btn.setEnabled(True), self.state.setText(str(exc))))
+
+    def _checked(self, newer) -> None:
+        self.check_btn.setEnabled(True)
+        if newer:
+            self._pending = {"version_id": newer.get("id", ""), "version_number": newer.get("version_number", "")}
+        else:
+            self._pending = None
+            self.ctl.forget_update(self.inst.id)
+        self._show()
+
+    def _update(self) -> None:
+        if not self._pending or self.ctl.is_instance_running(self.inst):
+            return
+        from .ui_instances import _update_pack_job
+        ok, number = run_with_progress(self.window(), T("mc_updating_pack", "Updating {name}…", name=self.inst.name),
+                                       functools.partial(_update_pack_job, self.inst.id,
+                                                         self._pending.get("version_id", ""),
+                                                         dict(self.ctl.settings)))
+        if ok:
+            self.ctl.forget_update(self.inst.id)
+            self.inst.reload()
+            self.editor.refresh_header()
+            self._pending = None
+            self.state.setText(T("mc_updated_pack", "{name} is now on {v}", name=self.inst.name, v=number))
+            self.update_btn.hide()
+            self.ctl.changed()
+
+
+# ── Better than Adventure! ───────────────────────────────────────────────────
+class BtaVersionPage(PageBase):
+    """BTA has builds and channels instead of Minecraft versions and loaders."""
+
+    def __init__(self, editor: "InstanceEditor"):
+        from . import bta
+        super().__init__(T("mc_page_version", "Version & loader"))
+        self.editor, self.ctl, self.inst = editor, editor.ctl, editor.inst
+        b = self.inst.config.get("bta") or {}
+        card = Card()
+        self.lay.addWidget(card)
+        head = QHBoxLayout()
+        badge = QLabel()
+        badge.setPixmap(mc_icons.instance_icon(self.inst, 48))
+        head.addWidget(badge)
+        col = QVBoxLayout()
+        self.cur_title = label(f"Better than Adventure! {b.get('version', '?')}", size=12, bold=True)
+        col.addWidget(self.cur_title)
+        self.cur_detail = label(bta.describe(self.inst.config) + "  ·  " +
+                                T("mc_bta_channel", "{c} channel", c=bta.CHANNEL_NAMES.get(b.get("channel", "release"),
+                                                                                       "")), "muted", size=8.5)
+        col.addWidget(self.cur_detail)
+        head.addLayout(col, 1)
+        head.addWidget(button(T("mc_menu_repair", "Verify and repair files"), icon_name="refresh",
+                              on_click=self._repair))
+        card.body.addLayout(head)
+
+        self.lay.addWidget(section_label(T("mc_bta_change", "Change build")))
+        card2 = Card()
+        self.lay.addWidget(card2)
+        self.channel = QComboBox()
+        for c in bta.CHANNELS:
+            self.channel.addItem(bta.CHANNEL_NAMES[c], c)
+        self.channel.setCurrentIndex(max(0, self.channel.findData(b.get("channel", "release"))))
+        self.channel.currentIndexChanged.connect(lambda _i: self._load())
+        card2.add(FormRow(T("mc_bta_channel_label", "Channel"), self.channel, control_stretch=2))
+        vrow = QWidget()
+        vl = QHBoxLayout(vrow)
+        vl.setContentsMargins(0, 0, 0, 0)
+        self.version = QComboBox()
+        vl.addWidget(self.version, 1)
+        self.spin = Spinner(18)
+        vl.addWidget(self.spin)
+        card2.add(FormRow(T("mc_bta_build", "Build"), vrow, control_stretch=2))
+        self.babric = ToggleRow(T("mc_bta_babric_toggle", "BTA Babric (mods)"),
+                                T("mc_bta_babric_hint", "Turnip Labs' loader for BTA mods. Only exists for some "
+                                  "builds."), bool(b.get("babric")))
+        card2.add(self.babric)
+        row = QHBoxLayout()
+        row.addWidget(label(T("mc_bta_change_warn", "Worlds are kept. Mods are kept too, but a mod made for "
+                              "another BTA build may not load."), "muted", wrap=True, size=8.5), 1)
+        row.addWidget(button(T("mc_apply", "Apply"), "primary", on_click=self._apply))
+        card2.body.addLayout(row)
+        self.java_info = label("", "muted", wrap=True, size=8.5)
+        self.lay.addWidget(self.java_info)
+        self.lay.addStretch()
+        self._babric: set[str] = set()
+        self.version.currentIndexChanged.connect(lambda _i: self._version_changed())
+        self._token = 0
+        self._load()
+
+    def _load(self) -> None:
+        from . import bta
+        self._token += 1
+        token = self._token
+        self.spin.show()
+        self.version.clear()
+        channel = self.channel.currentData()
+
+        def index():
+            found, default = bta.versions(channel)
+            return found, default, sorted(bta.babric_builds())
+
+        tasks.run(self, index, on_done=lambda res: self._got(token, res),
+                  on_error=lambda exc: (self.spin.hide(), self.java_info.setText(str(exc))))
+
+    def _got(self, token: int, result) -> None:
+        if token != self._token:
+            return
+        self.spin.hide()
+        found, default, babric = result
+        self._babric = set(babric)
+        current = (self.inst.config.get("bta") or {}).get("version", "")
+        self.version.blockSignals(True)
+        for v in found:
+            self.version.addItem(v + (f"   ({T('mc_bta_latest', 'latest')})" if v == default else ""), v)
+        idx = self.version.findData(current)
+        self.version.setCurrentIndex(idx if idx >= 0 else max(0, self.version.findData(default)))
+        self.version.blockSignals(False)
+        self._version_changed()
+
+    def _version_changed(self) -> None:
+        has = self.version.currentData() in self._babric
+        self.babric.setEnabled(has)
+        if not has:
+            self.babric.setChecked(False)
+
+    def _apply(self) -> None:
+        channel, version = self.channel.currentData(), self.version.currentData()
+        if not version:
+            return
+        babric = self.babric.isChecked() and self.babric.isEnabled()
+        b = self.inst.config.get("bta") or {}
+        if (channel, version, babric) == (b.get("channel"), b.get("version"), bool(b.get("babric"))):
+            return
+        ok, vid = run_with_progress(self.window(), T("mc_installing_version", "Installing…"),
+                                    functools.partial(_bta_job, channel, version, babric, self.inst.game_dir / "mods",
+                                                      dict(self.ctl.settings)))
+        if ok and vid:
+            declared = V.declared_loader(vid)
+            self.inst.config["bta"] = {"channel": channel, "version": version, "babric": declared.get("babric", "")}
+            self.inst.set("version", vid)
+            self.editor.refresh_header()
+            self.cur_title.setText(f"Better than Adventure! {version}")
+            from . import bta
+            self.cur_detail.setText(bta.describe(self.inst.config))
+            self.ctl.changed()
+
+    def _repair(self) -> None:
+        workers = int(self.ctl.settings.get("downloadWorkers") or 8)
+        ok, _ = run_with_progress(self.window(), T("mc_repairing", "Verifying {name}…", name=self.inst.name),
+                                  functools.partial(_repair_job, self.inst.version, workers))
+        if ok:
+            alert(self, T("mc_repaired_title", "All good"),
+                  T("mc_repaired", "{name}: all game files are OK.", name=self.inst.name))
+
+
+# ── notes ────────────────────────────────────────────────────────────────────
 class NotesPage(PageBase):
     def __init__(self, inst: Instance):
         super().__init__(T("mc_page_notes", "Notes"), T("mc_notes_sub", "Anything you want to remember about "
@@ -395,65 +636,6 @@ class NotesPage(PageBase):
             self._timer.stop()
             self._save()
         super().hideEvent(e)
-
-
-class LogsPage(PageBase):
-    def __init__(self, inst: Instance):
-        super().__init__(T("mc_page_logs", "Logs"), T("mc_logs_sub", "Minecraft's own logs and crash reports. "
-                                                      "Live output of a running game is in Playrax's console."))
-        self.inst = inst
-        bar = self.toolbar()
-        self.combo = QComboBox()
-        self.combo.currentIndexChanged.connect(self._load)
-        bar.addWidget(self.combo, 1)
-        bar.addWidget(button(T("mc_refresh", "Refresh"), icon_name="refresh", on_click=self._fill))
-        bar.addWidget(button(T("mc_copy", "Copy"), icon_name="copy",
-                             on_click=lambda: QApplication.clipboard().setText(self.text.toPlainText())))
-        folder = IconButton("folder", T("mc_open_folder", "Open folder"), 34)
-        folder.clicked.connect(lambda: _open(inst.game_dir / "logs"))
-        bar.addWidget(folder)
-        self.text = QPlainTextEdit()
-        self.text.setReadOnly(True)
-        self.text.setFont(theme.font(9, mono=True))
-        self.text.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        self.lay.addWidget(self.text, 1)
-        self._fill()
-
-    def _fill(self) -> None:
-        d = self.inst.game_dir
-        files = []
-        for folder in (d / "crash-reports", d / "logs"):
-            if folder.is_dir():
-                files += [p for p in folder.iterdir() if p.is_file() and p.suffix in (".txt", ".log", ".gz")]
-        files.sort(key=lambda p: -p.stat().st_mtime)
-        self.combo.blockSignals(True)
-        self.combo.clear()
-        for p in files[:200]:
-            prefix = "💥 " if p.parent.name == "crash-reports" else ""
-            self.combo.addItem(f"{prefix}{p.parent.name}/{p.name}", str(p))
-        self.combo.blockSignals(False)
-        if files:
-            latest = d / "logs" / "latest.log"
-            idx = self.combo.findData(str(latest))
-            self.combo.setCurrentIndex(idx if idx >= 0 and files[0].parent.name != "crash-reports" else 0)
-            self._load()
-        else:
-            self.text.setPlainText(T("mc_no_logs", "No logs yet – start the instance once."))
-
-    def _load(self) -> None:
-        path = Path(self.combo.currentData() or "")
-        if not path.is_file():
-            return
-        try:
-            raw = gzip.decompress(path.read_bytes()) if path.suffix == ".gz" else path.read_bytes()
-            text = raw.decode("utf-8", "replace")
-        except OSError as exc:
-            text = str(exc)
-        lines = text.splitlines()
-        if len(lines) > 20000:
-            lines = lines[-20000:]
-        self.text.setPlainText("\n".join(lines))
-        self.text.moveCursor(self.text.textCursor().MoveOperation.End)
 
 
 # ── per-instance settings ────────────────────────────────────────────────────
@@ -504,7 +686,7 @@ class SettingsPage(PageBase):
             value = java.itemData(idx) if idx >= 0 else java.currentText().strip()
             inst.set("javaExecutable", value or None)
 
-        run_async(J.detect, on_done=fill_java)
+        tasks.run(self, J.detect, on_done=fill_java)
         java.activated.connect(lambda _: java_changed())
         java.lineEdit().editingFinished.connect(java_changed)
         box.addWidget(FormRow(T("mc_java_path", "Java executable"), java, control_stretch=1))
@@ -603,35 +785,69 @@ class SettingsPage(PageBase):
         env.table.model().rowsRemoved.connect(lambda *_: inst.set("envVars", env.value() or None))
         card.add(env)
 
+        # updates (instances made from a Modrinth modpack)
+        if inst.modpack.get("project_id"):
+            card = self._section(T("mc_updates_section", "Modpack updates"))
+            check = QComboBox()
+            for value, text in ((None, T("mc_updates_follow", "As in Settings → Minecraft ({state})",
+                                         state=T("mc_on", "on") if g.get("checkModpackUpdates", True)
+                                         else T("mc_off", "off"))),
+                                (True, T("mc_updates_always", "Always check")),
+                                (False, T("mc_updates_never", "Never check"))):
+                check.addItem(text, value)
+            current = cfg.get("checkUpdates")
+            check.setCurrentIndex({None: 0, True: 1, False: 2}.get(current, 0))
+            check.currentIndexChanged.connect(lambda _i: inst.set("checkUpdates", check.currentData()))
+            card.add(FormRow(T("mc_updates_check", "Look for new versions"), check, control_stretch=1))
+            mark = ToggleRow(T("mc_updates_mark", "Mark this instance when there is an update"),
+                             T("mc_updates_mark_hint", "A dot on its tile, a line in Updates and a notification. "
+                               "Off, updates are still found but not pointed out."),
+                             bool(cfg.get("markUpdates", True)))
+            mark.toggled.connect(lambda v: (inst.set("markUpdates", None if v else False), ctl.updates_changed.emit()))
+            card.add(mark)
+
         # workarounds
         card = self._section(T("mc_workarounds", "Workarounds"))
-        wl = ToggleRow(T("mc_x11", "Run through XWayland"),
-                       T("mc_x11_hint", "Recommended on Wayland: Minecraft's native Wayland support still has "
-                         "cursor and window glitches."), bool(inst.setting("waylandX11Compat", g)))
-        wl.toggled.connect(lambda v: inst.set("waylandX11Compat", bool(v)))
-        card.add(wl)
-        native_row = ToggleRow(T("mc_native_libs", "Use system GLFW / OpenAL"),
+        display = QComboBox()
+        for value, text in (("", T("mc_display_default", "As in Settings → Minecraft")),
+                            ("auto", T("mc_display_auto", "Automatic")),
+                            ("wayland", T("mc_display_wayland", "Native Wayland")),
+                            ("x11", T("mc_display_x11", "XWayland / X11"))):
+            display.addItem(text, value)
+        display.setCurrentIndex(max(0, display.findData(cfg.get("displayServer") or "")))
+        display.currentIndexChanged.connect(lambda _i: inst.set("displayServer", display.currentData() or None))
+        card.add(FormRow(T("mc_display", "Display server"), display,
+                         T("mc_display_hint", "Automatic runs Minecraft 26.1 and newer natively on Wayland – "
+                           "through XWayland their mouse look breaks – and older versions through XWayland, "
+                           "where they have fewer window and cursor problems."), control_stretch=1))
+        native_row = ToggleRow(T("mc_native_libs", "Use system GLFW / SDL / OpenAL"),
                                T("mc_native_hint", "Replace Minecraft's bundled libraries with the system ones."),
                                bool(cfg.get("overrideNativeLibs")))
         card.add(native_row)
         glfw = QLineEdit(cfg.get("systemGlfwPath", "") or "")
         glfw.setPlaceholderText("/usr/lib/libglfw.so.3")
+        sdl = QLineEdit(cfg.get("systemSdlPath", "") or "")
+        sdl.setPlaceholderText("/usr/lib/libSDL3.so.0")
         openal = QLineEdit(cfg.get("systemOpenAlPath", "") or "")
         openal.setPlaceholderText("/usr/lib/libopenal.so.1")
 
         def native_changed(v):
-            inst.set("overrideNativeLibs", bool(v))
+            inst.set("overrideNativeLibs", bool(v) or None)
             inst.set("useSystemGlfw", bool(v and glfw.text().strip()) or None)
+            inst.set("useSystemSdl", bool(v and sdl.text().strip()) or None)
             inst.set("useSystemOpenAL", bool(v and openal.text().strip()) or None)
-            glfw.setEnabled(v)
-            openal.setEnabled(v)
+            for w in (glfw, sdl, openal):
+                w.setEnabled(bool(v))
         native_row.toggled.connect(native_changed)
         glfw.editingFinished.connect(lambda: (inst.set("systemGlfwPath", glfw.text().strip() or None),
                                               native_changed(native_row.isChecked())))
+        sdl.editingFinished.connect(lambda: (inst.set("systemSdlPath", sdl.text().strip() or None),
+                                             native_changed(native_row.isChecked())))
         openal.editingFinished.connect(lambda: (inst.set("systemOpenAlPath", openal.text().strip() or None),
                                                 native_changed(native_row.isChecked())))
-        glfw.setEnabled(native_row.isChecked())
-        openal.setEnabled(native_row.isChecked())
+        for w in (glfw, sdl, openal):
+            w.setEnabled(native_row.isChecked())
+        card.add(FormRow("SDL", sdl, control_stretch=1))
         card.add(FormRow("GLFW", glfw, control_stretch=1))
         card.add(FormRow("OpenAL", openal, control_stretch=1))
         gl = ToggleRow(T("mc_force_gl", "Override the reported OpenGL version"),

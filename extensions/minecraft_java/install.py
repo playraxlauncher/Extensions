@@ -143,15 +143,18 @@ def client_jar(merged: dict) -> Path:
 def ensure_client_jar(merged: dict, progress: net.Progress) -> Path:
     root = merged.get("_root") or merged["id"]
     root_jar = V.VERSIONS_DIR / root / f"{root}.jar"
-    client = (merged.get("downloads") or {}).get("client")
-    if client is None:
-        raise net.DownloadError(f"Minecraft {root} has no client download")
-    job = net.Job(client["url"], root_jar, client.get("sha1", ""), client.get("size", 0))
-    if not job.satisfied():
-        progress.stage(f"Minecraft {root}", 1)
-        net.download(job, progress.cancel)
+    if (merged.get("playraxBuild") or {}).get("kind") == "bta":
+        from . import bta
+        root_jar = bta.ensure_game_jar(merged, progress)
+    else:
+        client = (merged.get("downloads") or {}).get("client")
+        if client is None:
+            raise net.DownloadError(f"Minecraft {root} has no client download")
+        net.fetch(net.Job(client["url"], root_jar, client.get("sha1", ""), client.get("size", 0)), progress,
+                  f"Minecraft {merged.get('playraxGameVersion') or root}")
     target = client_jar(merged)
-    if target != root_jar and (not target.exists() or target.stat().st_size != root_jar.stat().st_size):
+    if target != root_jar and (not target.exists() or target.stat().st_size != root_jar.stat().st_size
+                               or target.stat().st_mtime < root_jar.stat().st_mtime):
         target.parent.mkdir(parents=True, exist_ok=True)
         try:
             target.unlink(missing_ok=True)
@@ -170,7 +173,12 @@ def asset_index(merged: dict) -> tuple[str, dict]:
     job = net.Job(info["url"], path, info.get("sha1", ""), info.get("size", 0))
     if not job.satisfied():
         net.download(job)
-    return info["id"], json.loads(path.read_text(encoding="utf-8"))
+    try:
+        return info["id"], json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        path.unlink(missing_ok=True)
+        net.download(job)
+        return info["id"], json.loads(path.read_text(encoding="utf-8"))
 
 
 def asset_jobs(index: dict) -> list[net.Job]:

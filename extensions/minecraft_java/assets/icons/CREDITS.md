@@ -8,7 +8,10 @@ remains the property of Mojang Studios.
 
 **Ornithe** (`ornithe.png`) and **Babric** (`babric.png`) are the project
 logos of [OrnitheMC](https://github.com/OrnitheMC) and
-[Babric](https://github.com/babric), used to identify those mod loaders.
+[Babric](https://github.com/babric), used to identify those mod loaders. **Better than Adventure!** (`bta.png`) is
+that project's own icon, from its
+[download repository](https://github.com/Better-than-Adventure/bta-download-repo),
+used to identify it.
 
 Playrax is not affiliated with Mojang, Microsoft, Prism Launcher, FabricMC,
-QuiltMC, MinecraftForge, NeoForged, OrnitheMC or Babric.
+QuiltMC, MinecraftForge, NeoForged, OrnitheMC, Babric or Better than Adventure!.

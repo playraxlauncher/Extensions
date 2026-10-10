@@ -9,18 +9,19 @@ import zipfile
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QSize, Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QPixmap
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QImageReader, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFileDialog, QHBoxLayout,
                                QHeaderView, QLineEdit, QListView, QListWidget, QListWidgetItem, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from playrax.api import run_async
+import functools
+
 from playrax.api.run import format_last_played, format_size
-from playrax.api import icons
+from playrax.api import icons, theme
 from playrax.api.ui import (IconButton, PlayraxDialog, SearchField, alert, ask_text, button, confirm, label,
                                 make_menu)
 
-from . import content as C, modrinth as MR, nbt
+from . import content as C, modrinth as MR, nbt, tasks
 from .instances import Instance
 from .ui_common import T, run_with_progress
 
@@ -120,6 +121,12 @@ class ContentPage(PageBase):
         bottom = QHBoxLayout()
         self.count = label("", "muted", size=8.5)
         bottom.addWidget(self.count, 1)
+        self.fix_btn = button(T("mc_fix_generation", "Get matching builds"), icon_name="refresh",
+                              on_click=self._fix_generation)
+        self.fix_btn.setToolTip(T("mc_fix_generation_tip", "Replace the mods built for the other Ornithe mappings "
+                                  "with builds of the same mods for this instance, from Modrinth"))
+        self.fix_btn.hide()
+        bottom.addWidget(self.fix_btn)
         bottom.addWidget(button(T("mc_enable", "Enable"), on_click=lambda: self._set_selected(True)))
         bottom.addWidget(button(T("mc_disable", "Disable"), on_click=lambda: self._set_selected(False)))
         bottom.addWidget(button(T("mc_remove", "Remove"), "danger", icon_name="trash", on_click=self._remove))
@@ -131,20 +138,17 @@ class ContentPage(PageBase):
         if self._loading:
             return
         self._loading = True
-        folder, kind = self.folder, self.kind
+        generation = self.inst.ornithe_generation if self.kind.key == "mod" and self.inst.loader[0] == "ornithe" else 0
+        tasks.run(self, _describe_all, self.folder, self.kind, generation, on_done=self._loaded,
+                  on_error=self._load_failed)
 
-        def load():
-            return [C.describe(folder, p) for p in C.list_files(folder, kind)]
+    def _loaded(self, items) -> None:
+        self._loading = False
+        self._populate(items)
 
-        def done(items):
-            self._loading = False
-            self._populate(items)
-
-        def failed(exc):
-            self._loading = False
-            self.count.setText(str(exc))
-
-        run_async(load, on_done=done, on_error=failed)
+    def _load_failed(self, exc) -> None:
+        self._loading = False
+        self.count.setText(str(exc))
 
     def _populate(self, items: list[C.ContentFile]) -> None:
         self.tree.blockSignals(True)
@@ -159,6 +163,15 @@ class ContentPage(PageBase):
             it.setIcon(0, QIcon(str(f.icon)) if f.icon else placeholder)
             tip = "\n".join(x for x in (f.name, f.authors and T("mc_by", "by {who}", who=f.authors),
                                         f.description) if x)
+            built = f.extra.get("wrong_generation")
+            if built:
+                warning = T("mc_wrong_generation", "Built for Ornithe mappings generation {built} – this instance "
+                            "uses generation {gen}, so it will not load. Get a build for generation {gen}, or "
+                            "switch the instance under Version.", built=built, gen=3 - built)
+                tip = f"{warning}\n\n{tip}"
+                it.setIcon(1, icons.icon("warning", 14))
+                for col in range(3):
+                    it.setForeground(col, QColor(theme.current().warning))
             it.setToolTip(0, tip)
             it.setToolTip(2, str(f.path))
             if not f.enabled:
@@ -169,7 +182,13 @@ class ContentPage(PageBase):
         self.tree.setSortingEnabled(True)
         self.tree.blockSignals(False)
         enabled = sum(1 for f in items if f.enabled)
-        self.count.setText(T("mc_count", "{n} installed · {e} enabled", n=len(items), e=enabled))
+        text = T("mc_count", "{n} installed · {e} enabled", n=len(items), e=enabled)
+        wrong = sum(1 for f in items if f.extra.get("wrong_generation") and f.enabled)
+        if wrong:
+            text += "  ·  " + T("mc_count_wrong_gen", "{n} built for the other Ornithe mappings – hover them",
+                                n=wrong)
+        self.fix_btn.setVisible(bool(wrong))
+        self.count.setText(text)
         self._filter()
 
     def _filter(self) -> None:
@@ -196,7 +215,10 @@ class ContentPage(PageBase):
     def _toggle(self, items: list[QTreeWidgetItem]) -> None:
         for it in items:
             p = Path(it.data(0, ROLE))
-            C.set_enabled(p, p.name.endswith(C.DISABLED))
+            try:
+                C.set_enabled(p, p.name.endswith(C.DISABLED))
+            except OSError as exc:
+                alert(self, T("mc_failed_title", "Something went wrong"), str(exc), kind="error")
         self.refresh()
 
     def _set_selected(self, enabled: bool) -> None:
@@ -267,13 +289,34 @@ class ContentPage(PageBase):
         self._copy_in([Path(u.toLocalFile()) for u in e.mimeData().urls() if u.isLocalFile()])
 
     def _browse(self) -> None:
+        if self.inst.is_bta and not self.inst.has_babric and self.kind.key == "mod":
+            alert(self, T("mc_bta_needs_babric", "Mods need BTA Babric"),
+                  T("mc_bta_needs_babric_text", "Better than Adventure! runs mods through BTA Babric. Turn it on "
+                    "under Version, then come back here."))
+            return
         from .ui_browser import ModrinthBrowser
-        ModrinthBrowser(self.ctl, self.inst, self.kind, self.window()).exec()
+        dlg = ModrinthBrowser(self.ctl, self.inst, self.kind, self.window())
+        dlg.exec()
+        dlg.deleteLater()
+        self.refresh()
+
+    def _fix_generation(self) -> None:
+        paths = [f.path for f in self._items.values() if f.extra.get("wrong_generation") and f.path.is_file()]
+        if not paths:
+            return
+        ok, result = run_with_progress(self.window(), T("mc_fixing_generation", "Finding matching builds…"),
+                                       functools.partial(_fix_generation_job, self.inst, paths))
+        if ok:
+            replaced, problems = result
+            text = T("mc_fixed_generation", "Replaced: {names}", names=", ".join(replaced) or "–")
+            if problems:
+                text += "\n\n" + "\n".join(problems)
+            alert(self, T("mc_fix_generation", "Get matching builds"), text)
         self.refresh()
 
     def _check_updates(self) -> None:
         ok, updates = run_with_progress(self.window(), T("mc_checking_updates", "Checking Modrinth for updates…"),
-                                        lambda progress: MR.check_updates(self.inst, self.kind))
+                                        functools.partial(_check_updates_job, self.inst, self.kind))
         if not ok:
             return
         if not updates:
@@ -298,23 +341,10 @@ class ContentPage(PageBase):
             return
         chosen = [lst.item(i).data(ROLE) for i in range(lst.count())
                   if lst.item(i).checkState() == Qt.CheckState.Checked]
-
-        def job(progress):
-            done = []
-            for path, ver in chosen:
-                old = Path(path)
-                was_disabled = old.name.endswith(C.DISABLED)
-                done += MR.install(self.inst, self.kind, ver, progress, with_dependencies=True)
-                if old.exists() and old.name != (MR.primary_file(ver) or {}).get("filename"):
-                    C.remove_index(self.folder, old.name)
-                    old.unlink(missing_ok=True)
-                if was_disabled:
-                    new = self.folder / (MR.primary_file(ver) or {}).get("filename", "")
-                    if new.exists():
-                        C.set_enabled(new, False)
-            return done
-
-        run_with_progress(self.window(), T("mc_updating", "Updating…"), job)
+        dlg.deleteLater()
+        if chosen:
+            run_with_progress(self.window(), T("mc_updating", "Updating…"),
+                              functools.partial(_update_job, self.inst, self.kind, chosen))
         self.refresh()
 
 
@@ -355,17 +385,9 @@ class WorldsPage(PageBase):
         self.refresh()
 
     def refresh(self) -> None:
-        saves = self.saves
-
-        def load():
-            out = []
-            if saves.is_dir():
-                for d in saves.iterdir():
-                    if d.is_dir() and (d / "level.dat").exists():
-                        out.append((d, nbt.world_info(d)))
-            return sorted(out, key=lambda x: -(x[1].get("last_played") or 0))
-
-        run_async(load, on_done=self._populate)
+        tasks.run(self, _list_worlds, self.saves, on_done=self._populate,
+                  on_error=lambda exc: alert(self, T("mc_failed_title", "Something went wrong"), str(exc),
+                                             kind="error"))
 
     def _populate(self, worlds) -> None:
         self.tree.clear()
@@ -450,6 +472,7 @@ class WorldsPage(PageBase):
                                               "World archives (*.zip);;All files (*)")
         if not file:
             return
+        saves = self.saves
 
         def job(progress):
             with zipfile.ZipFile(file) as zf:
@@ -458,7 +481,7 @@ class WorldsPage(PageBase):
                 if level is None:
                     raise ValueError(T("mc_not_a_world", "This archive has no level.dat – it isn't a world."))
                 prefix = level[: -len("level.dat")]
-                target = self.saves / (Path(prefix.rstrip("/")).name or Path(file).stem)
+                target = saves / (Path(prefix.rstrip("/")).name or Path(file).stem)
                 n = 2
                 base = target
                 while target.exists():
@@ -503,9 +526,8 @@ class ServersPage(PageBase):
         row = QHBoxLayout()
         row.addWidget(button(T("mc_add", "Add…"), icon_name="plus", on_click=self._add))
         row.addWidget(button(T("mc_edit", "Edit…"), icon_name="pencil", on_click=self._edit))
-        row.addWidget(button(T("mc_move_up", "Move up"), icon_name="chevron_up", on_click=lambda: self._move(-1)))
-        row.addWidget(button(T("mc_move_down", "Move down"), icon_name="chevron_down",
-                             on_click=lambda: self._move(1)))
+        row.addWidget(button(T("mc_move_up", "Move up"), on_click=lambda: self._move(-1)))
+        row.addWidget(button(T("mc_move_down", "Move down"), on_click=lambda: self._move(1)))
         row.addStretch()
         row.addWidget(button(T("mc_remove", "Remove"), "danger", icon_name="trash", on_click=self._remove))
         self.lay.addLayout(row)
@@ -637,7 +659,7 @@ class ScreenshotsPage(PageBase):
             self.count.setText(T("mc_shots_count", "{n} screenshots", n=total) if total else
                                T("mc_no_shots", "No screenshots yet – press F2 in-game."))
 
-        run_async(load, on_done=done)
+        tasks.run(self, load, on_done=done)
 
     def _copy(self) -> None:
         it = self.list.currentItem()
@@ -653,3 +675,47 @@ class ScreenshotsPage(PageBase):
                 _trash(Path(it.data(ROLE)))
             self.refresh()
 
+
+
+# ── worker-side jobs (no widgets in here) ────────────────────────────────────
+def _describe_all(folder: Path, kind: C.Kind, generation: int = 0) -> list[C.ContentFile]:
+    out = []
+    for p in C.list_files(folder, kind):
+        item = C.describe(folder, p)
+        if generation and p.is_file():
+            built = C.mapping_generation(p)
+            if built and built != generation:
+                item.extra["wrong_generation"] = built
+        out.append(item)
+    return out
+
+
+def _list_worlds(saves: Path) -> list:
+    out = []
+    if saves.is_dir():
+        for d in saves.iterdir():
+            if d.is_dir() and (d / "level.dat").exists():
+                try:
+                    out.append((d, nbt.world_info(d)))
+                except Exception:
+                    out.append((d, {"name": d.name}))
+    return sorted(out, key=lambda x: -(x[1].get("last_played") or 0))
+
+
+def _fix_generation_job(inst: Instance, paths: list, progress):
+    the_plan = MR.matching_generation(inst, paths, progress)
+    titles = MR.execute(inst, the_plan, progress) if the_plan.items else []
+    return titles, the_plan.problems
+
+
+def _check_updates_job(inst: Instance, kind: C.Kind, progress) -> list:
+    progress.stage("Asking Modrinth")
+    return MR.check_updates(inst, kind)
+
+
+def _update_job(inst: Instance, kind: C.Kind, chosen: list, progress) -> list[str]:
+    requests = []
+    for path, ver in chosen:
+        requests.append((kind, {"id": ver.get("project_id", ""), "title": Path(path).name}, ver))
+    the_plan = MR.plan(inst, requests, progress)
+    return MR.execute(inst, the_plan, progress)

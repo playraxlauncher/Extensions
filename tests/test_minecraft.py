@@ -121,3 +121,432 @@ def test_world_rename_keeps_other_data(tmp_path):
     NBT.rename_world(world, "New")
     info = NBT.world_info(world)
     assert info["name"] == "New" and info["seed"] == 42 and info["mode"] == "Creative"
+
+
+# ── 3.2: stability, loaders, layout, queue, logs ─────────────────────────────
+TASKS = __import__("playrax_ext_minecraft_java.tasks", fromlist=["x"])
+NET = __import__("playrax_ext_minecraft_java.net", fromlist=["x"])
+MR = __import__("playrax_ext_minecraft_java.modrinth", fromlist=["x"])
+C = __import__("playrax_ext_minecraft_java.content", fromlist=["x"])
+CRASH = __import__("playrax_ext_minecraft_java.crash", fromlist=["x"])
+LOGS = __import__("playrax_ext_minecraft_java.ui_logs", fromlist=["x"])
+BTA = __import__("playrax_ext_minecraft_java.bta", fromlist=["x"])
+
+
+def _pump(qapp, until, seconds=10.0):
+    import time
+    end = time.time() + seconds
+    while time.time() < end and not until():
+        qapp.processEvents()
+        time.sleep(0.005)
+    return until()
+
+
+def test_background_jobs_never_free_widgets_off_the_gui_thread(qapp):
+    """The crash: a dialog closed while its job ran, and the worker freed it."""
+    import threading
+    import time
+
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtWidgets import QWidget
+
+    destroyed_on: list[str] = []
+    calls: list[int] = []
+
+    class Owner(QWidget):
+        def __del__(self):
+            destroyed_on.append(threading.current_thread().name)
+
+    for i in range(30):
+        owner = Owner()
+
+        def job(w=owner, n=i):                   # holds the widget, as the old code's lambdas did
+            time.sleep(0.005)
+            return n
+
+        TASKS.run(owner, job, on_done=lambda r, w=owner: calls.append(r))
+        del owner, job                           # the dialog is gone; only the job holds it
+    assert _pump(qapp, lambda: len(destroyed_on) >= 30)
+    assert set(destroyed_on) == {threading.main_thread().name}
+    assert sorted(calls) == list(range(30))
+
+    # An owner Qt has already destroyed gets no answer at all.
+    late: list[int] = []
+    owner = QWidget()
+    TASKS.run(owner, time.sleep, 0.05, on_done=late.append)
+    owner.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    _pump(qapp, lambda: False, 0.3)
+    assert late == []
+
+
+def test_background_job_progress_and_cancel(qapp):
+    from PySide6.QtWidgets import QWidget
+    owner = QWidget()
+    seen, errors = [], []
+
+    def job(progress):
+        progress.stage("Counting", 1000)
+        for _ in range(1000):
+            progress.check()
+            progress.step()
+            import time
+            time.sleep(0.001)
+        return "finished"
+
+    token = TASKS.run(owner, job, progress=True, heavy=True, on_progress=seen.append, on_error=errors.append)
+    assert _pump(qapp, lambda: len(seen) > 2)
+    TASKS.cancel(token)
+    assert _pump(qapp, lambda: bool(errors))
+    assert isinstance(errors[0], NET.Cancelled)
+    text, done, total, _b, _bt = seen[-1]
+    assert text == "Counting" and total == 1000 and 0 < done < 1000
+
+
+def test_progress_describes_exact_numbers():
+    assert NET.describe(("Libraries", 12, 40, 3 * 1024 * 1024, 10 * 1024 * 1024)) == \
+        "Libraries  ·  12 / 40  ·  3.0 MB / 10.0 MB"
+    assert NET.describe(("Sodium", 0, 1, 512, 2048)) == "Sodium  ·  512 B / 2.0 KB"
+
+
+def test_sdl_versions_run_natively_on_wayland():
+    env = {"WAYLAND_DISPLAY": "wayland-1", "DISPLAY": ":1"}
+    # 26.x draws with SDL 3, whose mouse look breaks through XWayland.
+    assert L.display_env("auto", True, env) == {"SDL_VIDEO_DRIVER": "wayland"}
+    # GLFW-era versions still go through XWayland unless told otherwise.
+    assert L.display_env("auto", False, env) == {"WAYLAND_DISPLAY": None}
+    assert L.display_env("wayland", False, env) == {}
+    assert L.display_env("x11", True, env) == {"WAYLAND_DISPLAY": None, "SDL_VIDEO_DRIVER": "x11"}
+    assert L.display_env("auto", True, {"DISPLAY": ":0"}) == {"SDL_VIDEO_DRIVER": "x11"}
+    assert L.uses_sdl({"libraries": [{"name": "org.lwjgl:lwjgl-sdl:3.4.3"}]})
+    assert not L.uses_sdl({"libraries": [{"name": "org.lwjgl:lwjgl-glfw:3.3.3"}]})
+
+
+def test_old_xwayland_switch_migrates():
+    folder = V.INSTANCES_DIR / "wl"
+    folder.mkdir(parents=True)
+    (folder / "instance.json").write_text(json.dumps({"version": "26.3", "waylandX11Compat": False}))
+    inst = IM.Instance(folder)
+    assert inst.config.get("displayServer") == "wayland" and "waylandX11Compat" not in inst.config
+    assert L.display_mode(inst, {"displayServer": "auto"}) == "wayland"
+
+
+def test_babric_launches_without_launchwrapper_and_duplicate_arguments():
+    _write_version("b9.9.9", {
+        "id": "b9.9.9", "mainClass": "net.minecraft.launchwrapper.Launch",
+        "minecraftArguments": "${auth_player_name} ${auth_session} --gameDir ${game_directory}",
+        "libraries": [{"name": "net.minecraft:launchwrapper:1.5"}, {"name": "org.ow2.asm:asm-all:4.1"},
+                      {"name": "net.java.jinput:jinput:2.0.5"}]})
+    _write_version("babric-loader-0.19.5-b9.9.9", {
+        "id": "babric-loader-0.19.5-b9.9.9", "inheritsFrom": "b9.9.9",
+        "mainClass": "net.fabricmc.loader.impl.launch.knot.KnotClient",
+        "arguments": {"game": ["${auth_player_name}", "${auth_session}", "--gameDir", "${game_directory}"],
+                      "jvm": ["-cp", "${classpath}"]},
+        "libraries": [{"name": "org.ow2.asm:asm:9.10.1"}, {"name": "net.fabricmc:fabric-loader:0.19.5"}]})
+    merged = V.resolve("babric-loader-0.19.5-b9.9.9")
+    names = [lib["name"] for lib in merged["libraries"]]
+    assert "org.ow2.asm:asm-all:4.1" not in names and "net.minecraft:launchwrapper:1.5" not in names
+    assert "net.java.jinput:jinput:2.0.5" in names
+    game = L.game_arguments(merged, {"has_custom_resolution": False})
+    assert game.count("${auth_player_name}") == 1 and game.count("--gameDir") == 1
+    # Legacy Forge: only the string, which the child replaced.
+    assert L.game_arguments({"minecraftArguments": "--a ${x}"}, {}) == ["--a", "${x}"]
+
+
+def test_declared_loader_beats_the_name():
+    _write_version("ornithe-loader-0.19.5-1.12.9", {
+        "id": "ornithe-loader-0.19.5-1.12.9", "inheritsFrom": "1.12.9-ornithe-gen2",
+        "playraxLoader": {"loader": "ornithe", "version": "0.19.5"}, "libraries": []})
+    _write_version("1.12.9-ornithe-gen2", {"id": "1.12.9-ornithe-gen2", "playraxGameVersion": "1.12.9",
+                                           "libraries": []})
+    assert V.loader_of("ornithe-loader-0.19.5-1.12.9") == ("ornithe", "0.19.5")
+    assert V.base_version("ornithe-loader-0.19.5-1.12.9") == "1.12.9"
+
+
+def _fake_version(pid, vid, deps=(), filename=None, size=10):
+    return {"id": vid, "project_id": pid, "version_number": "1.0", "version_type": "release",
+            "date_published": "2026-01-01T00:00:00Z", "dependencies": list(deps), "loaders": ["fabric"],
+            "files": [{"primary": True, "filename": filename or f"{pid}.jar", "url": f"https://x/{pid}.jar",
+                       "size": size, "hashes": {"sha1": ""}}]}
+
+
+def test_install_plan_resolves_dependencies(monkeypatch):
+    folder = V.INSTANCES_DIR / "planned"
+    (folder / "mods").mkdir(parents=True)
+    (folder / "instance.json").write_text(json.dumps({"version": "26.3"}))
+    inst = IM.Instance(folder)
+    inst.config["_mc"], inst.config["_mc_for"] = "26.3", "26.3"
+    # "lib" is already installed; "api" is needed by both picks; "bad" conflicts with "lib".
+    (folder / "mods" / "lib.jar").write_bytes(b"x")
+    C.write_index(folder / "mods", "lib.jar", name="Lib", version="1", project_id="lib", version_id="lib1")
+    versions = {
+        "a": _fake_version("a", "a1", [{"project_id": "api", "dependency_type": "required"},
+                                       {"project_id": "lib", "dependency_type": "required"}]),
+        "b": _fake_version("b", "b1", [{"version_id": "api7", "dependency_type": "required"}]),
+        "api": _fake_version("api", "api7", [{"project_id": "deep", "dependency_type": "required"}]),
+        "deep": _fake_version("deep", "deep1"),
+        "bad": _fake_version("bad", "bad1", [{"project_id": "lib", "dependency_type": "incompatible"}]),
+    }
+    monkeypatch.setattr(MR, "project_versions", lambda pid, **kw: [versions[pid]] if pid in versions else [])
+    monkeypatch.setattr(MR, "versions_by_id",
+                        lambda ids: {v["id"]: v for v in versions.values() if v["id"] in ids})
+    monkeypatch.setattr(MR, "projects", lambda ids: {i: {"id": i, "title": i.upper(), "project_type": "mod"}
+                                                     for i in ids})
+    kind = C.KINDS["mod"]
+    plan = MR.plan(inst, [(kind, {"id": "a", "title": "A"}, None), (kind, {"id": "b", "title": "B"}, None),
+                          (kind, {"id": "bad", "title": "Bad"}, None)])
+    ids = [i.project_id for i in plan.items]
+    assert ids.count("api") == 1 and "deep" in ids and "lib" not in ids
+    assert {i.project_id for i in plan.picked()} == {"a", "b", "bad"}
+    assert next(i for i in plan.items if i.project_id == "api").reason == "A"
+    assert plan.already == ["LIB"]
+    assert any("Bad" in p and "LIB" in p for p in plan.problems)
+    assert plan.total_bytes == 10 * len(plan.items)
+
+
+def test_crash_reports_name_the_mod(tmp_path):
+    reports = tmp_path / "crash-reports"
+    reports.mkdir()
+    (reports / "crash-2026-10-10_14.42.42-client.txt").write_text(
+        "---- Minecraft Crash Report ----\nDescription: Initializing game\n\n"
+        "Caused by: org.spongepowered.asm.mixin.throwables.MixinApplyError: Mixin "
+        "[sodium-neoforge.mixins.json:platform.neoforge.LevelExtractorMixin from mod sodium] from phase "
+        "[DEFAULT] in config [sodium-neoforge.mixins.json] FAILED during APPLY\n")
+    found = CRASH.diagnose(tmp_path, 0)
+    assert found is not None and "sodium" in found.title
+    assert CRASH.diagnose(tmp_path, 4_000_000_000) is None       # older than the session
+
+
+def test_log_levels():
+    assert LOGS.line_level("[14:42:42] [Render thread/FATAL] (NeoForgeMod) Preparing crash report") == "ERROR"
+    assert LOGS.line_level("[10Oct2026 14:40:05.992] [main/WARN] [mixin/]: Reference map") == "WARN"
+    assert LOGS.line_level("[14:18:33] [Render thread/INFO] (SdlDebug) SDL") == "INFO"
+    assert LOGS.line_level("\tat net.minecraft.client.Minecraft.run(Minecraft.java:1)") == "ERROR"
+    assert LOGS.line_level("plain") == ""
+
+
+def test_bta_version_order():
+    assert BTA.version_tuple("v8.0.1") > BTA.version_tuple("v7.3_04") > BTA.version_tuple("v7.3")
+    assert BTA.is_legacy("release", "v1.7.7.0_02") and not BTA.is_legacy("release", "v7.1")
+    assert not BTA.is_legacy("nightly", "2024-04-05")
+
+
+class _FakeApi:
+    """Just enough of ``api`` for the controller's bookkeeping."""
+
+    def __init__(self):
+        self.store: dict = {}
+        self.updated: list = []
+        outer = self
+
+        class _Games:
+            def find(self, key):
+                return "main-game"
+
+            def updated(self, game):
+                outer.updated.append(game)
+
+        class _Ui:
+            def notice(self, *a, **k):
+                pass
+
+            def withdraw(self, *a, **k):
+                pass
+
+        self.games, self.ui = _Games(), _Ui()
+
+    def load_json(self, name, default=None):
+        return json.loads(json.dumps(self.store.get(name, default)))
+
+    def save_json(self, name, data):
+        self.store[name] = json.loads(json.dumps(data))
+
+    def refresh_library(self):
+        pass
+
+
+def test_sections_and_manual_order(qapp):
+    for name in ("Alpha", "Beta", "Gamma", "Delta"):
+        IM.create(name, "1.0")
+    ctl = mc.Controller(_FakeApi())
+    first = ctl.layout()
+    assert [s["id"] for s in first] == ["default"]
+    ids = [i for i in first[0]["items"] if i in ("Alpha", "Beta", "Gamma", "Delta")]
+    assert ids == ["Alpha", "Beta", "Gamma", "Delta"]           # newest last, not by last played
+
+    old = ctl.add_section("Old versions")
+    ctl.move_instance("Gamma", old, 0)
+    ctl.move_instance("Alpha", old, 0)
+    ctl.move_instance("Delta", "default", 0)
+    lay = {s["id"]: s for s in ctl.layout()}
+    assert lay[old]["items"] == ["Alpha", "Gamma"]
+    assert [i for i in lay["default"]["items"] if i in ids] == ["Delta", "Beta"]
+
+    # Moving within a section accounts for the gap it leaves.
+    ctl.move_instance("Alpha", old, 2)
+    assert {s["id"]: s for s in ctl.layout()}[old]["items"] == ["Gamma", "Alpha"]
+
+    # A section can be moved, collapsed, renamed and removed; its instances survive.
+    ctl.move_section(old, 0)
+    assert ctl.layout()[0]["id"] == old
+    ctl.set_collapsed(old, True)
+    ctl.rename_section(old, "Retro")
+    s = ctl.layout()[0]
+    assert s["collapsed"] and s["name"] == "Retro"
+    ctl.delete_section(old)
+    assert [s["id"] for s in ctl.layout()] == ["default"]
+    assert {"Alpha", "Gamma"} <= set(ctl.layout()[0]["items"])
+
+    # The order survives a restart, and selecting refreshes the status line at once.
+    again = mc.Controller(ctl.api)
+    assert again.layout()[0]["items"] == ctl.layout()[0]["items"]
+    again.select(IM.get("Beta"))
+    assert ctl.api.updated == ["main-game"]
+
+
+def _mrpack(path, version_id, files: dict, overrides: dict):
+    import hashlib
+    import zipfile
+    index = {"formatVersion": 1, "game": "minecraft", "versionId": version_id, "name": "Pack",
+             "dependencies": {"minecraft": "1.0"},
+             "files": [{"path": rel, "hashes": {"sha1": hashlib.sha1(data).hexdigest()},
+                        "downloads": [f"https://cdn/{rel}"], "fileSize": len(data)} for rel, data in files.items()]}
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("modrinth.index.json", json.dumps(index))
+        for rel, data in overrides.items():
+            zf.writestr(f"overrides/{rel}", data)
+    return {f"https://cdn/{rel}": data for rel, data in files.items()}
+
+
+def test_modpack_update_keeps_what_the_player_did(tmp_path, monkeypatch):
+    PK = __import__("playrax_ext_minecraft_java.modpacks", fromlist=["x"])
+    # Through the module's own references: another test may have reloaded the extension.
+    NET, MR, IM, C = PK.net, PK.MR, PK.IM, PK.C
+    blobs: dict = {}
+
+    def fake_download_many(jobs, progress, text, **kw):
+        for job in jobs:
+            job.dest.parent.mkdir(parents=True, exist_ok=True)
+            job.dest.write_bytes(blobs[job.url])
+    monkeypatch.setattr(NET, "download_many", fake_download_many)
+
+    v1 = tmp_path / "v1.mrpack"
+    blobs.update(_mrpack(v1, "1", {"mods/a.jar": b"a1", "mods/gone.jar": b"g", "mods/off.jar": b"o"},
+                         {"config/a.cfg": b"pack-1", "config/b.cfg": b"pack-1"}))
+    inst = IM.create("packed", "1.0")
+    record = MR.install_mrpack_files(v1, inst, NET.Progress())
+    PK._remember(inst, MR.read_mrpack(v1), record, {"project_id": "p", "version_id": "v1"})
+    mods = inst.game_dir / "mods"
+    (mods / "mine.jar").write_bytes(b"player's own")                 # added by the player
+    C.set_enabled(mods / "off.jar", False)                            # disabled by the player
+    (inst.game_dir / "config" / "b.cfg").write_bytes(b"player edit")  # changed by the player
+
+    v2 = tmp_path / "v2.mrpack"
+    blobs.update(_mrpack(v2, "2", {"mods/a.jar": b"a2", "mods/off.jar": b"o", "mods/new.jar": b"n"},
+                         {"config/a.cfg": b"pack-2", "config/b.cfg": b"pack-2"}))
+    monkeypatch.setattr(NET, "get_json", lambda url, **kw: {"id": "v2", "version_number": "2",
+                                                            "date_published": "2026-10-01T00:00:00Z"})
+    monkeypatch.setattr(PK, "_download_pack", lambda version, progress: v2)
+    monkeypatch.setattr(PK.I, "install_version", lambda *a, **k: None)
+    inst.config["_mc"], inst.config["_mc_for"] = "1.0", "1.0"
+    monkeypatch.setattr(PK.MR, "mrpack_loader", lambda index: ("1.0", "none", ""))
+    monkeypatch.setattr(IM.Instance, "mc_version", property(lambda self: "1.0"))
+    assert PK.update(NET.Progress(), inst.id, "v2", {}) == "2"
+
+    assert (mods / "a.jar").read_bytes() == b"a2"
+    assert not (mods / "gone.jar").exists()                           # dropped by the pack
+    assert (mods / "new.jar").exists()
+    assert (mods / "mine.jar").read_bytes() == b"player's own"
+    assert (mods / "off.jar.disabled").exists() and not (mods / "off.jar").exists()
+    assert (inst.game_dir / "config" / "a.cfg").read_bytes() == b"pack-2"
+    assert (inst.game_dir / "config" / "b.cfg").read_bytes() == b"player edit"
+    assert IM.get(inst.id).modpack["version_id"] == "v2"
+
+
+def test_log_viewer_search_and_filters(qapp):
+    inst = IM.create("logged", "1.0")
+    logs = inst.game_dir / "logs"
+    logs.mkdir(parents=True)
+    (logs / "latest.log").write_text("\n".join([
+        "[10:00:00] [main/INFO]: Loading Sodium 0.9",
+        "[10:00:01] [main/WARN]: sodium config is old",
+        "[10:00:02] [main/ERROR]: Something broke",
+        "java.lang.IllegalStateException: boom",
+        "\tat net.minecraft.Foo.bar(Foo.java:1)",
+        "[10:00:03] [main/INFO]: Done",
+    ]))
+    page = LOGS.LogsPage(inst)
+    assert _pump(qapp, lambda: page.text.blockCount() >= 6)
+    page.search.setText("sodium")
+    page._search_changed()
+    assert page.match_label.text().endswith("2")            # "1 of 2" after jumping to the first
+    page.case.setChecked(True)
+    assert "1" in page.match_label.text()                   # only "sodium", not "Sodium"
+    page.case.setChecked(False)
+    page.only.setChecked(True)
+    assert page.text.toPlainText().splitlines() == ["[10:00:00] [main/INFO]: Loading Sodium 0.9",
+                                                    "[10:00:01] [main/WARN]: sodium config is old"]
+    assert page.text.original_numbers == [1, 2]
+    page.only.setChecked(False)
+    page.search.setText("")
+    page._search_changed()
+    page.level_boxes["INFO"].setChecked(False)
+    shown = page.text.toPlainText().splitlines()
+    assert "[10:00:03] [main/INFO]: Done" not in shown and "\tat net.minecraft.Foo.bar(Foo.java:1)" in shown
+    page.regex.setChecked(True)
+    page.search.setText(r"Some\w+ broke")
+    page._search_changed()
+    assert page.match_label.text().endswith("1")
+    page.deleteLater()
+
+
+def _jar(path, names: list[str]):
+    import zipfile
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("x/Mixin.class", ("\x00".join(names)).encode())
+        zf.writestr("fabric.mod.json", "{}")
+    return path
+
+
+def test_ornithe_generation_is_read_from_the_jar(tmp_path):
+    gen1 = _jar(tmp_path / "old.jar", ["net/minecraft/unmapped/C_0199874", "m_3472163"])
+    gen2 = _jar(tmp_path / "new.jar", ["net/minecraft/unmapped/C_62513004", "m_62513004"])
+    plain = _jar(tmp_path / "plain.jar", ["com/example/Thing"])
+    assert C.mapping_generation(gen1) == 1 and C.mapping_generation(gen2) == 2
+    assert C.mapping_generation(plain) is None
+    nested = tmp_path / "nested.jar"
+    import zipfile
+    with zipfile.ZipFile(nested, "w") as zf:
+        zf.write(gen2, "META-INF/jars/inner.jar")
+    assert C.mapping_generation(nested) == 2
+
+
+def test_ornithe_match_finds_the_newest_build_of_the_wanted_generation(tmp_path, monkeypatch):
+    MRx = __import__("playrax_ext_minecraft_java.modrinth", fromlist=["x"])
+    downloads: list[str] = []
+    # Newest first: five generation-2 builds, then generation-1 ones.
+    gens = [2, 2, 2, 2, 2, 1, 1, 1]
+    versions = [{"id": f"v{i}", "date_published": f"2026-01-{30 - i:02d}T00:00:00Z",
+                 "files": [{"primary": True, "filename": f"m{i}.jar", "url": f"u{i}", "size": 0, "hashes": {}}]}
+                for i in range(len(gens))]
+
+    def fake_download(job, cancel=None, retries=3, on_bytes=None):
+        i = int(job.url[1:])
+        downloads.append(job.url)
+        names = ["net/minecraft/unmapped/C_0199874"] if gens[i] == 1 else ["net/minecraft/unmapped/C_62513004"]
+        job.dest.parent.mkdir(parents=True, exist_ok=True)
+        _jar(job.dest, names)
+
+    monkeypatch.setattr(MRx.net, "download", fake_download)
+
+    class Inst:
+        game_dir = tmp_path / "inst"
+        ornithe_generation = 1
+
+    assert MRx._ornithe_match(Inst, versions, None)["id"] == "v5"
+    assert len(downloads) <= 5                       # halving, not every build
+    Inst.ornithe_generation = 2
+    assert MRx._ornithe_match(Inst, versions, None)["id"] == "v0"
+    gens[:] = [1] * len(gens)
+    Inst.game_dir = tmp_path / "again"
+    assert MRx._ornithe_match(Inst, versions, None) is None

@@ -91,7 +91,9 @@ class Job:
         return True
 
 
-def download(job: Job, cancel: threading.Event | None = None, retries: int = 3) -> None:
+def download(job: Job, cancel: threading.Event | None = None, retries: int = 3,
+             on_bytes: Callable[[int], None] | None = None) -> None:
+    """Fetch one file, verified. ``on_bytes(n)`` hears about every chunk as it lands."""
     if not job.url:
         raise DownloadError(f"no download URL for {job.dest.name}")
     job.dest.parent.mkdir(parents=True, exist_ok=True)
@@ -100,6 +102,7 @@ def download(job: Job, cancel: threading.Event | None = None, retries: int = 3) 
     for attempt in range(retries):
         if cancel is not None and cancel.is_set():
             raise Cancelled()
+        received = 0
         try:
             h = hashlib.sha1()
             with session().get(job.url, stream=True, timeout=(15, 60)) as r:
@@ -110,6 +113,9 @@ def download(job: Job, cancel: threading.Event | None = None, retries: int = 3) 
                             raise Cancelled()
                         fh.write(chunk)
                         h.update(chunk)
+                        received += len(chunk)
+                        if on_bytes is not None:
+                            on_bytes(len(chunk))
             if job.sha1 and h.hexdigest() != job.sha1.lower():
                 raise DownloadError(f"checksum mismatch for {job.dest.name}")
             if job.executable:
@@ -122,14 +128,20 @@ def download(job: Job, cancel: threading.Event | None = None, retries: int = 3) 
         except (requests.RequestException, OSError, DownloadError) as exc:
             last = exc
             tmp.unlink(missing_ok=True)
+            if on_bytes is not None and received:
+                on_bytes(-received)          # the retry starts again from nothing
             time.sleep(0.8 * (attempt + 1))
     raise DownloadError(f"{job.url}: {last}")
 
 
 class Progress:
-    """Throttled ``callback(text, done, total)`` shared by worker threads."""
+    """Throttled progress shared by worker threads: a stage, files and bytes.
 
-    def __init__(self, callback: Callable[[str, int, int], None] | None = None,
+    The callback is handed a snapshot ``(text, done, total, bytes_done,
+    bytes_total)``; ``total``/``bytes_total`` of 0 mean "not known".
+    """
+
+    def __init__(self, callback: Callable[[tuple], None] | None = None,
                  cancel: threading.Event | None = None):
         self._cb = callback
         self.cancel = cancel or threading.Event()
@@ -138,33 +150,83 @@ class Progress:
         self.text = ""
         self.done = 0
         self.total = 0
+        self.bytes_done = 0
+        self.bytes_total = 0
+
+    def set_callback(self, callback: Callable[[tuple], None] | None) -> None:
+        self._cb = callback
 
     def check(self) -> None:
         if self.cancel.is_set():
             raise Cancelled()
 
-    def stage(self, text: str, total: int = 0) -> None:
+    def stage(self, text: str, total: int = 0, bytes_total: int = 0) -> None:
         self.check()
         with self._lock:
             self.text, self.done, self.total = text, 0, total
+            self.bytes_done, self.bytes_total = 0, bytes_total
         self._emit(force=True)
 
     def step(self, n: int = 1) -> None:
         with self._lock:
             self.done += n
+        self._emit(force=self.done >= self.total > 0)
+
+    def add_bytes(self, n: int) -> None:
+        with self._lock:
+            self.bytes_done = max(0, self.bytes_done + n)
         self._emit()
+
+    def set_text(self, text: str) -> None:
+        with self._lock:
+            self.text = text
+        self._emit(force=True)
+
+    def snapshot(self) -> tuple:
+        with self._lock:
+            return self.text, self.done, self.total, self.bytes_done, self.bytes_total
 
     def _emit(self, force: bool = False) -> None:
         if self._cb is None:
             return
         now = time.monotonic()
-        if not force and now - self._last < 0.1 and self.done < self.total:
+        if not force and now - self._last < 0.08:
             return
         self._last = now
         try:
-            self._cb(self.text, self.done, self.total)
+            self._cb(self.snapshot())
         except Exception:
             pass
+
+
+def describe(snapshot: tuple) -> str:
+    """``Libraries 12 / 40 · 3.4 MB / 10.2 MB`` – exact numbers for a snapshot."""
+    text, done, total, bdone, btotal = snapshot
+    parts = [text] if text else []
+    if total > 1 or (total == 1 and btotal == 0):
+        parts.append(f"{done} / {total}")
+    if btotal > 0:
+        parts.append(f"{format_bytes(bdone)} / {format_bytes(btotal)}")
+    elif bdone > 0:
+        parts.append(format_bytes(bdone))
+    return "  ·  ".join(parts)
+
+
+def format_bytes(n: float) -> str:
+    for unit in ("B", "KB", "MB", "GB"):
+        if abs(n) < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+    return f"{n:.1f} GB"
+
+
+def fetch(job: Job, progress: Progress, text: str, *, verify: bool = False) -> None:
+    """One file with exact progress, unless it is already there."""
+    if job.satisfied(verify):
+        return
+    progress.stage(text, 1, job.size)
+    download(job, progress.cancel, 3, progress.add_bytes)
+    progress.step()
 
 
 def download_many(jobs: list[Job], progress: Progress, text: str, *, workers: int = 8,
@@ -180,10 +242,11 @@ def download_many(jobs: list[Job], progress: Progress, text: str, *, workers: in
             todo.append(job)
     if not todo:
         return
-    progress.stage(text, len(todo))
+    sizes_known = all(job.size for job in todo)
+    progress.stage(text, len(todo), sum(job.size for job in todo) if sizes_known else 0)
     failures: list[str] = []
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        futures = {pool.submit(download, job, progress.cancel): job for job in todo}
+        futures = {pool.submit(download, job, progress.cancel, 3, progress.add_bytes): job for job in todo}
         for fut in as_completed(futures):
             try:
                 fut.result()

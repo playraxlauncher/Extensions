@@ -1,11 +1,21 @@
-"""Modrinth API: search, install with dependencies, update checks and ``.mrpack`` import."""
+"""Modrinth: search, dependency-aware install plans, update checks and modpack files.
+
+Installing goes in two steps. :func:`plan` turns what somebody picked into
+the complete list of files – the versions they chose, every required
+dependency (and the dependencies of those), with what is already installed
+left out and anything that conflicts called out. :func:`execute` then
+downloads the lot in parallel with exact progress, and only touches the
+instance once every file has arrived intact.
+"""
 
 from __future__ import annotations
 
 import json
 import logging
 import shutil
+import time
 import zipfile
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
 from . import content as C, net
@@ -16,53 +26,115 @@ log = logging.getLogger("playrax.ext.minecraft_java")
 API = "https://api.modrinth.com/v2"
 SORTS = (("relevance", "Relevance"), ("downloads", "Downloads"), ("follows", "Followers"),
          ("newest", "Newest"), ("updated", "Recently updated"))
+ENVIRONMENTS = (("", "Any side"), ("client", "Client side"), ("server", "Server side"))
+
+# Loaders shown in the browser's loader filter, per kind of content.
+MOD_LOADERS = ("fabric", "quilt", "forge", "neoforge", "ornithe", "babric", "bta-babric", "legacy-fabric",
+               "liteloader", "modloader", "rift")
+PACK_LOADERS = {"shader": ("iris", "optifine", "canvas", "vanilla"), "resourcepack": ()}
+LOADER_LABELS = {"bta-babric": "BTA Babric", "legacy-fabric": "Legacy Fabric", "neoforge": "NeoForge",
+                 "liteloader": "LiteLoader", "modloader": "Risugami's ModLoader", "iris": "Iris",
+                 "optifine": "OptiFine", "vanilla": "Vanilla shaders"}
+
+
+def loader_label(tag: str) -> str:
+    return LOADER_LABELS.get(tag, tag.replace("-", " ").title())
 
 
 def modrinth_loaders(loader: str) -> list[str]:
     """Loader tags to accept for an instance loader (Quilt also runs Fabric mods)."""
-    return {"quilt": ["quilt", "fabric"], "none": []}.get(loader, [loader])
+    return {"quilt": ["quilt", "fabric"], "none": [], "bta": ["bta-babric"]}.get(loader, [loader])
 
 
-def search(query: str, kind: C.Kind, *, mc: str = "", loader: str = "", category: str = "",
-           sort: str = "relevance", offset: int = 0, limit: int = 30) -> dict:
-    facets = [[f"project_type:{kind.key}"]]
-    if mc:
-        facets.append([f"versions:{mc}"])
-    if kind.uses_loader and loader and loader != "none":
-        facets.append([f"categories:{l}" for l in modrinth_loaders(loader)])
-    if category:
-        facets.append([f"categories:{category}"])
+# ── lookups ──────────────────────────────────────────────────────────────────
+def search(query: str, kind: C.Kind | str, *, mc: str | list[str] = "", loader: str = "",
+           loaders: list[str] | None = None, categories: list[str] | None = None, category: str = "",
+           environment: str = "", sort: str = "relevance", offset: int = 0, limit: int = 30,
+           open_source: bool = False) -> dict:
+    project_type = kind if isinstance(kind, str) else kind.key
+    uses_loader = project_type in ("mod", "modpack") if isinstance(kind, str) else kind.uses_loader
+    facets: list[list[str]] = [[f"project_type:{project_type}"]]
+    versions = [mc] if isinstance(mc, str) and mc else list(mc or [])
+    if versions:
+        facets.append([f"versions:{v}" for v in versions])
+    tags = list(loaders or []) or (modrinth_loaders(loader) if uses_loader and loader and loader != "none" else [])
+    if tags:
+        facets.append([f"categories:{t}" for t in tags])
+    for cat in [c for c in (categories or []) + ([category] if category else []) if c]:
+        facets.append([f"categories:{cat}"])
+    if environment in ("client", "server"):
+        facets.append([f"{environment}_side:required", f"{environment}_side:optional"])
+    if open_source:
+        facets.append(["open_source:true"])
     return net.get_json(f"{API}/search", params={"query": query, "facets": json.dumps(facets), "index": sort,
                                                  "offset": offset, "limit": limit})
 
 
-_categories: dict[str, list[tuple[str, str]]] = {}
+_tags: dict[str, tuple[float, object]] = {}
 
 
-def categories(kind: C.Kind) -> list[tuple[str, str]]:
-    if kind.key not in _categories:
-        try:
-            data = net.get_json(f"{API}/tag/category")
-        except net.DownloadError:
-            return []
-        items = sorted({(c["name"], c["name"].replace("-", " ").title()) for c in data
-                        if c.get("project_type") == kind.key and c.get("header") != "resolutions"},
-                       key=lambda x: x[1])
-        _categories[kind.key] = items
-    return _categories[kind.key]
+def _tag(name: str):
+    cached = _tags.get(name)
+    if cached and time.time() - cached[0] < 6 * 3600:
+        return cached[1]
+    data = net.get_json(f"{API}/tag/{name}")
+    _tags[name] = (time.time(), data)
+    return data
+
+
+def categories(kind: C.Kind | str) -> list[tuple[str, str, str]]:
+    """``(name, label, header)`` for the categories Modrinth has for ``kind``."""
+    key = kind if isinstance(kind, str) else kind.key
+    try:
+        data = _tag("category")
+    except net.DownloadError:
+        return []
+    items = {(c["name"], c["name"].replace("-", " ").title(), c.get("header") or "")
+             for c in data if c.get("project_type") == key}
+    return sorted(items, key=lambda x: (x[2] != "categories", x[2], x[1]))
+
+
+def game_versions(*, include_snapshots: bool = False) -> list[str]:
+    """Every Minecraft version Modrinth knows, newest first."""
+    try:
+        data = _tag("game_version")
+    except net.DownloadError:
+        return []
+    return [v["version"] for v in data if include_snapshots or v.get("version_type") == "release"]
 
 
 def project(pid: str) -> dict:
     return net.get_json(f"{API}/project/{pid}")
 
 
-def project_versions(pid: str, *, mc: str = "", loaders: list[str] | None = None) -> list[dict]:
+def projects(ids: list[str]) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for i in range(0, len(ids), 100):
+        chunk = ids[i:i + 100]
+        if chunk:
+            for p in net.get_json(f"{API}/projects", params={"ids": json.dumps(chunk)}) or []:
+                out[p["id"]] = p
+    return out
+
+
+def versions_by_id(ids: list[str]) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for i in range(0, len(ids), 100):
+        chunk = ids[i:i + 100]
+        if chunk:
+            for v in net.get_json(f"{API}/versions", params={"ids": json.dumps(chunk)}) or []:
+                out[v["id"]] = v
+    return out
+
+
+def project_versions(pid: str, *, mc: str | list[str] = "", loaders: list[str] | None = None) -> list[dict]:
     params = {}
-    if mc:
-        params["game_versions"] = json.dumps([mc])
+    versions = [mc] if isinstance(mc, str) and mc else list(mc or [])
+    if versions:
+        params["game_versions"] = json.dumps(versions)
     if loaders:
         params["loaders"] = json.dumps(loaders)
-    return net.get_json(f"{API}/project/{pid}/version", params=params)
+    return net.get_json(f"{API}/project/{pid}/version", params=params) or []
 
 
 def primary_file(version: dict) -> dict | None:
@@ -70,10 +142,43 @@ def primary_file(version: dict) -> dict | None:
     return next((f for f in files if f.get("primary")), files[0] if files else None)
 
 
+def kind_uses_loader(kind: C.Kind) -> bool:
+    return kind.uses_loader
+
+
 def compatible_versions(pid: str, kind: C.Kind, inst: Instance) -> list[dict]:
-    loader = inst.loader[0]
-    loaders = modrinth_loaders(loader) if kind.uses_loader else None
-    return project_versions(pid, mc=inst.mc_version, loaders=loaders or None)
+    loaders = inst.modrinth_loaders if kind.uses_loader else None
+    found = project_versions(pid, mc=inst.mc_version, loaders=loaders or None)
+    return sort_versions(found, inst)
+
+
+def sort_versions(found: list[dict], inst: Instance | None = None) -> list[dict]:
+    """Releases before betas before alphas, newest first in each.
+
+    For a Better than Adventure! instance, versions that name its BTA build
+    (``7.3``, ``8.0``) come first: Modrinth only knows them as Beta 1.7.3.
+    """
+    rank = {"release": 0, "beta": 1, "alpha": 2}
+    bta_tag = ""
+    if inst is not None and inst.is_bta:
+        from . import bta
+        numbers = bta.version_tuple(inst.loader[1])
+        bta_tag = ".".join(str(n) for n in numbers[:2])
+
+    def key(v: dict):
+        text = f"{v.get('version_number', '')} {v.get('name', '')}"
+        mentions = bool(bta_tag) and bta_tag in text
+        return (0 if mentions or not bta_tag else 1, rank.get(v.get("version_type", "release"), 3),
+                -_timestamp(v.get("date_published", "")))
+    return sorted(found, key=key)
+
+
+def _timestamp(text: str) -> float:
+    try:
+        from datetime import datetime
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+    except (ValueError, AttributeError):
+        return 0.0
 
 
 def installed_projects(inst: Instance, kind: C.Kind) -> dict[str, Path]:
@@ -81,82 +186,273 @@ def installed_projects(inst: Instance, kind: C.Kind) -> dict[str, Path]:
     folder = inst.game_dir / kind.folder
     out = {}
     for p in C.list_files(folder, kind):
-        stem = C.base_name(p.name).rsplit(".", 1)[0]
+        stem = C.base_name(p.name).rsplit(".", 1)[0] if p.is_file() else p.name
         pid = ((C.read_index(folder, stem).get("update") or {}).get("modrinth") or {}).get("mod-id")
         if pid:
             out[pid] = p
     return out
 
 
+# ── install plans ────────────────────────────────────────────────────────────
+@dataclass
+class PlanItem:
+    kind: C.Kind
+    project_id: str
+    title: str
+    version: dict
+    file: dict
+    icon_url: str = ""
+    reason: str = ""                     # "" for something picked, else "needed by <title>"
+    replaces: Path | None = None         # the copy already installed, removed once this one is in
+
+    @property
+    def size(self) -> int:
+        return int(self.file.get("size") or 0)
+
+
+@dataclass
+class Plan:
+    items: list[PlanItem] = field(default_factory=list)
+    already: list[str] = field(default_factory=list)       # dependencies already installed
+    problems: list[str] = field(default_factory=list)      # missing dependencies, conflicts
+
+    @property
+    def total_bytes(self) -> int:
+        return sum(i.size for i in self.items)
+
+    def picked(self) -> list[PlanItem]:
+        return [i for i in self.items if not i.reason]
+
+    def dependencies(self) -> list[PlanItem]:
+        return [i for i in self.items if i.reason]
+
+
+def plan(inst: Instance, requests: list[tuple[C.Kind, dict, dict | None]], progress: net.Progress | None = None,
+         *, with_dependencies: bool = True) -> Plan:
+    """Everything that has to be downloaded to install ``requests``.
+
+    Each request is ``(kind, project, version)``; a ``None`` version means
+    "the newest one that works with this instance".
+    """
+    result = Plan()
+    installed: dict[str, Path] = {}
+    for kind in C.KINDS.values():
+        installed.update(installed_projects(inst, kind))
+    planned: dict[str, PlanItem] = {}
+    queue: list[tuple[C.Kind, dict, dict | None, str]] = [(k, p, v, "") for k, p, v in requests]
+    infos: dict[str, dict] = {p.get("id") or p.get("project_id", ""): p for _k, p, _v in requests}
+    while queue:
+        if progress is not None:
+            progress.check()
+        kind, proj, version, reason = queue.pop(0)
+        pid = proj.get("id") or proj.get("project_id") or (version or {}).get("project_id", "")
+        title = proj.get("title") or pid
+        if not pid or pid in planned:
+            continue
+        if progress is not None:
+            progress.set_text(f"Working out what {title} needs")
+        if version is None:
+            options = compatible_versions(pid, kind, inst)
+            if not options:
+                result.problems.append(f"{title}: no version works with {inst.describe()}"
+                                       + (f" (needed by {reason})" if reason else ""))
+                continue
+            version = options[0]
+            if kind.key == "mod" and inst.loader[0] == "ornithe":
+                version = _ornithe_match(inst, options, progress) or version
+        file = primary_file(version)
+        if file is None:
+            result.problems.append(f"{title}: Modrinth has no file for {version.get('version_number', '?')}")
+            continue
+        old = installed.get(pid)
+        item = PlanItem(kind, pid, title, version, file, proj.get("icon_url") or "", reason,
+                        old if old is not None and C.base_name(old.name) != file.get("filename") else None)
+        planned[pid] = item
+        result.items.append(item)
+        if not with_dependencies:
+            continue
+        deps = [d for d in version.get("dependencies") or []]
+        wanted_versions = [d["version_id"] for d in deps if d.get("dependency_type") == "required"
+                           and d.get("version_id")]
+        dep_versions = versions_by_id(wanted_versions) if wanted_versions else {}
+        dep_pids = list({d.get("project_id") or dep_versions.get(d.get("version_id") or "", {}).get("project_id", "")
+                         for d in deps} - {""} - set(infos))
+        if dep_pids:
+            try:
+                infos.update(projects(dep_pids))
+            except net.DownloadError as exc:
+                log.warning("dependency details: %s", exc)
+        for dep in deps:
+            dtype = dep.get("dependency_type")
+            dver = dep_versions.get(dep.get("version_id") or "")
+            dpid = dep.get("project_id") or (dver or {}).get("project_id", "")
+            if not dpid:
+                continue
+            dinfo = infos.get(dpid, {"id": dpid, "title": dpid})
+            dtitle = dinfo.get("title") or dpid
+            if dtype == "incompatible":
+                if dpid in installed or dpid in planned:
+                    result.problems.append(f"{title} does not work together with {dtitle}")
+                continue
+            if dtype != "required":
+                continue
+            if dpid in installed:
+                if dtitle not in result.already:
+                    result.already.append(dtitle)
+                continue
+            if dpid in planned:
+                continue
+            dkind = C.KINDS.get(dinfo.get("project_type", "mod"), kind)
+            queue.append((dkind, dinfo, dver, title))
+    # Something already installed that declared itself incompatible with something new.
+    return result
+
+
+def _staged(inst: Instance, file: dict) -> net.Job:
+    staging = inst.game_dir / ".playrax" / "downloads"
+    return net.Job(file["url"], staging / file["filename"], (file.get("hashes") or {}).get("sha1", ""),
+                   int(file.get("size") or 0))
+
+
+def _ornithe_match(inst: Instance, options: list[dict], progress: net.Progress | None) -> dict | None:
+    """The newest of ``options`` built for the instance's Ornithe mappings generation.
+
+    Modrinth does not say which generation a build is for, so the jars are
+    looked at. A project moves from generation 1 to 2 once, so its history is
+    newest-first generation 2, then generation 1, and the newest build of the
+    wanted generation is found by halving – a handful of downloads even for a
+    long history. What is fetched stays where the install picks it up again.
+    """
+    want = inst.ornithe_generation
+    ordered = sorted(options, key=lambda v: -_timestamp(v.get("date_published", "")))
+    seen: dict[int, int | None] = {}
+
+    def generation(i: int) -> int | None:
+        if i not in seen:
+            file = primary_file(ordered[i])
+            seen[i] = None
+            if file is not None:
+                job = _staged(inst, file)
+                try:
+                    if not job.satisfied():
+                        net.download(job, progress.cancel if progress is not None else None)
+                    seen[i] = C.mapping_generation(job.dest) or 0
+                except net.DownloadError:
+                    seen[i] = None
+        return seen[i]
+
+    def fits(i: int) -> bool:
+        return generation(i) in (want, 0)
+
+    if not ordered:
+        return None
+    if fits(0):
+        return ordered[0]
+    if want == 2:
+        return None                         # the newest is generation 1: there is no later one
+    lo, hi = 0, len(ordered) - 1
+    if not fits(hi):
+        return None
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        if fits(mid):
+            hi = mid
+        else:
+            lo = mid
+    return ordered[hi]
+
+
+def execute(inst: Instance, the_plan: Plan, progress: net.Progress, workers: int = 6) -> list[str]:
+    """Download everything in ``the_plan`` into the instance. Returns the titles installed."""
+    if not the_plan.items:
+        return []
+    staging = inst.game_dir / ".playrax" / "downloads"
+    staging.mkdir(parents=True, exist_ok=True)
+    jobs = [_staged(inst, item.file) for item in the_plan.items]
+    count = len(jobs)
+    net.download_many(jobs, progress, f"Downloading {count} file{'s' if count != 1 else ''}", workers=workers)
+    progress.stage("Putting the files in place", count)
+    if inst.loader[0] == "ornithe":
+        want = inst.ornithe_generation
+        for item, job in zip(the_plan.items, jobs):
+            if item.kind.key == "mod" and C.mapping_generation(job.dest) not in (want, None):
+                the_plan.problems.append(f"{item.title} {item.version.get('version_number', '')} is built for "
+                                         f"Ornithe mappings generation {3 - want}; this instance uses "
+                                         f"generation {want}, so it will not load")
+    done: list[str] = []
+    for item, job in zip(the_plan.items, jobs):
+        folder = inst.game_dir / item.kind.folder
+        folder.mkdir(parents=True, exist_ok=True)
+        dest = folder / item.file["filename"]
+        was_disabled = False
+        if item.replaces is not None:
+            was_disabled = item.replaces.name.endswith(C.DISABLED)
+            _remove_content(folder, item.replaces)
+        disabled_twin = folder / (item.file["filename"] + C.DISABLED)
+        if disabled_twin.exists():
+            was_disabled = True
+            disabled_twin.unlink()
+        shutil.move(str(job.dest), str(dest))
+        C.write_index(folder, dest.name, name=item.title, version=item.version.get("version_number", ""),
+                      project_id=item.project_id, version_id=item.version.get("id", ""), url=item.file["url"],
+                      sha1=(item.file.get("hashes") or {}).get("sha1", ""), icon_url=item.icon_url)
+        if item.icon_url:
+            try:
+                net.download(net.Job(item.icon_url, C.index_dir(folder) / f"{dest.stem}.icon.png"),
+                             progress.cancel, retries=1)
+            except (net.DownloadError, net.Cancelled):
+                pass
+        if was_disabled:
+            C.set_enabled(dest, False)
+        done.append(item.title)
+        progress.step()
+    shutil.rmtree(staging, ignore_errors=True)
+    return done
+
+
+def _remove_content(folder: Path, path: Path) -> None:
+    C.remove_index(folder, path.name)
+    if path.is_dir():
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        path.unlink(missing_ok=True)
+
+
 def install(inst: Instance, kind: C.Kind, version: dict, progress: net.Progress, *,
             with_dependencies: bool = True, project_info: dict | None = None) -> list[str]:
-    """Download ``version`` (and its required dependencies) into the instance. Returns titles."""
-    folder = inst.game_dir / kind.folder
-    folder.mkdir(parents=True, exist_ok=True)
-    installed = installed_projects(inst, kind)
-    done: list[str] = []
-    queue: list[tuple[dict, dict | None]] = [(version, project_info)]
-    visited: set[str] = set()
-    while queue:
+    """One project at a version, with its dependencies (for callers that do not plan)."""
+    proj = project_info or {"id": version.get("project_id", "")}
+    the_plan = plan(inst, [(kind, proj, version)], progress, with_dependencies=with_dependencies)
+    return execute(inst, the_plan, progress)
+
+
+def matching_generation(inst: Instance, paths: list[Path], progress: net.Progress) -> Plan:
+    """A plan that swaps mods built for the other Ornithe mappings for ones built for this instance's."""
+    result = Plan()
+    progress.stage("Looking the mods up on Modrinth")
+    found = identify(paths)
+    kind = C.KINDS["mod"]
+    infos = projects(list({v.get("project_id", "") for v in found.values()} - {""})) if found else {}
+    for path in paths:
         progress.check()
-        ver, proj = queue.pop(0)
+        ver = found.get(path)
+        if ver is None:
+            result.problems.append(f"{path.name} is not on Modrinth – replace it by hand")
+            continue
         pid = ver.get("project_id", "")
-        if pid in visited:
+        info = infos.get(pid, {"id": pid, "title": path.name})
+        progress.set_text(f"Finding a build of {info.get('title', path.name)} for this instance")
+        match = _ornithe_match(inst, compatible_versions(pid, kind, inst), progress)
+        if match is None:
+            result.problems.append(f"{info.get('title', path.name)} has no build for Ornithe mappings generation "
+                                   f"{inst.ornithe_generation} on Minecraft {inst.mc_version}")
             continue
-        visited.add(pid)
-        if proj is None:
-            try:
-                proj = project(pid)
-            except net.DownloadError:
-                proj = {}
-        title = proj.get("title") or ver.get("name") or pid
-        file = primary_file(ver)
+        file = primary_file(match)
         if file is None:
-            raise net.DownloadError(f"{title} has no downloadable file")
-        progress.stage(f"Downloading {title}", 1)
-        dest = folder / file["filename"]
-        old = installed.get(pid)
-        net.download(net.Job(file["url"], dest, (file.get("hashes") or {}).get("sha1", ""), file.get("size", 0)),
-                     progress.cancel)
-        if old is not None and old.resolve() != dest.resolve():
-            if old.is_dir():
-                shutil.rmtree(old, ignore_errors=True)
-            else:
-                old.unlink(missing_ok=True)
-            C.remove_index(folder, old.name)
-        C.write_index(folder, dest.name, name=title, version=ver.get("version_number", ""), project_id=pid,
-                      version_id=ver.get("id", ""), url=file["url"],
-                      sha1=(file.get("hashes") or {}).get("sha1", ""), icon_url=proj.get("icon_url") or "")
-        if proj.get("icon_url"):
-            try:
-                net.download(net.Job(proj["icon_url"], C.index_dir(folder) / f"{dest.stem}.icon.png"))
-            except net.DownloadError:
-                pass
-        done.append(title)
-        progress.step()
-        if not with_dependencies or kind.key != "mod":
             continue
-        for dep in ver.get("dependencies") or []:
-            if dep.get("dependency_type") != "required":
-                continue
-            dep_pid = dep.get("project_id") or ""
-            if dep_pid and (dep_pid in installed or dep_pid in visited):
-                continue
-            try:
-                if dep.get("version_id"):
-                    dep_ver = net.get_json(f"{API}/version/{dep['version_id']}")
-                else:
-                    options = compatible_versions(dep_pid, kind, inst)
-                    if not options:
-                        log.warning("no compatible version of dependency %s", dep_pid)
-                        continue
-                    dep_ver = options[0]
-                if dep_ver.get("project_id") in installed:
-                    continue
-                queue.append((dep_ver, None))
-            except net.DownloadError as exc:
-                log.warning("dependency %s: %s", dep_pid, exc)
-    return done
+        result.items.append(PlanItem(kind, pid, info.get("title") or path.name, match, file,
+                                     info.get("icon_url") or "", "", path))
+    return result
 
 
 def identify(paths: list[Path]) -> dict[Path, dict]:
@@ -188,8 +484,8 @@ def check_updates(inst: Instance, kind: C.Kind) -> list[tuple[Path, dict]]:
     if not hashes:
         return []
     body = {"hashes": list(hashes), "algorithm": "sha1", "game_versions": [inst.mc_version]}
-    if kind.uses_loader and inst.loader[0] != "none":
-        body["loaders"] = modrinth_loaders(inst.loader[0])
+    if kind.uses_loader and inst.modrinth_loaders:
+        body["loaders"] = inst.modrinth_loaders
     data = net.get_json(f"{API}/version_files/update", method="POST", json_body=body) or {}
     out = []
     for h, ver in data.items():
@@ -200,7 +496,7 @@ def check_updates(inst: Instance, kind: C.Kind) -> list[tuple[Path, dict]]:
     return out
 
 
-# ── modpacks ─────────────────────────────────────────────────────────────────
+# ── modpack files (.mrpack) ──────────────────────────────────────────────────
 def read_mrpack(path: Path) -> dict:
     with zipfile.ZipFile(path) as zf:
         return json.loads(zf.read("modrinth.index.json"))
@@ -217,37 +513,71 @@ def mrpack_loader(index: dict) -> tuple[str, str, str]:
     return mc, "none", ""
 
 
-def _safe_target(root: Path, rel: str) -> Path | None:
+def safe_target(root: Path, rel: str) -> Path | None:
     rel_path = PurePosixPath(rel)
-    if rel_path.is_absolute() or ".." in rel_path.parts:
+    if rel_path.is_absolute() or ".." in rel_path.parts or not rel_path.parts:
         return None
     return root / Path(*rel_path.parts)
 
 
-def install_mrpack_files(path: Path, inst: Instance, progress: net.Progress, workers: int = 8) -> None:
-    """Download a modpack's files and copy its overrides into the instance."""
-    index = read_mrpack(path)
-    jobs = []
+_safe_target = safe_target
+
+
+def mrpack_jobs(index: dict, root: Path) -> list[tuple[str, net.Job]]:
+    """``[(relative path, job)]`` for every client file a modpack lists."""
+    out = []
     for f in index.get("files", []):
         if (f.get("env") or {}).get("client") == "unsupported":
             continue
-        target = _safe_target(inst.game_dir, f.get("path", ""))
+        rel = f.get("path", "")
+        target = safe_target(root, rel)
         urls = f.get("downloads") or []
         if target is None or not urls:
             continue
-        jobs.append(net.Job(urls[0], target, (f.get("hashes") or {}).get("sha1", ""), int(f.get("fileSize", 0))))
-    net.download_many(jobs, progress, "Modpack files", workers=workers)
-    progress.stage("Copying modpack overrides")
+        out.append((rel, net.Job(urls[0], target, (f.get("hashes") or {}).get("sha1", ""),
+                                 int(f.get("fileSize", 0)))))
+    return out
+
+
+def install_mrpack_files(path: Path, inst: Instance, progress: net.Progress, workers: int = 8,
+                         *, keep_changed: dict[str, str] | None = None) -> dict:
+    """Download a modpack's files and copy its overrides into the instance.
+
+    Returns ``{"files": {path: sha1}, "overrides": {path: sha1}}`` – what the
+    pack put where, so an update knows what it may replace or remove.
+    ``keep_changed`` maps override paths to the hash the pack installed last
+    time; a file the player has changed since is left alone.
+    """
+    index = read_mrpack(path)
+    jobs = mrpack_jobs(index, inst.game_dir)
+    net.download_many([j for _rel, j in jobs], progress, "Modpack files", workers=workers)
+    files = {rel: job.sha1 for rel, job in jobs}
+    overrides: dict[str, str] = {}
+    progress.stage("Copying the modpack's settings")
     with zipfile.ZipFile(path) as zf:
         for info in zf.infolist():
             name = info.filename
             for prefix in ("overrides/", "client-overrides/"):
-                if name.startswith(prefix) and not info.is_dir():
-                    target = _safe_target(inst.game_dir, name[len(prefix):])
-                    if target is None:
-                        continue
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    with zf.open(info) as src, open(target, "wb") as dst:
-                        shutil.copyfileobj(src, dst)
-    inst.set("modpack", {"name": index.get("name", ""), "version": index.get("versionId", ""),
-                         "source": "mrpack"})
+                if not name.startswith(prefix) or info.is_dir():
+                    continue
+                rel = name[len(prefix):]
+                target = safe_target(inst.game_dir, rel)
+                if target is None:
+                    continue
+                if keep_changed is not None and target.exists():
+                    before = keep_changed.get(rel)
+                    try:
+                        current = net.sha1_file(target)
+                    except OSError:
+                        current = ""
+                    if before is None or current != before:
+                        overrides[rel] = before or current
+                        continue          # the player's own, or changed by them
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(info) as src, open(target, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                try:
+                    overrides[rel] = net.sha1_file(target)
+                except OSError:
+                    pass
+    return {"files": files, "overrides": overrides}

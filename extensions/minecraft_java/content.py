@@ -261,3 +261,45 @@ def set_enabled(path: Path, enabled: bool) -> Path:
         return path
     path.rename(target)
     return target
+
+
+# ── Ornithe mapping generations ──────────────────────────────────────────────
+_ORNITHE_NAME = re.compile(rb"(?:net/minecraft/unmapped/C_|\b[mfC]_)(\d{7,8})\b")
+
+
+def mapping_generation(path: Path) -> int | None:
+    """Which Ornithe mappings generation a mod was built against, or ``None``.
+
+    The generations name Minecraft's classes and members differently –
+    seven digits in generation 1 (``C_0199874``), eight in generation 2
+    (``C_62513004``) – and a mod carries those names in its classes and
+    refmaps, including in the jars it bundles. Reads the jar; call it off
+    the GUI thread.
+    """
+    counts = {7: 0, 8: 0}
+
+    def scan(zf: zipfile.ZipFile, depth: int) -> None:
+        for name in zf.namelist():
+            if name.endswith(".class") or (name.endswith(".json") and "refmap" in name):
+                try:
+                    data = zf.read(name)
+                except (KeyError, zipfile.BadZipFile, OSError):
+                    continue
+                for m in _ORNITHE_NAME.finditer(data):
+                    counts[len(m.group(1))] += 1
+            elif name.endswith(".jar") and depth < 2:
+                try:
+                    import io
+                    with zipfile.ZipFile(io.BytesIO(zf.read(name))) as inner:
+                        scan(inner, depth + 1)
+                except (zipfile.BadZipFile, OSError, KeyError):
+                    continue
+
+    try:
+        with zipfile.ZipFile(path) as zf:
+            scan(zf, 0)
+    except (OSError, zipfile.BadZipFile):
+        return None
+    if counts[7] == counts[8] == 0:
+        return None
+    return 1 if counts[7] > counts[8] else 2

@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import shutil
 
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QSpinBox, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QSpinBox, QVBoxLayout, QWidget
 
-from playrax.api import run_async
 from playrax.api.run import dir_size, format_size
-from playrax.api.ui import Card, FormRow, ToggleRow, button, confirm, label, section_label
+from playrax.api.ui import Card, EnvTable, FormRow, ToggleRow, button, confirm, label, section_label
 
-from . import java as J, versions as V
+from . import java as J, tasks, versions as V
 from .ui_common import T
 from .ui_editor import _total_ram_mib
 from .ui_content import _open
@@ -76,9 +75,35 @@ class SettingsPage(QWidget):
         card.add(FormRow(T("mc_jvm_args", "Extra JVM arguments"), jvm, control_stretch=1))
 
         card = self._section(T("mc_game", "Game"))
-        self._toggle(card, "waylandX11Compat", T("mc_x11", "Run through XWayland"),
-                     T("mc_x11_hint", "Recommended on Wayland: Minecraft's native Wayland support still has "
-                       "cursor and window glitches."))
+        display = QComboBox()
+        for value, text in (("auto", T("mc_display_auto", "Automatic")),
+                            ("wayland", T("mc_display_wayland", "Native Wayland")),
+                            ("x11", T("mc_display_x11", "XWayland / X11"))):
+            display.addItem(text, value)
+        display.setCurrentIndex(max(0, display.findData(s.get("displayServer") or "auto")))
+        display.currentIndexChanged.connect(lambda _i: ctl.set_setting("displayServer", display.currentData()))
+        card.add(FormRow(T("mc_display", "Display server"), display,
+                         T("mc_display_hint", "Automatic runs Minecraft 26.1 and newer natively on Wayland – "
+                           "through XWayland their mouse look breaks – and older versions through XWayland, "
+                           "where they have fewer window and cursor problems."), control_stretch=1))
+        size_row = QWidget()
+        sl = QHBoxLayout(size_row)
+        sl.setContentsMargins(0, 0, 0, 0)
+        for key, text in (("windowWidth", T("mc_width", "Width")), ("windowHeight", T("mc_height", "Height"))):
+            spin = QSpinBox()
+            spin.setRange(0, 7680)
+            spin.setSingleStep(10)
+            spin.setSuffix(" px")
+            spin.setSpecialValueText(T("mc_default", "Default"))
+            spin.setValue(int(s.get(key) or 0))
+            spin.setMinimumWidth(120)
+            spin.valueChanged.connect(lambda v, k=key: ctl.set_setting(k, v))
+            sl.addWidget(label(text))
+            sl.addWidget(spin)
+            sl.addSpacing(12)
+        sl.addStretch()
+        card.add(FormRow(T("mc_window_size", "Window size"), size_row, control_stretch=1))
+        self._toggle(card, "launchMaximised", T("mc_fullscreen", "Start in fullscreen"))
         self._toggle(card, "enableGameMode", T("mc_gamemode", "Feral GameMode"),
                      "" if shutil.which("gamemoderun") else T("mc_not_installed", "Not installed on this system."))
         self._toggle(card, "enableMangoHud", T("mc_mangohud", "MangoHud overlay"),
@@ -86,6 +111,25 @@ class SettingsPage(QWidget):
         self._toggle(card, "libraryEntries", T("mc_library_entries", "Show every instance in the library"),
                      T("mc_library_entries_hint", "Adds an entry per instance next to “Minecraft: Java Edition”, "
                        "with its own play time – and lets several instances run at once."))
+
+        card = self._section(T("mc_updates_section", "Modpack updates"))
+        self._toggle(card, "checkModpackUpdates", T("mc_updates_auto", "Check modpacks for updates automatically"),
+                     T("mc_updates_auto_hint", "Instances made from a Modrinth modpack are checked every few "
+                       "hours; the ones with a new version show up under Instances → Updates. An instance can "
+                       "say otherwise in its own Settings."))
+        row = QHBoxLayout()
+        row.addWidget(button(T("mc_check_now", "Check now"), icon_name="refresh",
+                             on_click=lambda: ctl.check_updates(manual=True)))
+        row.addStretch()
+        card.body.addLayout(row)
+
+        card = self._section(T("mc_env", "Environment variables"))
+        card.add(label(T("mc_env_global_hint", "Set for every instance; an instance's own variables win."),
+                       "muted", wrap=True, size=8.5))
+        env = EnvTable(s.get("envVars") or {})
+        env.table.itemChanged.connect(lambda _: ctl.set_setting("envVars", env.value() or {}))
+        env.table.model().rowsRemoved.connect(lambda *_: ctl.set_setting("envVars", env.value() or {}))
+        card.add(env)
 
         card = self._section(T("mc_downloads", "Downloads & storage"))
         workers = QSpinBox()
@@ -126,23 +170,16 @@ class SettingsPage(QWidget):
                      for j in found]
             self.java_list.setText(T("mc_found_java", "Found:") + "\n" + "\n".join(lines))
 
-        run_async(J.detect, True, on_done=done)
+        tasks.run(self, J.detect, True, on_done=done)
 
     def _measure(self) -> None:
-        def measure():
-            parts = {}
-            for name in ("instances", "versions", "libraries", "assets", "runtime", "tmp", "natives"):
-                p = V.ROOT / name
-                parts[name] = dir_size(p) if p.exists() else 0
-            return parts
-
         def done(parts):
             total = sum(parts.values())
             detail = ", ".join(f"{k} {format_size(v)}" for k, v in parts.items() if v)
             self.storage.setText(T("mc_storage", "{path} uses {total} ({detail})", path=str(V.ROOT),
                                    total=format_size(total), detail=detail))
 
-        run_async(measure, on_done=done)
+        tasks.run(self, _measure, on_done=done)
 
     def _cleanup(self) -> None:
         if not confirm(self, T("mc_cleanup", "Clean up leftovers"),
@@ -154,3 +191,11 @@ class SettingsPage(QWidget):
             shutil.rmtree(sub, ignore_errors=True)
         V.ensure_dirs()
         self._measure()
+
+
+def _measure() -> dict:
+    parts = {}
+    for name in ("instances", "versions", "libraries", "assets", "runtime", "tmp", "natives", "cache"):
+        p = V.ROOT / name
+        parts[name] = dir_size(p) if p.exists() else 0
+    return parts

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import re
 import subprocess
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -20,9 +19,19 @@ LOADERS = ("none", "fabric", "quilt", "forge", "neoforge", "ornithe", "babric")
 _FABRIC_FAMILY = {
     "fabric": "https://meta.fabricmc.net/v2/versions",
     "quilt": "https://meta.quiltmc.org/v3/versions",
-    "ornithe": "https://meta.ornithemc.net/v2/versions",
     "babric": "https://meta.babric.glass-launcher.net/v2/versions",
 }
+# Ornithe is Fabric Loader running on Ornithe's own intermediary mappings, on
+# top of a vanilla version taken from Ornithe's manifest. The mappings come in
+# two generations that do not mix: a mod built for one does not load on the
+# other. Generation 2 is the current one; generation 1 is what Ornithe's old
+# loader used, so the mods of instances made with it are built for it. (Its
+# old v2 meta still answers with that 2022 loader, which no current Ornithe
+# mod runs on – it is what instances made before 3.2 were given.)
+ORNITHE_META = "https://meta.ornithemc.net/v3/versions/gen{gen}"
+ORNITHE_MANIFEST = "https://ornithemc.net/mc-versions/gen{gen}/version_manifest.json"
+ORNITHE_GEN = 2
+ORNITHE_GENERATIONS = (2, 1)
 FORGE_MAVEN = "https://maven.minecraftforge.net/net/minecraftforge/forge"
 FORGE_PROMOS = "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json"
 NEOFORGE_API = "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/"
@@ -30,9 +39,11 @@ NEOFORGE_MAVEN = "https://maven.neoforged.net/releases/net/neoforged/"
 
 
 # ── version lists (newest first; "recommended" first where known) ────────────
-def versions_for(loader: str, mc: str) -> list[str]:
+def versions_for(loader: str, mc: str, generation: int = ORNITHE_GEN) -> list[str]:
     if loader in _FABRIC_FAMILY:
         return _fabric_family_versions(loader, mc)
+    if loader == "ornithe":
+        return ornithe_versions(mc, generation)
     if loader == "forge":
         return forge_versions(mc)
     if loader == "neoforge":
@@ -40,12 +51,7 @@ def versions_for(loader: str, mc: str) -> list[str]:
     return []
 
 
-def _fabric_family_versions(loader: str, mc: str) -> list[str]:
-    url = f"{_FABRIC_FAMILY[loader]}/loader/{urllib.parse.quote(mc, safe='')}"
-    try:
-        data = net.get_json(url)
-    except net.DownloadError:
-        return []
+def _sorted_loader_versions(data) -> list[str]:
     out = []
     for entry in data or []:
         info = entry.get("loader") or {}
@@ -55,6 +61,23 @@ def _fabric_family_versions(loader: str, mc: str) -> list[str]:
     stable = sorted((v for v, s in out if s), key=version_key, reverse=True)
     unstable = sorted((v for v, s in out if not s), key=version_key, reverse=True)
     return stable + unstable
+
+
+def _fabric_family_versions(loader: str, mc: str) -> list[str]:
+    url = f"{_FABRIC_FAMILY[loader]}/loader/{urllib.parse.quote(mc, safe='')}"
+    try:
+        data = net.get_json(url)
+    except net.DownloadError:
+        return []
+    return _sorted_loader_versions(data)
+
+
+def ornithe_versions(mc: str, generation: int = ORNITHE_GEN) -> list[str]:
+    try:
+        data = net.get_json(f"{ORNITHE_META.format(gen=generation)}/fabric-loader/{urllib.parse.quote(mc, safe='')}")
+    except net.DownloadError:
+        return []
+    return _sorted_loader_versions([e for e in data or [] if e.get("type", "FABRIC") == "FABRIC"])
 
 
 def forge_versions(mc: str) -> list[str]:
@@ -113,20 +136,26 @@ def neoforge_versions(mc: str) -> list[str]:
 
 # ── installation ─────────────────────────────────────────────────────────────
 def install(loader: str, mc: str, loader_version: str, progress: net.Progress,
-            java_path: str | None = None) -> str:
-    """Install a loader for ``mc``; returns the new version id (``mc`` for vanilla)."""
+            java_path: str | None = None, *, generation: int = ORNITHE_GEN) -> str:
+    """Install a loader for ``mc``; returns the new version id (``mc`` for vanilla).
+
+    ``generation`` is Ornithe's mappings generation and means nothing to the others.
+    """
     V.ensure_dirs()
-    V.ensure_vanilla_json(mc)
+    if loader != "ornithe":
+        V.ensure_vanilla_json(mc)
     if loader in ("", "none", None):
         return mc
     if not loader_version:
-        options = versions_for(loader, mc)
+        options = versions_for(loader, mc, generation)
         if not options:
             raise net.DownloadError(f"{V.LOADER_NAMES.get(loader, loader)} is not available for Minecraft {mc}")
         loader_version = options[0]
     progress.stage(f"Installing {V.LOADER_NAMES.get(loader, loader)} {loader_version}")
     if loader in _FABRIC_FAMILY:
         return _install_fabric_family(loader, mc, loader_version)
+    if loader == "ornithe":
+        return _install_ornithe(mc, loader_version, generation)
     if loader in ("forge", "neoforge"):
         if not java_path:
             raise RuntimeError("a Java runtime is needed to run the installer")
@@ -142,11 +171,68 @@ def _install_fabric_family(loader: str, mc: str, loader_version: str) -> str:
     if not isinstance(profile, dict) or not profile.get("id"):
         raise net.DownloadError(f"{loader} returned no profile for {mc} / {loader_version}")
     version_id = profile["id"]
-    if loader in ("ornithe", "babric") and not version_id.startswith(loader):
-        # Their profiles reuse "fabric-loader-…" ids; keep them apart from real Fabric.
+    if loader == "babric" and not version_id.startswith(loader):
+        # Babric's profiles reuse "fabric-loader-…" ids; keep them apart from real Fabric.
         version_id = f"{loader}-loader-{loader_version}-{mc}"
         profile["id"] = version_id
     profile.setdefault("inheritsFrom", mc)
+    profile["playraxLoader"] = {"loader": loader, "version": loader_version}
+    write_json(V.version_json_path(version_id), profile)
+    return version_id
+
+
+def ornithe_base(mc: str, generation: int = ORNITHE_GEN) -> str:
+    """Ornithe's vanilla version for ``mc`` (``<mc>-ornithe-gen<n>``), written if missing.
+
+    Ornithe keeps its own manifest because some old versions are named
+    differently there than in Mojang's. Its JSON is otherwise Mojang's.
+    """
+    vid = f"{mc}-ornithe-gen{generation}"
+    if V.is_installed(vid):
+        return vid
+    manifest = net.get_json(ORNITHE_MANIFEST.format(gen=generation))
+    entry = next((v for v in manifest.get("versions", []) if v.get("id") == mc), None)
+    if entry is None:
+        raise net.DownloadError(f"Ornithe does not support Minecraft {mc}")
+    data = net.get_json(entry["url"])
+    if not isinstance(data, dict) or not data.get("downloads"):
+        raise net.DownloadError(f"Ornithe's description of Minecraft {mc} is incomplete")
+    data["id"] = vid
+    data["playraxGameVersion"] = mc
+    data.pop("inheritsFrom", None)
+    write_json(V.version_json_path(vid), data)
+    return vid
+
+
+def ornithe_version_id(mc: str, loader_version: str, generation: int) -> str:
+    gen = "" if generation == ORNITHE_GEN else f"gen{generation}-"
+    return f"ornithe-{gen}loader-{loader_version}-{mc}"
+
+
+def _install_ornithe(mc: str, loader_version: str, generation: int = ORNITHE_GEN) -> str:
+    q = urllib.parse.quote
+    meta = ORNITHE_META.format(gen=generation)
+    try:
+        intermediary = net.get_json(f"{meta}/intermediary/{q(mc, safe='')}")
+        inter_version = (intermediary[0] or {}).get("version") or mc
+    except (net.DownloadError, IndexError, TypeError, AttributeError):
+        inter_version = mc
+    profile = net.get_json(f"{meta}/fabric-loader/{q(inter_version, safe='')}/"
+                           f"{q(loader_version, safe='')}/profile/json")
+    if not isinstance(profile, dict) or not profile.get("libraries"):
+        raise net.DownloadError(f"Ornithe returned no profile for {mc} / {loader_version}")
+    base = ornithe_base(mc, generation)
+    try:
+        upgrades = net.get_json(f"{meta}/libraries/{q(mc, safe='')}") or []
+    except net.DownloadError:
+        upgrades = []
+    version_id = ornithe_version_id(mc, loader_version, generation)
+    profile["id"] = version_id
+    profile["inheritsFrom"] = base
+    # The library upgrades replace what vanilla ships (newer log4j, guava …);
+    # listed in the child, they win over the parent's older copies.
+    profile["libraries"] = list(profile.get("libraries") or []) + [dict(u) for u in upgrades if u.get("name")]
+    profile["playraxLoader"] = {"loader": "ornithe", "version": loader_version, "generation": generation}
     write_json(V.version_json_path(version_id), profile)
     return version_id
 
@@ -168,25 +254,54 @@ def _install_forge_like(loader: str, mc: str, loader_version: str, java_path: st
         pass
     job = net.Job(url, jar, sha1)
     if not job.satisfied(verify=bool(sha1)):
-        progress.stage(f"Downloading the {V.LOADER_NAMES[loader]} installer", 1)
-        net.download(job, progress.cancel)
+        net.fetch(job, progress, f"Downloading the {V.LOADER_NAMES[loader]} installer")
     # The installer needs the vanilla version files present.
     from . import install as I
     I.ensure_client_jar(V.resolve(mc), progress)
     before = {d.name for d in V.VERSIONS_DIR.iterdir() if d.is_dir()}
     progress.stage(f"Running the {V.LOADER_NAMES[loader]} installer (this can take a few minutes)")
+    log_lines: list[str] = []
     try:
-        proc = subprocess.run([java_path, "-jar", str(jar), "--installClient", str(V.ROOT)],
-                              cwd=str(V.TMP_DIR), capture_output=True, text=True, timeout=1200)
-    except subprocess.TimeoutExpired:
-        raise net.DownloadError("The installer did not finish within 20 minutes")
+        proc = subprocess.Popen([java_path, "-jar", str(jar), "--installClient", str(V.ROOT)],
+                                cwd=str(V.TMP_DIR), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, errors="replace")
     except OSError as exc:
         raise net.DownloadError(f"Could not run Java: {exc}")
-    (V.TMP_DIR / f"{jar.stem}.log").write_text(proc.stdout + "\n" + proc.stderr, encoding="utf-8")
-    if proc.returncode != 0:
-        tail = "\n".join((proc.stdout + proc.stderr).strip().splitlines()[-12:])
+    try:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            log_lines.append(line.rstrip("\n"))
+            if progress.cancel.is_set():
+                proc.kill()
+                raise net.Cancelled()
+            shown = _installer_status(line)
+            if shown:
+                progress.set_text(f"{V.LOADER_NAMES[loader]}: {shown}")
+        code = proc.wait(timeout=1200)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        raise net.DownloadError("The installer did not finish within 20 minutes")
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        (V.TMP_DIR / f"{jar.stem}.log").write_text("\n".join(log_lines), encoding="utf-8")
+    if code != 0:
+        tail = "\n".join(log_lines[-12:])
         raise net.DownloadError(f"The {V.LOADER_NAMES[loader]} installer failed:\n{tail}")
     return _find_installed(loader, mc, loader_version, before)
+
+
+def _installer_status(line: str) -> str:
+    """A short, readable version of what the Forge/NeoForge installer just said."""
+    line = line.strip()
+    if not line:
+        return ""
+    for prefix in ("Downloading library from ", "Considering library ", "  Downloading "):
+        if line.startswith(prefix):
+            return "downloading " + line[len(prefix):].rsplit("/", 1)[-1][:70]
+    if line.startswith(("Processor ", "Task: ", "  MainClass:", "Extracting")):
+        return line[:90]
+    return ""
 
 
 def _find_installed(loader: str, mc: str, loader_version: str, before: set[str]) -> str:

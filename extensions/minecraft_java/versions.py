@@ -136,9 +136,17 @@ def chain(version_id: str) -> list[dict]:
 
 
 def base_version(version_id: str) -> str:
-    """The vanilla Minecraft version at the root of the inheritance chain."""
+    """The vanilla Minecraft version at the root of the inheritance chain.
+
+    A base the extension built itself (Ornithe's, Better than Adventure's)
+    says which game version it really is in ``playraxGameVersion``.
+    """
     try:
-        return chain(version_id)[-1].get("id", version_id)
+        levels = chain(version_id)
+        for data in levels:
+            if data.get("playraxGameVersion"):
+                return str(data["playraxGameVersion"])
+        return levels[-1].get("id", version_id)
     except (FileNotFoundError, net.DownloadError):
         m = re.search(r"(\d+\.\d+(?:\.\d+)?|[ab]\d[\d._]*)$", version_id)
         return m.group(1) if m else version_id
@@ -167,6 +175,13 @@ def resolve(version_id: str) -> dict:
     merged: dict = {}
     libraries: list[dict] = []
     claimed: set[str] = set()
+    # Fabric-style loaders (Fabric, Quilt, Ornithe, Babric) start the game
+    # themselves; the launchwrapper and its ancient ASM that old vanilla
+    # versions list would sit on the classpath next to the loader's own ASM,
+    # which Fabric Loader refuses to start with.
+    main_class = next((d.get("mainClass") for d in levels if d.get("mainClass")), "")
+    if "knot" in main_class.lower() or "quilt" in main_class.lower():
+        claimed |= {"net.minecraft:launchwrapper", "org.ow2.asm:asm-all"}
     for data in levels:
         keys = set()
         for lib in data.get("libraries", []):
@@ -192,6 +207,10 @@ def resolve(version_id: str) -> dict:
     if game_args or jvm_args:
         merged["arguments"] = {"game": game_args, "jvm": jvm_args}
     merged["_root"] = items[0].get("id", version_id)
+    # Which form the arguments take decides how the command line is built; a
+    # loader that ships modern ``arguments`` on top of an old vanilla version
+    # (Babric does) means them to replace the legacy string, not to repeat it.
+    merged["_modern_root"] = "arguments" in items[0]
     return merged
 
 
@@ -248,11 +267,40 @@ def expand_args(items: list, features: dict) -> list[str]:
 
 # ── loader detection ─────────────────────────────────────────────────────────
 LOADER_NAMES = {"none": "Vanilla", "fabric": "Fabric", "quilt": "Quilt", "forge": "Forge",
-                "neoforge": "NeoForge", "ornithe": "Ornithe", "babric": "Babric"}
+                "neoforge": "NeoForge", "ornithe": "Ornithe", "babric": "Babric",
+                "bta": "Better than Adventure!"}
+
+_loader_cache: dict[str, tuple[float, tuple[str, str]]] = {}
+
+
+def declared_loader(version_id: str) -> dict:
+    """What a version JSON the extension wrote says about itself (``playraxLoader``)."""
+    try:
+        return dict(load(version_id).get("playraxLoader") or {})
+    except FileNotFoundError:
+        return {}
 
 
 def loader_of(version_id: str) -> tuple[str, str]:
     """``(loader, loader_version)`` of an installed version id (``("none", "")`` for vanilla)."""
+    path = version_json_path(version_id)
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        mtime = -1.0
+    cached = _loader_cache.get(version_id)
+    if cached is not None and cached[0] == mtime:
+        return cached[1]
+    result = _loader_of(version_id, mtime >= 0)
+    _loader_cache[version_id] = (mtime, result)
+    return result
+
+
+def _loader_of(version_id: str, exists: bool) -> tuple[str, str]:
+    if exists:
+        declared = declared_loader(version_id)
+        if declared.get("loader"):
+            return str(declared["loader"]), str(declared.get("version", ""))
     vid = version_id
     m = re.match(r"^fabric-loader-(.+?)-(.+)$", vid)
     if m:
@@ -260,7 +308,7 @@ def loader_of(version_id: str) -> tuple[str, str]:
     m = re.match(r"^quilt-loader-(.+?)-(.+)$", vid)
     if m:
         return "quilt", m.group(1)
-    m = re.match(r"^ornithe-loader-(.+?)-(.+)$", vid)
+    m = re.match(r"^ornithe-(?:gen\d-)?(?:fabric-|quilt-)?loader-(.+?)-(.+)$", vid)
     if m:
         return "ornithe", m.group(1)
     m = re.match(r"^babric-loader-(.+?)-(.+)$", vid)

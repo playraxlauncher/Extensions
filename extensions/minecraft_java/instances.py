@@ -32,15 +32,18 @@ GLOBAL_DEFAULTS: dict[str, Any] = {
     "autoDownloadJava": True,
     "windowWidth": 0,
     "windowHeight": 0,
+    "launchMaximised": False,
     "enableGameMode": False,
     "enableMangoHud": False,
     "useZink": False,
     "useDiscreteGpu": False,
-    "waylandX11Compat": True,
+    "displayServer": "auto",
     "showSnapshots": False,
     "showOldVersions": False,
     "libraryEntries": False,
     "downloadWorkers": 8,
+    "checkModpackUpdates": True,
+    "envVars": {},
 }
 
 # override flag → keys it controls
@@ -51,7 +54,8 @@ GROUPS: dict[str, tuple[str, ...]] = {
     "overrideWindow": ("windowWidth", "windowHeight", "launchMaximised"),
     "overridePerformance": ("enableGameMode", "enableMangoHud", "useZink", "useDiscreteGpu"),
     "overrideCommands": ("preLaunchCommand", "wrapperCommand", "postExitCommand"),
-    "overrideNativeLibs": ("useSystemGlfw", "systemGlfwPath", "useSystemOpenAL", "systemOpenAlPath"),
+    "overrideNativeLibs": ("useSystemGlfw", "systemGlfwPath", "useSystemOpenAL", "systemOpenAlPath",
+                           "useSystemSdl", "systemSdlPath"),
 }
 
 
@@ -105,14 +109,59 @@ class Instance:
 
     @property
     def loader(self) -> tuple[str, str]:
+        if self.is_bta:
+            return "bta", str((self.config.get("bta") or {}).get("version", ""))
         return V.loader_of(self.version) if self.version else ("none", "")
 
+    @property
+    def is_bta(self) -> bool:
+        """A Better than Adventure! instance – a game of its own, see :mod:`bta`."""
+        return self.config.get("type") == "bta"
+
+    @property
+    def has_babric(self) -> bool:
+        return self.is_bta and bool((self.config.get("bta") or {}).get("babric"))
+
+    @property
+    def modrinth_loaders(self) -> list[str]:
+        """The Modrinth loader tags this instance's mods must carry."""
+        if self.is_bta:
+            return ["bta-babric"]
+        loader = self.loader[0]
+        return {"quilt": ["quilt", "fabric"], "none": []}.get(loader, [loader])
+
+    @property
+    def modpack(self) -> dict:
+        """``{project_id, version_id, name, version, …}`` for an instance made from a Modrinth pack."""
+        pack = self.config.get("modpack")
+        return dict(pack) if isinstance(pack, dict) else {}
+
+    def wants_update_checks(self, global_settings: dict) -> bool:
+        value = self.config.get("checkUpdates")
+        if value is None:
+            return bool(global_settings.get("checkModpackUpdates", True))
+        return bool(value)
+
     def describe(self) -> str:
+        if self.is_bta:
+            from . import bta
+            return bta.describe(self.config)
         loader, lv = self.loader
         mc = self.mc_version or "?"
         if loader == "none":
             return f"Minecraft {mc}"
-        return f"{mc} · {V.LOADER_NAMES.get(loader, loader)} {lv}".strip()
+        text = f"{mc} · {V.LOADER_NAMES.get(loader, loader)} {lv}".strip()
+        if loader == "ornithe" and self.ornithe_generation != 2:
+            text += f" (gen {self.ornithe_generation})"
+        return text
+
+    @property
+    def ornithe_generation(self) -> int:
+        """Which of Ornithe's mapping generations the instance's mods must be built for."""
+        try:
+            return int(V.declared_loader(self.version).get("generation") or 2) if self.version else 2
+        except (TypeError, ValueError):
+            return 2
 
     # ── persistence ──
     def _migrate(self) -> None:
@@ -131,6 +180,13 @@ class Instance:
             changed = True
         if cfg.get("useSystemGlfw") and "overrideNativeLibs" not in cfg:
             cfg["overrideNativeLibs"] = True
+            changed = True
+        if "waylandX11Compat" in cfg:
+            # The XWayland switch became a choice of display server. Turned
+            # off, it meant "native Wayland"; on, it meant what "automatic"
+            # now does better – and was what broke the mouse in 26.x.
+            if cfg.pop("waylandX11Compat") is False:
+                cfg.setdefault("displayServer", "wayland")
             changed = True
         if changed and (self.dir / CONFIG).exists():
             self.save()

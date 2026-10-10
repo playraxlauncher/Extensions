@@ -64,6 +64,119 @@ def _run_hook(command: str, variables: dict[str, str], cwd: Path) -> None:
                            + "\n".join((proc.stdout + proc.stderr).strip().splitlines()[-8:]))
 
 
+def uses_sdl(merged: dict) -> bool:
+    """Minecraft 26.1 and later draw their window with SDL 3 instead of GLFW."""
+    return any(str(lib.get("name", "")).startswith("org.lwjgl:lwjgl-sdl:") for lib in merged.get("libraries", []))
+
+
+def display_mode(inst: Instance, gsettings: dict) -> str:
+    """``auto`` | ``wayland`` | ``x11`` – which display server the game talks to."""
+    mode = inst.config.get("displayServer") or ""
+    if not mode and inst.config.get("waylandX11Compat") is False:
+        mode = "wayland"                     # the old switch, turned off by hand
+    if not mode:
+        mode = gsettings.get("displayServer") or "auto"
+    return mode if mode in ("auto", "wayland", "x11") else "auto"
+
+
+def display_env(mode: str, sdl: bool, environ: dict | None = None) -> dict[str, str | None]:
+    """Environment that puts the game on the right display server.
+
+    GLFW-era Minecraft has cursor and window bugs on native Wayland, so on
+    ``auto`` it goes through XWayland. SDL-era Minecraft (26.1+) is the other
+    way round: through XWayland its relative mouse mode breaks under several
+    compositors – the cursor is captured but turning the camera does nothing –
+    while on native Wayland it uses the relative-pointer protocol and works.
+    SDL is told outright, because left to choose it falls back to XWayland
+    on its own wherever the compositor lacks the fifo-v1 protocol.
+    """
+    environ = os.environ if environ is None else environ
+    wayland = bool(environ.get("WAYLAND_DISPLAY"))
+    x11 = bool(environ.get("DISPLAY"))
+    env: dict[str, str | None] = {}
+    if not wayland:
+        if sdl:
+            env["SDL_VIDEO_DRIVER"] = "x11"
+        return env
+    want_x11 = mode == "x11" or (mode == "auto" and not sdl)
+    if want_x11 and x11:
+        env["WAYLAND_DISPLAY"] = None            # GLFW and SDL then use XWayland
+        if sdl:
+            env["SDL_VIDEO_DRIVER"] = "x11"
+    elif sdl:
+        # Exactly "wayland": SDL 3.4 otherwise drops to XWayland by itself on a
+        # compositor without the fifo-v1 protocol – which is the broken mouse.
+        env["SDL_VIDEO_DRIVER"] = "wayland"
+    return env
+
+
+def game_arguments(merged: dict, features: dict, width: int = 0, height: int = 0) -> list[str]:
+    """The game's own arguments, before the placeholders are filled in.
+
+    Old versions have one ``minecraftArguments`` string; newer ones an
+    ``arguments.game`` list. A loader that ships the list on top of an old
+    version and restates everything in it (Babric does) means it to replace
+    the string – using both would pass every option twice.
+    """
+    listed = V.expand_args((merged.get("arguments") or {}).get("game", []), features)
+    if merged.get("minecraftArguments") and not any("${auth_player_name}" in a for a in listed):
+        game = merged["minecraftArguments"].split() + listed
+        if features.get("has_custom_resolution"):
+            game += ["--width", str(width), "--height", str(height)]
+        return game
+    # Ornithe's rewritten old versions use the list form but leave out the
+    # resolution entries Mojang's own lists carry; any launch with named
+    # options takes them. Positional ones (Beta, through Babric) do not.
+    if features.get("has_custom_resolution") and "--username" in listed and \
+            not any("resolution_width" in a or a == "--width" for a in listed):
+        listed = listed + ["--width", str(width), "--height", str(height)]
+    return listed
+
+
+def likely_generation(inst: Instance) -> int:
+    """The Ornithe mappings generation most of an instance's enabled mods are built for.
+
+    Generation 1 when they are evenly split or say nothing – it is what
+    Ornithe's old loader used.
+    """
+    from . import content as C
+    votes = {1: 0, 2: 0}
+    for path in C.list_files(inst.game_dir / "mods", C.KINDS["mod"]):
+        if path.is_file() and not path.name.endswith(C.DISABLED):
+            gen = C.mapping_generation(path)
+            if gen in votes:
+                votes[gen] += 1
+    return 2 if votes[2] > votes[1] else 1
+
+
+def upgrade_legacy_loader(inst: Instance, progress: net.Progress) -> None:
+    """Move an instance off a loader build that can no longer work.
+
+    Ornithe instances made before 3.2 run Ornithe's own 2022 loader, which no
+    current Ornithe mod loads on. They move to Fabric Loader on generation 1
+    of Ornithe's mappings – the generation that old loader used, and so the
+    one the mods already in those instances were built for.
+    """
+    if not inst.version or not V.is_installed(inst.version):
+        return
+    try:
+        data = V.load(inst.version)
+    except FileNotFoundError:
+        return
+    if "ornithemc.loader" not in str(data.get("mainClass", "")):
+        return
+    from . import loaders as LD
+    mc = V.base_version(inst.version)
+    generation = likely_generation(inst)
+    options = LD.ornithe_versions(mc, generation)
+    if not options:
+        return
+    progress.stage(f"Updating Ornithe for Minecraft {mc}")
+    new_id = LD.install("ornithe", mc, options[0], progress, generation=generation)
+    inst.set("loaderBackup", inst.version, save=False)
+    inst.set("version", new_id)
+
+
 def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSpec:
     """Download whatever is missing and build the command (runs on a worker thread)."""
     if not inst.version:
@@ -73,9 +186,13 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
     features = {"has_custom_resolution": bool(width and height), "is_demo_user": False}
     workers = int(gsettings.get("downloadWorkers") or 8)
 
+    upgrade_legacy_loader(inst, progress)
+    if inst.is_bta:
+        from . import bta
+        bta.ensure_installed(inst, progress)
     merged = I.install_version(inst.version, progress, features=features, workers=workers)
-    root_id = merged.get("_root", inst.version)
-    modern = "arguments" in V.chain(root_id)[-1]
+    args = merged.get("arguments") or {}
+    modern = bool(merged.get("_modern_root")) or "-cp" in V.expand_args(args.get("jvm", []), features)
 
     # ── Java ──
     java: J.JavaInstall | None = None
@@ -129,7 +246,6 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
     jvm: list[str] = []
     min_mem, max_mem = int(s("minMemory") or 512), int(s("maxMemory") or 4096)
     jvm += [f"-Xms{min(min_mem, max_mem)}M", f"-Xmx{max_mem}M"]
-    args = merged.get("arguments") or {}
     if modern:
         jvm += V.expand_args(args.get("jvm", []), features)
     else:
@@ -147,6 +263,8 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
             jvm.insert(2, f"-Dorg.lwjgl.glfw.libname={inst.config['systemGlfwPath']}")
         if inst.config.get("useSystemOpenAL") and inst.config.get("systemOpenAlPath"):
             jvm.insert(2, f"-Dorg.lwjgl.openal.libname={inst.config['systemOpenAlPath']}")
+        if inst.config.get("useSystemSdl") and inst.config.get("systemSdlPath"):
+            jvm.insert(2, f"-Dorg.lwjgl.sdl.libname={inst.config['systemSdlPath']}")
     extra_jvm = s("jvmArgs") or ""
     if extra_jvm.strip():
         # before -cp/main class, after the version's own arguments
@@ -155,14 +273,8 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
     jvm = _subst(jvm, values)
 
     # ── game arguments ──
-    if merged.get("minecraftArguments"):
-        game = merged["minecraftArguments"].split()
-        game += V.expand_args(args.get("game", []), features)
-        if features["has_custom_resolution"]:
-            game += ["--width", str(width), "--height", str(height)]
-    else:
-        game = V.expand_args(args.get("game", []), features)
-    if inst.config.get("overrideWindow") and inst.config.get("launchMaximised"):
+    game = game_arguments(merged, features, width, height)
+    if s("launchMaximised"):
         game.append("--fullscreen")
     extra_game = inst.config.get("additionalArgs", "") if inst.config.get("overrideJvmArgs") else ""
     if extra_game.strip():
@@ -182,9 +294,7 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
     cmd = [java.path] + jvm + [main_class] + game
 
     # ── wrappers & environment ──
-    env: dict[str, str | None] = {}
-    if s("waylandX11Compat") and os.environ.get("WAYLAND_DISPLAY") and os.environ.get("DISPLAY"):
-        env["WAYLAND_DISPLAY"] = None            # GLFW then uses XWayland
+    env: dict[str, str | None] = display_env(display_mode(inst, gsettings), uses_sdl(merged))
     if s("useZink"):
         env["MESA_LOADER_DRIVER_OVERRIDE"] = "zink"
         env["GALLIUM_DRIVER"] = "zink"
@@ -198,6 +308,8 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
     if inst.config.get("setLdLibPath"):
         env["LD_LIBRARY_PATH"] = str(natives) + (":" + os.environ["LD_LIBRARY_PATH"]
                                                  if os.environ.get("LD_LIBRARY_PATH") else "")
+    for k, v in (gsettings.get("envVars") or {}).items():
+        env[str(k)] = str(v)
     for k, v in (inst.config.get("envVars") or {}).items():
         env[str(k)] = str(v)
 
@@ -222,6 +334,11 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
             _run_hook(pre, variables, game_dir)
     post = inst.config.get("postExitCommand", "") if inst.config.get("overrideCommands") else ""
     return LaunchSpec(cmd, env, str(game_dir), java, inst.version, post, variables)
+
+
+def prepare_job(progress: net.Progress, inst: Instance, gsettings: dict) -> LaunchSpec:
+    """:func:`prepare` in the shape background jobs are called in."""
+    return prepare(inst, gsettings, progress)
 
 
 def run_post_exit(spec: LaunchSpec) -> None:
