@@ -283,8 +283,8 @@
       "banner": "extensions/minecraft_java/assets/hero.png",
       "playrax": ">=2.1",
       "download": "dist/minecraft_java-3.2.0.zip",
-      "sha256": "841d9006ca18dcc921b9bfe22b795012932cb5d3d8ee294cffdde604c8616d07",
-      "size": 2521320
+      "sha256": "c483a8f28323c65c031e8fc226e1f8e3231d62d7bc1fd28a44bccdaf7bb3ca8d",
+      "size": 2520776
     },
     {
       "id": "neverness_to_everness",
