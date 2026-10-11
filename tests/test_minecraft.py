@@ -899,27 +899,38 @@ def _skin_image(slim: bool = False, height: int = 64):
 
 @pytest.fixture
 def skin_store(tmp_path, monkeypatch):
+    import shutil
     SK = __import__("playrax_ext_minecraft_java.skins", fromlist=["x"])
     monkeypatch.setattr(SK, "DATA", tmp_path)
+    shutil.rmtree(SK.folder(), ignore_errors=True)
     yield SK
     SK.stop_server()
+    shutil.rmtree(SK.folder(), ignore_errors=True)
 
 
 def _add_skin(SK, qapp, slim=False, name="Mine"):
     US = __import__("playrax_ext_minecraft_java.ui_skins", fromlist=["x"])
-    image = _skin_image(slim)
-    return SK.add(US.png_bytes(image), name, "slim" if slim else "classic", US.png_bytes(US.to_legacy(image)))
+    return SK.add(US.png_bytes(_skin_image(slim)), name, "slim" if slim else "classic")
 
 
 def test_skin_library_and_offline_names(skin_store, qapp):
     SK = skin_store
+    US = __import__("playrax_ext_minecraft_java.ui_skins", fromlist=["x"])
     entry = _add_skin(SK, qapp)
-    again = _add_skin(SK, qapp, name="Renamed")
-    assert again["id"] == entry["id"] and [s["name"] for s in SK.library()] == ["Renamed"]
+    assert entry["id"] == "Mine.png" and (SK.folder() / "Mine.png").is_file()
+    again = _add_skin(SK, qapp, name="Other")
+    assert again["id"] == entry["id"] and [s["name"] for s in SK.library()] == ["Mine"]   # no second copy
+    # A skin dropped into the folder by hand is in the library, its arms read from the picture.
+    (SK.folder() / "Dropped In.png").write_bytes(US.png_bytes(_skin_image(slim=True)))
+    assert SK.get("Dropped In.png") == {"id": "Dropped In.png", "name": "Dropped In", "variant": "slim"}
     SK.set_offline_skin("Alex", entry["id"])
     assert SK.offline_skin("Alex")["id"] == entry["id"] and SK.offline_skin("alex") is None
-    SK.remove(entry["id"])
-    assert SK.library() == [] and SK.offline_skin("Alex") is None
+    renamed = SK.update(entry["id"], name="Party")
+    assert renamed == "Party.png" and (SK.folder() / "Party.png").is_file() and SK.offline_skin("Alex")["id"] == renamed
+    legacy = SK.png_path(renamed, legacy=True)
+    assert US.load(legacy.read_bytes()).height() == 32
+    SK.remove(renamed)
+    assert not (SK.folder() / "Party.png").exists() and SK.offline_skin("Alex") is None
 
 
 def test_skin_server_answers_like_yggdrasil(skin_store, qapp):
@@ -1013,6 +1024,19 @@ def test_old_skins_are_converted_like_the_game_does(qapp):
     assert not pix.toImage().isNull()
 
 
+def test_old_skin_store_moves_into_the_folder(skin_store, qapp):
+    US = __import__("playrax_ext_minecraft_java.ui_skins", fromlist=["x"])
+    SK = skin_store
+    old = SK.DATA / "skins"
+    old.mkdir()
+    (old / "abc.png").write_bytes(US.png_bytes(_skin_image()))
+    (old / "skins.json").write_text(json.dumps({"skins": [{"id": "abc", "name": "Kept", "variant": "classic"}],
+                                                "offline": {"Alex": "abc"}}))
+    SK.migrate()
+    assert (SK.folder() / "Kept.png").is_file() and SK.offline_skin("Alex")["id"] == "Kept.png"
+    assert not old.exists()
+
+
 def test_skins_window_puts_a_skin_on_an_offline_name(skin_store, qapp):
     US = __import__("playrax_ext_minecraft_java.ui_skins", fromlist=["x"])
     SK = skin_store
@@ -1072,3 +1096,23 @@ def test_tiles_fill_every_row_to_the_edge(qapp):
         right = max(t.geometry().right() for t in tiles)
         assert right == view.body.width() - 1, (width, right, view.body.width())
         assert len({t.width() for t in tiles}) <= 2           # equal, give or take a pixel
+
+
+def test_what_a_microsoft_account_wears_shows_up_in_the_library(skin_store, qapp, monkeypatch, tmp_path):
+    import time
+    US = __import__("playrax_ext_minecraft_java.ui_skins", fromlist=["x"])
+    A = __import__("playrax_ext_minecraft_java.accounts", fromlist=["x"])
+    SK = skin_store
+    monkeypatch.setattr(A, "STORE", tmp_path / "accounts.json")
+    A._put({"id": "0123456789abcdef0123456789abcdef", "name": "SwightUnkown", "token": "t",
+            "expires": time.time() + 9999})
+    worn = US.png_bytes(_skin_image(slim=True))
+    monkeypatch.setattr(US, "_ms_state", lambda account_id: {"capes": [], "variant": "slim", "skin_png": worn})
+    api = _FakeApi()
+    api.data_dir = SK.DATA
+    ctl = mc.Controller(api)
+    dialog = US.SkinsDialog(ctl, None, player="0123456789abcdef0123456789abcdef")
+    _pump(qapp, lambda: dialog.worn_id not in (None, US.DEFAULT_ID), 5)
+    assert dialog.worn_id == "SwightUnkown.png" and dialog.worn_id in dialog.tiles
+    assert dialog.tiles[dialog.worn_id].worn and SK.get("SwightUnkown.png")["variant"] == "slim"
+    dialog.deleteLater()

@@ -67,6 +67,7 @@ class Controller(QObject):
         from . import accounts, skins
         accounts.STORE = api.data_dir / "accounts.json"
         skins.DATA = api.data_dir
+        skins.migrate()
 
     def start(self) -> None:
         self._gc_guard = tasks.GcGuard()

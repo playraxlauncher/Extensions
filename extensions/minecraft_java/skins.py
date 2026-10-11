@@ -72,33 +72,60 @@ class SkinError(Exception):
     """Something about a skin a person can act on."""
 
 
-# ── the library ──────────────────────────────────────────────────────────────
-def _dir() -> Path:
+# ── the library: a plain folder of PNGs ──────────────────────────────────────
+def folder() -> Path:
+    """``<Minecraft folder>/skins`` – drop a skin's PNG in and it is in the library, named after the file."""
+    return V.ROOT / "skins"
+
+
+def _meta_path() -> Path:
     if DATA is None:
         raise SkinError("The Minecraft extension is not running")
-    return DATA / "skins"
+    return DATA / "skins.json"
 
 
-def _index_path() -> Path:
-    return _dir() / "skins.json"
-
-
-def _index() -> dict:
-    data = read_json(_index_path(), {}) or {}
-    data.setdefault("skins", [])
+def _meta() -> dict:
+    data = read_json(_meta_path(), {}) if DATA is not None else {}
+    data = data if isinstance(data, dict) else {}
+    data.setdefault("variants", {})
     data.setdefault("offline", {})
     return data
 
 
 def _save(data: dict) -> None:
-    _dir().mkdir(parents=True, exist_ok=True)
-    write_json(_index_path(), data)
+    write_json(_meta_path(), data)
+
+
+_variant_cache: dict[tuple[str, float], str] = {}
+
+
+def detect_variant(path: Path) -> str:
+    """``slim`` when the last two columns of the right arm are empty, as slim skins leave them."""
+    try:
+        key = (str(path), path.stat().st_mtime)
+    except OSError:
+        return "classic"
+    if key not in _variant_cache:
+        from PySide6.QtGui import QImage
+        image = QImage(str(path))
+        slim = (not image.isNull() and image.height() >= 64
+                and all(image.pixelColor(x, y).alpha() == 0 for x in (54, 55) for y in range(20, 32)))
+        _variant_cache[key] = "slim" if slim else "classic"
+    return _variant_cache[key]
 
 
 def library() -> list[dict]:
-    """Saved skins: ``{id, name, variant, added}``, oldest first."""
+    """Every skin in the folder: ``{id, name, variant}``, the id being the file name."""
     with _lock:
-        return [s for s in _index()["skins"] if (_dir() / f"{s['id']}.png").is_file()]
+        if not folder().is_dir():
+            return []
+        variants = _meta()["variants"]
+        out = []
+        for path in sorted(folder().glob("*.png"), key=lambda p: p.name.lower()):
+            if path.is_file():
+                out.append({"id": path.name, "name": path.stem,
+                            "variant": variants.get(path.name) or detect_variant(path)})
+        return out
 
 
 def get(skin_id: str) -> dict | None:
@@ -106,51 +133,108 @@ def get(skin_id: str) -> dict | None:
 
 
 def png_path(skin_id: str, *, legacy: bool = False) -> Path:
-    return _dir() / (f"{skin_id}-legacy.png" if legacy else f"{skin_id}.png")
+    """The skin's file – or, with ``legacy``, its top half (what Minecraft before 1.8 reads), made on demand."""
+    path = folder() / skin_id
+    if not legacy:
+        return path
+    data = path.read_bytes()
+    cached = V.CACHE_DIR / "skins-legacy" / f"{hashlib.sha1(data).hexdigest()}.png"
+    if not cached.is_file():
+        from PySide6.QtGui import QImage
+        image = QImage()
+        image.loadFromData(data, "PNG")
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        image.copy(0, 0, 64, 32).save(str(cached), "PNG")
+    return cached
 
 
-def add(png: bytes, name: str, variant: str, legacy_png: bytes) -> dict:
-    """Keep a skin. ``legacy_png`` is the same skin cut to 64×32 (the interface makes it with Qt).
+def _free_name(name: str, data: bytes | None = None) -> str:
+    base = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", name).strip(" .") or "Skin"
+    candidate, n = f"{base}.png", 2
+    while (folder() / candidate).exists():
+        if data is not None and (folder() / candidate).read_bytes() == data:
+            return candidate
+        candidate = f"{base} ({n}).png"
+        n += 1
+    return candidate
 
-    The id is the image's own hash, so adding the same picture twice keeps one
-    copy – under the newer name and arms.
-    """
+
+def add(png: bytes, name: str, variant: str | None = None) -> dict:
+    """Put a skin in the folder (as ``<name>.png``). The same picture already there is kept, not copied."""
     if not png.startswith(b"\x89PNG"):
         raise SkinError("A skin has to be a PNG image")
-    skin_id = hashlib.sha1(png).hexdigest()[:20]
-    variant = variant if variant in VARIANTS else "classic"
     with _lock:
-        _dir().mkdir(parents=True, exist_ok=True)
-        png_path(skin_id).write_bytes(png)
-        png_path(skin_id, legacy=True).write_bytes(legacy_png)
-        data = _index()
-        entry = {"id": skin_id, "name": name.strip() or "Skin", "variant": variant, "added": time.time()}
-        data["skins"] = [s for s in data["skins"] if s["id"] != skin_id] + [entry]
-        _save(data)
-    return entry
+        folder().mkdir(parents=True, exist_ok=True)
+        existing = next((p.name for p in folder().glob("*.png") if p.is_file() and p.read_bytes() == png), None)
+        filename = existing or _free_name(name, png)
+        if not existing:
+            (folder() / filename).write_bytes(png)
+        if variant in VARIANTS:
+            data = _meta()
+            data["variants"][filename] = variant
+            _save(data)
+    return get(filename) or {"id": filename, "name": Path(filename).stem, "variant": variant or "classic"}
 
 
-def update(skin_id: str, *, name: str | None = None, variant: str | None = None) -> None:
+def update(skin_id: str, *, name: str | None = None, variant: str | None = None) -> str:
+    """Rename (the file itself) and/or set the arms. Returns the skin's id, which a rename changes."""
     with _lock:
-        data = _index()
-        for s in data["skins"]:
-            if s["id"] == skin_id:
-                if name is not None:
-                    s["name"] = name.strip() or s["name"]
-                if variant in VARIANTS:
-                    s["variant"] = variant
+        data = _meta()
+        new_id = skin_id
+        if name is not None and name.strip() and name.strip() != Path(skin_id).stem:
+            new_id = _free_name(name.strip())
+            (folder() / skin_id).rename(folder() / new_id)
+            if skin_id in data["variants"]:
+                data["variants"][new_id] = data["variants"].pop(skin_id)
+            data["offline"] = {k: (new_id if v == skin_id else v) for k, v in data["offline"].items()}
+        if variant in VARIANTS:
+            data["variants"][new_id] = variant
         _save(data)
+        return new_id
 
 
 def remove(skin_id: str) -> None:
-    """Forget a skin – and stop offline names wearing it."""
+    """Move a skin to the desktop's trash (deleted where there is none), and stop offline names wearing it."""
     with _lock:
-        data = _index()
-        data["skins"] = [s for s in data["skins"] if s["id"] != skin_id]
+        path = folder() / skin_id
+        moved = False
+        try:
+            from PySide6.QtCore import QFile
+            moved = path.exists() and QFile.moveToTrash(str(path))
+        except Exception:                          # noqa: BLE001 – fall back to deleting
+            moved = False
+        if not moved:
+            path.unlink(missing_ok=True)
+        data = _meta()
+        data["variants"].pop(skin_id, None)
         data["offline"] = {k: v for k, v in data["offline"].items() if v != skin_id}
         _save(data)
-        for legacy in (False, True):
-            png_path(skin_id, legacy=legacy).unlink(missing_ok=True)
+
+
+def migrate() -> None:
+    """Skins kept by 3.5.0 (hash-named, in the extension's data folder) move into the skins folder."""
+    old = DATA / "skins" if DATA is not None else None
+    index = old / "skins.json" if old else None
+    if not index or not index.is_file():
+        return
+    try:
+        stored = read_json(index, {}) or {}
+        ids = {}
+        for entry in stored.get("skins", []):
+            source = old / f"{entry['id']}.png"
+            if source.is_file():
+                ids[entry["id"]] = add(source.read_bytes(), entry.get("name") or "Skin", entry.get("variant"))["id"]
+        data = _meta()
+        for name, skin_id in (stored.get("offline") or {}).items():
+            if skin_id in ids:
+                data["offline"].setdefault(name, ids[skin_id])
+        _save(data)
+        key = old / "yggdrasil-key.json"
+        if key.is_file() and not (DATA / "yggdrasil-key.json").exists():
+            key.rename(DATA / "yggdrasil-key.json")
+        shutil.rmtree(old, ignore_errors=True)
+    except (OSError, KeyError, TypeError) as exc:
+        log.warning("could not move the old skins: %s", exc)
 
 
 # ── offline names ────────────────────────────────────────────────────────────
@@ -159,13 +243,13 @@ def offline_skin(name: str) -> dict | None:
     if DATA is None:
         return None
     with _lock:
-        skin_id = _index()["offline"].get(name)
+        skin_id = _meta()["offline"].get(name)
     return get(skin_id) if skin_id else None
 
 
 def set_offline_skin(name: str, skin_id: str | None) -> None:
     with _lock:
-        data = _index()
+        data = _meta()
         if skin_id:
             data["offline"][name] = skin_id
         else:
@@ -317,7 +401,9 @@ def _prime(bits: int) -> int:
 
 def _key() -> dict:
     """This installation's signing key, made the first time it is needed (a second or two)."""
-    path = _dir() / "yggdrasil-key.json"
+    if DATA is None:
+        raise SkinError("The Minecraft extension is not running")
+    path = DATA / "yggdrasil-key.json"
     with _lock:
         stored = read_json(path, None)
         if isinstance(stored, dict) and stored.get("n"):
@@ -329,7 +415,6 @@ def _key() -> dict:
             if p != q and phi % e:
                 break
         key = {"n": p * q, "e": e, "d": pow(e, -1, phi)}
-        _dir().mkdir(parents=True, exist_ok=True)
         write_json(path, {k: format(v, "x") for k, v in key.items()})
         return key
 
@@ -392,7 +477,7 @@ def _profile_for(name: str, root: str) -> dict | None:
 
 def _names() -> list[str]:
     with _lock:
-        return list(_index()["offline"])
+        return list(_meta()["offline"])
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -550,9 +635,3 @@ def launch_arguments(name: str, progress: net.Progress | None = None) -> list[st
     return [f"-javaagent:{XL.LEGACY_JAR}=skins={root}legacy/",
             f"-javaagent:{injector}={root}",
             "-Dauthlibinjector.noLogFile"]
-
-
-def clear_cache() -> None:
-    """Drop every saved skin (tests and a fresh start)."""
-    with _lock:
-        shutil.rmtree(_dir(), ignore_errors=True)

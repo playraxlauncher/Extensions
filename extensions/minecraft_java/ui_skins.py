@@ -14,7 +14,7 @@ import zipfile
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QPointF, QRect, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPixmap, QTransform
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPixmap, QPolygonF
 from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QLineEdit, QSizePolicy, QVBoxLayout,
                                QWidget)
 
@@ -182,58 +182,98 @@ def _inflate(box: tuple, by: float) -> tuple:
 
 def paint_player(p: QPainter, area: QRectF, skin: QImage, slim: bool, yaw: float, pitch: float,
                  cape: QImage | None = None) -> None:
-    """Draw the player in ``area``, turned ``yaw`` degrees and seen ``pitch`` degrees from above."""
+    """Draw the player in ``area``, turned ``yaw`` degrees and seen ``pitch`` degrees from above.
+
+    Every pixel of the skin is a small square of its own, and they are drawn
+    farthest first. Sorting whole faces is not enough: a cape, a sleeve or a
+    hat layer shares depth with the faces next to it, and face by face some of
+    them came out in front of what should hide them.
+    """
     skin = to_modern(skin)
     cy, sy = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
     cp, sp = math.cos(math.radians(pitch)), math.sin(math.radians(pitch))
-
-    def turn(x, y, z):
-        x2, z2 = x * cy + z * sy, -x * sy + z * cy
-        return x2, y * cp - z2 * sp, y * sp + z2 * cp
-
     scale = min(area.height() / 40.0, area.width() / 26.0)
-    centre = area.center()
+    ox, oy = area.center().x(), area.center().y()
 
-    def screen(point):
-        x, y, _z = turn(*point)
-        return QPointF(centre.x() + x * scale, centre.y() - (y - 16) * scale)
+    def project(point):
+        x, y, z = point
+        x2, z2 = x * cy + z * sy, -x * sy + z * cy
+        y3, z3 = y * cp - z2 * sp, y * sp + z2 * cp
+        return ox + x2 * scale, oy - (y3 - 16) * scale, z3
 
-    groups = []
-    for name, box, base, overlay, inflate in _parts(slim):
-        faces = [(box, base, False)] + ([(_inflate(box, inflate), overlay, True)] if overlay else [])
-        groups.append((turn((box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2)[2], faces, skin))
-    if cape is not None and cape.width() >= 22:
-        cape_box = (-5, 8, -3.2, 5, 24, -2.2)
-        groups.append((turn(0, 16, -2.7)[2], [(cape_box, _CAPE, False)], cape.convertToFormat(QImage.Format.Format_ARGB32)))
-    groups.sort(key=lambda g: g[0])
+    def facing(normal) -> bool:
+        return project(normal)[2] - project((0, 0, 0))[2] > 1e-6
+
+    quads: list[tuple[float, QPolygonF, int]] = []
+
+    def add_box(box, regions, texels, force_opaque: bool, tilt=None):
+        for face, (corners, normal) in _faces(box).items():
+            if tilt is not None:
+                corners = tuple(tilt(c) for c in corners)
+                normal_point = tilt((normal[0], normal[1] + 24, normal[2] - 2))
+                origin = tilt((0, 24, -2))
+                normal = tuple(a - b for a, b in zip(normal_point, origin))
+            if not facing(normal):
+                continue
+            u, v, w, h = regions[face]
+            if w <= 0 or h <= 0:
+                continue
+            tl, tr, _br, bl = (project(c) for c in corners)
+            ax, ay, az = (tr[0] - tl[0]) / w, (tr[1] - tl[1]) / w, (tr[2] - tl[2]) / w
+            bx, by, bz = (bl[0] - tl[0]) / h, (bl[1] - tl[1]) / h, (bl[2] - tl[2]) / h
+            for j in range(h):
+                row = texels[v + j]
+                for i in range(w):
+                    argb = row[u + i]
+                    if force_opaque:
+                        argb |= 0xFF000000
+                    elif argb >> 24 == 0:
+                        continue
+                    x0 = tl[0] + ax * i + bx * j
+                    y0 = tl[1] + ay * i + by * j
+                    depth = tl[2] + az * (i + 0.5) + bz * (j + 0.5)
+                    quads.append((depth, QPolygonF([QPointF(x0, y0), QPointF(x0 + ax, y0 + ay),
+                                                    QPointF(x0 + ax + bx, y0 + ay + by), QPointF(x0 + bx, y0 + by)]),
+                                  argb))
+
+    skin_texels = _texels(skin)
+    for _name, box, base, overlay, inflate in _parts(slim):
+        add_box(box, base, skin_texels, True)
+        if overlay:
+            add_box(_inflate(box, inflate), overlay, skin_texels, False)
+    if cape is not None and cape.width() >= 22 and cape.height() >= 17:
+        angle = math.radians(CAPE_TILT)
+        ca, sa = math.cos(angle), math.sin(angle)
+
+        def tilt(point):                     # hung from the shoulders, swung back at the bottom
+            x, y, z = point
+            dy, dz = y - 24, z + 2
+            return x, 24 + dy * ca - dz * sa, -2 + dy * sa + dz * ca
+
+        scaled = cape if cape.width() == 64 else cape.scaled(64, 32)
+        add_box((-5, 8, -3, 5, 24, -2), _CAPE, _texels(scaled.convertToFormat(QImage.Format.Format_ARGB32)), True,
+                tilt)
+    quads.sort(key=lambda q: q[0])
 
     p.save()
-    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
     p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-    for _depth, faces, texture in groups:
-        for box, regions, is_overlay in faces:
-            drawn = []
-            for face, (corners, normal) in _faces(box).items():
-                if turn(*normal)[2] <= 1e-6:
-                    continue
-                depth = sum(turn(*c)[2] for c in corners) / 4
-                drawn.append((depth, face, corners))
-            drawn.sort()
-            for _d, face, corners in drawn:
-                u, v, w, h = regions[face]
-                if w <= 0 or h <= 0:
-                    continue
-                tile = texture.copy(QRect(u, v, w, h))
-                if not is_overlay and texture is skin:
-                    # The base layer is opaque in the game, whatever the file says.
-                    tile = tile.convertToFormat(QImage.Format.Format_RGB32)
-                tl, tr, _br, bl = (screen(c) for c in corners)
-                m = QTransform((tr.x() - tl.x()) / w, (tr.y() - tl.y()) / w, (bl.x() - tl.x()) / h,
-                               (bl.y() - tl.y()) / h, tl.x(), tl.y())
-                p.setTransform(m)
-                # A hair wider than the face, so neighbouring faces meet without a seam.
-                p.drawImage(QRectF(-0.03, -0.03, w + 0.06, h + 0.06), tile, QRectF(0, 0, w, h))
+    p.setPen(Qt.PenStyle.NoPen)
+    colour = QColor()
+    for _depth, polygon, argb in quads:
+        colour.setRgba(argb)
+        p.setBrush(colour)
+        p.drawPolygon(polygon)
     p.restore()
+
+
+#: How far the cape swings back from the shoulders, in degrees – about what it
+#: does in the game when the player stands still.
+CAPE_TILT = 8.0
+
+
+def _texels(image: QImage) -> list[list[int]]:
+    """Every pixel as an ARGB number, row by row."""
+    return [[image.pixel(x, y) for x in range(image.width())] for y in range(image.height())]
 
 
 def render(skin: QImage, slim: bool, size: QSize, *, yaw: float = 28, pitch: float = 10,
@@ -426,7 +466,18 @@ class SkinsDialog(PlayraxDialog):
         right.addStretch()
         body.addLayout(right, 1)
 
+        # Left-hand buttons are put in front of each other, so the last one added comes first.
+        self.add_footer_button(T("mc_skin_folder", "Open skins folder"), on_click=self._open_folder, left=True)
         self.add_btn = self.add_footer_button(T("mc_skin_add", "Add a skin…"), on_click=self._add_menu, left=True)
+        # Skins dropped into the folder by hand show up while the window is open.
+        from PySide6.QtCore import QFileSystemWatcher, QTimer
+        S.folder().mkdir(parents=True, exist_ok=True)
+        self._watcher = QFileSystemWatcher([str(S.folder())], self)
+        self._reload = QTimer(self)
+        self._reload.setSingleShot(True)
+        self._reload.setInterval(400)
+        self._reload.timeout.connect(self._folder_changed)
+        self._watcher.directoryChanged.connect(lambda _p: self._reload.start())
         self.add_footer_button(T("dlg_close", "Close"), on_click=self.accept)
         self.wear_btn = self.add_footer_button(T("mc_skin_wear", "Wear this skin"), "primary", on_click=self._wear)
 
@@ -488,6 +539,11 @@ class SkinsDialog(PlayraxDialog):
         self.worn_cape = cape
         self._set_worn(skin, state.get("variant") == "slim")
         self.worn_id = self._library_id_for(state.get("skin_png"))
+        if self.worn_id is None and state.get("skin_png") and skin is not None and not valid_skin(skin):
+            # What the account wears goes in the library too, so it can be worn again later.
+            name = self.who.currentText().split(" · ")[0]
+            self.worn_id = S.add(state["skin_png"], name, state.get("variant"))["id"]
+            self._rebuild_grid()
         self.cape_combo.blockSignals(True)
         self.cape_combo.clear()
         self.cape_combo.addItem(T("mc_skin_no_cape", "No cape"), "")
@@ -523,13 +579,16 @@ class SkinsDialog(PlayraxDialog):
             if item.widget():
                 item.widget().deleteLater()
         self.tiles: dict[str, SkinTile] = {}
-        entries = [(DEFAULT_ID, T("mc_skin_default", "Default"), self._default, False)]
+        entries = [(DEFAULT_ID, T("mc_skin_default", "Default"), self._default, False, 0)]
         for s in S.library():
-            image = load(S.png_path(s["id"]).read_bytes())
-            entries.append((s["id"], s["name"], image, s["variant"] == "slim"))
+            path = S.png_path(s["id"])
+            image = load(path.read_bytes())
+            if image is None or valid_skin(image):
+                continue                     # not a skin – a stray file in the folder
+            entries.append((s["id"], s["name"], image, s["variant"] == "slim", path.stat().st_mtime))
         ratio = self.devicePixelRatioF()
-        for skin_id, name, image, slim in entries:
-            key = f"{skin_id}:{slim}"
+        for skin_id, name, image, slim, *stamp in entries:
+            key = f"{skin_id}:{slim}:{stamp[0] if stamp else 0}"
             if key not in self._thumbs and image is not None:
                 self._thumbs[key] = render(image, slim, QSize(SkinTile.W - 24, SkinTile.H - 40), ratio=ratio)
             tile = SkinTile(skin_id, name, self._thumbs.get(key))
@@ -575,9 +634,11 @@ class SkinsDialog(PlayraxDialog):
 
     def _renamed(self) -> None:
         if self.selected and self.selected != DEFAULT_ID:
-            S.update(self.selected, name=self.name_edit.text())
+            new_id = S.update(self.selected, name=self.name_edit.text())
+            if self.worn_id == self.selected:
+                self.worn_id = new_id
             self._rebuild_grid()
-            self._select(self.selected)
+            self._select(new_id)
 
     def _arms_changed(self, value) -> None:
         if self.selected and self.selected != DEFAULT_ID:
@@ -590,12 +651,24 @@ class SkinsDialog(PlayraxDialog):
         if entry is None:
             return
         if not confirm(self, T("mc_skin_remove", "Remove from library"),
-                       T("mc_skin_remove_text", "Remove “{name}” from your skins? Offline names wearing it go "
-                         "back to the default skin; a Microsoft account keeps what it wears.", name=entry["name"])):
+                       T("mc_skin_remove_text", "Move “{name}.png” from the skins folder to the trash? Offline "
+                         "names wearing it go back to the default skin; a Microsoft account keeps what it "
+                         "wears.", name=entry["name"])):
             return
         S.remove(entry["id"])
         self._rebuild_grid()
         self._player_changed()
+
+    def _open_folder(self) -> None:
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        S.folder().mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(S.folder())))
+
+    def _folder_changed(self) -> None:
+        keep = self.selected if (self.selected == DEFAULT_ID or S.get(self.selected or "")) else None
+        self._rebuild_grid()
+        self._select(keep)
 
     # ── adding ──
     def _add_menu(self) -> None:
@@ -628,7 +701,7 @@ class SkinsDialog(PlayraxDialog):
             alert(self, T("mc_skin_add", "Add a skin…"), problem, kind="error")
             return
         variant = variant or ("slim" if looks_slim(image) else "classic")
-        entry = S.add(png_bytes(image), name, variant, png_bytes(to_legacy(image)))
+        entry = S.add(data, name, variant)
         self._rebuild_grid()
         self._select(entry["id"])
 
