@@ -6,9 +6,18 @@
 Playrax. They carry over from MultiMC/PolyMC; Minecraft-derived artwork
 remains the property of Mojang Studios.
 
-**Ornithe** (`ornithe.png`) and **Babric** (`babric.png`) are the project
-logos of [OrnitheMC](https://github.com/OrnitheMC) and
-[Babric](https://github.com/babric), used to identify those mod loaders. **Better than Adventure!** (`bta.png`) is
+**Ornithe** (`ornithe.png`) is the project logo of
+[OrnitheMC](https://github.com/OrnitheMC), used to identify that mod loader.
+**NilLoader** (`nilloader.svg`) is that project's own logo, from
+[its repository](https://git.sleeping.town/Nil/NilLoader) (LGPL-3.0).
+**LiteLoader** (`liteloader.png`) is the chicken from
+[LiteLoader's own icon](https://www.liteloader.com/), cropped to leave out the
+lettering, used to identify that mod loader.
+
+**Babric** (`babric.png`) is drawn for Playrax from Fabric's logo above: the
+same 16×16 roll made shorter – a "baby" Fabric – after the small roll
+Modrinth uses for Babric. **Rift** (`rift.png`) and **ModLoader**
+(`modloader.png`) have no logos of their own and were drawn for Playrax. **Better than Adventure!** (`bta.png`) is
 that project's own icon, from its
 [download repository](https://github.com/Better-than-Adventure/bta-download-repo),
 used to identify it.

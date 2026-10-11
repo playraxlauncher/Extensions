@@ -266,10 +266,10 @@
     {
       "id": "minecraft_java",
       "name": "Minecraft: Java Edition",
-      "version": "3.2.1",
+      "version": "3.3.0",
       "kind": "game",
-      "summary": "Instances in sections you arrange; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric and Better than Adventure!; queued Modrinth installs; modpacks with updates; automatic Java.",
-      "description": "Instances in sections you arrange; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric and Better than Adventure!; queued Modrinth installs; modpacks with updates; automatic Java.",
+      "summary": "Instances in sections you arrange; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, NilLoader, Better than Adventure!; Modrinth mods and modpacks.",
+      "description": "Instances in sections you arrange; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, NilLoader, Better than Adventure!; Modrinth mods and modpacks.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -282,9 +282,9 @@
       "icon": "extensions/minecraft_java/assets/icon.png",
       "banner": "extensions/minecraft_java/assets/hero.png",
       "playrax": ">=2.1",
-      "download": "dist/minecraft_java-3.2.1.zip",
-      "sha256": "a102def134b5f3177c001c9f1519c9fbe6baa8c0c704cfdd49afce9b6879e7b6",
-      "size": 2521479
+      "download": "dist/minecraft_java-3.3.0.zip",
+      "sha256": "9e42c531ec7fcaef1b858c88bebb2bc7e1d2d7575301cbea335ca0d19ee51d61",
+      "size": 2540015
     },
     {
       "id": "neverness_to_everness",

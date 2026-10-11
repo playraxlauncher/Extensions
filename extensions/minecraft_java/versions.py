@@ -268,6 +268,7 @@ def expand_args(items: list, features: dict) -> list[str]:
 # ── loader detection ─────────────────────────────────────────────────────────
 LOADER_NAMES = {"none": "Vanilla", "fabric": "Fabric", "quilt": "Quilt", "forge": "Forge",
                 "neoforge": "NeoForge", "ornithe": "Ornithe", "babric": "Babric",
+                "liteloader": "LiteLoader", "rift": "Rift", "modloader": "ModLoader", "nilloader": "NilLoader",
                 "bta": "Better than Adventure!"}
 
 _loader_cache: dict[str, tuple[float, tuple[str, str]]] = {}

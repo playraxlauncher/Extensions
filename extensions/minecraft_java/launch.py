@@ -213,6 +213,9 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
     classpath = [str(p) for p in libs.classpath if p.suffix in (".jar", ".zip")]
     if str(client) not in classpath:
         classpath.append(str(client))
+    if merged.get("playraxLegacyLaunch"):
+        from . import extra_loaders as XL
+        classpath.insert(0, str(XL.LEGACY_JAR))
     natives = I.natives_dir(inst.version)
     index_id, index = I.asset_index(merged)
     legacy_assets = I.legacy_assets_dir(index_id, index, game_dir)
@@ -265,6 +268,14 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
             jvm.insert(2, f"-Dorg.lwjgl.openal.libname={inst.config['systemOpenAlPath']}")
         if inst.config.get("useSystemSdl") and inst.config.get("systemSdlPath"):
             jvm.insert(2, f"-Dorg.lwjgl.sdl.libname={inst.config['systemSdlPath']}")
+    if merged.get("playraxLegacyLaunch"):
+        jvm.insert(2, f"-Dplayrax.gameDir={game_dir}")
+    layered = []
+    if inst.config.get("nilloader") and inst.loader[0] != "nilloader":
+        from . import extra_loaders as XL
+        layered.append(XL.nilloader_agent(str(inst.config["nilloader"])))
+    for agent in I.ensure_agents(merged, layered, progress):
+        jvm.insert(2, f"-javaagent:{agent}")
     extra_jvm = s("jvmArgs") or ""
     if extra_jvm.strip():
         # before -cp/main class, after the version's own arguments

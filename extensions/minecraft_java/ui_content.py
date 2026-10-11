@@ -139,7 +139,8 @@ class ContentPage(PageBase):
             return
         self._loading = True
         generation = self.inst.ornithe_generation if self.kind.key == "mod" and self.inst.loader[0] == "ornithe" else 0
-        tasks.run(self, _describe_all, self.folder, self.kind, generation, on_done=self._loaded,
+        bta_build = self.inst.loader[1] if self.kind.key == "mod" and self.inst.is_bta else ""
+        tasks.run(self, _describe_all, self.folder, self.kind, generation, bta_build, on_done=self._loaded,
                   on_error=self._load_failed)
 
     def _loaded(self, items) -> None:
@@ -163,6 +164,15 @@ class ContentPage(PageBase):
             it.setIcon(0, QIcon(str(f.icon)) if f.icon else placeholder)
             tip = "\n".join(x for x in (f.name, f.authors and T("mc_by", "by {who}", who=f.authors),
                                         f.description) if x)
+            other_bta = f.extra.get("wrong_bta")
+            if other_bta:
+                warning = T("mc_wrong_bta", "Made for BTA {other} – this instance is {mine}, and BTA mods only "
+                            "load on the build they were made for. Remove it, or download a build of it for "
+                            "{mine}.", other=other_bta, mine=self.inst.loader[1])
+                tip = f"{warning}\n\n{tip}"
+                it.setIcon(1, icons.icon("warning", 14))
+                for col in range(3):
+                    it.setForeground(col, QColor(theme.current().warning))
             built = f.extra.get("wrong_generation")
             if built:
                 warning = T("mc_wrong_generation", "Built for Ornithe mappings generation {built} – this instance "
@@ -184,6 +194,9 @@ class ContentPage(PageBase):
         enabled = sum(1 for f in items if f.enabled)
         text = T("mc_count", "{n} installed · {e} enabled", n=len(items), e=enabled)
         wrong = sum(1 for f in items if f.extra.get("wrong_generation") and f.enabled)
+        other_bta = sum(1 for f in items if f.extra.get("wrong_bta") and f.enabled)
+        if other_bta:
+            text += "  ·  " + T("mc_count_wrong_bta", "{n} made for another BTA build – hover them", n=other_bta)
         if wrong:
             text += "  ·  " + T("mc_count_wrong_gen", "{n} built for the other Ornithe mappings – hover them",
                                 n=wrong)
@@ -678,10 +691,18 @@ class ScreenshotsPage(PageBase):
 
 
 # ── worker-side jobs (no widgets in here) ────────────────────────────────────
-def _describe_all(folder: Path, kind: C.Kind, generation: int = 0) -> list[C.ContentFile]:
+def _describe_all(folder: Path, kind: C.Kind, generation: int = 0, bta_build: str = "") -> list[C.ContentFile]:
     out = []
+    want = None
+    if bta_build:
+        from . import bta
+        want = bta.version_tuple(bta_build)[:2]
     for p in C.list_files(folder, kind):
         item = C.describe(folder, p)
+        if want is not None:
+            named = MR.bta_build_named(p.name, item.name, own_version=item.version)
+            if named is not None and named != tuple(want):
+                item.extra["wrong_bta"] = f"{named[0]}.{named[1]}"
         if generation and p.is_file():
             built = C.mapping_generation(p)
             if built and built != generation:

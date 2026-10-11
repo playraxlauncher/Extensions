@@ -117,6 +117,8 @@ class AddInstanceDialog(PlayraxDialog):
         self._versions: list[dict] = []
         self._name_edited = False
         self._loader_token = 0
+        self._supported: set[str] | None = None
+        self._supported_token = 0
         self._mrpack: dict | None = None
         self.queue: dict = {}            # for the shared result painter
         self.installed: dict = {}
@@ -199,6 +201,8 @@ class AddInstanceDialog(PlayraxDialog):
         self.version_list = QListWidget()
         self.version_list.currentItemChanged.connect(lambda *_: self._loader_changed())
         left.addWidget(self.version_list, 1)
+        self.version_hint = label("", "muted", size=8.5)
+        left.addWidget(self.version_hint)
         self.versions_spinner = Spinner(20)
         left.addWidget(self.versions_spinner, 0, Qt.AlignmentFlag.AlignHCenter)
         row.addLayout(left, 1)
@@ -214,19 +218,23 @@ class AddInstanceDialog(PlayraxDialog):
                  "forge": T("mc_loader_forge", "The classic loader for big modpacks"),
                  "neoforge": T("mc_loader_neoforge", "Modern Forge successor (1.20.2+)"),
                  "ornithe": T("mc_loader_ornithe", "Fabric mods for old versions (Ornithe)"),
-                 "babric": T("mc_loader_babric", "Fabric for Beta 1.7.3")}
+                 "babric": T("mc_loader_babric", "Fabric for Beta 1.7.3"),
+                 "liteloader": T("mc_loader_liteloader", "Light mods for 1.5.2 – 1.12.2, alongside Forge"),
+                 "rift": T("mc_loader_rift", "The short-lived 1.13 loader"),
+                 "modloader": T("mc_loader_modloader", "Risugami's – the original, alpha to 1.6.2"),
+                 "nilloader": T("mc_loader_nilloader", "Bytecode patches for any version")}
         for key in LD.LOADERS:
             item = QListWidgetItem(QIcon(mc_icons.pixmap(mc_icons.loader_icon_name(key), 28)),
                                    f"{V.LOADER_NAMES[key]}\n{hints[key]}")
             item.setData(ROLE, key)
             item.setToolTip(hints[key])
-            item.setSizeHint(QSize(100, 50))
+            item.setSizeHint(QSize(100, 46))
             self.loader_list.addItem(item)
         self.loader_list.setWordWrap(True)
         self.loader_list.setTextElideMode(Qt.TextElideMode.ElideNone)
         self.loader_list.setCurrentRow(0)
-        self.loader_list.setMinimumHeight(7 * 50 + 10)
-        self.loader_list.currentItemChanged.connect(lambda *_: self._loader_changed())
+        self.loader_list.setMinimumHeight(6 * 46 + 6)
+        self.loader_list.currentItemChanged.connect(lambda *_: self._loader_selected())
         right.addWidget(self.loader_list)
         right.addWidget(section_label(T("mc_add_loader_version", "Loader version")))
         lv_row = QHBoxLayout()
@@ -242,7 +250,7 @@ class AddInstanceDialog(PlayraxDialog):
         self.generation.addItem(T("mc_ornithe_gen1", "Mappings generation 1 – older mods"), 1)
         self.generation.setToolTip(T("mc_ornithe_gen_tip", "Ornithe mods are built for one generation of its "
                                      "mappings and do not load on the other."))
-        self.generation.currentIndexChanged.connect(lambda _i: self._loader_changed())
+        self.generation.currentIndexChanged.connect(lambda _i: self._loader_selected())
         right.addWidget(self.generation)
         self.loader_note = label("", "muted", wrap=True, size=8.5)
         right.addWidget(self.loader_note)
@@ -451,14 +459,57 @@ class AddInstanceDialog(PlayraxDialog):
         self._versions = out
         self._fill_versions()
 
+    def _loader_selected(self) -> None:
+        """A loader was picked: offer only the Minecraft versions it exists for."""
+        loader = self._loader()
+        generation = self.generation.currentData() or 2
+        self._supported_token += 1
+        token = self._supported_token
+        if loader == "none":
+            self._supported = None
+            self._fill_versions()
+            return
+        self._supported = set()
+        self.versions_spinner.show()
+        self.version_hint.setText(T("mc_add_checking_support", "Looking up which versions {loader} supports…",
+                                    loader=V.LOADER_NAMES[loader]))
+        self.version_list.clear()
+        tasks.run(self, LD.supported_versions, loader, generation,
+                  on_done=lambda found: self._got_supported(token, found),
+                  on_error=lambda exc: self._got_supported(token, None, exc))
+
+    def _got_supported(self, token: int, found, exc=None) -> None:
+        if token != self._supported_token:
+            return
+        self.versions_spinner.hide()
+        self._supported = found
+        if exc is not None:
+            self.status.setText(T("mc_add_support_failed", "Couldn't ask which versions are supported ({error}); "
+                                  "every version is shown.", error=exc))
+        self._fill_versions()
+
     def _fill_versions(self) -> None:
         current = self.version_list.currentItem().data(ROLE) if self.version_list.currentItem() else None
         text = self.search.text().strip().lower()
+        supported = self._supported
         kinds = {"release"}
         if self.show_snapshots.isChecked():
             kinds |= {"snapshot", "experimental"}
         if self.show_old.isChecked():
             kinds |= {"beta", "alpha"}
+        if supported is not None:
+            offered = [v for v in self._versions if v["id"] in supported]
+            if not any(V.kind_of(v) == "release" for v in offered):
+                # Babric, or ModLoader's alpha builds: the checkboxes would hide everything there is.
+                kinds |= {V.kind_of(v) for v in offered}
+            loader = V.LOADER_NAMES.get(self._loader(), "")
+            self.version_hint.setText((T("mc_add_supported", "{n} versions have {loader}", n=len(offered), loader=loader)
+                                       if len(offered) != 1 else T("mc_add_supported_one", "1 version has {loader}",
+                                                                   loader=loader)) if offered else
+                                      T("mc_add_unsupported", "{loader} is not available for any version",
+                                        loader=loader))
+        else:
+            self.version_hint.setText("")
         installed = set(V.installed_versions())
         self.version_list.blockSignals(True)
         self.version_list.clear()
@@ -466,6 +517,8 @@ class AddInstanceDialog(PlayraxDialog):
         for v in self._versions:
             kind = V.kind_of(v)
             if kind not in kinds or (text and text not in v["id"].lower()):
+                continue
+            if supported is not None and v["id"] not in supported:
                 continue
             extra = [x for x in (_KIND_LABEL.get(kind, ""), (v.get("releaseTime") or "")[:10]) if x]
             if v["id"] in installed:
@@ -476,6 +529,8 @@ class AddInstanceDialog(PlayraxDialog):
             if v["id"] == current or (current is None and select_row < 0):
                 select_row = self.version_list.count() - 1
         self.version_list.blockSignals(False)
+        if select_row < 0 and self.version_list.count():
+            select_row = 0
         if select_row >= 0:
             self.version_list.setCurrentRow(select_row)
         self._loader_changed()
@@ -526,6 +581,19 @@ class AddInstanceDialog(PlayraxDialog):
         elif loader == "ornithe":
             self.loader_note.setText(T("mc_add_ornithe_note", "Fabric Loader on Ornithe's mappings. Mods come "
                                        "from Modrinth's Ornithe section."))
+        elif loader == "liteloader":
+            self.loader_note.setText(T("mc_add_liteloader_note", "LiteLoader mods are .litemod files and go in "
+                                       "mods, like any other."))
+        elif loader == "rift":
+            self.loader_note.setText(T("mc_add_rift_note", "Rift was abandoned in 2019. Its mods are on "
+                                       "Modrinth under Rift."))
+        elif loader == "modloader":
+            self.loader_note.setText(T("mc_add_modloader_note", "ModLoader is laid into Minecraft's own jar. "
+                                       "Nobody hosts it any more, so it comes from MCArchive and is checked "
+                                       "against the checksum they recorded."))
+        elif loader == "nilloader":
+            self.loader_note.setText(T("mc_add_nilloader_note", "NilLoader on its own. To use it next to another "
+                                       "loader, pick that loader and turn NilLoader on under Version."))
         self._validate()
 
     # modpacks

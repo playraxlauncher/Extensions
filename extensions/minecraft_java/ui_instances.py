@@ -19,13 +19,12 @@ import functools
 import shiboken6
 from PySide6.QtCore import QByteArray, QMimeData, QPoint, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QDrag, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import (QApplication, QHBoxLayout, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 
 from playrax.api import icons, theme
 from playrax.api.run import format_last_played, format_playtime
 from playrax.api.ui import (EmptyState, FlowLayout, IconButton, SearchField, alert, ask_text, button, confirm,
                             label, make_menu)
-from playrax.api.ui import Segmented
 
 from . import icons as mc_icons, instances as IM, versions as V
 from .instances import Instance
@@ -142,8 +141,9 @@ class Tile(QWidget):
             return
         if (pos - self._press).manhattanLength() < QApplication.startDragDistance():
             return
+        grabbed = self._press
         self._press = None
-        self._start_drag()
+        self._start_drag(grabbed)
 
     def mouseReleaseEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton and self._press is not None:
@@ -155,7 +155,7 @@ class Tile(QWidget):
         if e.button() == Qt.MouseButton.LeftButton and not self._play_rect().contains(e.position().toPoint()):
             _later(self, self.activated.emit, self.inst_id)
 
-    def _start_drag(self) -> None:
+    def _start_drag(self, grabbed: QPoint | None = None) -> None:
         drag = QDrag(self)
         mime = QMimeData()
         mime.setData(MIME_INSTANCE, QByteArray(self.inst_id.encode("utf-8")))
@@ -169,7 +169,8 @@ class Tile(QWidget):
         p.drawPixmap(0, 0, pix)
         p.end()
         drag.setPixmap(faded)
-        drag.setHotSpot(QPoint(self.width() // 2, self.height() // 2))
+        # Held where it was picked up, so the cursor is where the person is aiming.
+        drag.setHotSpot(grabbed if grabbed is not None else QPoint(self.width() // 2, self.height() // 2))
         self.drag_started.emit()
         try:
             drag.exec(Qt.DropAction.MoveAction)
@@ -315,12 +316,14 @@ class SectionHeader(QWidget):
             return
         if (e.position().toPoint() - self._press).manhattanLength() < QApplication.startDragDistance():
             return
+        grabbed = self._press
         self._press = None
         drag = QDrag(self)
         mime = QMimeData()
         mime.setData(MIME_SECTION, QByteArray(self.section_id.encode("utf-8")))
         drag.setMimeData(mime)
         drag.setPixmap(self.grab())
+        drag.setHotSpot(grabbed)
         drag.exec(Qt.DropAction.MoveAction)
 
     def mouseReleaseEvent(self, e):
@@ -348,6 +351,7 @@ class SectionView(QWidget):
             lay.addWidget(self.header)
         self.body = QWidget()
         self.flow = FlowLayout(self.body, 8, 8)
+        self.flow.setContentsMargins(6, 0, 0, 0)        # room for the drop marker before the first tile
         lay.addWidget(self.body)
         self.hint = label(T("mc_section_empty", "Empty – drag instances here"), "muted", size=8.5)
         self.hint.setContentsMargins(18, 6, 0, 10)
@@ -398,7 +402,8 @@ class SectionView(QWidget):
     def _marker(self, g: QRect, before: bool) -> QRect:
         x = g.left() - 6 if before else g.right() + 3
         top_left = self.body.mapTo(self, QPoint(x, g.top()))
-        return QRect(top_left.x(), top_left.y(), 3, g.height())
+        # In front of the first tile there is no room to the left; keep it visible.
+        return QRect(max(0, top_left.x()), top_left.y(), 3, g.height())
 
     def dragEnterEvent(self, e):
         if e.mimeData().hasFormat(MIME_INSTANCE):
@@ -452,7 +457,7 @@ class SectionsHost(QWidget):
         super().__init__(parent)
         self.setAcceptDrops(True)
         self.lay = QVBoxLayout(self)
-        self.lay.setContentsMargins(0, 0, 0, 0)
+        self.lay.setContentsMargins(0, 8, 0, 0)       # room for the marker above the first section
         self.lay.setSpacing(14)
         self.views: list[SectionView] = []
         self._marker_y: int | None = None
@@ -462,7 +467,7 @@ class SectionsHost(QWidget):
         for i, v in enumerate(views):
             g = v.geometry()
             if y < g.center().y():
-                return self.views.index(v), g.top() - 8
+                return self.views.index(v), max(0, g.top() - 8)
         if views:
             return len(self.views), views[-1].geometry().bottom() + 6
         return 0, 0
@@ -509,126 +514,7 @@ class SectionsHost(QWidget):
         p.drawRoundedRect(QRectF(0, self._marker_y, self.width(), 3), 1.5, 1.5)
 
 
-# ── modpack updates ──────────────────────────────────────────────────────────
-class UpdatesView(QWidget):
-    def __init__(self, tab: "InstancesTab"):
-        super().__init__()
-        self.tab = tab
-        self.ctl = tab.ctl
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(10)
-        bar = QHBoxLayout()
-        self.summary = label("", "muted", wrap=True)
-        bar.addWidget(self.summary, 1)
-        self.check_btn = button(T("mc_check_now", "Check now"), icon_name="refresh", on_click=self._check)
-        bar.addWidget(self.check_btn)
-        self.all_btn = button(T("mc_update_all", "Update all"), "primary", icon_name="download",
-                              on_click=self._update_all)
-        bar.addWidget(self.all_btn)
-        lay.addLayout(bar)
-        self.list_host = QWidget()
-        self.list = QVBoxLayout(self.list_host)
-        self.list.setContentsMargins(0, 0, 0, 0)
-        self.list.setSpacing(4)
-        lay.addWidget(self.list_host)
-        self.empty = EmptyState("check", T("mc_updates_none", "Every modpack is up to date"),
-                                T("mc_updates_none_text", "Instances made from a Modrinth modpack are checked for "
-                                  "new versions every few hours. Turn that off, or hide an instance from this "
-                                  "list, in the instance's Settings."))
-        lay.addWidget(self.empty)
-        lay.addStretch()
-
-    def rebuild(self) -> None:
-        while self.list.count():
-            w = self.list.takeAt(0).widget()
-            if w is not None:
-                w.hide()
-                w.deleteLater()
-        insts = [i for i in self.ctl.instances() if self.ctl.update_for(i)]
-        packs = [i for i in self.ctl.instances() if i.modpack.get("project_id")]
-        for inst in insts:
-            self.list.addWidget(self._row(inst, self.ctl.update_for(inst)))
-        self.empty.setVisible(not insts)
-        self.all_btn.setVisible(len(insts) > 1)
-        checking = self.ctl.checking_updates()
-        if checking:
-            self.summary.setText(T("mc_updates_checking", "Checking Modrinth…"))
-        elif not packs:
-            self.summary.setText(T("mc_updates_no_packs", "No instance here was made from a Modrinth modpack yet. "
-                                   "New instance → Modpacks makes one."))
-        else:
-            self.summary.setText(T("mc_updates_summary", "{n} of {total} modpack instances have an update.",
-                                   n=len(insts), total=len(packs)))
-
-    def _row(self, inst: Instance, info: dict) -> QWidget:
-        row = QWidget()
-        lay = QHBoxLayout(row)
-        lay.setContentsMargins(8, 8, 8, 8)
-        lay.setSpacing(12)
-        icon = label()
-        icon.setPixmap(mc_icons.instance_icon(inst, 36))
-        lay.addWidget(icon)
-        col = QVBoxLayout()
-        col.setSpacing(1)
-        col.addWidget(label(inst.name, size=10, bold=True))
-        pack = inst.modpack
-        now = pack.get("version_number") or pack.get("version") or "?"
-        text = T("mc_update_line", "{pack}: {old} → {new}", pack=pack.get("name") or pack.get("title", ""),
-                 old=now, new=info.get("version_number", "?"))
-        games = info.get("game_versions") or []
-        if games and inst.mc_version not in games:
-            text += "  ·  " + T("mc_update_mc", "moves to Minecraft {mc}", mc=games[-1])
-        col.addWidget(label(text, "muted", size=8.5))
-        changelog = (info.get("changelog") or "").strip()
-        if changelog:
-            log_label = label(changelog[:600] + ("…" if len(changelog) > 600 else ""), "muted", wrap=True, size=8)
-            log_label.hide()
-            col.addWidget(log_label)
-            more = button(T("mc_changelog", "Changelog"), on_click=lambda: log_label.setVisible(not log_label.isVisible()))
-            more.setFlat(True)
-            lay.addLayout(col, 1)
-            lay.addWidget(more, 0, Qt.AlignmentFlag.AlignTop)
-        else:
-            lay.addLayout(col, 1)
-        running = self.ctl.is_instance_running(inst)
-        upd = button(T("mc_update", "Update"), "primary", icon_name="download",
-                     on_click=lambda i=inst.id, v=info.get("version_id", ""): self._update(i, v))
-        upd.setEnabled(not running)
-        if running:
-            upd.setToolTip(T("mc_update_running", "Close the game first"))
-        lay.addWidget(upd, 0, Qt.AlignmentFlag.AlignTop)
-        skip = IconButton("close", T("mc_update_skip", "Skip this version"), 30, 14)
-        skip.clicked.connect(lambda _=False, i=inst.id: (self.ctl.forget_update(i)))
-        lay.addWidget(skip, 0, Qt.AlignmentFlag.AlignTop)
-        return row
-
-    def _check(self) -> None:
-        self.ctl.check_updates(manual=True)
-        self.summary.setText(T("mc_updates_checking", "Checking Modrinth…"))
-
-    def _update(self, instance_id: str, version_id: str) -> bool:
-        inst = IM.get(instance_id)
-        if inst is None or not version_id:
-            return False
-        ok, number = run_with_progress(self.window(), T("mc_updating_pack", "Updating {name}…", name=inst.name),
-                                       functools.partial(_update_pack_job, instance_id, version_id,
-                                                         dict(self.ctl.settings)))
-        if ok:
-            self.ctl.forget_update(instance_id)
-            self.ctl.changed()
-            self.ctl.api.ui.toast(T("mc_updated_pack", "{name} is now on {v}", name=inst.name, v=number),
-                                  "success")
-        return ok
-
-    def _update_all(self) -> None:
-        for inst in [i for i in self.ctl.instances() if self.ctl.update_for(i)]:
-            info = self.ctl.update_for(inst)
-            if info and not self.ctl.is_instance_running(inst):
-                if not self._update(inst.id, info.get("version_id", "")):
-                    break
-
-
+# ── jobs (worker side – no widgets) ──────────────────────────────────────────
 def _update_pack_job(instance_id: str, version_id: str, settings: dict, progress) -> str:
     from . import modpacks
     return modpacks.update(progress, instance_id, version_id, settings)
@@ -659,12 +545,7 @@ class InstancesTab(QWidget):
 
         bar = QHBoxLayout()
         bar.setSpacing(8)
-        self.view = Segmented([("instances", T("mc_view_instances", "Instances")),
-                               ("updates", T("mc_view_updates", "Updates"))])
-        self.view.set_value("instances")
-        self.view.changed.connect(self._view_changed)
-        bar.addWidget(self.view)
-        self.title = label("", "muted", size=9)
+        self.title = label("", size=12.5, bold=True)
         bar.addWidget(self.title)
         bar.addStretch()
         self.search = SearchField(T("mc_search_instances", "Search instances…"))
@@ -680,7 +561,6 @@ class InstancesTab(QWidget):
         bar.addWidget(folder)
         lay.addLayout(bar)
 
-        self.stack = QStackedWidget()
         page = QWidget()
         pl = QVBoxLayout(page)
         pl.setContentsMargins(0, 0, 0, 0)
@@ -695,12 +575,11 @@ class InstancesTab(QWidget):
                                        on_click=lambda: ctl.open_add()))
         pl.addWidget(self.empty)
         pl.addStretch()
-        self.stack.addWidget(page)
-        self.updates = UpdatesView(self)
-        self.stack.addWidget(self.updates)
-        lay.addWidget(self.stack)
+        lay.addWidget(page)
         lay.addStretch()
 
+        self.setAcceptDrops(True)
+        self._forward_view: SectionView | None = None
         ctl.instances_changed.connect(self._schedule_rebuild)
         ctl.layout_changed.connect(self._schedule_rebuild)
         ctl.updates_changed.connect(self._schedule_rebuild)
@@ -775,14 +654,6 @@ class InstancesTab(QWidget):
         self.sections.setVisible(n > 0)
         self._apply_filter()
         self._refresh_state()
-        self.updates.rebuild()
-
-    def _view_changed(self, key: str) -> None:
-        self.stack.setCurrentIndex(0 if key == "instances" else 1)
-        self.search.setVisible(key == "instances")
-        self.new_section.setVisible(key == "instances")
-        if key == "updates":
-            self.updates.rebuild()
 
     def _apply_filter(self) -> None:
         text = self.search.text().strip().lower()
@@ -806,6 +677,84 @@ class InstancesTab(QWidget):
             tile.update()
 
     # ── drag and drop ──
+    # A drop anywhere on the tab counts – beside the tiles, in the margin, in the
+    # gap between sections – and goes to the nearest section. Over a section,
+    # the section itself takes it; this only sees what nothing nearer wanted.
+    def _nearest_view(self, pos: QPoint) -> tuple["SectionView | None", QPoint]:
+        views = [v for v in self.sections.views if _valid(v) and v.isVisible()]
+        if not views:
+            return None, pos
+        y = self.sections.mapFrom(self, pos).y()
+        best = min(views, key=lambda v: 0 if v.geometry().top() <= y <= v.geometry().bottom()
+                   else min(abs(y - v.geometry().top()), abs(y - v.geometry().bottom())))
+        local = best.mapFrom(self, pos)
+        local = QPoint(max(0, min(local.x(), best.width() - 1)), max(0, min(local.y(), best.height() - 1)))
+        return best, local
+
+    def _clear_forward(self) -> None:
+        if self._forward_view is not None and _valid(self._forward_view):
+            self._forward_view._indicator = None
+            self._forward_view.update()
+        self._forward_view = None
+        if _valid(self.sections):
+            self.sections._marker_y = None
+            self.sections.update()
+
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasFormat(MIME_INSTANCE) or e.mimeData().hasFormat(MIME_SECTION):
+            e.acceptProposedAction()
+        else:
+            e.ignore()
+
+    def dragMoveEvent(self, e):
+        pos = e.position().toPoint()
+        if e.mimeData().hasFormat(MIME_SECTION):
+            local = self.sections.mapFrom(self, pos)
+            _i, y = self.sections._index_at(local.y())
+            self.sections._marker_y = y
+            self.sections.update()
+            e.acceptProposedAction()
+            return
+        if not e.mimeData().hasFormat(MIME_INSTANCE):
+            e.ignore()
+            return
+        view, local = self._nearest_view(pos)
+        if view is None:
+            e.ignore()
+            return
+        if view is not self._forward_view:
+            self._clear_forward()
+            self._forward_view = view
+        _index, marker = view._drop_index(local)
+        view._indicator = marker
+        view.update()
+        _autoscroll(self, pos)
+        e.acceptProposedAction()
+
+    def dragLeaveEvent(self, e):
+        self._clear_forward()
+
+    def dropEvent(self, e):
+        pos = e.position().toPoint()
+        self._clear_forward()
+        if e.mimeData().hasFormat(MIME_SECTION):
+            sid = bytes(e.mimeData().data(MIME_SECTION)).decode("utf-8")
+            index, _y = self.sections._index_at(self.sections.mapFrom(self, pos).y())
+            e.acceptProposedAction()
+            self._section_dropped(sid, index)
+            return
+        if not e.mimeData().hasFormat(MIME_INSTANCE):
+            e.ignore()
+            return
+        view, local = self._nearest_view(pos)
+        if view is None:
+            e.ignore()
+            return
+        inst_id = bytes(e.mimeData().data(MIME_INSTANCE)).decode("utf-8")
+        index, _m = view._drop_index(local)
+        e.acceptProposedAction()
+        self._instance_dropped(inst_id, view.section_id, index)
+
     def _drag_started(self) -> None:
         self._dragging = True
 
@@ -916,9 +865,9 @@ class InstancesTab(QWidget):
             lambda: self.ctl.open_path(inst.dir))
         info = self.ctl.update_for(inst)
         if info:
-            menu.addAction(icons.icon("download", 14), T("mc_menu_update", "Update modpack to {v}",
+            menu.addAction(icons.icon("download", 14), T("mc_menu_update", "Update modpack to {v}…",
                                                           v=info.get("version_number", ""))).triggered.connect(
-                lambda: self.updates._update(instance_id, info.get("version_id", "")))
+                lambda: self.ctl.open_editor(inst, "modpack"))
         move = menu.addMenu(icons.icon("grid", 14), T("mc_menu_move", "Move to section"))
         current = self.ctl.section_of(instance_id)
         for section in self.ctl.layout():

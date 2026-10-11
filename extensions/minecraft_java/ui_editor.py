@@ -10,7 +10,7 @@ from pathlib import Path
 import shiboken6
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QTextBrowser, QFileDialog, QFrame, QHBoxLayout, QLabel,
                                QLineEdit, QPlainTextEdit, QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout,
                                QWidget)
 
@@ -26,7 +26,7 @@ from .ui_common import T, run_with_progress
 from .ui_content import ContentPage, PageBase, ScreenshotsPage, ServersPage, WorldsPage, _open
 from .ui_logs import LogsPage
 
-PAGES = (("version", "cube", "Version & loader"), ("mods", "puzzle", "Mods"),
+PAGES = (("version", "cube", "Version & loader"), ("modpack", "download", "Modpack"), ("mods", "puzzle", "Mods"),
          ("resourcepacks", "palette", "Resource packs"), ("shaderpacks", "bolt", "Shader packs"),
          ("worlds", "globe", "Worlds"), ("servers", "link", "Servers"), ("screenshots", "image", "Screenshots"),
          ("notes", "pencil", "Notes"), ("logs", "logs", "Logs"), ("settings", "sliders", "Settings"))
@@ -80,7 +80,8 @@ class InstanceEditor(PlayraxDialog):
         self.nav = NavList()
         self.stack = QStackedWidget()
         self._built: dict[int, bool] = {}
-        for key, icon, title in PAGES:
+        self.pages = [p for p in PAGES if p[0] != "modpack" or inst.modpack]
+        for key, icon, title in self.pages:
             self.nav.add_page(key, T(f"mc_page_{key}", title), icon)
             self.stack.addWidget(QWidget())
         self.nav.currentRowChanged.connect(self._show)
@@ -90,16 +91,17 @@ class InstanceEditor(PlayraxDialog):
         self.add_footer_button(T("mc_close", "Close"), "primary", on_click=self.accept)
 
     def go(self, page: str) -> None:
-        keys = [p[0] for p in PAGES]
+        keys = [p[0] for p in self.pages]
         self.nav.setCurrentRow(keys.index(page) if page in keys else max(0, self.nav.currentRow()))
 
     def _show(self, row: int) -> None:
         if row < 0:
             return
         if not self._built.get(row):
-            key = PAGES[row][0]
+            key = self.pages[row][0]
             factories = {
                 "version": lambda: _scroll(BtaVersionPage(self) if self.inst.is_bta else VersionPage(self)),
+                "modpack": lambda: _scroll(ModpackPage(self)),
                 "mods": lambda: ContentPage(self.ctl, self.inst, C.KINDS["mod"]),
                 "resourcepacks": lambda: ContentPage(self.ctl, self.inst, C.KINDS["resourcepack"]),
                 "shaderpacks": lambda: ContentPage(self.ctl, self.inst, C.KINDS["shader"]),
@@ -120,7 +122,7 @@ class InstanceEditor(PlayraxDialog):
             self.stack.removeWidget(old)
             old.deleteLater()
             self._built[row] = True
-        elif PAGES[row][0] == "logs" and self._log_file is not None:
+        elif self.pages[row][0] == "logs" and self._log_file is not None:
             page = self.stack.widget(row)
             if isinstance(page, LogsPage):
                 page.show_file(self._log_file)
@@ -194,11 +196,13 @@ class VersionPage(PageBase):
         self.generation.addItem(T("mc_ornithe_gen2", "Mappings generation 2 – current mods"), 2)
         self.generation.addItem(T("mc_ornithe_gen1", "Mappings generation 1 – older mods"), 1)
         self.generation.setCurrentIndex(max(0, self.generation.findData(self.inst.ornithe_generation)))
-        self.generation.currentIndexChanged.connect(lambda _i: self._load_loader_versions())
+        self.generation.currentIndexChanged.connect(lambda _i: self._loader_selected())
         self.generation_row = FormRow(T("mc_ornithe_gen", "Ornithe mappings"), self.generation,
                                       T("mc_ornithe_gen_tip", "Ornithe mods are built for one generation of its "
                                         "mappings and do not load on the other."), control_stretch=2)
         card2.add(self.generation_row)
+        self.support_note = label("", "muted", wrap=True, size=8.5)
+        card2.add(self.support_note)
         apply_row = QHBoxLayout()
         self.warn = label(T("mc_change_warn", "Mods and worlds are kept. Mods made for another version or loader "
                             "won't load – update them in the Mods page. Back up worlds before a big version jump."),
@@ -213,16 +217,27 @@ class VersionPage(PageBase):
         self.lay.addWidget(card3)
         self.java_info = label(T("mc_loading", "Loading…"), wrap=True)
         card3.add(self.java_info)
-        if self.inst.modpack:
-            self.lay.addWidget(section_label(T("mc_modpack", "Modpack")))
-            self.lay.addWidget(ModpackCard(editor))
+
+        self.lay.addWidget(section_label("NilLoader"))
+        card4 = Card()
+        self.lay.addWidget(card4)
+        self.nil_toggle = ToggleRow(T("mc_nil_layer", "Also run NilLoader"),
+                                    T("mc_nil_layer_hint", "NilLoader patches any version and works next to every "
+                                      "other loader. Its mods then go in the nilmods folder, so the other "
+                                      "loader does not try to load them."),
+                                    bool(self.inst.config.get("nilloader")))
+        self.nil_toggle.toggled.connect(self._nil_toggled)
+        card4.add(self.nil_toggle)
+        self.nil_card = card4
         self.lay.addStretch()
+        self._supported: set[str] | None = None
+        self._supported_token = 0
 
         self._versions: list[dict] = []
         for cb in (self.mc_snap, self.mc_old):
             cb.toggled.connect(self._fill_mc)
         self.mc_combo.currentIndexChanged.connect(self._load_loader_versions)
-        self.loader_combo.currentIndexChanged.connect(self._load_loader_versions)
+        self.loader_combo.currentIndexChanged.connect(self._loader_selected)
         self._update_current()
         tasks.run(self, V.list_versions, ("release", "snapshot", "experimental", "beta", "alpha"),
                   on_done=self._got_versions, on_error=lambda e: self._got_versions([]))
@@ -277,7 +292,57 @@ class VersionPage(PageBase):
         self.loader_combo.blockSignals(True)
         self.loader_combo.setCurrentIndex(max(0, self.loader_combo.findData(self.inst.loader[0])))
         self.loader_combo.blockSignals(False)
-        self._load_loader_versions()
+        self._loader_selected()
+
+    def _loader_selected(self) -> None:
+        """Offer only the Minecraft versions the chosen loader exists for."""
+        loader = self.loader_combo.currentData()
+        self.nil_card.setVisible(loader != "nilloader")
+        self._supported_token += 1
+        token = self._supported_token
+        if loader in ("none", None):
+            self._supported = None
+            self.support_note.setText("")
+            self._fill_mc()
+            return
+        self.support_note.setText(T("mc_add_checking_support", "Looking up which versions {loader} supports…",
+                                    loader=V.LOADER_NAMES[loader]))
+        tasks.run(self, LD.supported_versions, loader, self.generation.currentData() or 2,
+                  on_done=lambda found: self._got_supported(token, loader, found),
+                  on_error=lambda _e: self._got_supported(token, loader, None))
+
+    def _got_supported(self, token: int, loader: str, found) -> None:
+        if token != self._supported_token:
+            return
+        self._supported = found
+        if found is None:
+            self.support_note.setText("")
+        else:
+            n = sum(1 for v in self._versions if v["id"] in found)
+            self.support_note.setText((T("mc_add_supported", "{n} versions have {loader}", n=n,
+                                         loader=V.LOADER_NAMES[loader]) if n != 1 else
+                                       T("mc_add_supported_one", "1 version has {loader}",
+                                         loader=V.LOADER_NAMES[loader])) if n else
+                                      T("mc_add_unsupported", "{loader} is not available for any version",
+                                        loader=V.LOADER_NAMES[loader]))
+        self._fill_mc()
+
+    def _nil_toggled(self, on: bool) -> None:
+        if not on:
+            self.inst.set("nilloader", None)
+            return
+        from . import extra_loaders as XL
+        tasks.run(self, XL.nilloader_versions, on_done=self._got_nil_versions,
+                  on_error=lambda exc: (self.nil_toggle.setChecked(False),
+                                        alert(self, "NilLoader", str(exc), kind="error")))
+
+    def _got_nil_versions(self, versions: list[str]) -> None:
+        if not versions:
+            self.nil_toggle.setChecked(False)
+            alert(self, "NilLoader", T("mc_nil_unreachable", "NilLoader's repository did not answer."), kind="error")
+            return
+        self.inst.set("nilloader", versions[0])
+        (self.inst.game_dir / "nilmods").mkdir(parents=True, exist_ok=True)
 
     def _fill_mc(self) -> None:
         kinds = {"release"}
@@ -288,13 +353,18 @@ class VersionPage(PageBase):
         current = self.mc_combo.currentData() or self.inst.mc_version
         self.mc_combo.blockSignals(True)
         self.mc_combo.clear()
-        ids = [v["id"] for v in self._versions if V.kind_of(v) in kinds]
-        if current and current not in ids:
+        supported = self._supported
+        offered = [v for v in self._versions if supported is None or v["id"] in supported]
+        if supported is not None and not any(V.kind_of(v) == "release" for v in offered):
+            kinds |= {V.kind_of(v) for v in offered}
+        ids = [v["id"] for v in offered if V.kind_of(v) in kinds]
+        if current and current not in ids and (supported is None or current in supported):
             ids.insert(0, current)
         for vid in ids:
             self.mc_combo.addItem(vid, vid)
         self.mc_combo.setCurrentIndex(max(0, self.mc_combo.findData(current)))
         self.mc_combo.blockSignals(False)
+        self.apply_btn.setEnabled(self.mc_combo.count() > 0)
         self._load_loader_versions()
 
     def _load_loader_versions(self) -> None:
@@ -478,6 +548,120 @@ class ModpackCard(Card):
             self.state.setText(T("mc_updated_pack", "{name} is now on {v}", name=self.inst.name, v=number))
             self.update_btn.hide()
             self.ctl.changed()
+
+
+class ModpackPage(PageBase):
+    """The pack an instance was made from: its updates, every version of it, and how updates are looked for."""
+
+    def __init__(self, editor: "InstanceEditor"):
+        super().__init__(T("mc_page_modpack", "Modpack"),
+                         T("mc_modpack_sub", "Updating keeps the mods you added, the mods you turned off and the "
+                           "settings you changed; only what the pack itself put here is replaced."))
+        self.editor, self.ctl, self.inst = editor, editor.ctl, editor.inst
+        self.card = ModpackCard(editor)
+        self.lay.addWidget(self.card)
+        pack = self.inst.modpack
+        if not pack.get("project_id"):
+            self.lay.addStretch()
+            return
+
+        self.lay.addWidget(section_label(T("mc_modpack_versions", "Versions")))
+        card = Card()
+        self.lay.addWidget(card)
+        row = QHBoxLayout()
+        self.versions = QComboBox()
+        self.versions.setMinimumWidth(320)
+        self.versions.currentIndexChanged.connect(self._show_changelog)
+        row.addWidget(self.versions, 1)
+        self.spin = Spinner(18)
+        row.addWidget(self.spin)
+        self.install_btn = button(T("mc_modpack_install_version", "Install this version"), icon_name="download",
+                                  on_click=self._install_selected)
+        row.addWidget(self.install_btn)
+        card.body.addLayout(row)
+        self.changelog = QTextBrowser()
+        self.changelog.setOpenExternalLinks(True)
+        self.changelog.setMinimumHeight(220)
+        card.add(self.changelog)
+
+        self.lay.addWidget(section_label(T("mc_updates_section", "Updates")))
+        card = Card()
+        self.lay.addWidget(card)
+        g, cfg, inst = self.ctl.settings, self.inst.config, self.inst
+        check = QComboBox()
+        for value, text in ((None, T("mc_updates_follow", "As in Settings → Minecraft ({state})",
+                                     state=T("mc_on", "on") if g.get("checkModpackUpdates", True)
+                                     else T("mc_off", "off"))),
+                            (True, T("mc_updates_always", "Always check")),
+                            (False, T("mc_updates_never", "Never check"))):
+            check.addItem(text, value)
+        check.setCurrentIndex({None: 0, True: 1, False: 2}.get(cfg.get("checkUpdates"), 0))
+        check.currentIndexChanged.connect(lambda _i: inst.set("checkUpdates", check.currentData()))
+        card.add(FormRow(T("mc_updates_check", "Look for new versions"), check, control_stretch=1))
+        mark = ToggleRow(T("mc_updates_mark", "Mark this instance when there is an update"),
+                         T("mc_updates_mark_hint", "\"Update available\" on its tile and a notification. Off, "
+                           "updates are still found here but not pointed out."),
+                         bool(cfg.get("markUpdates", True)))
+        mark.toggled.connect(lambda v: (inst.set("markUpdates", None if v else False),
+                                        self.ctl.updates_changed.emit()))
+        card.add(mark)
+        self.lay.addStretch()
+        from . import modpacks
+        tasks.run(self, modpacks.pack_versions, pack["project_id"], on_done=self._got_versions,
+                  on_error=lambda exc: (self.spin.hide(), self.changelog.setPlainText(str(exc))))
+
+    def _got_versions(self, versions: list[dict]) -> None:
+        self.spin.hide()
+        current = self.inst.modpack.get("version_id")
+        self.versions.blockSignals(True)
+        self.versions.clear()
+        for v in versions:
+            tag = "" if v.get("version_type") == "release" else f"  [{v.get('version_type')}]"
+            here = T("mc_modpack_installed_tag", "  – installed") if v.get("id") == current else ""
+            games = ", ".join(v.get("game_versions", [])[-2:])
+            self.versions.addItem(f"{v.get('version_number', '')}{tag}  ·  {games}  ·  "
+                                  f"{(v.get('date_published') or '')[:10]}{here}", v)
+        pending = self.ctl.update_for(self.inst)
+        pick = next((i for i, v in enumerate(versions) if pending and v.get("id") == pending.get("version_id")),
+                    next((i for i, v in enumerate(versions) if v.get("id") == current), 0))
+        self.versions.setCurrentIndex(pick)
+        self.versions.blockSignals(False)
+        self._show_changelog()
+
+    def _show_changelog(self) -> None:
+        v = self.versions.currentData()
+        if not v:
+            return
+        self.install_btn.setEnabled(v.get("id") != self.inst.modpack.get("version_id"))
+        text = v.get("changelog") or T("mc_modpack_no_changelog", "No changelog for this version.")
+        try:
+            import markdown2
+            html = markdown2.markdown(text, extras=["fenced-code-blocks", "tables", "strike", "cuddled-lists"])
+        except Exception:
+            html = "<pre>" + text.replace("<", "&lt;") + "</pre>"
+        import re as _re
+        self.changelog.setHtml(_re.sub(r"<img[^>]*>", "", html))
+
+    def _install_selected(self) -> None:
+        v = self.versions.currentData()
+        if not v or self.ctl.is_instance_running(self.inst):
+            return
+        from .ui_instances import _update_pack_job
+        ok, number = run_with_progress(self.window(), T("mc_updating_pack", "Updating {name}…", name=self.inst.name),
+                                       functools.partial(_update_pack_job, self.inst.id, v.get("id", ""),
+                                                         dict(self.ctl.settings)))
+        if ok:
+            self.ctl.forget_update(self.inst.id)
+            self.inst.reload()
+            self.editor.refresh_header()
+            self.ctl.changed()
+            alert(self, T("mc_page_modpack", "Modpack"),
+                  T("mc_updated_pack", "{name} is now on {v}", name=self.inst.name, v=number))
+            self.card._pending = None
+            self.card._show()
+            from . import modpacks
+            tasks.run(self, modpacks.pack_versions, self.inst.modpack.get("project_id", ""),
+                      on_done=self._got_versions)
 
 
 # ── Better than Adventure! ───────────────────────────────────────────────────
@@ -784,27 +968,6 @@ class SettingsPage(PageBase):
         env.table.itemChanged.connect(lambda _: inst.set("envVars", env.value() or None))
         env.table.model().rowsRemoved.connect(lambda *_: inst.set("envVars", env.value() or None))
         card.add(env)
-
-        # updates (instances made from a Modrinth modpack)
-        if inst.modpack.get("project_id"):
-            card = self._section(T("mc_updates_section", "Modpack updates"))
-            check = QComboBox()
-            for value, text in ((None, T("mc_updates_follow", "As in Settings → Minecraft ({state})",
-                                         state=T("mc_on", "on") if g.get("checkModpackUpdates", True)
-                                         else T("mc_off", "off"))),
-                                (True, T("mc_updates_always", "Always check")),
-                                (False, T("mc_updates_never", "Never check"))):
-                check.addItem(text, value)
-            current = cfg.get("checkUpdates")
-            check.setCurrentIndex({None: 0, True: 1, False: 2}.get(current, 0))
-            check.currentIndexChanged.connect(lambda _i: inst.set("checkUpdates", check.currentData()))
-            card.add(FormRow(T("mc_updates_check", "Look for new versions"), check, control_stretch=1))
-            mark = ToggleRow(T("mc_updates_mark", "Mark this instance when there is an update"),
-                             T("mc_updates_mark_hint", "A dot on its tile, a line in Updates and a notification. "
-                               "Off, updates are still found but not pointed out."),
-                             bool(cfg.get("markUpdates", True)))
-            mark.toggled.connect(lambda v: (inst.set("markUpdates", None if v else False), ctl.updates_changed.emit()))
-            card.add(mark)
 
         # workarounds
         card = self._section(T("mc_workarounds", "Workarounds"))

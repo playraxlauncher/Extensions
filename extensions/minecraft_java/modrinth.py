@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
 import time
 import zipfile
@@ -149,7 +150,47 @@ def kind_uses_loader(kind: C.Kind) -> bool:
 def compatible_versions(pid: str, kind: C.Kind, inst: Instance) -> list[dict]:
     loaders = inst.modrinth_loaders if kind.uses_loader else None
     found = project_versions(pid, mc=inst.mc_version, loaders=loaders or None)
+    if inst.is_bta:
+        # Modrinth files every BTA build under Beta 1.7.3; a mod made for BTA
+        # 7.3 crashes 8.0. Only what names another build is left out.
+        found = [v for v in found if not bta_mismatch(v, inst)]
     return sort_versions(found, inst)
+
+
+_BTA_MENTION = re.compile(r"(?i)(?:\bBTA[\s_-]*v?|\+|\bfor\s+)(\d+)\.(\d+)")
+
+
+def bta_build_named(*texts: str, own_version: str = "") -> tuple[int, int] | None:
+    """The BTA build a mod's name or version says it is for – ``(8, 0)`` from "BTA 8.0", "+8.0.1".
+
+    Only numbers that can be a BTA build count (7.x and later, or the old
+    1.7.x), and never the mod's own version number repeated in its file name
+    ("modmenu-bta-5.0.2" is Mod Menu 5.0.2, not a BTA build).
+    """
+    own = re.match(r"(\d+)\.(\d+)", own_version or "")
+    own_pair = (int(own.group(1)), int(own.group(2))) if own else None
+    for text in texts:
+        for m in _BTA_MENTION.finditer(text or ""):
+            pair = (int(m.group(1)), int(m.group(2)))
+            if pair == own_pair and not m.group(0).lower().startswith(("bta", "for")):
+                continue
+            if pair == own_pair and m.group(0).lower().startswith("bta-"):
+                continue
+            if 7 <= pair[0] <= 40 or pair == (1, 7):
+                return pair
+    return None
+
+
+def bta_mismatch(version: dict, inst: Instance) -> str:
+    """``"7.3"`` when a Modrinth version names a BTA build other than the instance's, else ``""``."""
+    from . import bta
+    want = bta.version_tuple(inst.loader[1])[:2]
+    files = " ".join(f.get("filename", "") for f in version.get("files") or [])
+    named = bta_build_named(version.get("name", ""), version.get("version_number", ""), files,
+                            own_version=version.get("version_number", ""))
+    if named is None or named == tuple(want):
+        return ""
+    return f"{named[0]}.{named[1]}"
 
 
 def sort_versions(found: list[dict], inst: Instance | None = None) -> list[dict]:

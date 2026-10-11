@@ -1,7 +1,8 @@
 """Minecraft: Java Edition for Playrax.
 
-Instances (vanilla, Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, and
-Better than Adventure! as a game of its own), Modrinth mods, resource packs,
+Instances (vanilla, Fabric, Quilt, Forge, NeoForge, Ornithe, Babric,
+LiteLoader, Rift, Risugami's ModLoader, NilLoader, and Better than Adventure!
+as a game of its own), Modrinth mods, resource packs,
 shaders and modpacks with update tracking, automatic Java selection and
 offline accounts. Instances live in ``<data root>/games/mc`` – the same place
 and format as the old standalone mc-launcher, so existing instances just work.
@@ -367,13 +368,17 @@ class Controller(QObject):
         from . import launch as L
         L.run_post_exit(spec)
         self.changed()
-        if code in (0, -15, 143, 130, -2, -9, 137) or inst is None:
+        if inst is None or code in (-15, 143, 130, -2, -9, 137):
             return
+        if code == 0 and seconds > 60:
+            return              # a normal session; only a quick exit is worth a look
         from . import crash
         try:
             found = crash.diagnose(inst.game_dir, started)
         except Exception:
             found = None
+        if found is None and code == 0:
+            return
         title = found.title if found else T("mc_crashed_title", "{name} crashed", name=inst.name)
         text = found.text if found else T("mc_crashed", "It closed with exit code {code}. The Logs page "
                                           "has the details.", code=code)
@@ -410,8 +415,8 @@ class Controller(QObject):
                              "Explore infinite worlds and build anything from the simplest of homes to the "
                              "grandest of castles. Minecraft: Java Edition is the original version of the "
                              "best-selling game of all time, with unmatched modding support.\n\nManage "
-                             "instances with Fabric, Quilt, Forge, NeoForge, Ornithe or Babric, play Better "
-                             "than Adventure!, and install mods, resource packs, shaders and modpacks straight "
+                             "instances with Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, "
+                             "ModLoader or NilLoader, play Better than Adventure!, and install mods, resource packs, shaders and modpacks straight "
                              "from Modrinth."),
             "genres": ["Sandbox", "Survival", "Adventure"], "developers": ["Mojang Studios"],
             "publishers": ["Microsoft"], "player_perspectives": ["First person", "Third person"],

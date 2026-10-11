@@ -1,20 +1,26 @@
-"""Mod loader versions and installation (Fabric, Quilt, Forge, NeoForge, Ornithe, Babric)."""
+"""Mod loader versions and installation.
+
+Fabric, Quilt, Forge, NeoForge, Ornithe and Babric here; LiteLoader, Rift,
+Risugami's ModLoader and NilLoader in :mod:`extra_loaders`.
+"""
 
 from __future__ import annotations
 
 import logging
 import subprocess
+import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 
 from playrax.api import write_json
 from playrax.api.run import version_key
 
-from . import net, versions as V
+from . import extra_loaders as XL, net, versions as V
 
 log = logging.getLogger("playrax.ext.minecraft_java")
 
-LOADERS = ("none", "fabric", "quilt", "forge", "neoforge", "ornithe", "babric")
+LOADERS = ("none", "fabric", "quilt", "forge", "neoforge", "ornithe", "babric", "liteloader", "rift",
+           "modloader", "nilloader")
 
 _FABRIC_FAMILY = {
     "fabric": "https://meta.fabricmc.net/v2/versions",
@@ -39,7 +45,53 @@ NEOFORGE_MAVEN = "https://maven.neoforged.net/releases/net/neoforged/"
 
 
 # ── version lists (newest first; "recommended" first where known) ────────────
+_supported: dict[tuple[str, int], tuple[float, set[str] | None]] = {}
+
+
+def supported_versions(loader: str, generation: int = ORNITHE_GEN) -> set[str] | None:
+    """Every Minecraft version ``loader`` can be installed on; ``None`` means any.
+
+    Asked before anything is offered, so a loader is never shown as available
+    for a version it does not exist for – which Ornithe's loader list alone
+    would do: it answers the same for every version, supported or not.
+    """
+    key = (loader, generation if loader == "ornithe" else 0)
+    hit = _supported.get(key)
+    if hit and time.time() - hit[0] < 3600:
+        return hit[1]
+    found: set[str] | None
+    if loader in ("", "none", None, "nilloader"):
+        found = None
+    elif loader in _FABRIC_FAMILY:
+        found = {e["version"] for e in net.get_json(f"{_FABRIC_FAMILY[loader]}/game") or [] if e.get("version")}
+    elif loader == "ornithe":
+        data = net.get_json(f"{ORNITHE_META.format(gen=generation)}/intermediary") or []
+        found = {e["gameVersion"] for e in data if e.get("gameVersion") and e.get("environment") in ("*", "client")}
+    elif loader == "forge":
+        root = ET.fromstring(net.session().get(f"{FORGE_MAVEN}/maven-metadata.xml", timeout=30).text)
+        found = {v.text.split("-", 1)[0] for v in root.findall("./versioning/versions/version") if v.text}
+    elif loader == "neoforge":
+        data = net.get_json(NEOFORGE_API + "neoforge") or {}
+        found = {mc for mc in (_neoforge_minecraft(v) for v in data.get("versions", [])) if mc} | {"1.20.1"}
+    else:
+        found = XL.supported_versions(loader)
+    _supported[key] = (time.time(), found)
+    return found
+
+
+def _neoforge_minecraft(version: str) -> str:
+    """``21.1.258`` → ``1.21.1``; ``21.0.3`` → ``1.21``; ``26.1.2.7`` → ``26.1.2``; ``26.3.0.67-beta`` → ``26.3``."""
+    parts = version.split("-", 1)[0].split(".")
+    if not all(p.isdigit() for p in parts) or len(parts) < 3:
+        return ""
+    if int(parts[0]) < 26:
+        return f"1.{parts[0]}" + (f".{parts[1]}" if parts[1] != "0" else "")
+    return f"{parts[0]}.{parts[1]}" + (f".{parts[2]}" if parts[2] != "0" else "")
+
+
 def versions_for(loader: str, mc: str, generation: int = ORNITHE_GEN) -> list[str]:
+    if loader in XL.EXTRA_LOADERS:
+        return XL.versions_for(loader, mc)
     if loader in _FABRIC_FAMILY:
         return _fabric_family_versions(loader, mc)
     if loader == "ornithe":
@@ -74,6 +126,9 @@ def _fabric_family_versions(loader: str, mc: str) -> list[str]:
 
 def ornithe_versions(mc: str, generation: int = ORNITHE_GEN) -> list[str]:
     try:
+        supported = supported_versions("ornithe", generation)
+        if supported is not None and mc not in supported:
+            return []
         data = net.get_json(f"{ORNITHE_META.format(gen=generation)}/fabric-loader/{urllib.parse.quote(mc, safe='')}")
     except net.DownloadError:
         return []
@@ -160,6 +215,8 @@ def install(loader: str, mc: str, loader_version: str, progress: net.Progress,
         if not java_path:
             raise RuntimeError("a Java runtime is needed to run the installer")
         return _install_forge_like(loader, mc, loader_version, java_path, progress)
+    if loader in XL.EXTRA_LOADERS:
+        return XL.install(loader, mc, loader_version)
     raise ValueError(f"unknown loader {loader!r}")
 
 
@@ -213,7 +270,10 @@ def _install_ornithe(mc: str, loader_version: str, generation: int = ORNITHE_GEN
     q = urllib.parse.quote
     meta = ORNITHE_META.format(gen=generation)
     try:
-        intermediary = net.get_json(f"{meta}/intermediary/{q(mc, safe='')}")
+        intermediary = [e for e in net.get_json(f"{meta}/intermediary/{q(mc, safe='')}") or []
+                        if e.get("environment") in ("*", "client")]
+        # Very old versions have separate client and server mappings.
+        intermediary.sort(key=lambda e: e.get("environment") != "*")
         inter_version = (intermediary[0] or {}).get("version") or mc
     except (net.DownloadError, IndexError, TypeError, AttributeError):
         inter_version = mc

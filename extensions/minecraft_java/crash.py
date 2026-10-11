@@ -17,6 +17,10 @@ _REQUIRES = re.compile(r"Mod ['\"“]?(?P<mod>[^'\"”]+)['\"”]? \((?P<id>[\w\
 _FABRIC_REQ = re.compile(r"- Mod '(?P<mod>[^']+)' \((?P<id>[^)]+)\) [^ ]+ requires (?P<what>.+)")
 
 
+_CRASH_MARKERS = ("has crashed!", "Game crashed", "MixinApplyError", "Critical injection failure",
+                  "Exception in thread \"main\"", "---- Minecraft Crash Report ----")
+
+
 @dataclass
 class Diagnosis:
     title: str
@@ -40,12 +44,23 @@ def newest(game_dir: Path, since: float) -> Path | None:
 def diagnose(game_dir: Path, since: float, log_lines: list[str] | None = None) -> Diagnosis | None:
     report = newest(game_dir, since)
     text = ""
-    if report is not None:
+    if report is None:
+        # Some games (Better than Adventure!) only say so in their log, and exit normally.
+        latest = game_dir / "logs" / "latest.log"
+        try:
+            if latest.stat().st_mtime >= since - 2:
+                body = latest.read_text(encoding="utf-8", errors="replace")[-400_000:]
+                if any(m in body for m in _CRASH_MARKERS):
+                    text = body
+                    report = latest
+        except OSError:
+            pass
+    if report is not None and not text:
         try:
             text = report.read_text(encoding="utf-8", errors="replace")[:200_000]
         except OSError:
             text = ""
-    elif log_lines:
+    if not text and log_lines:
         text = "\n".join(log_lines[-400:])
     if not text:
         return None

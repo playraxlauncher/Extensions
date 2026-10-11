@@ -18,7 +18,8 @@ ICON_DIR = Path(__file__).parent / "assets" / "icons"
 
 # Which bundled icon a loader uses when an instance has none of its own.
 LOADER_ICON = {"none": "grass", "fabric": "fabricmc", "quilt": "quiltmc", "forge": "forge",
-               "neoforge": "neoforged", "ornithe": "ornithe", "babric": "babric", "bta": "bta"}
+               "neoforge": "neoforged", "ornithe": "ornithe", "babric": "babric", "bta": "bta",
+               "liteloader": "liteloader", "rift": "rift", "modloader": "modloader", "nilloader": "nilloader"}
 BUILTIN_PREFIX = "builtin:"
 
 

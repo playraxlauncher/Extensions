@@ -140,6 +140,71 @@ def client_jar(merged: dict) -> Path:
     return V.VERSIONS_DIR / vid / f"{merged.get('jar') or vid}.jar"
 
 
+def merge_jars(target: Path, base: Path, mods: list[Path]) -> None:
+    """Write ``target``: ``base`` with each of ``mods`` laid over it, the last one winning.
+
+    This is what a "jar mod" is – Risugami's ModLoader, Better than
+    Adventure!. The base's signature files are left out, or the JVM would
+    refuse classes from two signers in one package. Every folder gets an
+    entry of its own, because a jar only answers for a folder that has one,
+    and games that list their own textures need that.
+    """
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(".tmp")
+    seen: set[str] = set()
+    folders: set[str] = set()
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as out:
+
+        def add_folders(name: str) -> None:
+            parts = name.split("/")[:-1]
+            for i in range(1, len(parts) + 1):
+                folder = "/".join(parts[:i]) + "/"
+                if folder not in folders:
+                    folders.add(folder)
+                    out.writestr(zipfile.ZipInfo(folder), b"")
+
+        sources = [(m, False) for m in reversed(mods)] + [(base, True)]
+        for source, is_base in sources:
+            with zipfile.ZipFile(source) as zf:
+                for info in zf.infolist():
+                    name = info.filename
+                    if name in seen or info.is_dir():
+                        continue
+                    if is_base and name.upper().startswith("META-INF/"):
+                        continue
+                    seen.add(name)
+                    add_folders(name)
+                    out.writestr(info, zf.read(info))
+    tmp.replace(target)
+
+
+def _ensure_jarmods(merged: dict, root_jar: Path, target: Path, progress: net.Progress) -> Path:
+    from . import extra_loaders as XL
+    mods = merged.get("playraxJarMods") or []
+    stamp = target.with_suffix(".built.json")
+    wanted = {"base": root_jar.stat().st_size, "mods": mods}
+    if target.is_file() and read_json(stamp, {}) == wanted:
+        return target
+    paths = [XL.fetch_jarmod(mod, progress) for mod in mods]
+    progress.stage("Putting the jar mods in")
+    merge_jars(target, root_jar, paths)
+    write_json(stamp, wanted)
+    return target
+
+
+def ensure_agents(merged: dict, extra: list[dict], progress: net.Progress) -> list[Path]:
+    """Download the Java agents a version (or an instance) asks for. Returns their jars."""
+    from . import extra_loaders as XL
+    out = []
+    for agent in list(merged.get("playraxAgents") or []) + list(extra):
+        path = V.LIBRARIES_DIR / maven_path(agent["name"])
+        if not path.is_file():
+            lib = XL.resolve_maven(agent["name"], [agent.get("url", "")])
+            net.fetch(net.Job(lib["downloads"]["artifact"]["url"], path), progress, f"Downloading {path.name}")
+        out.append(path)
+    return out
+
+
 def ensure_client_jar(merged: dict, progress: net.Progress) -> Path:
     root = merged.get("_root") or merged["id"]
     root_jar = V.VERSIONS_DIR / root / f"{root}.jar"
@@ -153,6 +218,8 @@ def ensure_client_jar(merged: dict, progress: net.Progress) -> Path:
         net.fetch(net.Job(client["url"], root_jar, client.get("sha1", ""), client.get("size", 0)), progress,
                   f"Minecraft {merged.get('playraxGameVersion') or root}")
     target = client_jar(merged)
+    if merged.get("playraxJarMods"):
+        return _ensure_jarmods(merged, root_jar, target, progress)
     if target != root_jar and (not target.exists() or target.stat().st_size != root_jar.stat().st_size
                                or target.stat().st_mtime < root_jar.stat().st_mtime):
         target.parent.mkdir(parents=True, exist_ok=True)

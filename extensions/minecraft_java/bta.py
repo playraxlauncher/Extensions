@@ -275,39 +275,7 @@ def ensure_game_jar(merged: dict, progress: net.Progress) -> Path:
             raise net.DownloadError("Better than Adventure!'s own jar is missing – reinstall this instance.")
         mods.append(path)
     progress.stage("Putting Better than Adventure! together")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_suffix(".tmp")
-    seen: set[str] = set()
-    folders: set[str] = set()
-    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as out:
-
-        def add_folders(name: str) -> None:
-            # BTA lists folders inside its jar to find textures, and a jar
-            # only answers for a folder that has an entry of its own.
-            parts = name.split("/")[:-1]
-            for i in range(1, len(parts) + 1):
-                folder = "/".join(parts[:i]) + "/"
-                if folder not in folders:
-                    folders.add(folder)
-                    out.writestr(zipfile.ZipInfo(folder), b"")
-
-        for source in reversed(mods):             # last listed wins, like MultiMC
-            with zipfile.ZipFile(source) as zf:
-                for info in zf.infolist():
-                    if info.filename in seen or info.is_dir():
-                        continue
-                    seen.add(info.filename)
-                    add_folders(info.filename)
-                    out.writestr(info, zf.read(info))
-        with zipfile.ZipFile(vanilla) as zf:
-            for info in zf.infolist():
-                name = info.filename
-                if name in seen or info.is_dir() or name.upper().startswith("META-INF/"):
-                    continue
-                seen.add(name)
-                add_folders(name)
-                out.writestr(info, zf.read(info))
-    tmp.replace(target)
+    I.merge_jars(target, vanilla, mods)
     write_json(stamp, wanted)
     return target
 

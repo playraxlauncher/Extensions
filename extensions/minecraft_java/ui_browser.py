@@ -532,11 +532,18 @@ class ModrinthBrowser(PlayraxDialog):
         self._versions = versions
         self.d_versions.blockSignals(True)
         self.d_versions.clear()
+        usable = [v for v in versions if not (self.inst.is_bta and MR.bta_mismatch(v, self.inst))]
         self.d_versions.addItem(T("mc_best_version", "Newest that works ({v})",
-                                  v=versions[0].get("version_number", "") if versions else "–"), None)
+                                  v=usable[0].get("version_number", "") if usable else "–"), None)
+        if self.inst.is_bta:
+            versions = sorted(versions, key=lambda v: bool(MR.bta_mismatch(v, self.inst)))
+            self._versions = versions
         for v in versions:
             kind = v.get("version_type", "release")
             tag = "" if kind == "release" else f"  [{kind}]"
+            other = MR.bta_mismatch(v, self.inst) if self.inst.is_bta else ""
+            if other:
+                tag += "  " + T("mc_for_other_bta", "[for BTA {v} – will not load]", v=other)
             games = ", ".join(v.get("game_versions", [])[-3:])
             loaders = ", ".join(MR.loader_label(x) for x in v.get("loaders", [])[:3])
             self.d_versions.addItem(f"{v.get('version_number', v.get('name', ''))}{tag}   ·   {games}"
@@ -549,7 +556,11 @@ class ModrinthBrowser(PlayraxDialog):
                     self.d_versions.setCurrentIndex(i)
         self.d_versions.blockSignals(False)
         self.d_page.setEnabled(True)
-        if versions:
+        if versions and not usable:
+            self._set_detail_enabled(True)
+            self.d_note.setText(T("mc_bta_none_fit", "Every version of this mod names another BTA build than "
+                                  "{v}, so none of them will load here.", v=self.inst.loader[1]))
+        elif versions:
             self._set_detail_enabled(True)
             if pid in self.installed:
                 self.d_note.setText(T("mc_already_installed", "Already installed – queueing it again replaces "

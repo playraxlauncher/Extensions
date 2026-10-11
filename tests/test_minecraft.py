@@ -550,3 +550,96 @@ def test_ornithe_match_finds_the_newest_build_of_the_wanted_generation(tmp_path,
     gens[:] = [1] * len(gens)
     Inst.game_dir = tmp_path / "again"
     assert MRx._ornithe_match(Inst, versions, None) is None
+
+
+# ── 3.3: more loaders, loader-aware versions, BTA builds, drops anywhere ─────
+def test_neoforge_versions_map_back_to_minecraft():
+    assert LD._neoforge_minecraft("21.1.258") == "1.21.1"
+    assert LD._neoforge_minecraft("21.0.3-beta") == "1.21"
+    assert LD._neoforge_minecraft("20.2.86") == "1.20.2"
+    assert LD._neoforge_minecraft("26.3.0.67-beta") == "26.3"
+    assert LD._neoforge_minecraft("26.1.2.7") == "26.1.2"
+    assert LD._neoforge_minecraft("0.25w14craftmine.3-beta") == ""
+
+
+def test_bta_builds_are_read_from_mod_names():
+    named = MR.bta_build_named
+    assert named("Minimap 1.6.0 for BTA 7.3_04", own_version="1.6.0") == (7, 3)
+    assert named("lighty-1.1.0+8.0.jar", own_version="1.1.0+8.0") == (8, 0)
+    assert named("modmenu-bta-5.0.2.jar", own_version="5.0.2") is None      # Mod Menu's own version
+    assert named("sodium-fabric-0.9.2+mc26.3.jar") is None
+    folder = V.INSTANCES_DIR / "bta-test"
+    folder.mkdir(parents=True)
+    (folder / "instance.json").write_text(json.dumps({"version": "bta-v8.0.1", "type": "bta",
+                                                      "bta": {"version": "v8.0.1", "channel": "release"}}))
+    inst = IM.Instance(folder)
+    old = {"name": "Minimap 1.6.0 for BTA 7.3_04", "version_number": "1.6.0",
+           "files": [{"filename": "Minimap-v1.6.0-BTA7.3_04.jar"}]}
+    new = {"name": "HalpLibe 6.2.0+8.0.1", "version_number": "6.2.0+8.0.1", "files": [{"filename": "h.jar"}]}
+    unknown = {"name": "Thing 2.0", "version_number": "2.0", "files": [{"filename": "thing-2.0.jar"}]}
+    assert MR.bta_mismatch(old, inst) == "7.3"
+    assert MR.bta_mismatch(new, inst) == "" and MR.bta_mismatch(unknown, inst) == ""
+
+
+def test_liteloader_and_nilloader_versions(monkeypatch):
+    XL = __import__("playrax_ext_minecraft_java.extra_loaders", fromlist=["x"])
+    XL._cache.clear()
+    index = {"1.12.2": {"repo": {"url": "http://repo.mumfrey.com/content/repositories/snapshots/"},
+                        "snapshots": {"libraries": [{"name": "net.minecraft:launchwrapper:1.12"}],
+                                      "com.mumfrey:liteloader": {
+                                          "latest": {"version": "1.12.2-SNAPSHOT", "timestamp": "2"}}}},
+             "1.7.10": {"artefacts": {"com.mumfrey:liteloader": {
+                 "a": {"version": "1.7.10_03", "timestamp": "1"}, "b": {"version": "1.7.10_04", "timestamp": "2"},
+                 "latest": {"version": "1.7.10_04", "timestamp": "2"}}}}}
+    monkeypatch.setattr(XL.net, "get_json", lambda url, **kw: {"versions": index})
+    assert XL.liteloader_versions("1.7.10") == ["1.7.10_04", "1.7.10_03"]
+    assert XL.liteloader_versions("1.12.2") == ["1.12.2-SNAPSHOT"]
+    assert XL.supported_versions("liteloader") == {"1.12.2", "1.7.10"}
+    assert XL.rift_versions("1.12.2") == []
+    monkeypatch.setattr(XL.net, "get_text", lambda url, **kw:
+                        "<metadata><versioning><versions><version>1.3.6</version><version>1.4.1</version>"
+                        "<version>1.10</version></versions></versioning></metadata>")
+    assert XL.nilloader_versions()[:2] == ["1.10", "1.4.1"]
+    assert XL.supported_versions("nilloader") is None
+
+
+def test_drops_anywhere_on_the_tab_reach_the_nearest_section(qapp):
+    UI = __import__("playrax_ext_minecraft_java.ui_instances", fromlist=["x"])
+    from PySide6.QtCore import QByteArray, QMimeData, QPoint, QPointF, Qt
+    from PySide6.QtGui import QDropEvent
+    for name in ("Drop A", "Drop B", "Drop C"):
+        IM.create(name, "1.0")
+    api = _FakeApi()
+
+    class _Events:
+        def on(self, *a, **k):
+            pass
+    api.events = _Events()
+    ctl = mc.Controller(api)
+    tab = UI.InstancesTab(ctl, None)
+    tab.resize(1000, 600)
+    tab.show()
+    _pump(qapp, lambda: False, 0.3)
+    view = tab.sections.views[0]
+    ids = [t.inst_id for t in view.tiles]
+    first, last = view.tiles[0], view.tiles[-1]
+    y = first.parentWidget().mapTo(tab, first.geometry().center()).y()
+    mime = QMimeData()
+    mime.setData(UI.MIME_INSTANCE, QByteArray(last.inst_id.encode()))
+    # In the tab's left margin, beside the first tile: nothing there but the tab itself.
+    event = QDropEvent(QPointF(4, y), Qt.DropAction.MoveAction, mime, Qt.MouseButton.LeftButton,
+                       Qt.KeyboardModifier.NoModifier)
+    tab.dropEvent(event)
+    _pump(qapp, lambda: False, 0.3)
+    order = next(s for s in ctl.layout() if s["id"] == view.section_id)["items"]
+    assert order[0] == last.inst_id and order.index(ids[0]) == 1
+
+
+def test_quiet_crashes_are_found_in_the_log(tmp_path):
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "logs" / "latest.log").write_text(
+        "[17:07:12] [FabricLoader/Mixin/ERROR]: Mixin apply for mod minimap failed minimap.mixins.json:X from mod "
+        "minimap -> net.minecraft.client.option.GameSettings\n"
+        "[17:07:12] [LogUtils/ERROR]:                   Better than Adventure has crashed!\n")
+    found = CRASH.diagnose(tmp_path, 0)
+    assert found is not None and "minimap" in found.title
