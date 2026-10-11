@@ -806,7 +806,8 @@ class SettingsPage(PageBase):
         card = self._section(T("mc_account", "Account"))
         from .ui_accounts import AccountPicker
         card.add(FormRow(T("mc_play_as", "Play as"),
-                         AccountPicker(ctl, cfg.get("account"), lambda v: inst.set("account", v), with_default=True),
+                         AccountPicker(ctl, cfg.get("account"), lambda v: inst.set("account", v), with_default=True,
+                                       offline_name=lambda: inst.username(ctl.settings)),
                          control_stretch=1))
         name = QLineEdit(cfg.get("username", "") if cfg.get("overrideUsername") else "")
         name.setPlaceholderText(T("mc_player_default", "Default: {name}", name=g.get("username", "Player")))

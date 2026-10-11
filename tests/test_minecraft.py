@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from conftest import load_extension
 
 mc = load_extension("minecraft_java")
@@ -849,8 +851,8 @@ def test_sound_fix_rides_along_with_paulscode():
     import zipfile
     XL = __import__("playrax_ext_minecraft_java.extra_loaders", fromlist=["x"])
     with zipfile.ZipFile(XL.LEGACY_JAR) as jar:
-        assert "Premain-Class: org.playrax.legacy.SoundFix" in jar.read("META-INF/MANIFEST.MF").decode()
-        assert "org/playrax/legacy/SoundFix.class" in jar.namelist()
+        assert "Premain-Class: org.playrax.legacy.Agent" in jar.read("META-INF/MANIFEST.MF").decode()
+        assert {"org/playrax/legacy/SoundFix.class", "org/playrax/legacy/LegacySkins.class"} <= set(jar.namelist())
 
 
 def test_mixin_clashes_name_the_mod(tmp_path):
@@ -873,3 +875,200 @@ def test_the_game_has_its_own_properties_with_accounts(qapp):
     page = factory(None, None)
     UA = __import__("playrax_ext_minecraft_java.ui_accounts", fromlist=["x"])
     assert title == "Minecraft" and page.findChildren(UA.AccountPicker)
+
+
+# ── skins ────────────────────────────────────────────────────────────────────
+def _skin_image(slim: bool = False, height: int = 64):
+    """A made-up skin: each part its own colour, so conversions can be checked by colour."""
+    from PySide6.QtCore import QRect
+    from PySide6.QtGui import QColor, QImage, QPainter
+    from PySide6.QtCore import Qt
+    image = QImage(64, height, QImage.Format.Format_ARGB32)
+    image.fill(Qt.GlobalColor.transparent)
+    p = QPainter(image)
+    p.fillRect(QRect(0, 0, 32, 16), QColor(200, 150, 120))           # head
+    p.fillRect(QRect(16, 16, 24, 16), QColor(255, 0, 200))           # body
+    p.fillRect(QRect(0, 16, 16, 16), QColor(40, 220, 60))            # right leg
+    p.fillRect(QRect(40, 16, 14 if slim else 16, 16), QColor(0, 120, 255))   # right arm
+    if height == 64:
+        p.fillRect(QRect(16, 48, 16, 16), QColor(40, 220, 60))       # left leg
+        p.fillRect(QRect(32, 48, 14 if slim else 16, 16), QColor(0, 120, 255))
+    p.end()
+    return image
+
+
+@pytest.fixture
+def skin_store(tmp_path, monkeypatch):
+    SK = __import__("playrax_ext_minecraft_java.skins", fromlist=["x"])
+    monkeypatch.setattr(SK, "DATA", tmp_path)
+    yield SK
+    SK.stop_server()
+
+
+def _add_skin(SK, qapp, slim=False, name="Mine"):
+    US = __import__("playrax_ext_minecraft_java.ui_skins", fromlist=["x"])
+    image = _skin_image(slim)
+    return SK.add(US.png_bytes(image), name, "slim" if slim else "classic", US.png_bytes(US.to_legacy(image)))
+
+
+def test_skin_library_and_offline_names(skin_store, qapp):
+    SK = skin_store
+    entry = _add_skin(SK, qapp)
+    again = _add_skin(SK, qapp, name="Renamed")
+    assert again["id"] == entry["id"] and [s["name"] for s in SK.library()] == ["Renamed"]
+    SK.set_offline_skin("Alex", entry["id"])
+    assert SK.offline_skin("Alex")["id"] == entry["id"] and SK.offline_skin("alex") is None
+    SK.remove(entry["id"])
+    assert SK.library() == [] and SK.offline_skin("Alex") is None
+
+
+def test_skin_server_answers_like_yggdrasil(skin_store, qapp):
+    import base64
+    import requests
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
+    SK = skin_store
+    entry = _add_skin(SK, qapp, slim=True)
+    SK.set_offline_skin("Alex", entry["id"])
+    root = SK.server_root()
+    meta = requests.get(root, timeout=10).json()
+    assert "127.0.0.1" in meta["skinDomains"]
+    key = serialization.load_pem_public_key(meta["signaturePublickey"].encode())
+    uid = SK.offline_uuid("Alex")
+    assert uid == L.offline_uuid("Alex").replace("-", "")
+    profile = requests.get(f"{root}sessionserver/session/minecraft/profile/{uid}?unsigned=false", timeout=10).json()
+    prop = profile["properties"][0]
+    key.verify(base64.b64decode(prop["signature"]), prop["value"].encode(), padding.PKCS1v15(), hashes.SHA1())
+    textures = json.loads(base64.b64decode(prop["value"]))["textures"]
+    assert textures["SKIN"]["metadata"] == {"model": "slim"}
+    png = requests.get(textures["SKIN"]["url"], timeout=10).content
+    assert png == SK.png_path(entry["id"]).read_bytes()
+    legacy = requests.get(f"{root}legacy/skins/Alex.png", timeout=10)
+    assert legacy.status_code == 200 and legacy.content == SK.png_path(entry["id"], legacy=True).read_bytes()
+    assert requests.get(f"{root}legacy/skins/Nobody.png", timeout=10).status_code == 404
+    assert requests.get(f"{root}sessionserver/session/minecraft/profile/{'0' * 32}", timeout=10).status_code == 204
+    found = requests.post(f"{root}api/profiles/minecraft", json=["alex", "nobody"], timeout=10).json()
+    assert found == [{"id": uid, "name": "Alex"}]
+
+
+def test_offline_skins_only_change_launches_that_have_one(skin_store, qapp, monkeypatch, tmp_path):
+    SK = skin_store
+    assert SK.launch_arguments("Alex") == []
+    entry = _add_skin(SK, qapp)
+    SK.set_offline_skin("Alex", entry["id"])
+    monkeypatch.setattr(SK, "ensure_injector", lambda progress=None: tmp_path / "authlib-injector.jar")
+    args = SK.launch_arguments("Alex")
+    assert args[0].endswith("playrax-legacy-launch.jar=skins=" + SK.server_root() + "legacy/")
+    assert args[1] == f"-javaagent:{tmp_path / 'authlib-injector.jar'}={SK.server_root()}"
+
+
+def test_microsoft_skin_and_cape_calls(skin_store, qapp, monkeypatch, tmp_path):
+    import time
+    SK = skin_store
+    A = __import__("playrax_ext_minecraft_java.accounts", fromlist=["x"])
+    monkeypatch.setattr(A, "STORE", tmp_path / "accounts.json")
+    A._put({"id": "0123456789abcdef0123456789abcdef", "name": "Steve", "token": "mc-token",
+            "expires": time.time() + 9999})
+    calls = []
+
+    class _Resp:
+        status_code = 200
+        content = b"{}"
+
+        def json(self):
+            return {"skins": [{"state": "ACTIVE", "url": "http://textures.minecraft.net/texture/x",
+                               "variant": "SLIM"}],
+                    "capes": [{"id": "c1", "alias": "Migrator", "state": "INACTIVE", "url": "u"}]}
+
+    class _Session:
+        def request(self, method, url, **kw):
+            calls.append((method, url, kw))
+            return _Resp()
+
+    monkeypatch.setattr(SK.net, "session", lambda: _Session())
+    state = SK.ms_upload("0123456789abcdef0123456789abcdef", b"\x89PNGdata", "slim")
+    method, url, kw = calls[-1]
+    assert (method, url) == ("POST", SK.MC_SKINS_URL) and kw["data"] == {"variant": "slim"}
+    assert kw["files"]["file"][1] == b"\x89PNGdata" and kw["headers"]["Authorization"] == "Bearer mc-token"
+    assert state["skin"]["variant"] == "slim" and state["capes"][0]["name"] == "Migrator"
+    SK.ms_set_cape("0123456789abcdef0123456789abcdef", "c1")
+    assert calls[-1][:2] == ("PUT", SK.MC_ACTIVE_CAPE_URL) and calls[-1][2]["json"] == {"capeId": "c1"}
+    SK.ms_set_cape("0123456789abcdef0123456789abcdef", None)
+    assert calls[-1][:2] == ("DELETE", SK.MC_ACTIVE_CAPE_URL)
+    SK.ms_reset("0123456789abcdef0123456789abcdef")
+    assert calls[-1][:2] == ("DELETE", SK.MC_ACTIVE_SKIN_URL)
+
+
+def test_old_skins_are_converted_like_the_game_does(qapp):
+    US = __import__("playrax_ext_minecraft_java.ui_skins", fromlist=["x"])
+    old = _skin_image(height=32)
+    modern = US.to_modern(old)
+    assert (modern.width(), modern.height()) == (64, 64)
+    # The left arm's front is the right arm's front, mirrored.
+    assert modern.pixelColor(36, 52) == old.pixelColor(47, 20)
+    assert modern.pixelColor(20, 52).name() == "#28dc3c"           # left leg from the right leg
+    assert US.looks_slim(_skin_image(slim=True)) and not US.looks_slim(_skin_image())
+    assert US.valid_skin(_skin_image()) == "" and "64×64" in US.valid_skin(_skin_image().scaled(32, 32))
+    pix = US.render(_skin_image(), False, __import__("PySide6.QtCore", fromlist=["QSize"]).QSize(80, 110))
+    assert not pix.toImage().isNull()
+
+
+def test_skins_window_puts_a_skin_on_an_offline_name(skin_store, qapp):
+    US = __import__("playrax_ext_minecraft_java.ui_skins", fromlist=["x"])
+    SK = skin_store
+    entry = _add_skin(SK, qapp)
+    api = _FakeApi()
+    api.data_dir = SK.DATA
+    ctl = mc.Controller(api)
+    ctl.settings["username"] = "Alex"
+    dialog = US.SkinsDialog(ctl, None, player="Alex")
+    assert entry["id"] in dialog.tiles and dialog.worn_id == US.DEFAULT_ID
+    dialog._select(entry["id"])
+    dialog._wear()
+    assert SK.offline_skin("Alex")["id"] == entry["id"] and dialog.worn_id == entry["id"]
+    dialog._select(US.DEFAULT_ID)
+    dialog._wear()
+    assert SK.offline_skin("Alex") is None
+    dialog.deleteLater()
+
+
+def test_alpha_builds_that_ignore_the_name_get_it_through_the_applet(tmp_path):
+    import zipfile
+    jar = tmp_path / "a.jar"
+    with zipfile.ZipFile(jar, "w") as z:
+        z.writestr("net/minecraft/client/Minecraft.class", b"\xca\xfe...Player524...")
+        z.writestr("net/minecraft/client/MinecraftApplet.class", b"")
+    assert L.ignores_player_name(jar)
+    other = tmp_path / "b.jar"
+    with zipfile.ZipFile(other, "w") as z:
+        z.writestr("net/minecraft/client/Minecraft.class", b"\xca\xfe...Player...")
+        z.writestr("net/minecraft/client/MinecraftApplet.class", b"")
+    assert not L.ignores_player_name(other)
+
+
+def test_tiles_fill_every_row_to_the_edge(qapp):
+    UI = __import__("playrax_ext_minecraft_java.ui_instances", fromlist=["x"])
+    for n in range(7):
+        IM.create(f"Grid {n}", "1.0")
+    api = _FakeApi()
+
+    class _Events:
+        def on(self, *a, **k):
+            pass
+    api.events = _Events()
+    ctl = mc.Controller(api)
+    tab = UI.InstancesTab(ctl, None)
+    tab.resize(600, 800)
+    tab.show()
+    _pump(qapp, lambda: False, 0.2)
+    for width in (380, 640, 1000, 1400):
+        tab.resize(width, 800)
+        tab.show()
+        _pump(qapp, lambda: False, 0.2)
+        # Narrow, the bar drops its labels so the tab can be this small; wide, it has room for them.
+        assert tab.minimumSizeHint().width() <= (380 if width < UI.COMPACT_BELOW else width)
+        view = tab.sections.views[0]
+        tiles = view.visible_tiles()
+        right = max(t.geometry().right() for t in tiles)
+        assert right == view.body.width() - 1, (width, right, view.body.width())
+        assert len({t.width() for t in tiles}) <= 2           # equal, give or take a pixel

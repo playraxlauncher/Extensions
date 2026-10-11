@@ -64,8 +64,9 @@ class Controller(QObject):
         self._update_timer.setInterval(UPDATE_EVERY_MS)
         self._update_timer.timeout.connect(self.check_updates)
         V.ensure_dirs()
-        from . import accounts
+        from . import accounts, skins
         accounts.STORE = api.data_dir / "accounts.json"
+        skins.DATA = api.data_dir
 
     def start(self) -> None:
         self._gc_guard = tasks.GcGuard()
@@ -75,6 +76,8 @@ class Controller(QObject):
 
     def stop(self) -> None:
         self._update_timer.stop()
+        from . import skins
+        skins.stop_server()
         guard = getattr(self, "_gc_guard", None)
         if guard is not None:
             guard.stop()

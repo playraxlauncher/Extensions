@@ -311,11 +311,14 @@ class AccountPicker(QWidget):
     for the default, :data:`accounts.OFFLINE` or an account id.
     """
 
-    def __init__(self, ctl, value: str | None, on_change, *, with_default: bool = False, parent=None):
+    def __init__(self, ctl, value: str | None, on_change, *, with_default: bool = False, offline_name=None,
+                 parent=None):
+        """``offline_name()``: the name this picker plays offline as, for the Skins window."""
         super().__init__(parent)
         self.ctl = ctl
         self.on_change = on_change
         self.with_default = with_default
+        self.offline_name = offline_name or (lambda: str(ctl.settings.get("username") or "Player"))
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(6)
@@ -326,6 +329,8 @@ class AccountPicker(QWidget):
         row.addWidget(self.add_btn)
         self.out_btn = button(T("mc_account_sign_out", "Sign out"), on_click=self._sign_out)
         row.addWidget(self.out_btn)
+        self.skins_btn = button(T("mc_skins", "Skins…"), on_click=self._skins)
+        row.addWidget(self.skins_btn)
         self._fill(value)
         self.combo.currentIndexChanged.connect(self._picked)
         ctl.accounts_changed.connect(self._refill)
@@ -361,6 +366,13 @@ class AccountPicker(QWidget):
     def _picked(self, _index: int) -> None:
         self._buttons()
         self.on_change(self.combo.currentData())
+
+    def _skins(self) -> None:
+        from .ui_skins import open_skins
+        value = self.combo.currentData()
+        if not value:
+            value = A.choice({}, self.ctl.settings)
+        open_skins(self.ctl, self.window(), self.offline_name() if value == A.OFFLINE else value)
 
     def _add(self) -> None:
         account = sign_in(self.window())

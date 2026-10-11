@@ -25,7 +25,7 @@ Playrax treats yours exactly the same as this one.
 | 🎮 | **Honkai Impact 3rd** | Same helper, with HIMI mods. |
 | 🎮 | **Honkai: Star Rail** | Same helper, with SRMI mods. |
 | 🎮 | **Zenless Zone Zero** | Same helper, with ZZMI mods. |
-| 🎮 | **Minecraft: Java Edition** | Instances in your own sections, Fabric/Quilt/Forge/NeoForge/Ornithe/Babric/LiteLoader/Rift/ModLoader, Better than Adventure!, Modrinth mods and modpacks with updates, Java picking, Microsoft or offline accounts. |
+| 🎮 | **Minecraft: Java Edition** | Instances in your own sections, Fabric/Quilt/Forge/NeoForge/Ornithe/Babric/LiteLoader/Rift/ModLoader, Better than Adventure!, Modrinth mods and modpacks with updates, Java picking, Microsoft or offline accounts with skins. |
 | 🎮 | **Minecraft: Bedrock** | BedrockOnLinux's engine, driven entirely from Playrax — no second launcher window. |
 | 🎮 | **Neverness to Everness** | Installed into a Proton prefix. |
 | 🎮 | **Roblox** | Through Sober, the Vinegar team's Flatpak. |

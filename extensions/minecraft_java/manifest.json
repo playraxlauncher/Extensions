@@ -1,10 +1,10 @@
 {
   "id": "minecraft_java",
   "name": "Minecraft: Java Edition",
-  "version": "3.4.1",
+  "version": "3.5.0",
   "api": 3,
   "kind": "game",
-  "description": "Instances in sections you arrange; Microsoft or offline accounts; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure!; Modrinth mods and modpacks.",
+  "description": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure!; Modrinth mods and modpacks.",
   "author": "Playrax",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/playraxlauncher/Extensions",

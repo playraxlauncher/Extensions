@@ -17,7 +17,7 @@
  * patched by pointing one method reference somewhere else, so no instruction
  * moves and no other class is looked at.
  *
- *   java -javaagent:playrax-legacy-launch.jar …
+ *   java -javaagent:playrax-legacy-launch.jar …   (see Agent)
  *
  * Part of Playrax's Minecraft: Java Edition extension, GPL-3.0-or-later.
  */
@@ -45,7 +45,7 @@ public final class SoundFix {
         }
     }
 
-    public static void premain(String args, Instrumentation instrumentation) {
+    static void install(Instrumentation instrumentation) {
         instrumentation.addTransformer(new ClassFileTransformer() {
             @Override
             public byte[] transform(ClassLoader loader, String name, Class<?> redefined, ProtectionDomain domain,

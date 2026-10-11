@@ -17,20 +17,25 @@ from __future__ import annotations
 import functools
 
 import shiboken6
-from PySide6.QtCore import QByteArray, QMimeData, QPoint, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QByteArray, QMimeData, QPoint, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QDrag, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QLayout, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 from playrax.api import icons, theme
 from playrax.api.run import format_last_played
-from playrax.api.ui import (EmptyState, FlowLayout, IconButton, SearchField, alert, ask_text, button, confirm,
-                            label, make_menu)
+from playrax.api.ui import (EmptyState, IconButton, SearchField, alert, ask_text, button, confirm, label,
+                            make_menu)
 
 from . import icons as mc_icons, instances as IM, versions as V
 from .instances import Instance
 from .ui_common import T, format_played, run_with_progress
 
-TILE_W, TILE_H = 224, 70
+#: Tiles are never narrower than this; a row holds as many as fit and they
+#: share whatever is left over, so every row reaches the edge.
+TILE_MIN_W, TILE_H = 220, 70
+TILE_GAP = 8
+#: Below this width the bar above the tiles drops its button labels.
+COMPACT_BELOW = 780
 MIME_INSTANCE = "application/x-playrax-mc-instance"
 MIME_SECTION = "application/x-playrax-mc-section"
 
@@ -86,7 +91,8 @@ class Tile(QWidget):
         self._hover = False
         self._hover_play = False
         self._press: QPoint | None = None
-        self.setFixedSize(TILE_W, TILE_H)
+        self.setFixedHeight(TILE_H)
+        self.setMinimumWidth(TILE_MIN_W)
         self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         secs = inst.total_seconds
@@ -251,6 +257,80 @@ class Tile(QWidget):
 
 
 # ── a section ────────────────────────────────────────────────────────────────
+class TileGrid(QLayout):
+    """Tiles in equal columns that always fill the row.
+
+    As many columns as tiles of :data:`TILE_MIN_W` fit, and the tiles are
+    stretched to share the rest – so there is never a strip of nothing at the
+    end of a row, at any window width, and one column when even one barely fits.
+    """
+
+    def __init__(self, parent: QWidget | None = None, gap: int = TILE_GAP):
+        super().__init__(parent)
+        self._items: list = []
+        self._gap = gap
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item):
+        self._items.append(item)
+
+    def count(self):
+        return len(self._items)
+
+    def itemAt(self, i):
+        return self._items[i] if 0 <= i < len(self._items) else None
+
+    def takeAt(self, i):
+        return self._items.pop(i) if 0 <= i < len(self._items) else None
+
+    def expandingDirections(self):
+        return Qt.Orientation.Horizontal
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, width):
+        return self._place(QRect(0, 0, width, 0), apply=False)
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        self._place(rect, apply=True)
+
+    def sizeHint(self):
+        return self.minimumSize()
+
+    def minimumSize(self):
+        m = self.contentsMargins()
+        return QSize(TILE_MIN_W + m.left() + m.right(), TILE_H + m.top() + m.bottom())
+
+    def columns(self, width: int) -> int:
+        m = self.contentsMargins()
+        room = width - m.left() - m.right()
+        return max(1, (room + self._gap) // (TILE_MIN_W + self._gap))
+
+    def _place(self, rect: QRect, apply: bool) -> int:
+        m = self.contentsMargins()
+        area = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
+        shown = [i for i in self._items if not (i.widget() is not None and i.widget().isHidden())]
+        cols = self.columns(rect.width())
+        rows = (len(shown) + cols - 1) // cols
+        if apply and shown:
+            # Whole pixels, with the remainder handed out from the left, so the
+            # last column ends exactly on the edge.
+            room = area.width() - self._gap * (cols - 1)
+            base, extra = divmod(max(room, cols), cols)
+            lefts, x = [], area.x()
+            for c in range(cols):
+                w = base + (1 if c < extra else 0)
+                lefts.append((x, w))
+                x += w + self._gap
+            for n, item in enumerate(shown):
+                left, w = lefts[n % cols]
+                item.setGeometry(QRect(left, area.y() + (n // cols) * (TILE_H + self._gap), w, TILE_H))
+        height = rows * TILE_H + max(0, rows - 1) * self._gap
+        return height + m.top() + m.bottom()
+
+
 class _Chevron(QWidget):
     def __init__(self, collapsed: bool, parent=None):
         super().__init__(parent)
@@ -350,7 +430,7 @@ class SectionView(QWidget):
         if self.header is not None:
             lay.addWidget(self.header)
         self.body = QWidget()
-        self.flow = FlowLayout(self.body, 8, 8)
+        self.flow = TileGrid(self.body)
         self.flow.setContentsMargins(6, 0, 0, 0)        # room for the drop marker before the first tile
         lay.addWidget(self.body)
         self.hint = label(T("mc_section_empty", "Empty – drag instances here"), "muted", size=8.5)
@@ -402,8 +482,9 @@ class SectionView(QWidget):
     def _marker(self, g: QRect, before: bool) -> QRect:
         x = g.left() - 6 if before else g.right() + 3
         top_left = self.body.mapTo(self, QPoint(x, g.top()))
-        # In front of the first tile there is no room to the left; keep it visible.
-        return QRect(max(0, top_left.x()), top_left.y(), 3, g.height())
+        # Before the first tile and after the last in a row – which now ends on
+        # the edge – there is no gap to draw in; keep the marker on the widget.
+        return QRect(max(0, min(top_left.x(), self.width() - 3)), top_left.y(), 3, g.height())
 
     def dragEnterEvent(self, e):
         if e.mimeData().hasFormat(MIME_INSTANCE):
@@ -542,23 +623,30 @@ class InstancesTab(QWidget):
         self._tiles: dict[str, Tile] = {}
         self._dragging = False
         self._rebuild_pending = False
-        lay = QVBoxLayout(self)
+        self._lay = lay = QVBoxLayout(self)
         lay.setContentsMargins(28, 20, 28, 28)
         lay.setSpacing(14)
 
         bar = QHBoxLayout()
         bar.setSpacing(8)
         self.title = label("", size=12.5, bold=True)
-        bar.addWidget(self.title)
-        bar.addStretch()
+        self.title.setMinimumWidth(1)
+        self.title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        bar.addWidget(self.title, 1)
         self.search = SearchField(T("mc_search_instances", "Search instances…"))
-        self.search.setFixedWidth(220)
+        self.search.setMinimumWidth(120)
+        self.search.setMaximumWidth(240)
+        self.search.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.search.textChanged.connect(self._apply_filter)
-        bar.addWidget(self.search)
+        bar.addWidget(self.search, 2)
         self.new_section = button(T("mc_new_section", "New section"), icon_name="plus", on_click=self._add_section)
+        self.new_section.setToolTip(T("mc_new_section", "New section"))
         bar.addWidget(self.new_section)
-        bar.addWidget(button(T("mc_new_instance", "New instance"), "primary", icon_name="plus",
-                             on_click=lambda: ctl.open_add()))
+        self.new_instance = button(T("mc_new_instance", "New instance"), "primary", icon_name="plus",
+                                   on_click=lambda: ctl.open_add())
+        self.new_instance.setToolTip(T("mc_new_instance", "New instance"))
+        bar.addWidget(self.new_instance)
+        self._compact: bool | None = None
         folder = IconButton("folder", T("mc_action_open_root", "Open Minecraft folder"), 34)
         folder.clicked.connect(lambda: ctl.open_path(V.INSTANCES_DIR))
         bar.addWidget(folder)
@@ -593,6 +681,29 @@ class InstancesTab(QWidget):
         ctl.api.events.on("game_started", lambda *_: QTimer.singleShot(0, self._refresh_state), until=self)
         ctl.api.events.on("game_stopped", lambda *_: QTimer.singleShot(0, self._refresh_state), until=self)
         self.rebuild()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._fit_bar()
+        self._elide_title()
+
+    def _elide_title(self) -> None:
+        text = getattr(self, "_title_text", "")
+        room = max(0, self.title.width())
+        shown = self.title.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, room) if room else text
+        self.title.setText(shown)
+        self.title.setToolTip(text if shown != text else "")
+
+    def _fit_bar(self) -> None:
+        """Narrow windows get icon-only buttons and slimmer margins, so nothing is cut off."""
+        compact = self.width() < COMPACT_BELOW
+        if compact == self._compact:
+            return
+        self._compact = compact
+        side = 16 if compact else 28
+        self._lay.setContentsMargins(side, 20, side, 28)
+        self.new_section.setText("" if compact else T("mc_new_section", "New section"))
+        self.new_instance.setText("" if compact else T("mc_new_instance", "New instance"))
 
     # ── building ──
     def _schedule_rebuild(self) -> None:
@@ -652,7 +763,8 @@ class InstancesTab(QWidget):
         if n_updates:
             count += "  ·  " + (T("mc_updates_count", "{n} updates", n=n_updates) if n_updates != 1
                                 else T("mc_updates_one", "1 update"))
-        self.title.setText(count)
+        self._title_text = count
+        self._elide_title()
         self.empty.setVisible(n == 0)
         self.sections.setVisible(n > 0)
         self._apply_filter()

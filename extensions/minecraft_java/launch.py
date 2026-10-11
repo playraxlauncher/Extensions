@@ -5,10 +5,12 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import re
 import shlex
 import shutil
 import subprocess
 import uuid
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -235,6 +237,33 @@ def game_arguments(merged: dict, features: dict, width: int = 0, height: int = 0
     return listed
 
 
+_HARDCODED_NAME = re.compile(rb"Player\d{2,4}")
+_name_cache: dict[tuple[str, int], bool] = {}
+
+
+def ignores_player_name(client: Path) -> bool:
+    """Whether this game's own ``main`` throws the player name away for a fixed one.
+
+    Some Alpha builds (a1.2.6 among them) start as a developer's leftover
+    "Player524" whatever name they are given, and Mojang's current version
+    files start them through that ``main``. Launchwrapper's applet starter
+    passes the name properly, so those versions get it.
+    """
+    try:
+        key = (str(client), client.stat().st_size)
+    except OSError:
+        return False
+    if key not in _name_cache:
+        try:
+            with zipfile.ZipFile(client) as jar:
+                data = jar.read("net/minecraft/client/Minecraft.class")
+                has_applet = "net/minecraft/client/MinecraftApplet.class" in jar.namelist()
+            _name_cache[key] = has_applet and bool(_HARDCODED_NAME.search(data))
+        except (OSError, KeyError, zipfile.BadZipFile):
+            _name_cache[key] = False
+    return _name_cache[key]
+
+
 def likely_generation(inst: Instance) -> int:
     """The Ornithe mappings generation most of an instance's enabled mods are built for.
 
@@ -385,7 +414,13 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
             jvm.insert(2, f"-Dorg.lwjgl.sdl.libname={inst.config['systemSdlPath']}")
     if merged.get("playraxLegacyLaunch"):
         jvm.insert(2, f"-Dplayrax.gameDir={game_dir}")
-    if uses_paulscode_openal(merged):
+    skin_args: list[str] = []
+    if auth["type"] == "legacy":
+        from . import skins as S
+        skin_args = S.launch_arguments(auth["name"], progress)
+    if skin_args:
+        jvm[2:2] = skin_args              # the legacy agent among them, sound fix included
+    elif uses_paulscode_openal(merged):
         from . import extra_loaders as XL
         jvm.insert(2, f"-javaagent:{XL.LEGACY_JAR}")
     extra_jvm = s("jvmArgs") or ""
@@ -414,6 +449,9 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
     game = cleaned
 
     main_class = merged.get("mainClass") or "net.minecraft.client.main.Main"
+    if main_class == "net.minecraft.launchwrapper.Launch" and "--tweakClass" not in game \
+            and ignores_player_name(client):
+        game += ["--tweakClass", "net.minecraft.launchwrapper.AlphaVanillaTweaker"]
     cmd = [java.path] + jvm + [main_class] + game
 
     # ── wrappers & environment ──
