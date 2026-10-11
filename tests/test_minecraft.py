@@ -863,3 +863,13 @@ def test_mixin_clashes_name_the_mod(tmp_path):
         "already transformed.\nCaused by: org.spongepowered.asm.mixin.throwables.MixinApplyError: x\n")
     found = CR.diagnose(tmp_path, time.time() - 5)
     assert found.title.startswith("Two mods clash") and "“malilib”" in found.text
+
+
+def test_the_game_has_its_own_properties_with_accounts(qapp):
+    api = _FakeApi()
+    ctl = mc.Controller(api)
+    spec = next(s for s in ctl.games() if s["key"] == mc.MAIN_KEY)
+    (title, factory), = spec["properties"]
+    page = factory(None, None)
+    UA = __import__("playrax_ext_minecraft_java.ui_accounts", fromlist=["x"])
+    assert title == "Minecraft" and page.findChildren(UA.AccountPicker)

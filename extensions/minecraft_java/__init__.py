@@ -446,6 +446,7 @@ class Controller(QObject):
             "images": self._images(), "launch": self.launch,
             "tabs": [(T("mc_tab_instances", "Instances"), lambda game, parent: InstancesTab(self, game, parent))],
             "default_tab": 1, "status": self._status, "size_path": str(V.ROOT),
+            "properties": self._properties(),
             "actions": [(T("mc_action_new", "New Minecraft instance…"), lambda g: self.open_add()),
                         (T("mc_action_updates", "Check modpacks for updates"),
                          lambda g: self.check_updates(manual=True)),
@@ -458,12 +459,20 @@ class Controller(QObject):
                     "metadata": {**metadata, "description": f"{inst.describe()}\n\n" + metadata["description"]},
                     "images": self._images(), "launch": lambda g, i=inst.id: self.launch(g, IM.get(i)),
                     "status": lambda g, d=inst.describe(): d, "size_path": str(inst.dir),
+                    "properties": self._properties(),
                     "actions": [(T("mc_action_edit", "Edit instance…"),
                                  lambda g, i=inst.id: self._edit_by_id(i)),
                                 (T("mc_action_open_folder", "Open instance folder"),
                                  lambda g, d=inst.dir: self.open_path(d))],
                 })
         return specs
+
+    def _properties(self) -> list:
+        """The game's Properties: the same settings as Settings → Minecraft – accounts, Java, defaults."""
+        def page(game, parent):
+            from .ui_settings import SettingsPage
+            return SettingsPage(self, parent, embedded=True)
+        return [(T("mc_properties_tab", "Minecraft"), page)]
 
     def _edit_by_id(self, instance_id: str) -> None:
         inst = IM.get(instance_id)

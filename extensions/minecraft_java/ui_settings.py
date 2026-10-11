@@ -16,14 +16,16 @@ from .ui_content import _open
 
 
 class SettingsPage(QWidget):
-    def __init__(self, ctl, parent=None):
+    def __init__(self, ctl, parent=None, *, embedded: bool = False):
+        """``embedded``: inside the game's Properties window, which already names the game."""
         super().__init__(parent)
         self.ctl = ctl
         s = ctl.settings
         self.lay = QVBoxLayout(self)
         self.lay.setContentsMargins(26, 8, 26, 26)
         self.lay.setSpacing(12)
-        self.lay.addWidget(label("Minecraft: Java Edition", "title"))
+        if not embedded:
+            self.lay.addWidget(label("Minecraft: Java Edition", "title"))
         self.lay.addWidget(label(T("mc_settings_global_sub", "Defaults for every instance. An instance can "
                                    "override most of these in its own Settings page."), "muted", wrap=True))
 
