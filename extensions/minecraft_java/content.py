@@ -12,7 +12,7 @@ import logging
 import re
 import tomllib
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 log = logging.getLogger("playrax.ext.minecraft_java")
@@ -36,6 +36,18 @@ KINDS: dict[str, Kind] = {
 }
 
 DISABLED = ".disabled"
+
+# Loaders whose mods are not (only) jars: LiteLoader's are ``.litemod``
+# files, and Risugami's ModLoader mods mostly came as zips.
+MOD_EXTS = {"liteloader": (".litemod", ".jar"), "modloader": (".zip", ".jar")}
+
+
+def kind_for(loader: str, key: str) -> Kind:
+    """``KINDS[key]``, with the file types the instance's loader actually reads."""
+    kind = KINDS[key]
+    if key == "mod" and loader in MOD_EXTS:
+        return replace(kind, exts=MOD_EXTS[loader])
+    return kind
 
 
 @dataclass
@@ -80,7 +92,7 @@ def list_files(folder: Path, kind: Kind) -> list[Path]:
 
 
 def read_index(folder: Path, stem: str) -> dict:
-    for cand in (f"{stem}.pw.toml", f"{stem}.jar.pw.toml", f"{stem}.zip.pw.toml"):
+    for cand in (f"{stem}.pw.toml", f"{stem}.jar.pw.toml", f"{stem}.zip.pw.toml", f"{stem}.litemod.pw.toml"):
         p = index_dir(folder) / cand
         if p.is_file():
             try:
@@ -111,7 +123,7 @@ def write_index(folder: Path, filename: str, *, name: str, version: str, project
 
 def remove_index(folder: Path, filename: str) -> None:
     stem = base_name(filename).rsplit(".", 1)[0]
-    for suffix in (".pw.toml", ".jar.pw.toml", ".zip.pw.toml", ".icon.png"):
+    for suffix in (".pw.toml", ".jar.pw.toml", ".zip.pw.toml", ".litemod.pw.toml", ".icon.png"):
         (index_dir(folder) / f"{stem}{suffix}").unlink(missing_ok=True)
 
 
@@ -181,6 +193,18 @@ def read_archive(path: Path) -> dict:
                 logo = _toml_first(block, "logoFile") or _toml_first(text, "logoFile")
                 if logo:
                     info["icon_member"] = logo.lstrip("/")
+            elif "litemod.json" in names:
+                data = json.loads(zf.read("litemod.json").decode("utf-8-sig", "replace"), strict=False)
+                info = {"name": data.get("displayName") or data.get("name", ""),
+                        "version": str(data.get("version", "")), "description": data.get("description", ""),
+                        "authors": str(data.get("author", ""))}
+            elif "riftmod.json" in names:
+                data = json.loads(zf.read("riftmod.json").decode("utf-8-sig", "replace"), strict=False)
+                info = {"name": data.get("name") or data.get("id", ""), "version": str(data.get("version", "")),
+                        "description": data.get("description", ""),
+                        "authors": ", ".join(str(a) for a in data.get("authors", []) if a)}
+                if isinstance(data.get("icon_file"), str):
+                    info["icon_member"] = data["icon_file"].lstrip("/")
             elif "mcmod.info" in names:
                 raw = zf.read("mcmod.info").decode("utf-8", "replace")
                 try:

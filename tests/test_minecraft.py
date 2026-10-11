@@ -218,6 +218,9 @@ def test_sdl_versions_run_natively_on_wayland():
     assert L.display_env("wayland", False, env) == {}
     assert L.display_env("x11", True, env) == {"WAYLAND_DISPLAY": None, "SDL_VIDEO_DRIVER": "x11"}
     assert L.display_env("auto", True, {"DISPLAY": ":0"}) == {"SDL_VIDEO_DRIVER": "x11"}
+    # A WAYLAND_DISPLAY with no compositor behind it is an X11 desktop.
+    stale = {"WAYLAND_DISPLAY": "wayland-9", "XDG_RUNTIME_DIR": "/nonexistent", "DISPLAY": ":0"}
+    assert L.display_env("auto", True, stale) == {"SDL_VIDEO_DRIVER": "x11"}
     assert L.uses_sdl({"libraries": [{"name": "org.lwjgl:lwjgl-sdl:3.4.3"}]})
     assert not L.uses_sdl({"libraries": [{"name": "org.lwjgl:lwjgl-glfw:3.3.3"}]})
 
@@ -335,8 +338,11 @@ class _FakeApi:
     """Just enough of ``api`` for the controller's bookkeeping."""
 
     def __init__(self):
+        import tempfile
+        from pathlib import Path
         self.store: dict = {}
         self.updated: list = []
+        self.data_dir = Path(tempfile.mkdtemp())
         outer = self
 
         class _Games:
@@ -581,7 +587,7 @@ def test_bta_builds_are_read_from_mod_names():
     assert MR.bta_mismatch(new, inst) == "" and MR.bta_mismatch(unknown, inst) == ""
 
 
-def test_liteloader_and_nilloader_versions(monkeypatch):
+def test_liteloader_versions_and_no_nilloader(monkeypatch):
     XL = __import__("playrax_ext_minecraft_java.extra_loaders", fromlist=["x"])
     XL._cache.clear()
     index = {"1.12.2": {"repo": {"url": "http://repo.mumfrey.com/content/repositories/snapshots/"},
@@ -596,11 +602,59 @@ def test_liteloader_and_nilloader_versions(monkeypatch):
     assert XL.liteloader_versions("1.12.2") == ["1.12.2-SNAPSHOT"]
     assert XL.supported_versions("liteloader") == {"1.12.2", "1.7.10"}
     assert XL.rift_versions("1.12.2") == []
-    monkeypatch.setattr(XL.net, "get_text", lambda url, **kw:
-                        "<metadata><versioning><versions><version>1.3.6</version><version>1.4.1</version>"
-                        "<version>1.10</version></versions></versioning></metadata>")
-    assert XL.nilloader_versions()[:2] == ["1.10", "1.4.1"]
-    assert XL.supported_versions("nilloader") is None
+    assert "nilloader" not in LD.LOADERS and "nilloader" not in XL.EXTRA_LOADERS
+    assert "nilloader" not in V.LOADER_NAMES
+
+
+def test_liteloader_snapshots_use_the_jar_the_index_names(tmp_path, monkeypatch):
+    """The plain snapshot jar is built for MCP names and cannot run; the -release one can."""
+    import hashlib
+    XL = __import__("playrax_ext_minecraft_java.extra_loaders", fromlist=["x"])
+    dev, release = b"PK dev build", b"PK release build"
+    folder = XL.LITELOADER_SNAPSHOTS + "com/mumfrey/liteloader/1.12.2-SNAPSHOT/"
+    files = {folder + "liteloader-1.12.2-20171128.144431-4.jar": dev,
+             folder + "liteloader-1.12.2-20171128.144431-4-release.jar": release}
+    listing = "".join(f'<a href="{u}">x</a>' for u in files)
+
+    def get_text(url, **kw):
+        if url == folder:
+            return listing
+        return hashlib.md5(files[url[:-4]]).hexdigest()
+
+    def download(job, *a, **k):
+        job.dest.parent.mkdir(parents=True, exist_ok=True)
+        job.dest.write_bytes(files[job.url])
+
+    monkeypatch.setattr(XL.net, "get_text", get_text)
+    monkeypatch.setattr(XL.net, "download", download)
+    build = {"version": "1.12.2-SNAPSHOT", "_snapshot": True, "md5": hashlib.md5(release).hexdigest()}
+    lib = XL._liteloader_jar("1.12.2", build)
+    assert lib["downloads"]["artifact"]["url"].endswith("-release.jar")
+    assert (V.LIBRARIES_DIR / lib["downloads"]["artifact"]["path"]).read_bytes() == release
+
+
+def test_rift_offers_the_build_that_runs_each_version(monkeypatch):
+    XL = __import__("playrax_ext_minecraft_java.extra_loaders", fromlist=["x"])
+    monkeypatch.setattr(XL, "_rift_releases", lambda: ["1.0.4-106", "1.0.4-105", "1.0.4-87"])
+    assert XL.rift_versions("1.13.2") == [XL.RIFT_1132]
+    assert XL.rift_versions("1.13") == ["1.0.4-105", "1.0.4-87"]
+    assert XL._rift_jar("1.13.2", XL.RIFT_1132)["downloads"]["artifact"]["sha1"] == XL.RIFT_1132_SHA1
+
+
+def test_mods_of_old_loaders_are_listed(tmp_path):
+    C = __import__("playrax_ext_minecraft_java.content", fromlist=["x"])
+    for name in ("a.jar", "b.litemod", "c.zip", "d.litemod.disabled", "notes.txt"):
+        (tmp_path / name).write_bytes(b"x")
+    names = lambda loader: [p.name for p in C.list_files(tmp_path, C.kind_for(loader, "mod"))]  # noqa: E731
+    assert names("fabric") == ["a.jar"]
+    assert names("liteloader") == ["a.jar", "b.litemod", "d.litemod.disabled"]
+    assert names("modloader") == ["a.jar", "c.zip"]
+
+
+def test_nilloader_instances_move_off_it(tmp_path):
+    inst = IM.create("Nil", "nilloader-1.4.1-1.20.1", {"nilloader": "1.4.1"})
+    inst.reload()
+    assert inst.version == "1.20.1" and "nilloader" not in inst.config
 
 
 def test_drops_anywhere_on_the_tab_reach_the_nearest_section(qapp):
@@ -635,6 +689,32 @@ def test_drops_anywhere_on_the_tab_reach_the_nearest_section(qapp):
     assert order[0] == last.inst_id and order.index(ids[0]) == 1
 
 
+def test_section_marker_shows_at_every_place_including_the_end(qapp):
+    UI = __import__("playrax_ext_minecraft_java.ui_instances", fromlist=["x"])
+    for name in ("Mark A", "Mark B"):
+        IM.create(name, "1.0")
+    api = _FakeApi()
+
+    class _Events:
+        def on(self, *a, **k):
+            pass
+    api.events = _Events()
+    ctl = mc.Controller(api)
+    ctl.add_section("Second")
+    tab = UI.InstancesTab(ctl, None)
+    tab.resize(1000, 800)
+    tab.show()
+    _pump(qapp, lambda: False, 0.3)
+    host = tab.sections
+    assert len(host.views) == 2
+    for y in (0, host.views[0].geometry().center().y() + 1, host.height() - 1):
+        _i, marker = host._index_at(y)
+        # The whole 3px marker has to be inside the widget, or Qt clips it away.
+        assert 0 <= marker and marker + 3 <= host.height(), (y, marker, host.height())
+    index, _m = host._index_at(host.height() - 1)
+    assert index == len(host.views)
+
+
 def test_quiet_crashes_are_found_in_the_log(tmp_path):
     (tmp_path / "logs").mkdir()
     (tmp_path / "logs" / "latest.log").write_text(
@@ -643,3 +723,143 @@ def test_quiet_crashes_are_found_in_the_log(tmp_path):
         "[17:07:12] [LogUtils/ERROR]:                   Better than Adventure has crashed!\n")
     found = CRASH.diagnose(tmp_path, 0)
     assert found is not None and "minimap" in found.title
+
+
+def _fake_microsoft(monkeypatch, A, *, owns=True, xerr=None, refresh_error=None):
+    """Stand in for Microsoft, Xbox Live and Minecraft's services, recording what was asked."""
+    calls = []
+
+    def post(url, *, json_body=None, form=None, headers=None, timeout=30):
+        calls.append(url)
+        if url == A.TOKEN_URL:
+            if form.get("grant_type") == "refresh_token" and refresh_error:
+                return 400, {"error": refresh_error}
+            return 200, {"access_token": "ms-access", "refresh_token": "ms-refresh-" + str(len(calls))}
+        if url == A.XBL_URL:
+            assert json_body["Properties"]["RpsTicket"] == "ms-access"
+            return 200, {"Token": "xbl", "DisplayClaims": {"xui": [{"uhs": "hash"}]}}
+        if url == A.XSTS_URL:
+            if xerr:
+                return 401, {"XErr": xerr}
+            return 200, {"Token": "xsts", "DisplayClaims": {"xui": [{"uhs": "hash", "xid": "2535"}]}}
+        if url == A.MC_LOGIN_URL:
+            assert json_body["identityToken"] == "XBL3.0 x=hash;xsts"
+            return 200, {"access_token": "mc-token", "expires_in": 86400}
+        raise AssertionError(url)
+
+    def get(url, token, timeout=30):
+        assert token == "mc-token"
+        if url == A.MC_PROFILE_URL:
+            return (200, {"id": "0123456789abcdef0123456789abcdef", "name": "Steve"}) if owns else (404, {})
+        if url == A.MC_ENTITLEMENTS_URL:
+            return 200, {"items": []}
+        raise AssertionError(url)
+
+    monkeypatch.setattr(A, "_post", post)
+    monkeypatch.setattr(A, "_get", get)
+    return calls
+
+
+def test_microsoft_sign_in_reaches_a_minecraft_profile(tmp_path, monkeypatch):
+    A = __import__("playrax_ext_minecraft_java.accounts", fromlist=["x"])
+    monkeypatch.setattr(A, "STORE", tmp_path / "accounts.json")
+    _fake_microsoft(monkeypatch, A)
+    account = A.redeem_code("one-time-code")
+    assert account["name"] == "Steve" and account["xuid"] == "2535"
+    assert A.public(account) == {"id": "0123456789abcdef0123456789abcdef", "name": "Steve"}
+    assert oct((tmp_path / "accounts.json").stat().st_mode & 0o777) == "0o600"
+    # An instance set to that account launches as it; offline stays available.
+    inst = IM.create("Signed in", "1.0", {"account": account["id"]})
+    auth = L.sign_in(inst, {"account": "offline", "username": "Alex"})
+    assert (auth["name"], auth["uuid"], auth["token"], auth["type"]) == \
+        ("Steve", "0123456789abcdef0123456789abcdef", "mc-token", "msa")
+    assert auth["session"] == "token:mc-token:0123456789abcdef0123456789abcdef"
+    inst.set("account", "offline")
+    offline = L.sign_in(inst, {"account": account["id"], "username": "Alex"})
+    assert offline["name"] == "Alex" and offline["type"] == "legacy" and offline["token"] == "0"
+
+
+def test_microsoft_tokens_are_renewed_and_failures_explained(tmp_path, monkeypatch):
+    import time
+    A = __import__("playrax_ext_minecraft_java.accounts", fromlist=["x"])
+    monkeypatch.setattr(A, "STORE", tmp_path / "accounts.json")
+    calls = _fake_microsoft(monkeypatch, A)
+    account = A.redeem_code("code")
+    calls.clear()
+    assert A.for_launch(account["id"])["token"] == "mc-token" and calls == []      # still fresh
+    A._put({**A.get(account["id"]), "expires": time.time() + 60})
+    A.for_launch(account["id"])
+    assert calls[0] == A.TOKEN_URL                                                  # renewed
+    _fake_microsoft(monkeypatch, A, refresh_error="invalid_grant")
+    A._put({**A.get(account["id"]), "expires": 0})
+    try:
+        A.for_launch(account["id"])
+        raise AssertionError("a withdrawn sign-in must not launch")
+    except A.NeedsSignIn:
+        pass
+
+    def unreachable(*a, **k):
+        raise A.net.DownloadError("no network")
+    monkeypatch.setattr(A, "_post", unreachable)
+    assert A.for_launch(account["id"])["name"] == "Steve"                           # offline, same player
+    _fake_microsoft(monkeypatch, A, owns=False)
+    try:
+        A.redeem_code("code")
+        raise AssertionError("an account without the game must be refused")
+    except A.AuthError as exc:
+        assert "does not own" in str(exc)
+    _fake_microsoft(monkeypatch, A, xerr=2148916233)
+    try:
+        A.redeem_code("code")
+        raise AssertionError("an account without an Xbox profile must be refused")
+    except A.AuthError as exc:
+        assert "Xbox profile" in str(exc)
+
+
+def test_signed_out_accounts_fall_back_to_offline(tmp_path, monkeypatch):
+    A = __import__("playrax_ext_minecraft_java.accounts", fromlist=["x"])
+    monkeypatch.setattr(A, "STORE", tmp_path / "accounts.json")
+    assert A.choice({"account": "gone"}, {}) == A.OFFLINE
+    assert A.choice({}, {"account": "gone"}) == A.OFFLINE
+
+
+def test_xrandr_stand_in_for_lwjgl2(tmp_path, monkeypatch):
+    import subprocess
+    monkeypatch.setattr(V, "CACHE_DIR", tmp_path)
+    assert L.xrandr_path((2560, 1440), {"PATH": "/usr/bin:/bin"}) is None or \
+        not __import__("shutil").which("xrandr", path="/usr/bin:/bin")
+    folder = L.xrandr_path((2560, 1440), {"PATH": str(tmp_path / "nothing")})
+    out = subprocess.run([folder + "/xrandr", "-q"], capture_output=True, text=True).stdout
+    assert "current 2560 x 1440" in out and "2560x1440+0+0" in out and "60.00*" in out
+    assert subprocess.run([folder + "/xrandr", "--output", "default", "--mode", "800x600"]).returncode == 0
+    assert L.uses_lwjgl2({"libraries": [{"name": "org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209"}]})
+    assert not L.uses_lwjgl2({"libraries": [{"name": "org.lwjgl:lwjgl:3.3.3"}]})
+
+
+def test_play_time_shows_seconds():
+    UC = __import__("playrax_ext_minecraft_java.ui_common", fromlist=["x"])
+    assert UC.format_played(3) == "3 sec"
+    assert UC.format_played(0) == "—"
+    assert "sec" not in UC.format_played(5 * 60)
+
+
+def test_sound_fix_rides_along_with_paulscode():
+    assert L.uses_paulscode_openal({"libraries": [{"name": "com.paulscode:librarylwjglopenal:20100824"}]})
+    assert not L.uses_paulscode_openal({"libraries": [{"name": "org.lwjgl:lwjgl-openal:3.3.3"}]})
+    import zipfile
+    XL = __import__("playrax_ext_minecraft_java.extra_loaders", fromlist=["x"])
+    with zipfile.ZipFile(XL.LEGACY_JAR) as jar:
+        assert "Premain-Class: org.playrax.legacy.SoundFix" in jar.read("META-INF/MANIFEST.MF").decode()
+        assert "org/playrax/legacy/SoundFix.class" in jar.namelist()
+
+
+def test_mixin_clashes_name_the_mod(tmp_path):
+    import time
+    CR = __import__("playrax_ext_minecraft_java.crash", fromlist=["x"])
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "logs" / "latest.log").write_text(
+        "[main/FATAL]: Mixin prepare failed preparing MixinGuiScreen in mixins.malilib.json: "
+        "MixinTargetAlreadyLoadedException Critical problem: mixins.malilib.json:MixinGuiScreen target ckd was "
+        "already transformed.\nCaused by: org.spongepowered.asm.mixin.throwables.MixinApplyError: x\n")
+    found = CR.diagnose(tmp_path, time.time() - 5)
+    assert found.title.startswith("Two mods clash") and "“malilib”" in found.text

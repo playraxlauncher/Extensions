@@ -42,6 +42,30 @@ def offline_uuid(name: str) -> str:
     return str(uuid.UUID(bytes=bytes(digest)))
 
 
+def sign_in(inst: Instance, gsettings: dict, progress: net.Progress | None = None) -> dict:
+    """``{name, uuid, token, session, xuid, type}`` for the account ``inst`` plays as.
+
+    Offline it is the name the player picked and the UUID a vanilla server
+    gives that name; with a Microsoft account it is that account's profile and
+    a game token renewed if needed (see :func:`accounts.for_launch`).
+    """
+    from . import accounts as A
+    chosen = A.choice(inst.config, gsettings)
+    if chosen == A.OFFLINE:
+        name = inst.username(gsettings)
+        return {"name": name, "uuid": offline_uuid(name).replace("-", ""), "token": "0", "session": "0",
+                "xuid": "0", "type": "legacy"}
+    try:
+        account = A.for_launch(chosen, progress)
+    except A.NeedsSignIn as exc:
+        raise RuntimeError(f"{exc}\n\nSign in again under Settings → Minecraft → Account, or set this "
+                           "instance to play offline.") from exc
+    raw = str(account["id"]).replace("-", "")
+    token = str(account.get("token") or "0")
+    return {"name": str(account.get("name") or "Player"), "uuid": raw, "token": token,
+            "session": f"token:{token}:{raw}", "xuid": str(account.get("xuid") or "0"), "type": "msa"}
+
+
 def _subst(args: list[str], values: dict[str, str]) -> list[str]:
     out = []
     for arg in args:
@@ -52,16 +76,78 @@ def _subst(args: list[str], values: dict[str, str]) -> list[str]:
     return out
 
 
+def _shell() -> str:
+    """bash where there is one; some distributions only have a POSIX sh."""
+    return shutil.which("bash") or "/bin/sh"
+
+
 def _run_hook(command: str, variables: dict[str, str], cwd: Path) -> None:
     if not command.strip():
         return
     env = dict(os.environ)
     env.update(variables)
-    proc = subprocess.run(["bash", "-c", command], cwd=str(cwd), env=env, capture_output=True, text=True,
+    proc = subprocess.run([_shell(), "-c", command], cwd=str(cwd), env=env, capture_output=True, text=True,
                           timeout=600)
     if proc.returncode != 0:
         raise RuntimeError(f"The pre-launch command failed (exit {proc.returncode}):\n"
                            + "\n".join((proc.stdout + proc.stderr).strip().splitlines()[-8:]))
+
+
+def uses_paulscode_openal(merged: dict) -> bool:
+    """Whether the game plays sound through Paul Lamb's SoundSystem on LWJGL 2's OpenAL (1.12.2 and older).
+
+    Those get the sound fix in ``assets/legacy`` (``SoundFix``): without it a
+    second resource reload while sound is starting – which ModLoader causes on
+    1.6 – leaves the game silent.
+    """
+    return any(str(lib.get("name", "")).startswith("com.paulscode:librarylwjglopenal:")
+               for lib in merged.get("libraries", []))
+
+
+def uses_lwjgl2(merged: dict) -> bool:
+    """LWJGL 2 – Minecraft 1.12.2 and older, and what is built on them."""
+    return any(str(lib.get("name", "")).startswith("org.lwjgl.lwjgl:lwjgl:")
+               for lib in merged.get("libraries", []))
+
+
+XRANDR_STANDIN = """#!/bin/sh
+# Stand-in for xrandr, written by Playrax because this system has none.
+# LWJGL 2 runs "xrandr -q" to learn the screen and crashes if it cannot.
+# Shell built-ins only: nothing else is assumed to be installed.
+case "$*" in
+  *-q*|"") ;;
+  *) exit 0 ;;
+esac
+printf '%s\\n' 'Screen 0: minimum 8 x 8, current {w} x {h}, maximum 32767 x 32767' \\
+  'default connected {w}x{h}+0+0 0mm x 0mm' \\
+  '   {w}x{h}     60.00*+'
+"""
+
+
+def xrandr_path(screen: tuple[int, int] | None, environ: dict | None = None) -> str | None:
+    """A folder holding an ``xrandr`` stand-in when the system lacks the real one, else ``None``.
+
+    LWJGL 2 starts ``xrandr -q`` to list the screens and dies with an
+    ``ArrayIndexOutOfBoundsException`` when there is no such program, which
+    is the case on plenty of minimal and Wayland-first installations. The
+    stand-in describes one screen of the size Playrax's window is on.
+    """
+    environ = os.environ if environ is None else environ
+    if shutil.which("xrandr", path=environ.get("PATH")):
+        return None
+    w, h = screen or (1920, 1080)
+    folder = V.CACHE_DIR / "bin"
+    script = folder / "xrandr"
+    text = XRANDR_STANDIN.format(w=int(w), h=int(h))
+    try:
+        if not script.is_file() or script.read_text() != text:
+            folder.mkdir(parents=True, exist_ok=True)
+            script.write_text(text)
+            script.chmod(0o755)
+    except OSError as exc:
+        log.warning("could not write the xrandr stand-in: %s", exc)
+        return None
+    return str(folder)
 
 
 def uses_sdl(merged: dict) -> bool:
@@ -79,6 +165,22 @@ def display_mode(inst: Instance, gsettings: dict) -> str:
     return mode if mode in ("auto", "wayland", "x11") else "auto"
 
 
+def wayland_reachable(environ) -> bool:
+    """Whether ``WAYLAND_DISPLAY`` names a compositor that is actually there.
+
+    A variable left over from another session (or set by a tool) with no
+    socket behind it would otherwise send SDL to Wayland, where it refuses
+    to start, on what is really an X11 desktop.
+    """
+    name = str(environ.get("WAYLAND_DISPLAY") or "")
+    if not name:
+        return False
+    if name.startswith("/"):
+        return os.path.exists(name)
+    runtime = str(environ.get("XDG_RUNTIME_DIR") or "")
+    return not runtime or os.path.exists(os.path.join(runtime, name))
+
+
 def display_env(mode: str, sdl: bool, environ: dict | None = None) -> dict[str, str | None]:
     """Environment that puts the game on the right display server.
 
@@ -91,7 +193,7 @@ def display_env(mode: str, sdl: bool, environ: dict | None = None) -> dict[str, 
     on its own wherever the compositor lacks the fifo-v1 protocol.
     """
     environ = os.environ if environ is None else environ
-    wayland = bool(environ.get("WAYLAND_DISPLAY"))
+    wayland = wayland_reachable(environ)
     x11 = bool(environ.get("DISPLAY"))
     env: dict[str, str | None] = {}
     if not wayland:
@@ -152,6 +254,10 @@ def likely_generation(inst: Instance) -> int:
 def upgrade_legacy_loader(inst: Instance, progress: net.Progress) -> None:
     """Move an instance off a loader build that can no longer work.
 
+    LiteLoader and Rift instances installed before the installer was fixed are
+    reinstalled (:func:`extra_loaders.repair`); a Rift 1.13.2 instance moves
+    to the build that actually runs 1.13.2.
+
     Ornithe instances made before 3.2 run Ornithe's own 2022 loader, which no
     current Ornithe mod loads on. They move to Fabric Loader on generation 1
     of Ornithe's mappings – the generation that old loader used, and so the
@@ -162,6 +268,15 @@ def upgrade_legacy_loader(inst: Instance, progress: net.Progress) -> None:
     try:
         data = V.load(inst.version)
     except FileNotFoundError:
+        return
+    from . import extra_loaders as XL
+    if (data.get("playraxLoader") or {}).get("loader") in XL.REVISIONS:
+        if not XL.needs_repair(data):
+            return
+        progress.stage("Repairing the mod loader")
+        new_id = XL.repair(inst.version, data, V.base_version(inst.version))
+        if new_id and new_id != inst.version:
+            inst.set("version", new_id)
         return
     if "ornithemc.loader" not in str(data.get("mainClass", "")):
         return
@@ -219,7 +334,7 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
     natives = I.natives_dir(inst.version)
     index_id, index = I.asset_index(merged)
     legacy_assets = I.legacy_assets_dir(index_id, index, game_dir)
-    username = inst.username(gsettings)
+    auth = sign_in(inst, gsettings, progress)
     values = {
         "${natives_directory}": str(natives),
         "${launcher_name}": LAUNCHER_NAME,
@@ -233,13 +348,13 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
         "${assets_root}": str(V.ASSETS_DIR),
         "${game_assets}": str(legacy_assets or V.ASSETS_DIR),
         "${assets_index_name}": index_id,
-        "${auth_player_name}": username,
-        "${auth_uuid}": offline_uuid(username).replace("-", ""),
-        "${auth_access_token}": "0",
-        "${auth_session}": "0",
-        "${auth_xuid}": "0",
+        "${auth_player_name}": auth["name"],
+        "${auth_uuid}": auth["uuid"],
+        "${auth_access_token}": auth["token"],
+        "${auth_session}": auth["session"],
+        "${auth_xuid}": auth["xuid"],
         "${clientid}": "0",
-        "${user_type}": "legacy",
+        "${user_type}": auth["type"],
         "${user_properties}": "{}",
         "${resolution_width}": str(width),
         "${resolution_height}": str(height),
@@ -270,12 +385,9 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
             jvm.insert(2, f"-Dorg.lwjgl.sdl.libname={inst.config['systemSdlPath']}")
     if merged.get("playraxLegacyLaunch"):
         jvm.insert(2, f"-Dplayrax.gameDir={game_dir}")
-    layered = []
-    if inst.config.get("nilloader") and inst.loader[0] != "nilloader":
+    if uses_paulscode_openal(merged):
         from . import extra_loaders as XL
-        layered.append(XL.nilloader_agent(str(inst.config["nilloader"])))
-    for agent in I.ensure_agents(merged, layered, progress):
-        jvm.insert(2, f"-javaagent:{agent}")
+        jvm.insert(2, f"-javaagent:{XL.LEGACY_JAR}")
     extra_jvm = s("jvmArgs") or ""
     if extra_jvm.strip():
         # before -cp/main class, after the version's own arguments
@@ -319,6 +431,10 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
     if inst.config.get("setLdLibPath"):
         env["LD_LIBRARY_PATH"] = str(natives) + (":" + os.environ["LD_LIBRARY_PATH"]
                                                  if os.environ.get("LD_LIBRARY_PATH") else "")
+    if uses_lwjgl2(merged):
+        standin = xrandr_path(gsettings.get("_screen"))
+        if standin:
+            env["PATH"] = standin + os.pathsep + os.environ.get("PATH", "")
     for k, v in (gsettings.get("envVars") or {}).items():
         env[str(k)] = str(v)
     for k, v in (inst.config.get("envVars") or {}).items():
@@ -357,7 +473,7 @@ def run_post_exit(spec: LaunchSpec) -> None:
         env = dict(os.environ)
         env.update(spec.variables)
         try:
-            subprocess.Popen(["bash", "-c", spec.post_exit], cwd=spec.cwd, env=env, start_new_session=True,
+            subprocess.Popen([_shell(), "-c", spec.post_exit], cwd=spec.cwd, env=env, start_new_session=True,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError as exc:
             log.warning("post-exit command failed: %s", exc)

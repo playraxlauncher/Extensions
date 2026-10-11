@@ -14,6 +14,7 @@ from pathlib import Path
 _MIXIN_MOD = re.compile(r"Mixin \[[^\n]*?from mod (?P<mod>[\w.\-]+)")
 _MOD_FAILED = re.compile(r"(?:mod|Mod) (?:file )?['\"“]?(?P<mod>[\w.\-]+)['\"”]? (?:failed|has failed|crashed)")
 _REQUIRES = re.compile(r"Mod ['\"“]?(?P<mod>[^'\"”]+)['\"”]? \((?P<id>[\w\-]+)\) [\d.\w+\-]* ?requires (?P<what>.+)")
+_ALREADY_LOADED = re.compile(r"(?P<config>[\w.\-]+\.json):\w+ target \S+ was already transformed")
 _FABRIC_REQ = re.compile(r"- Mod '(?P<mod>[^']+)' \((?P<id>[^)]+)\) [^ ]+ requires (?P<what>.+)")
 
 
@@ -74,6 +75,14 @@ def diagnose(game_dir: Path, since: float, log_lines: list[str] | None = None) -
         mod, _mid, what = missing[0]
         return Diagnosis("A mod is missing something it needs",
                          f"{mod} requires {what.strip().rstrip('.')}.", report)
+    m = _ALREADY_LOADED.search(text)
+    if m:
+        config = m.group("config")
+        mod = re.sub(r"(^mixins?\.|\.mixins?\.json$|\.json$|\.client|\.common)", "", config) or config
+        return Diagnosis("Two mods clash over the same part of Minecraft",
+                         f"“{mod}” ({config}) could not change a class that another mod made the game load "
+                         "too early. Each works on its own; take mods out one at a time to find the one it "
+                         "clashes with.", report)
     m = _MIXIN_MOD.search(text)
     if m:
         return Diagnosis(f"The mod “{m.group('mod')}” broke the game",

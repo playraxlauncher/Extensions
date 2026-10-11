@@ -26,6 +26,17 @@ def T(key: str, default: str, **kwargs) -> str:
     return text
 
 
+def format_played(seconds: float | None) -> str:
+    """Play time down to the second: "3 sec", "5 min", "2.5 h" – Playrax's own wording from a minute up."""
+    from playrax.api.run import format_playtime
+    seconds = int(seconds or 0)
+    if seconds <= 0:
+        return "—"
+    if seconds < 60:
+        return T("mc_time_seconds", "{n} sec", n=seconds)
+    return format_playtime(seconds / 60)
+
+
 class ProgressView(QWidget):
     """A status line, an exact bar and the numbers under it."""
 

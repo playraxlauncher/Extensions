@@ -135,9 +135,11 @@ def install_runtime(component: str, progress: net.Progress) -> JavaInstall:
     """Download one of Mojang's Java runtimes (``java-runtime-delta`` = 21, …)."""
     progress.stage(f"Java runtime ({component})")
     index = net.get_json(RUNTIME_INDEX)
-    entries = (index.get("linux") or {}).get(component) or []
+    platform_key = {"x86_64": "linux", "x86": "linux-i386"}.get(V._os_arch())
+    entries = ((index.get(platform_key) or {}).get(component) or []) if platform_key else []
     if not entries:
-        raise net.DownloadError(f"Mojang has no Linux Java runtime called {component!r}")
+        raise net.DownloadError(f"Mojang has no Java runtime {component!r} for this computer "
+                                f"({V._os_arch()}). Install Java with your package manager instead.")
     manifest_info = entries[0]["manifest"]
     manifest = net.get_json(manifest_info["url"])
     dest = V.RUNTIME_DIR / component

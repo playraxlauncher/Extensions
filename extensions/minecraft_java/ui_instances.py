@@ -22,13 +22,13 @@ from PySide6.QtGui import QColor, QDrag, QFont, QFontMetrics, QPainter, QPainter
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 
 from playrax.api import icons, theme
-from playrax.api.run import format_last_played, format_playtime
+from playrax.api.run import format_last_played
 from playrax.api.ui import (EmptyState, FlowLayout, IconButton, SearchField, alert, ask_text, button, confirm,
                             label, make_menu)
 
 from . import icons as mc_icons, instances as IM, versions as V
 from .instances import Instance
-from .ui_common import T, run_with_progress
+from .ui_common import T, format_played, run_with_progress
 
 TILE_W, TILE_H = 224, 70
 MIME_INSTANCE = "application/x-playrax-mc-instance"
@@ -89,15 +89,15 @@ class Tile(QWidget):
         self.setFixedSize(TILE_W, TILE_H)
         self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        mins = inst.total_seconds / 60
+        secs = inst.total_seconds
         played = format_last_played(inst.last_played) if inst.last_played else T("mc_never_played", "Never played")
-        self.stats = f"{format_playtime(mins)}  ·  {played}" if mins >= 1 else played
+        self.stats = f"{format_played(secs)}  ·  {played}" if secs > 0 else played
         parts = [inst.name, self.detail]
         if inst.modpack.get("name"):
             parts.append(T("mc_tile_pack", "Modpack: {name} {version}", name=inst.modpack.get("name", ""),
                            version=inst.modpack.get("version_number") or inst.modpack.get("version", "")))
-        if mins >= 1:
-            parts.append(T("mc_tile_played", "Played {time}", time=format_playtime(mins)))
+        if secs > 0:
+            parts.append(T("mc_tile_played", "Played {time}", time=format_played(secs)))
         parts.append(format_last_played(inst.last_played) if inst.last_played else T("mc_never_played",
                                                                                      "Never played"))
         if update:
@@ -457,7 +457,10 @@ class SectionsHost(QWidget):
         super().__init__(parent)
         self.setAcceptDrops(True)
         self.lay = QVBoxLayout(self)
-        self.lay.setContentsMargins(0, 8, 0, 0)       # room for the marker above the first section
+        # Room for the marker above the first section and below the last: a
+        # widget cannot paint outside itself, so without the bottom margin the
+        # marker for "move to the end" is drawn and clipped away.
+        self.lay.setContentsMargins(0, 8, 0, 8)
         self.lay.setSpacing(14)
         self.views: list[SectionView] = []
         self._marker_y: int | None = None
@@ -469,7 +472,7 @@ class SectionsHost(QWidget):
             if y < g.center().y():
                 return self.views.index(v), max(0, g.top() - 8)
         if views:
-            return len(self.views), views[-1].geometry().bottom() + 6
+            return len(self.views), views[-1].geometry().bottom() + 3
         return 0, 0
 
     def dragEnterEvent(self, e):

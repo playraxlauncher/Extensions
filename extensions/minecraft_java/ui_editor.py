@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QTextBrowser, QFileDialog, 
                                QLineEdit, QPlainTextEdit, QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from playrax.api.run import format_playtime
 from playrax.api.ui import EnvTable
 from playrax.api.ui import (Card, FormRow, IconButton, NavList, NavPanel, PlayraxDialog, Spinner, ToggleRow,
                                 alert, button, confirm, label, section_label)
@@ -22,7 +21,7 @@ from playrax.api.ui import (Card, FormRow, IconButton, NavList, NavPanel, Playra
 from . import content as C, install as I, java as J, loaders as LD, tasks, versions as V
 from .instances import GLOBAL_DEFAULTS, Instance
 from . import icons as mc_icons
-from .ui_common import T, run_with_progress
+from .ui_common import T, format_played, run_with_progress
 from .ui_content import ContentPage, PageBase, ScreenshotsPage, ServersPage, WorldsPage, _open
 from .ui_logs import LogsPage
 
@@ -102,7 +101,7 @@ class InstanceEditor(PlayraxDialog):
             factories = {
                 "version": lambda: _scroll(BtaVersionPage(self) if self.inst.is_bta else VersionPage(self)),
                 "modpack": lambda: _scroll(ModpackPage(self)),
-                "mods": lambda: ContentPage(self.ctl, self.inst, C.KINDS["mod"]),
+                "mods": lambda: ContentPage(self.ctl, self.inst, C.kind_for(self.inst.loader[0], "mod")),
                 "resourcepacks": lambda: ContentPage(self.ctl, self.inst, C.KINDS["resourcepack"]),
                 "shaderpacks": lambda: ContentPage(self.ctl, self.inst, C.KINDS["shader"]),
                 "worlds": lambda: WorldsPage(self.ctl, self.inst),
@@ -218,17 +217,6 @@ class VersionPage(PageBase):
         self.java_info = label(T("mc_loading", "Loading…"), wrap=True)
         card3.add(self.java_info)
 
-        self.lay.addWidget(section_label("NilLoader"))
-        card4 = Card()
-        self.lay.addWidget(card4)
-        self.nil_toggle = ToggleRow(T("mc_nil_layer", "Also run NilLoader"),
-                                    T("mc_nil_layer_hint", "NilLoader patches any version and works next to every "
-                                      "other loader. Its mods then go in the nilmods folder, so the other "
-                                      "loader does not try to load them."),
-                                    bool(self.inst.config.get("nilloader")))
-        self.nil_toggle.toggled.connect(self._nil_toggled)
-        card4.add(self.nil_toggle)
-        self.nil_card = card4
         self.lay.addStretch()
         self._supported: set[str] | None = None
         self._supported_token = 0
@@ -297,7 +285,6 @@ class VersionPage(PageBase):
     def _loader_selected(self) -> None:
         """Offer only the Minecraft versions the chosen loader exists for."""
         loader = self.loader_combo.currentData()
-        self.nil_card.setVisible(loader != "nilloader")
         self._supported_token += 1
         token = self._supported_token
         if loader in ("none", None):
@@ -326,23 +313,6 @@ class VersionPage(PageBase):
                                       T("mc_add_unsupported", "{loader} is not available for any version",
                                         loader=V.LOADER_NAMES[loader]))
         self._fill_mc()
-
-    def _nil_toggled(self, on: bool) -> None:
-        if not on:
-            self.inst.set("nilloader", None)
-            return
-        from . import extra_loaders as XL
-        tasks.run(self, XL.nilloader_versions, on_done=self._got_nil_versions,
-                  on_error=lambda exc: (self.nil_toggle.setChecked(False),
-                                        alert(self, "NilLoader", str(exc), kind="error")))
-
-    def _got_nil_versions(self, versions: list[str]) -> None:
-        if not versions:
-            self.nil_toggle.setChecked(False)
-            alert(self, "NilLoader", T("mc_nil_unreachable", "NilLoader's repository did not answer."), kind="error")
-            return
-        self.inst.set("nilloader", versions[0])
-        (self.inst.game_dir / "nilmods").mkdir(parents=True, exist_ok=True)
 
     def _fill_mc(self) -> None:
         kinds = {"release"}
@@ -834,14 +804,18 @@ class SettingsPage(PageBase):
 
         # account
         card = self._section(T("mc_account", "Account"))
+        from .ui_accounts import AccountPicker
+        card.add(FormRow(T("mc_play_as", "Play as"),
+                         AccountPicker(ctl, cfg.get("account"), lambda v: inst.set("account", v), with_default=True),
+                         control_stretch=1))
         name = QLineEdit(cfg.get("username", "") if cfg.get("overrideUsername") else "")
         name.setPlaceholderText(T("mc_player_default", "Default: {name}", name=g.get("username", "Player")))
         name.setMaxLength(16)
         name.textChanged.connect(lambda v: (inst.set("username", v.strip() or None, save=False),
                                             inst.set("overrideUsername", bool(v.strip()) or None)))
-        card.add(FormRow(T("mc_player_name", "Player name"), name,
-                         T("mc_player_hint", "Offline account – works in singleplayer, LAN and offline-mode "
-                           "servers."), control_stretch=1))
+        card.add(FormRow(T("mc_player_name", "Offline name"), name,
+                         T("mc_player_hint", "Used when this instance plays offline – singleplayer, LAN and "
+                           "offline-mode servers."), control_stretch=1))
 
         # java
         card, box = self._override(T("mc_java", "Java"), "overrideJava")
@@ -1033,7 +1007,7 @@ class SettingsPage(PageBase):
         # play time & icon
         card = self._section(T("mc_misc", "Other"))
         rec = ToggleRow(T("mc_record_time", "Record play time for this instance"),
-                        T("mc_total_time", "Total so far: {time}", time=format_playtime(inst.total_seconds / 60)),
+                        T("mc_total_time", "Total so far: {time}", time=format_played(inst.total_seconds)),
                         bool(cfg.get("recordGameTime", True)))
         rec.toggled.connect(lambda v: inst.set("recordGameTime", bool(v)))
         card.add(rec)

@@ -26,6 +26,7 @@ CONFIG = "instance.json"
 # Extension-wide defaults (Settings → Minecraft), used unless an instance overrides them.
 GLOBAL_DEFAULTS: dict[str, Any] = {
     "username": "Player",
+    "account": "offline",
     "minMemory": 512,
     "maxMemory": 4096,
     "jvmArgs": "",
@@ -188,6 +189,14 @@ class Instance:
             if cfg.pop("waylandX11Compat") is False:
                 cfg.setdefault("displayServer", "wayland")
             changed = True
+        if "nilloader" in cfg:
+            cfg.pop("nilloader")                 # NilLoader was dropped; whatever it ran under stays
+            changed = True
+        if str(cfg.get("version") or "").startswith("nilloader-"):
+            m = re.match(r"^nilloader-[^-]+-(.+)$", str(cfg["version"]))
+            if m:
+                cfg["version"] = m.group(1)      # an instance of NilLoader alone becomes plain Minecraft
+                changed = True
         if changed and (self.dir / CONFIG).exists():
             self.save()
 

@@ -221,8 +221,7 @@ class AddInstanceDialog(PlayraxDialog):
                  "babric": T("mc_loader_babric", "Fabric for Beta 1.7.3"),
                  "liteloader": T("mc_loader_liteloader", "Light mods for 1.5.2 – 1.12.2, alongside Forge"),
                  "rift": T("mc_loader_rift", "The short-lived 1.13 loader"),
-                 "modloader": T("mc_loader_modloader", "Risugami's – the original, alpha to 1.6.2"),
-                 "nilloader": T("mc_loader_nilloader", "Bytecode patches for any version")}
+                 "modloader": T("mc_loader_modloader", "Risugami's – the original, alpha to 1.6.2")}
         for key in LD.LOADERS:
             item = QListWidgetItem(QIcon(mc_icons.pixmap(mc_icons.loader_icon_name(key), 28)),
                                    f"{V.LOADER_NAMES[key]}\n{hints[key]}")
@@ -591,9 +590,6 @@ class AddInstanceDialog(PlayraxDialog):
             self.loader_note.setText(T("mc_add_modloader_note", "ModLoader is laid into Minecraft's own jar. "
                                        "Nobody hosts it any more, so it comes from MCArchive and is checked "
                                        "against the checksum they recorded."))
-        elif loader == "nilloader":
-            self.loader_note.setText(T("mc_add_nilloader_note", "NilLoader on its own. To use it next to another "
-                                       "loader, pick that loader and turn NilLoader on under Version."))
         self._validate()
 
     # modpacks

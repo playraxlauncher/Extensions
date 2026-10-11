@@ -192,19 +192,6 @@ def _ensure_jarmods(merged: dict, root_jar: Path, target: Path, progress: net.Pr
     return target
 
 
-def ensure_agents(merged: dict, extra: list[dict], progress: net.Progress) -> list[Path]:
-    """Download the Java agents a version (or an instance) asks for. Returns their jars."""
-    from . import extra_loaders as XL
-    out = []
-    for agent in list(merged.get("playraxAgents") or []) + list(extra):
-        path = V.LIBRARIES_DIR / maven_path(agent["name"])
-        if not path.is_file():
-            lib = XL.resolve_maven(agent["name"], [agent.get("url", "")])
-            net.fetch(net.Job(lib["downloads"]["artifact"]["url"], path), progress, f"Downloading {path.name}")
-        out.append(path)
-    return out
-
-
 def ensure_client_jar(merged: dict, progress: net.Progress) -> Path:
     root = merged.get("_root") or merged["id"]
     root_jar = V.VERSIONS_DIR / root / f"{root}.jar"

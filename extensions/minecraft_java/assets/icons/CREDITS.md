@@ -8,8 +8,6 @@ remains the property of Mojang Studios.
 
 **Ornithe** (`ornithe.png`) is the project logo of
 [OrnitheMC](https://github.com/OrnitheMC), used to identify that mod loader.
-**NilLoader** (`nilloader.svg`) is that project's own logo, from
-[its repository](https://git.sleeping.town/Nil/NilLoader) (LGPL-3.0).
 **LiteLoader** (`liteloader.png`) is the chicken from
 [LiteLoader's own icon](https://www.liteloader.com/), cropped to leave out the
 lettering, used to identify that mod loader.

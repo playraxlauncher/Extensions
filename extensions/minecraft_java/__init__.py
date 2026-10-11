@@ -1,10 +1,10 @@
 """Minecraft: Java Edition for Playrax.
 
 Instances (vanilla, Fabric, Quilt, Forge, NeoForge, Ornithe, Babric,
-LiteLoader, Rift, Risugami's ModLoader, NilLoader, and Better than Adventure!
+LiteLoader, Rift, Risugami's ModLoader, and Better than Adventure!
 as a game of its own), Modrinth mods, resource packs,
 shaders and modpacks with update tracking, automatic Java selection and
-offline accounts. Instances live in ``<data root>/games/mc`` – the same place
+Microsoft or offline accounts. Instances live in ``<data root>/games/mc`` – the same place
 and format as the old standalone mc-launcher, so existing instances just work.
 """
 
@@ -45,6 +45,7 @@ class Controller(QObject):
     selection_changed = Signal(str)
     layout_changed = Signal()
     updates_changed = Signal()
+    accounts_changed = Signal()
 
     def __init__(self, api):
         super().__init__()
@@ -63,6 +64,8 @@ class Controller(QObject):
         self._update_timer.setInterval(UPDATE_EVERY_MS)
         self._update_timer.timeout.connect(self.check_updates)
         V.ensure_dirs()
+        from . import accounts
+        accounts.STORE = api.data_dir / "accounts.json"
 
     def start(self) -> None:
         self._gc_guard = tasks.GcGuard()
@@ -84,6 +87,19 @@ class Controller(QObject):
                                              or k in ("selected", "layout")})
         if key == "libraryEntries":
             self.api.refresh_library()
+
+    # ── Microsoft accounts ──
+    def account_added(self, account_id: str) -> None:
+        self.accounts_changed.emit()
+        self._refresh_status()
+
+    def account_removed(self, account_id: str) -> None:
+        from . import accounts
+        accounts.remove(account_id)
+        if self.settings.get("account") == account_id:
+            self.set_setting("account", accounts.OFFLINE)
+        self.accounts_changed.emit()
+        self._refresh_status()
 
     # ── instances ──
     def instances(self, refresh: bool = False) -> list[Instance]:
@@ -351,7 +367,9 @@ class Controller(QObject):
             self.api.launch_failed(game, T("mc_launch_failed", "{name} could not be started:\n{error}",
                                            name=inst_name, error=str(exc)))
 
-        tasks.run(self, L.prepare_job, inst, dict(self.settings), progress=True, heavy=True,
+        gsettings = dict(self.settings)
+        gsettings["_screen"] = _screen_size()
+        tasks.run(self, L.prepare_job, inst, gsettings, progress=True, heavy=True,
                   on_progress=report, on_done=done, on_error=failed)
 
     def on_game_stopped(self, game, code: int, seconds: int) -> None:
@@ -416,7 +434,7 @@ class Controller(QObject):
                              "grandest of castles. Minecraft: Java Edition is the original version of the "
                              "best-selling game of all time, with unmatched modding support.\n\nManage "
                              "instances with Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, "
-                             "ModLoader or NilLoader, play Better than Adventure!, and install mods, resource packs, shaders and modpacks straight "
+                             "or ModLoader, play Better than Adventure!, and install mods, resource packs, shaders and modpacks straight "
                              "from Modrinth."),
             "genres": ["Sandbox", "Survival", "Adventure"], "developers": ["Mojang Studios"],
             "publishers": ["Microsoft"], "player_perspectives": ["First person", "Third person"],
@@ -464,6 +482,19 @@ class Controller(QObject):
     def open_path(self, path: Path) -> None:
         path.mkdir(parents=True, exist_ok=True)
         self.api.ui.open_path(path)
+
+
+def _screen_size() -> tuple[int, int] | None:
+    """The primary screen in pixels (asked on the GUI thread; the launch job cannot)."""
+    try:
+        from PySide6.QtGui import QGuiApplication
+        screen = QGuiApplication.primaryScreen()
+        if screen is None:
+            return None
+        size, ratio = screen.size(), screen.devicePixelRatio()
+        return round(size.width() * ratio), round(size.height() * ratio)
+    except Exception:                        # noqa: BLE001 – a guess is fine
+        return None
 
 
 class MinecraftJava(Extension):

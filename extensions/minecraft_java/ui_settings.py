@@ -28,13 +28,18 @@ class SettingsPage(QWidget):
                                    "override most of these in its own Settings page."), "muted", wrap=True))
 
         card = self._section(T("mc_account", "Account"))
+        from .ui_accounts import AccountPicker
+        card.add(FormRow(T("mc_play_as", "Play as"),
+                         AccountPicker(ctl, s.get("account") or "offline",
+                                       lambda v: ctl.set_setting("account", v or "offline")),
+                         control_stretch=1))
         name = QLineEdit(s.get("username", "Player"))
         name.setMaxLength(16)
         name.editingFinished.connect(lambda: ctl.set_setting("username", name.text().strip() or "Player"))
-        card.add(FormRow(T("mc_player_name", "Player name"), name,
-                         T("mc_offline_hint", "Offline account: singleplayer, LAN and offline-mode servers. "
-                           "Online servers and Realms need a Microsoft login, which isn't supported yet."),
-                         control_stretch=1))
+        card.add(FormRow(T("mc_player_name", "Offline name"), name, control_stretch=1))
+        card.add(label(T("mc_play_as_hint", "A Microsoft account that owns Minecraft plays online servers and "
+                         "Realms with its own name and skin. Offline works for singleplayer, LAN and "
+                         "offline-mode servers. Each instance can choose for itself."), "muted", wrap=True, size=8.5))
 
         card = self._section(T("mc_memory", "Memory"))
         total = _total_ram_mib()

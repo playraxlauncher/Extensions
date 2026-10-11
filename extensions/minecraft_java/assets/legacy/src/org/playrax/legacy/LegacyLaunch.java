@@ -12,8 +12,10 @@
  *   java -Dplayrax.gameDir=<instance> -cp <libraries>:<this jar>:<game jar>
  *        org.playrax.legacy.LegacyLaunch net.minecraft.client.Minecraft <user> <session>
  *
- * Built with: javac -source 8 -target 8 -d classes src/org/playrax/legacy/LegacyLaunch.java
- *             jar cf playrax-legacy-launch.jar -C classes .
+ * The same jar is the Java agent in SoundFix.java. Built with:
+ *   javac --release 8 -cp lwjgl-2.9.0.jar -d classes src/org/playrax/legacy/*.java
+ *   printf 'Premain-Class: org.playrax.legacy.SoundFix\n' > manifest.txt
+ *   jar --create --file playrax-legacy-launch.jar --manifest manifest.txt -C classes .
  *
  * Part of Playrax's Minecraft: Java Edition extension, GPL-3.0-or-later.
  */

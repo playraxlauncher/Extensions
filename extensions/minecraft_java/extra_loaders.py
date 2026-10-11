@@ -1,6 +1,6 @@
-"""The old and unusual loaders: LiteLoader, Rift, Risugami's ModLoader and NilLoader.
+"""The old and unusual loaders: LiteLoader, Rift and Risugami's ModLoader.
 
-All four are abandoned or nearly so, and each works differently:
+All three are abandoned, and each works differently:
 
 * **LiteLoader** (Mumfrey, Minecraft 1.5.2–1.12.2) is a launchwrapper
   tweaker. Its own ``versions.json`` lists every build – releases on
@@ -8,16 +8,12 @@ All four are abandoned or nearly so, and each works differently:
   repository – with the libraries each needs. Mods are ``.litemod`` files in
   ``mods``.
 * **Rift** (DimensionalDevelopment, Minecraft 1.13) is a launchwrapper
-  tweaker too. Its builds are GitHub releases; the patched Mixin it was built
-  against lived on a Maven server that is gone, so SpongePowered's 0.7.11
-  snapshot – the version it patched – is used instead.
+  tweaker too. Its builds are GitHub releases; the patched Mixin it needs
+  lived on a Maven server that is gone and comes from the Internet Archive.
 * **Risugami's ModLoader** (alpha 1.1 to 1.6.2) is a *jar mod*: its classes
   are laid into Minecraft's own jar. Nobody hosts it any more except
   MCArchive, which keeps a SHA-256 of every file – some there directly,
   some as MediaFire pages – so every download is checked against it.
-* **NilLoader** (unascribed) is a Java agent and patches any version, alone
-  or on top of any other loader. Alone it reads ``mods``; layered on another
-  loader it reads ``nilmods``.
 """
 
 from __future__ import annotations
@@ -41,23 +37,40 @@ SPONGE = "https://repo.spongepowered.org/maven/"
 LITELOADER_REPO = "https://repo.liteloader.com/"
 
 LITELOADER_INDEX = "https://dl.liteloader.com/versions/versions.json"
+LITELOADER_RELEASES = "https://dl.liteloader.com/versions/"
+LITELOADER_SNAPSHOTS = "https://repo.mumfrey.com/content/repositories/snapshots/"
 LITELOADER_TWEAKER = "com.mumfrey.liteloader.launch.LiteLoaderTweaker"
 RIFT_RELEASES = "https://api.github.com/repos/DimensionalDevelopment/Rift/releases?per_page=100"
 RIFT_DOWNLOAD = "https://github.com/DimensionalDevelopment/Rift/releases/download/v{v}/Rift-{v}.jar"
 RIFT_TWEAKER = "org.dimdev.riftloader.launch.RiftLoaderClientTweaker"
-# Every Rift release is for 1.13 except the last, which was rebuilt against
-# 1.13.2 (worked out from the obfuscated names in each build's refmap – the
-# release notes do not say).
-RIFT_FOR = {"1.0.4-106": "1.13.2"}
+# Every official Rift release is for 1.13. The last, 1.0.4-106, says 1.13.2,
+# but its core mixin still shadows 1.13's array of worlds and fails the moment
+# a 1.13.2 server class loads – opening a world, or any mod that touches one.
+# The 1.13.2 Rift everybody actually used is Chocohead's fork, built on
+# JitPack; JitPack can no longer build it, and the Internet Archive has the
+# final build (commit d4cd7b0, May 2019).
+RIFT_BROKEN = {"1.0.4-106"}
+RIFT_1132 = "1.0.4-d4cd7b0"
+RIFT_1132_URL = ("https://web.archive.org/web/20190522004401id_/https://jitpack.io/com/github/Chocohead/Rift/"
+                 "jitpack-d4cd7b00ba-1/Rift-jitpack-d4cd7b00ba-1.jar")
+RIFT_1132_SHA1 = "50427cd57ac8671b053fc0942e86d7be2708b6af"
+RIFT_1132_SIZE = 158673
 RIFT_MINECRAFT = ("1.13", "1.13.2")
+# Rift needs its own build of Mixin 0.7.11: SpongePowered's gives up with
+# "target … was already transformed" as soon as a mod mixes into a class Rift's
+# access transformer has already loaded. dimdev.org, which hosted it, is gone;
+# the Internet Archive kept the jar, and its checksum pins it.
+RIFT_MIXIN = "org.dimdev:mixin:0.7.11-SNAPSHOT"
+RIFT_MIXIN_URL = ("https://web.archive.org/web/20180813161025id_/"
+                  "https://www.dimdev.org/maven/org/dimdev/mixin/0.7.11-SNAPSHOT/mixin-0.7.11-SNAPSHOT.jar")
+RIFT_MIXIN_SHA1 = "81814a44fbd03bff4dd3efd08b2791a47ba7191b"
+RIFT_MIXIN_SIZE = 956423
 MODLOADER_INDEX = "https://mcarchive.net/api/v1/mods/by_slug/modloader"
-NILLOADER_REPO = "https://repo.sleeping.town/"
-NILLOADER_METADATA = NILLOADER_REPO + "com/unascribed/nilloader/maven-metadata.xml"
 
 LAUNCHWRAPPER_MAIN = "net.minecraft.launchwrapper.Launch"
 LEGACY_MAIN = "org.playrax.legacy.LegacyLaunch"
 LEGACY_JAR = __import__("pathlib").Path(__file__).parent / "assets" / "legacy" / "playrax-legacy-launch.jar"
-EXTRA_LOADERS = ("liteloader", "rift", "modloader", "nilloader")
+EXTRA_LOADERS = ("liteloader", "rift", "modloader")
 
 _cache: dict[str, tuple[float, object]] = {}
 
@@ -114,9 +127,17 @@ def resolve_maven(name: str, repos: list[str]) -> dict:
     raise net.DownloadError(f"{name} is no longer in any of the repositories that used to have it")
 
 
+# Bumped when the way a loader is installed changes, so instances installed the
+# old way are put right at their next launch (see :func:`repair`). LiteLoader 2:
+# the -release jar, not MCP's. Rift 2: a Mixin and a 1.13.2 build that work.
+REVISIONS = {"liteloader": 2, "rift": 2}
+
+
 def _child(version_id: str, mc: str, loader: str, loader_version: str, **extra) -> str:
-    data = {"id": version_id, "inheritsFrom": mc, "type": "release",
-            "playraxLoader": {"loader": loader, "version": loader_version}, **extra}
+    declared = {"loader": loader, "version": loader_version}
+    if loader in REVISIONS:
+        declared["revision"] = REVISIONS[loader]
+    data = {"id": version_id, "inheritsFrom": mc, "type": "release", "playraxLoader": declared, **extra}
     write_json(V.version_json_path(version_id), data)
     return version_id
 
@@ -154,19 +175,67 @@ def liteloader_versions(mc: str) -> list[str]:
         return []
 
 
+def _snapshot_jars(version: str) -> list[str]:
+    """Every runtime jar Mumfrey's snapshot repository has for ``version``: ``-release`` ones first, newest first."""
+    folder = f"{LITELOADER_SNAPSHOTS}com/mumfrey/liteloader/{version}/"
+    try:
+        listing = net.get_text(folder, timeout=30)
+    except net.DownloadError:
+        return []
+    names = {m for m in re.findall(r'href="[^"]*/([^"/]+\.jar)"', listing)
+             if not m.endswith(("-sources.jar", "-javadoc.jar"))}
+    ordered = sorted(names, reverse=True)
+    return [folder + n for n in sorted(ordered, key=lambda n: "-release" not in n)]
+
+
+def _md5_file(path) -> str:
+    h = hashlib.md5()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _liteloader_jar(mc: str, build: dict) -> dict:
+    """The library entry for LiteLoader itself – the very file LiteLoader's index names by its MD5.
+
+    Snapshots are in Mumfrey's repository twice: the ``-release`` jar, made for
+    the obfuscated game, and a plain one made for MCP's development names that
+    cannot load in a real game (it fails with ``NoClassDefFoundError`` on the
+    first Minecraft class). Only the MD5 tells them apart reliably, so the
+    candidates are fetched and checked rather than guessed.
+    """
+    version = build["version"]
+    want = str(build.get("md5") or "").lower()
+    if build["_snapshot"] or version.endswith("-SNAPSHOT"):
+        name = f"com.mumfrey:liteloader:{version}:release"
+        candidates = _snapshot_jars(version)
+    else:
+        name = f"com.mumfrey:liteloader:{version}"
+        candidates = [f"{LITELOADER_RELEASES}com/mumfrey/liteloader/{mc}/{build['file']}"]
+    path = V.LIBRARIES_DIR / I.maven_path(name)
+    for url in candidates:
+        if want and "-SNAPSHOT" in version:
+            try:                                  # the repository keeps an .md5 beside each file
+                if net.get_text(url + ".md5", timeout=20).strip()[:32].lower() != want:
+                    continue
+            except net.DownloadError:
+                pass
+        if not (path.is_file() and (not want or _md5_file(path) == want)):
+            net.download(net.Job(url, path))
+        if want and _md5_file(path) != want:
+            path.unlink(missing_ok=True)
+            continue
+        return {"name": name, "downloads": {"artifact": {"path": I.maven_path(name), "url": url,
+                                                         "sha1": net.sha1_file(path), "size": path.stat().st_size}}}
+    raise net.DownloadError(f"LiteLoader {version} is no longer available in the form LiteLoader's own index lists")
+
+
 def install_liteloader(mc: str, version: str) -> str:
-    entry = _liteloader_index().get(mc) or {}
     build = next((b for b in _liteloader_builds(mc) if b["version"] == version), None)
     if build is None:
         raise net.DownloadError(f"LiteLoader {version} does not exist for Minecraft {mc}")
-    repo = ((entry.get("repo") or {}).get("url") or "https://dl.liteloader.com/versions/").replace("http://", "https://")
-    name = f"com.mumfrey:liteloader:{version}"
-    if build["_snapshot"] or version.endswith("-SNAPSHOT"):
-        jar = resolve_maven(name, [repo, "https://repo.mumfrey.com/content/repositories/snapshots/"])
-    else:
-        jar = {"name": name, "downloads": {"artifact": {
-            "path": I.maven_path(name), "url": f"{repo}com/mumfrey/liteloader/{mc}/{build['file']}"}}}
-    libraries = [jar]
+    libraries = [_liteloader_jar(mc, build)]
     seen = set()
     for lib in list(build.get("libraries") or []) + list(build["_extra"]):
         lname = lib.get("name", "")
@@ -194,21 +263,34 @@ def _rift_releases() -> list[str]:
 
 
 def rift_versions(mc: str) -> list[str]:
-    if mc not in RIFT_MINECRAFT:
+    if mc == "1.13.2":
+        return [RIFT_1132]
+    if mc != "1.13":
         return []
     try:
-        return [v for v in _rift_releases() if RIFT_FOR.get(v, "1.13") == mc]
+        return [v for v in _rift_releases() if v not in RIFT_BROKEN]
     except net.DownloadError:
         return []
 
 
-def install_rift(mc: str, version: str) -> str:
-    if RIFT_FOR.get(version, "1.13") != mc:
-        raise net.DownloadError(f"Rift {version} is for Minecraft {RIFT_FOR.get(version, '1.13')}, not {mc}")
+def _rift_jar(mc: str, version: str) -> dict:
+    if version == RIFT_1132:
+        if mc != "1.13.2":
+            raise net.DownloadError(f"Rift {version} is for Minecraft 1.13.2, not {mc}")
+        name = f"com.github.Chocohead:Rift:{version}"
+        return {"name": name, "downloads": {"artifact": {"path": I.maven_path(name), "url": RIFT_1132_URL,
+                                                         "sha1": RIFT_1132_SHA1, "size": RIFT_1132_SIZE}}}
+    if mc != "1.13" or version in RIFT_BROKEN:
+        raise net.DownloadError(f"Rift {version} does not work on Minecraft {mc}")
     name = f"org.dimdev:rift:{version}"
+    return {"name": name, "downloads": {"artifact": {"path": I.maven_path(name), "url": RIFT_DOWNLOAD.format(v=version)}}}
+
+
+def install_rift(mc: str, version: str) -> str:
     libraries = [
-        {"name": name, "downloads": {"artifact": {"path": I.maven_path(name), "url": RIFT_DOWNLOAD.format(v=version)}}},
-        resolve_maven("org.spongepowered:mixin:0.7.11-SNAPSHOT", [SPONGE]),
+        _rift_jar(mc, version),
+        {"name": RIFT_MIXIN, "downloads": {"artifact": {"path": I.maven_path(RIFT_MIXIN), "url": RIFT_MIXIN_URL,
+                                                       "sha1": RIFT_MIXIN_SHA1, "size": RIFT_MIXIN_SIZE}}},
         resolve_maven("org.ow2.asm:asm:6.2", [MAVEN_CENTRAL]),
         resolve_maven("org.ow2.asm:asm-commons:6.2", [MAVEN_CENTRAL]),
         resolve_maven("org.ow2.asm:asm-tree:6.2", [MAVEN_CENTRAL]),
@@ -293,35 +375,41 @@ def fetch_jarmod(mod: dict, progress: net.Progress):
     return dest
 
 
-# ── NilLoader ────────────────────────────────────────────────────────────────
-def nilloader_versions(mc: str = "") -> list[str]:
-    def fetch():
-        root = ET.fromstring(net.get_text(NILLOADER_METADATA, timeout=20))
-        return sorted((v.text for v in root.findall("./versioning/versions/version") if v.text),
-                      key=version_key, reverse=True)
+# ── repairs ──────────────────────────────────────────────────────────────────
+def needs_repair(data: dict) -> bool:
+    """Whether a version JSON was written by an installer that has since been fixed."""
+    declared = data.get("playraxLoader") or {}
+    loader = str(declared.get("loader") or "")
+    if loader not in REVISIONS:
+        return False
     try:
-        return _cached("nilloader", fetch)
-    except (net.DownloadError, ET.ParseError):
-        return []
+        return int(declared.get("revision") or 1) < REVISIONS[loader]
+    except (TypeError, ValueError):
+        return True
 
 
-def nilloader_agent(version: str) -> dict:
-    return {"name": f"com.unascribed:nilloader:{version}", "url": NILLOADER_REPO}
-
-
-def install_nilloader(mc: str, version: str) -> str:
-    return _child(f"nilloader-{version}-{mc}", mc, "nilloader", version, playraxAgents=[nilloader_agent(version)])
+def repair(version_id: str, data: dict, mc: str) -> str | None:
+    """Reinstall a version made by an older, broken installer. Returns the id to use, or ``None``."""
+    if not needs_repair(data):
+        return None
+    declared = data.get("playraxLoader") or {}
+    loader = str(declared.get("loader") or "")
+    version = str(declared.get("version") or "")
+    if loader == "rift" and version not in rift_versions(mc):
+        options = rift_versions(mc)
+        if not options:
+            return None
+        version = options[0]
+    return install(loader, mc, version)
 
 
 # ── dispatch ─────────────────────────────────────────────────────────────────
 def versions_for(loader: str, mc: str) -> list[str]:
-    return {"liteloader": liteloader_versions, "rift": rift_versions, "modloader": modloader_versions,
-            "nilloader": nilloader_versions}[loader](mc)
+    return {"liteloader": liteloader_versions, "rift": rift_versions, "modloader": modloader_versions}[loader](mc)
 
 
 def install(loader: str, mc: str, version: str) -> str:
-    return {"liteloader": install_liteloader, "rift": install_rift, "modloader": install_modloader,
-            "nilloader": install_nilloader}[loader](mc, version)
+    return {"liteloader": install_liteloader, "rift": install_rift, "modloader": install_modloader}[loader](mc, version)
 
 
 def supported_versions(loader: str) -> set[str] | None:

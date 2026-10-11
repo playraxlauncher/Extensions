@@ -1,7 +1,7 @@
 """Mod loader versions and installation.
 
 Fabric, Quilt, Forge, NeoForge, Ornithe and Babric here; LiteLoader, Rift,
-Risugami's ModLoader and NilLoader in :mod:`extra_loaders`.
+and Risugami's ModLoader in :mod:`extra_loaders`.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from . import extra_loaders as XL, net, versions as V
 log = logging.getLogger("playrax.ext.minecraft_java")
 
 LOADERS = ("none", "fabric", "quilt", "forge", "neoforge", "ornithe", "babric", "liteloader", "rift",
-           "modloader", "nilloader")
+           "modloader")
 
 _FABRIC_FAMILY = {
     "fabric": "https://meta.fabricmc.net/v2/versions",
@@ -60,7 +60,7 @@ def supported_versions(loader: str, generation: int = ORNITHE_GEN) -> set[str] |
     if hit and time.time() - hit[0] < 3600:
         return hit[1]
     found: set[str] | None
-    if loader in ("", "none", None, "nilloader"):
+    if loader in ("", "none", None):
         found = None
     elif loader in _FABRIC_FAMILY:
         found = {e["version"] for e in net.get_json(f"{_FABRIC_FAMILY[loader]}/game") or [] if e.get("version")}
