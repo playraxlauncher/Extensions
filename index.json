@@ -21,8 +21,8 @@
       "icon": "extensions/achievements/assets/icon.png",
       "playrax": ">=2.4",
       "download": "dist/achievements-2.6.1.zip",
-      "sha256": "74b8627290de7b197cc2e43a316553e54558b51439ded4f0bd8e71b2196dc6e7",
-      "size": 44712
+      "sha256": "13edf8771fe4c5898f7a2d4c1873366d057d1f9c62d44e238b5b0a2455aeab26",
+      "size": 44711
     },
     {
       "id": "arknights_endfield",
@@ -112,8 +112,8 @@
       ],
       "playrax": ">=2.1",
       "download": "dist/game_roulette-3.1.2.zip",
-      "sha256": "722a90480362926fe776351d83901aafce610ea6b9afe783b597a304482aae37",
-      "size": 5263
+      "sha256": "78619e62dcad99c3510e45b844ba18c3654a1d125561dcb1c94b94d5a8d4f010",
+      "size": 5265
     },
     {
       "id": "genshin_impact",
@@ -217,8 +217,8 @@
       "icon": "extensions/howlongtobeat/assets/icon.png",
       "playrax": ">=2.3",
       "download": "dist/howlongtobeat-1.2.1.zip",
-      "sha256": "061c9eb1f0ca566b744b22af52c19a1d793854a52b1df016d4afd0fefd09b5ce",
-      "size": 23455
+      "sha256": "85d36a5e9a655d6ed19359a2b82c25063d2e4c9ff732b79490acd0467bfa5d82",
+      "size": 23415
     },
     {
       "id": "migoto_mods",
@@ -237,8 +237,8 @@
       ],
       "playrax": ">=2.1",
       "download": "dist/migoto_mods-3.4.1.zip",
-      "sha256": "0f0c7d05d83e6353a313dfc105b8d9d568d2338d9f997f21db74f407b9d42939",
-      "size": 26136
+      "sha256": "9f5378dd77bb9923b5f61cd8f7723ec9f472088200ae18e287ecb47c6d0b8b7c",
+      "size": 26062
     },
     {
       "id": "minecraft_bedrock",
@@ -283,8 +283,8 @@
       "banner": "extensions/minecraft_java/assets/hero.png",
       "playrax": ">=2.1",
       "download": "dist/minecraft_java-3.6.0.zip",
-      "sha256": "c387085decac7d2df8a7d133a14a6add9a36f6fcba7cd877b0517e72c6112508",
-      "size": 2584854
+      "sha256": "460b7294b6c07eeb7361d0e1ba54bfc81d937300f89c65199f5cbeb4a09a87c0",
+      "size": 2584085
     },
     {
       "id": "neverness_to_everness",
