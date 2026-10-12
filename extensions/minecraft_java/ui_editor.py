@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import functools
-import os
 import shutil
 from pathlib import Path
 
@@ -1072,7 +1071,5 @@ class SettingsPage(PageBase):
 
 
 def _total_ram_mib() -> int:
-    try:
-        return int(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / (1024 * 1024))
-    except (ValueError, OSError):
-        return 16384
+    from .instances import total_ram_mib
+    return total_ram_mib()

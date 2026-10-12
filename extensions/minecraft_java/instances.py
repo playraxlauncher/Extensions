@@ -60,6 +60,15 @@ GROUPS: dict[str, tuple[str, ...]] = {
 }
 
 
+def total_ram_mib() -> int:
+    """The computer's memory in MiB."""
+    import os
+    try:
+        return int(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / (1024 * 1024))
+    except (ValueError, OSError):
+        return 16384
+
+
 def _parse_memory(value: Any) -> int:
     """``"4G"`` / ``"2048M"`` / ``4096`` → MiB."""
     if isinstance(value, (int, float)):

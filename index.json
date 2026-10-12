@@ -6,7 +6,7 @@
     {
       "id": "achievements",
       "name": "Achievements",
-      "version": "2.6.0",
+      "version": "2.6.1",
       "kind": "tool",
       "summary": "Steam-style achievements, for games on Steam and games that are not.",
       "description": "Steam-style achievements, for games on Steam and games that are not. Reads what a Steam emulator writes — Goldberg, GSE, CODEX, RUNE or TENOKE — and for real Steam games reads Steam's own cached files, so a list appears with Steam closed and nothing asked for. Names, icons and how rare each one is come from Steam when a game needs them.",
@@ -20,9 +20,9 @@
       ],
       "icon": "extensions/achievements/assets/icon.png",
       "playrax": ">=2.4",
-      "download": "dist/achievements-2.6.0.zip",
-      "sha256": "9fb3a3935f10b6b8c802b349a542b65eaf9441325952e8dabc05b8cce22f0e2c",
-      "size": 44762
+      "download": "dist/achievements-2.6.1.zip",
+      "sha256": "74b8627290de7b197cc2e43a316553e54558b51439ded4f0bd8e71b2196dc6e7",
+      "size": 44712
     },
     {
       "id": "arknights_endfield",
@@ -98,7 +98,7 @@
     {
       "id": "game_roulette",
       "name": "Game Roulette",
-      "version": "3.1.1",
+      "version": "3.1.2",
       "kind": "tool",
       "summary": "Can't decide what to play? A dice button in the toolbar picks a random game from the current list – optionally favouring games you've barely touched.",
       "description": "Can't decide what to play? A dice button in the toolbar picks a random game from the current list – optionally favouring games you've barely touched.",
@@ -111,9 +111,9 @@
         "Quality of life"
       ],
       "playrax": ">=2.1",
-      "download": "dist/game_roulette-3.1.1.zip",
-      "sha256": "79f60ef6be7b86694937f26a05789e8b440be076afb797f7fec5757788d3ede1",
-      "size": 5266
+      "download": "dist/game_roulette-3.1.2.zip",
+      "sha256": "722a90480362926fe776351d83901aafce610ea6b9afe783b597a304482aae37",
+      "size": 5263
     },
     {
       "id": "genshin_impact",
@@ -201,7 +201,7 @@
     {
       "id": "howlongtobeat",
       "name": "HowLongToBeat",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "kind": "metadata",
       "summary": "How long each game takes, over its artwork and above the Play button: the main story, the main story with the side things, and everything.",
       "description": "How long each game takes, over its artwork and above the Play button: the main story, the main story with the side things, and everything. Every game is looked up once by its title and kept, and the id it matched is in Edit metadata so a wrong match can be corrected.",
@@ -216,14 +216,14 @@
       ],
       "icon": "extensions/howlongtobeat/assets/icon.png",
       "playrax": ">=2.3",
-      "download": "dist/howlongtobeat-1.2.0.zip",
-      "sha256": "820252d5ce99a762848b9867ee29e6fce7e5c48ca5acc0e5e502f5bc62eac9da",
-      "size": 23461
+      "download": "dist/howlongtobeat-1.2.1.zip",
+      "sha256": "061c9eb1f0ca566b744b22af52c19a1d793854a52b1df016d4afd0fefd09b5ce",
+      "size": 23455
     },
     {
       "id": "migoto_mods",
       "name": "3dmigoto Mods",
-      "version": "3.4.0",
+      "version": "3.4.1",
       "kind": "library",
       "summary": "The 3dmigoto mod loader and its Mods tab, for the games that use it. A library: it adds nothing on its own, and the games that need it bring it along.",
       "description": "The 3dmigoto mod loader and its Mods tab, for the games that use it. A library: it adds nothing on its own, and the games that need it bring it along.",
@@ -236,9 +236,9 @@
         "Library"
       ],
       "playrax": ">=2.1",
-      "download": "dist/migoto_mods-3.4.0.zip",
-      "sha256": "a7fba80fae2b547f8e9bb942a0d9957aa13fa827d8ebe727585736a6f5f1c7cf",
-      "size": 26144
+      "download": "dist/migoto_mods-3.4.1.zip",
+      "sha256": "0f0c7d05d83e6353a313dfc105b8d9d568d2338d9f997f21db74f407b9d42939",
+      "size": 26136
     },
     {
       "id": "minecraft_bedrock",
@@ -266,7 +266,7 @@
     {
       "id": "minecraft_java",
       "name": "Minecraft: Java Edition",
-      "version": "3.5.2",
+      "version": "3.6.0",
       "kind": "game",
       "summary": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure!; Modrinth mods and modpacks.",
       "description": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure!; Modrinth mods and modpacks.",
@@ -282,9 +282,9 @@
       "icon": "extensions/minecraft_java/assets/icon.png",
       "banner": "extensions/minecraft_java/assets/hero.png",
       "playrax": ">=2.1",
-      "download": "dist/minecraft_java-3.5.2.zip",
-      "sha256": "d2bc079131c24c1ae85b6648e2f695db7ef270144bec1bcd4a1448c397567df0",
-      "size": 2583487
+      "download": "dist/minecraft_java-3.6.0.zip",
+      "sha256": "c387085decac7d2df8a7d133a14a6add9a36f6fcba7cd877b0517e72c6112508",
+      "size": 2584854
     },
     {
       "id": "neverness_to_everness",

@@ -47,7 +47,7 @@ class GameRoulette(Extension):
         if self.config.get("avoid_repeats") and len(games) > 3:
             games = [g for g in games if g.id not in self.recent] or games
         if not games:
-            self.notify("Game Roulette", "No games to pick from – check your filters.")
+            self.toast("No games to pick from – check your filters.", "warning")
             return
         chosen = random.choices(games, weights=[self.weight(g) for g in games], k=1)[0]
         self.recent.append(chosen.id)

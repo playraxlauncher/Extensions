@@ -1116,3 +1116,51 @@ def test_what_a_microsoft_account_wears_shows_up_in_the_library(skin_store, qapp
     assert dialog.worn_id == "SwightUnkown.png" and dialog.worn_id in dialog.tiles
     assert dialog.tiles[dialog.worn_id].worn and SK.get("SwightUnkown.png")["variant"] == "slim"
     dialog.deleteLater()
+
+
+def test_a_players_skin_is_named_after_the_player(skin_store, qapp, monkeypatch):
+    US = __import__("playrax_ext_minecraft_java.ui_skins", fromlist=["x"])
+    SK = skin_store
+    png = US.png_bytes(_skin_image(slim=True))
+    monkeypatch.setattr(SK, "by_player_name", lambda name: (png, "slim", "Dream"))
+    monkeypatch.setattr(US, "ask_text", lambda *a, **k: "dream")
+    api = _FakeApi()
+    api.data_dir = SK.DATA
+    dialog = US.SkinsDialog(mc.Controller(api), None, player="Player")
+    dialog._add_player()
+    _pump(qapp, lambda: SK.get("Dream.png") is not None, 5)
+    assert SK.get("Dream.png")["variant"] == "slim" and not (SK.folder() / "slim.png").exists()
+    dialog.deleteLater()
+
+
+def test_first_install_gives_half_the_memory_and_keeps_a_choice(monkeypatch):
+    monkeypatch.setattr(IM, "total_ram_mib", lambda: 32000)
+    api = _FakeApi()
+    assert mc.Controller(api).settings["maxMemory"] == 16000
+    api.store["settings.json"]["maxMemory"] = 6144
+    assert mc.Controller(api).settings["maxMemory"] == 6144           # not a first install any more
+    existing = _FakeApi()
+    existing.store["settings.json"] = {"selected": "x"}
+    assert mc.Controller(existing).settings["maxMemory"] == IM.GLOBAL_DEFAULTS["maxMemory"]
+
+
+def test_a_crash_is_kept_on_the_instance_not_announced(tmp_path, monkeypatch):
+    import time
+    api = _FakeApi()
+    told = []
+    api.ui.notify = lambda *a, **k: told.append(a)
+    ctl = mc.Controller(api)
+    inst = IM.create("Crashy", "1.0")
+    (inst.game_dir / "crash-reports").mkdir(parents=True)
+    (inst.game_dir / "crash-reports" / "crash-1.txt").write_text(
+        "---- Minecraft Crash Report ----\nDescription: Initializing game\n\njava.lang.RuntimeException: boom\n")
+
+    class _Game:
+        id = "g"
+    ctl._sessions["g"] = (inst.id, L.LaunchSpec([], {}, str(inst.dir), None, "1.0"), time.time() - 5)
+    ctl.on_game_stopped(_Game(), 1, 3)
+    crashed = IM.get(inst.id).config["lastCrash"]
+    assert told == [] and "Initializing game" in crashed["title"] and crashed["file"].endswith("crash-1.txt")
+    ctl._sessions["g"] = (inst.id, L.LaunchSpec([], {}, str(inst.dir), None, "1.0"), time.time())
+    ctl.on_game_stopped(_Game(), 0, 600)
+    assert "lastCrash" not in IM.get(inst.id).config                   # a good session clears it

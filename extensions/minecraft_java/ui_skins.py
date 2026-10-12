@@ -711,7 +711,9 @@ class SkinsDialog(PlayraxDialog):
         if not name or not name.strip():
             return
         self._busy_text(T("mc_skin_fetching", "Fetching {name}'s skin…", name=name.strip()))
-        tasks.run(self, S.by_player_name, name, on_done=lambda r: (self._busy_text(""), self._keep(*r)),
+        # by_player_name answers (picture, arms, the player's exact name).
+        tasks.run(self, S.by_player_name, name,
+                  on_done=lambda r: (self._busy_text(""), self._keep(r[0], r[2], r[1])),
                   on_error=self._failed)
 
     def _keep(self, data: bytes, name: str, variant: str | None) -> None:

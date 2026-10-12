@@ -52,6 +52,7 @@ class Controller(QObject):
         self.api = api
         stored = api.load_json("settings.json", {}) or {}
         self.settings: dict = {**GLOBAL_DEFAULTS, **stored}
+        first_run = not stored
         if "waylandX11Compat" in stored:
             if stored.get("waylandX11Compat") is False and "displayServer" not in stored:
                 self.settings["displayServer"] = "wayland"
@@ -64,6 +65,10 @@ class Controller(QObject):
         self._update_timer.setInterval(UPDATE_EVERY_MS)
         self._update_timer.timeout.connect(self.check_updates)
         V.ensure_dirs()
+        if first_run:
+            # Installed just now: half of this computer's memory, kept as an
+            # ordinary setting from here on – changing it is the person's call.
+            self.set_setting("maxMemory", max(1024, IM.total_ram_mib() // 2))
         from . import accounts, skins
         accounts.STORE = api.data_dir / "accounts.json"
         skins.DATA = api.data_dir
@@ -385,28 +390,38 @@ class Controller(QObject):
         if inst is not None:
             try:
                 inst.record_session(seconds)
+                # No notification: the person was looking at the game when it
+                # closed. Why it did is kept with the instance, and its tile
+                # says so until the next session ends well.
+                inst.set("lastCrash", self._why_it_closed(inst, code, seconds, started))
             except OSError:
                 log.warning("could not record play time for %s", inst_id)
         from . import launch as L
         L.run_post_exit(spec)
         self.changed()
-        if inst is None or code in (-15, 143, 130, -2, -9, 137):
-            return
+
+    def _why_it_closed(self, inst: Instance, code: int, seconds: int, started: float) -> dict | None:
+        """``{title, text, file, when}`` when a session ended in a crash, else ``None``."""
+        if code in (-15, 143, 130, -2, -9, 137):
+            return None                  # stopped on purpose
         if code == 0 and seconds > 60:
-            return              # a normal session; only a quick exit is worth a look
+            return None                  # a normal session; only a quick exit is worth a look
         from . import crash
         try:
             found = crash.diagnose(inst.game_dir, started)
         except Exception:
             found = None
         if found is None and code == 0:
-            return
-        title = found.title if found else T("mc_crashed_title", "{name} crashed", name=inst.name)
-        text = found.text if found else T("mc_crashed", "It closed with exit code {code}. The Logs page "
-                                          "has the details.", code=code)
-        self.api.ui.notify(title, f"{inst.name}: {text}",
-                           action=(T("mc_open_logs", "Open logs"),
-                                   lambda i=inst_id, f=(found.file if found else None): self._open_logs(i, f)))
+            return None
+        return {"title": found.title if found else T("mc_crashed_title", "{name} crashed", name=inst.name),
+                "text": found.text if found else T("mc_crashed", "It closed with exit code {code}. The Logs "
+                                                   "page has the details.", code=code),
+                "file": str(found.file) if found and found.file else "", "when": time.time()}
+
+    def open_crash(self, inst: Instance) -> None:
+        """The log that says why ``inst`` last crashed."""
+        info = inst.config.get("lastCrash") or {}
+        self._open_logs(inst.id, Path(info["file"]) if info.get("file") else None)
 
     def _open_logs(self, instance_id: str, path: Path | None) -> None:
         inst = IM.get(instance_id)

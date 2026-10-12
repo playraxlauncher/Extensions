@@ -1,7 +1,7 @@
 {
   "id": "game_roulette",
   "name": "Game Roulette",
-  "version": "3.1.1",
+  "version": "3.1.2",
   "api": 3,
   "kind": "tool",
   "description": "Can't decide what to play? A dice button in the toolbar picks a random game from the current list – optionally favouring games you've barely touched.",

@@ -215,7 +215,6 @@ class HowLongToBeat(Extension):
                                 "manual": True}
             self._save()
             self.api.games.updated(game)
-            self.toast(f"{game.name}: {found.name}", "success")
 
         self.run_async(work, on_done=done,
                        on_error=lambda exc: self.toast(f"Could not look that up: {exc}", "error"))
@@ -231,7 +230,6 @@ class HowLongToBeat(Extension):
             self._save()
 
         self.run_async(work, on_done=lambda _: self.api.games.updated(game))
-        self.toast(f"Looking {game.name} up again.", "info")
 
     def _save(self) -> None:
         self.api.storage.save("times.json", self._times)
@@ -340,5 +338,4 @@ class HowLongToBeat(Extension):
         self._times.clear()
         self._looking.clear()
         self._save()
-        self.toast("Looking every game up again.", "info")
         self._library_loaded(self.api.library.all())

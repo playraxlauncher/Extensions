@@ -277,10 +277,6 @@ class ModsPage(QWidget):
         if failed:
             alert(self, tr("mods_add"), tr("mods_add_failed", count=len(failed)),
                   kind="error", details="\n".join(failed))
-        window = self.window()
-        if added and hasattr(window, "toast"):
-            window.toast(tr("mods_added", name=added[0]) if len(added) == 1
-                         else tr("mods_added_many", count=len(added)), "success")
 
     def _toggle(self, mod: dict, enabled: bool) -> None:
         try:

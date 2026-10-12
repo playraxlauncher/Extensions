@@ -677,7 +677,6 @@ class Achievements(Extension):
                 self.api.ui.alert("Steam would not change it", result.error, kind="error")
             else:
                 self.forget(game)
-                self.toast(f"{'Unlocked' if unlocked else 'Re-locked'} {key}.", "success")
             if callable(on_done):
                 on_done(result.ok)
 
@@ -695,7 +694,6 @@ class Achievements(Extension):
         self._mtimes.pop(game.id, None)
         self._fetch_schema(appid)
         self._check(game)
-        self.toast("Looking again.", "info")
 
     def _corner_row(self):
         """Which corner the pop-up goes in, and a line saying what it is for."""

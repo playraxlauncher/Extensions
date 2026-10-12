@@ -98,6 +98,7 @@ class Tile(QWidget):
         secs = inst.total_seconds
         played = format_last_played(inst.last_played) if inst.last_played else T("mc_never_played", "Never played")
         self.stats = f"{format_played(secs)}  ·  {played}" if secs > 0 else played
+        self.crash = inst.config.get("lastCrash") if isinstance(inst.config.get("lastCrash"), dict) else None
         parts = [inst.name, self.detail]
         if inst.modpack.get("name"):
             parts.append(T("mc_tile_pack", "Modpack: {name} {version}", name=inst.modpack.get("name", ""),
@@ -108,6 +109,9 @@ class Tile(QWidget):
                                                                                      "Never played"))
         if update:
             parts.append(T("mc_tile_update", "Update available: {v}", v=update.get("version_number", "")))
+        if self.crash:
+            parts.append(T("mc_tile_crashed", "Last time it crashed: {why}",
+                           why=f"{self.crash.get('title', '')} – {self.crash.get('text', '')}"))
         self.setToolTip("\n".join(parts))
         self._icon: QPixmap = mc_icons.instance_icon(inst, 34)
 
@@ -230,8 +234,12 @@ class Tile(QWidget):
                    QFontMetrics(f2).elidedText(line, Qt.TextElideMode.ElideRight, int(w)))
         f3 = theme.font(7.5)
         p.setFont(f3)
-        p.setPen(t.c("accent") if self.pending_update else t.c("text_faint"))
-        third = T("mc_tile_needs_update", "Update available") if self.pending_update else self.stats
+        if self.crash:
+            p.setPen(t.c("danger"))
+            third = T("mc_tile_crashed_short", "Crashed: {title}", title=self.crash.get("title", ""))
+        else:
+            p.setPen(t.c("accent") if self.pending_update else t.c("text_faint"))
+            third = T("mc_tile_needs_update", "Update available") if self.pending_update else self.stats
         p.drawText(QRectF(x, 44, w, 16), Qt.AlignmentFlag.AlignVCenter,
                    QFontMetrics(f3).elidedText(third, Qt.TextElideMode.ElideRight, int(w)))
 
@@ -976,6 +984,9 @@ class InstancesTab(QWidget):
             lambda: self.ctl.open_editor(inst, "mods"))
         menu.addAction(icons.icon("logs", 14), T("mc_menu_logs", "Logs…")).triggered.connect(
             lambda: self.ctl.open_editor(inst, "logs"))
+        if inst.config.get("lastCrash"):
+            menu.addAction(icons.icon("warning", 14), T("mc_menu_why_crashed", "Why it crashed…")).triggered.connect(
+                lambda: self.ctl.open_crash(inst))
         menu.addAction(icons.icon("folder", 14), T("mc_menu_folder", "Open folder")).triggered.connect(
             lambda: self.ctl.open_path(inst.dir))
         info = self.ctl.update_for(inst)
