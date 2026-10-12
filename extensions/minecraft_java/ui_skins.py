@@ -14,7 +14,7 @@ import zipfile
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QPointF, QRect, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPixmap, QPolygonF
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPixmap, QTransform
 from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QLineEdit, QSizePolicy, QVBoxLayout,
                                QWidget)
 
@@ -184,63 +184,34 @@ def paint_player(p: QPainter, area: QRectF, skin: QImage, slim: bool, yaw: float
                  cape: QImage | None = None) -> None:
     """Draw the player in ``area``, turned ``yaw`` degrees and seen ``pitch`` degrees from above.
 
-    Every pixel of the skin is a small square of its own, and they are drawn
-    farthest first. Sorting whole faces is not enough: a cape, a sleeve or a
-    hat layer shares depth with the faces next to it, and face by face some of
-    them came out in front of what should hide them.
+    Each face is one image laid onto its parallelogram, so a frame is a few
+    dozen draws however busy the skin's layers are. What makes that correct is
+    the order: the parts are boxes that do not overlap, and for any two of them
+    one lies wholly to one side of the other along some axis – the one on the
+    camera's side of that axis is drawn later. Within a part the base goes
+    first and its overlay layer over it.
     """
     skin = to_modern(skin)
     cy, sy = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
     cp, sp = math.cos(math.radians(pitch)), math.sin(math.radians(pitch))
+    toward_camera = (-sy * cp, sp, cy * cp)            # depth = position · this
     scale = min(area.height() / 40.0, area.width() / 26.0)
     ox, oy = area.center().x(), area.center().y()
 
     def project(point):
         x, y, z = point
         x2, z2 = x * cy + z * sy, -x * sy + z * cy
-        y3, z3 = y * cp - z2 * sp, y * sp + z2 * cp
-        return ox + x2 * scale, oy - (y3 - 16) * scale, z3
+        return QPointF(ox + x2 * scale, oy - (y * cp - z2 * sp - 16) * scale)
 
     def facing(normal) -> bool:
-        return project(normal)[2] - project((0, 0, 0))[2] > 1e-6
+        return sum(a * b for a, b in zip(normal, toward_camera)) > 1e-6
 
-    quads: list[tuple[float, QPolygonF, int]] = []
-
-    def add_box(box, regions, texels, force_opaque: bool, tilt=None):
-        for face, (corners, normal) in _faces(box).items():
-            if tilt is not None:
-                corners = tuple(tilt(c) for c in corners)
-                normal_point = tilt((normal[0], normal[1] + 24, normal[2] - 2))
-                origin = tilt((0, 24, -2))
-                normal = tuple(a - b for a, b in zip(normal_point, origin))
-            if not facing(normal):
-                continue
-            u, v, w, h = regions[face]
-            if w <= 0 or h <= 0:
-                continue
-            tl, tr, _br, bl = (project(c) for c in corners)
-            ax, ay, az = (tr[0] - tl[0]) / w, (tr[1] - tl[1]) / w, (tr[2] - tl[2]) / w
-            bx, by, bz = (bl[0] - tl[0]) / h, (bl[1] - tl[1]) / h, (bl[2] - tl[2]) / h
-            for j in range(h):
-                row = texels[v + j]
-                for i in range(w):
-                    argb = row[u + i]
-                    if force_opaque:
-                        argb |= 0xFF000000
-                    elif argb >> 24 == 0:
-                        continue
-                    x0 = tl[0] + ax * i + bx * j
-                    y0 = tl[1] + ay * i + by * j
-                    depth = tl[2] + az * (i + 0.5) + bz * (j + 0.5)
-                    quads.append((depth, QPolygonF([QPointF(x0, y0), QPointF(x0 + ax, y0 + ay),
-                                                    QPointF(x0 + ax + bx, y0 + ay + by), QPointF(x0 + bx, y0 + by)]),
-                                  argb))
-
-    skin_texels = _texels(skin)
+    parts = []                                         # (box used for ordering, layers to draw)
     for _name, box, base, overlay, inflate in _parts(slim):
-        add_box(box, base, skin_texels, True)
+        layers = [(box, base, skin, True, None)]
         if overlay:
-            add_box(_inflate(box, inflate), overlay, skin_texels, False)
+            layers.append((_inflate(box, inflate), overlay, skin, False, None))
+        parts.append((box, layers))
     if cape is not None and cape.width() >= 22 and cape.height() >= 17:
         angle = math.radians(CAPE_TILT)
         ca, sa = math.cos(angle), math.sin(angle)
@@ -250,19 +221,30 @@ def paint_player(p: QPainter, area: QRectF, skin: QImage, slim: bool, yaw: float
             dy, dz = y - 24, z + 2
             return x, 24 + dy * ca - dz * sa, -2 + dy * sa + dz * ca
 
-        scaled = cape if cape.width() == 64 else cape.scaled(64, 32)
-        add_box((-5, 8, -3, 5, 24, -2), _CAPE, _texels(scaled.convertToFormat(QImage.Format.Format_ARGB32)), True,
-                tilt)
-    quads.sort(key=lambda q: q[0])
+        texture = cape if cape.width() == 64 else cape.scaled(64, 32)
+        parts.append(((-5, 8, -3, 5, 24, -2), [((-5, 8, -3, 5, 24, -2), _CAPE,
+                                                 texture.convertToFormat(QImage.Format.Format_ARGB32), True, tilt)]))
 
     p.save()
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
     p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-    p.setPen(Qt.PenStyle.NoPen)
-    colour = QColor()
-    for _depth, polygon, argb in quads:
-        colour.setRgba(argb)
-        p.setBrush(colour)
-        p.drawPolygon(polygon)
+    for _box, layers in _back_to_front(parts, toward_camera):
+        for box, regions, texture, opaque, turn in layers:
+            for face, (corners, normal) in _faces(box).items():
+                if turn is not None:
+                    corners = tuple(turn(c) for c in corners)
+                    origin = turn((0, 0, 0))
+                    normal = tuple(a - b for a, b in zip(turn(normal), origin))
+                if not facing(normal):
+                    continue
+                u, v, w, h = regions[face]
+                if w <= 0 or h <= 0:
+                    continue
+                tl, tr, _br, bl = (project(c) for c in corners)
+                p.setTransform(QTransform((tr.x() - tl.x()) / w, (tr.y() - tl.y()) / w, (bl.x() - tl.x()) / h,
+                                          (bl.y() - tl.y()) / h, tl.x(), tl.y()))
+                # A hair wider than the face, so neighbouring faces meet without a seam.
+                p.drawImage(QRectF(-0.03, -0.03, w + 0.06, h + 0.06), _face_image(texture, (u, v, w, h), opaque))
     p.restore()
 
 
@@ -270,10 +252,48 @@ def paint_player(p: QPainter, area: QRectF, skin: QImage, slim: bool, yaw: float
 #: does in the game when the player stands still.
 CAPE_TILT = 8.0
 
+_face_cache: dict[tuple, QImage] = {}
 
-def _texels(image: QImage) -> list[list[int]]:
-    """Every pixel as an ARGB number, row by row."""
-    return [[image.pixel(x, y) for x in range(image.width())] for y in range(image.height())]
+
+def _face_image(texture: QImage, region: tuple, opaque: bool) -> QImage:
+    """One face's pixels, cut once. The base layer is opaque in the game, whatever the file says."""
+    key = (texture.cacheKey(), region, opaque)
+    image = _face_cache.get(key)
+    if image is None:
+        if len(_face_cache) > 4000:
+            _face_cache.clear()
+        image = texture.copy(QRect(*region))
+        if opaque:
+            image = image.convertToFormat(QImage.Format.Format_RGB32)
+        _face_cache[key] = image
+    return image
+
+
+def _back_to_front(parts: list, toward_camera: tuple) -> list:
+    """The parts in drawing order: whatever another part hides goes first."""
+    def depth(box):
+        centre = ((box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2)
+        return sum(a * b for a, b in zip(centre, toward_camera))
+
+    def behind(a, b) -> bool | None:
+        """Whether ``a`` has to be drawn before ``b`` – ``None`` when neither hides the other."""
+        for k in range(3):
+            if a[k + 3] <= b[k] + 1e-6 and abs(toward_camera[k]) > 1e-6:
+                return toward_camera[k] > 0        # a is on the low side; the camera on the high one
+            if b[k + 3] <= a[k] + 1e-6 and abs(toward_camera[k]) > 1e-6:
+                return toward_camera[k] < 0
+        return None
+
+    remaining = sorted(parts, key=lambda part: depth(part[0]))
+    ordered = []
+    while remaining:
+        # The first part nothing else left has to be drawn before; the farthest one if they all do.
+        pick = next((part for part in remaining
+                     if not any(other is not part and behind(other[0], part[0]) for other in remaining)),
+                    remaining[0])
+        remaining.remove(pick)
+        ordered.append(pick)
+    return ordered
 
 
 def render(skin: QImage, slim: bool, size: QSize, *, yaw: float = 28, pitch: float = 10,

@@ -266,7 +266,7 @@
     {
       "id": "minecraft_java",
       "name": "Minecraft: Java Edition",
-      "version": "3.5.1",
+      "version": "3.5.2",
       "kind": "game",
       "summary": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure!; Modrinth mods and modpacks.",
       "description": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure!; Modrinth mods and modpacks.",
@@ -282,9 +282,9 @@
       "icon": "extensions/minecraft_java/assets/icon.png",
       "banner": "extensions/minecraft_java/assets/hero.png",
       "playrax": ">=2.1",
-      "download": "dist/minecraft_java-3.5.1.zip",
-      "sha256": "2b28aef04fee5f1f6bb64416d4791f9f550d13c3e8fa8c62374a70547d408364",
-      "size": 2583058
+      "download": "dist/minecraft_java-3.5.2.zip",
+      "sha256": "d2c45f6a9a4bf1cdc0295943eddd13db0f95356f8daa3533dd0dfafbb037c5a0",
+      "size": 2584254
     },
     {
       "id": "neverness_to_everness",
