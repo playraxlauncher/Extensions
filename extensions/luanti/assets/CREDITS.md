@@ -1,8 +1,6 @@
 # Artwork
 
-The pictures in this folder come from the game's own publisher.
-
-- The icon is Luanti's own (CC BY-SA 3.0).
-- The picture is a screenshot of Mineclonia, a game for Luanti, from its page on ContentDB (content.luanti.org/packages/ryvnf/mineclonia); it belongs to its authors.
-
-They are used to show the game inside Playrax and stay the property of their owners. Playrax claims no rights to them.
+- The icon is Luanti's own, by erle (CC BY-SA 3.0, `misc/luanti.svg` in its repository).
+- The logo, the hero and the cover were drawn for Playrax after that icon, in its colours and from the same corner:
+  Luanti has no lettering or key art of its own. They are not official. `tools/draw_luanti.py` in this repository
+  makes them, and they are under the same licence as the icon, CC BY-SA 3.0.
