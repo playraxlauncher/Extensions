@@ -101,28 +101,6 @@
       "size": 589010
     },
     {
-      "id": "demonstration_extension",
-      "name": "Demonstration Extension",
-      "version": "3.1.2",
-      "kind": "other",
-      "summary": "A commented example that uses every part of the extension API. Enable it to see what extensions can do, or copy it as a starting point for your own.",
-      "description": "A commented example that uses every part of the extension API. Enable it to see what extensions can do, or copy it as a starting point for your own.",
-      "author": "Playrax",
-      "license": "GPL-3.0-or-later",
-      "homepage": "https://github.com/playraxlauncher/Extensions",
-      "repository": "https://github.com/playraxlauncher/Extensions",
-      "tags": [
-        "Example",
-        "Reference"
-      ],
-      "icon": "extensions/demonstration_extension/assets/icon.png",
-      "banner": "extensions/demonstration_extension/assets/banner.png",
-      "playrax": ">=2.1",
-      "download": "dist/demonstration_extension-3.1.2.zip",
-      "sha256": "932f72ae77185fc1f254dc34c2ace1c6ef7a1b7af5bb0e2010df8920a9f32cff",
-      "size": 57271
-    },
-    {
       "id": "game_roulette",
       "name": "Game Roulette",
       "version": "3.2.1",

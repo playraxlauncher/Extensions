@@ -30,6 +30,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 EXTENSIONS = REPO / "extensions"
+#: To copy from, and not in the store. Held to the same rules all the same.
+EXAMPLES = REPO / "examples"
 
 API_VERSION = 3
 KINDS = {"game", "library", "tool", "theme", "metadata", "artwork", "runner", "source", "other"}
@@ -87,7 +89,7 @@ def check(folder: Path, known: set[str]) -> list[str]:
 
 
 def main() -> int:
-    folders = [f for f in sorted(EXTENSIONS.iterdir()) if f.is_dir()]
+    folders = [f for where in (EXTENSIONS, EXAMPLES) for f in sorted(where.iterdir()) if f.is_dir()]
     known = {f.name for f in folders}
     problems = []
     for folder in folders:

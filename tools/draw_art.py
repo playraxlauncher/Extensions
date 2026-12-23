@@ -23,7 +23,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt                              # no
 from PySide6.QtGui import (QColor, QGuiApplication, QImage, QLinearGradient,  # noqa: E402
                            QPainter, QPainterPath, QPen, QPolygonF, QRadialGradient)
 
-EXTENSIONS = Path(__file__).resolve().parents[1] / "extensions"
+REPO = Path(__file__).resolve().parents[1]
 W, H = 1200, 412                    # what a card in the store is shaped like
 MID = QPointF(W / 2, 150)           # its lower half is under the name
 DARK, TILE = QColor("#17171e"), QColor("#24242e")
@@ -248,7 +248,8 @@ def canvas(w: int, h: int) -> tuple[QImage, QPainter]:
 
 
 def draw(ext_id: str) -> None:
-    folder = EXTENSIONS / ext_id / "assets"
+    home = next(REPO / part / ext_id for part in ("extensions", "examples") if (REPO / part / ext_id).is_dir())
+    folder = home / "assets"
     folder.mkdir(exist_ok=True)
     paint, colour = next((f, c) for f, c in BANNERS.items() if f.__name__ == ext_id)
     image, p = canvas(W, H)

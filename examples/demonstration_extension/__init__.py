@@ -204,7 +204,7 @@ class Demonstration(Extension):
         lay.addWidget(label("Demonstration Extension", "title"))
         lay.addWidget(label("This page, the toolbar star, the Demo tab on every game, the Demo "
                             "screen and the optional demo game all come from one file: "
-                            "extensions/demonstration_extension/__init__.py.", "muted", wrap=True))
+                            "examples/demonstration_extension/__init__.py.", "muted", wrap=True))
         card = Card()
         row = ToggleRow("Add a demo game to the library",
                         "Play opens a Python shell in a terminal.",

@@ -36,7 +36,6 @@ Playrax treats yours exactly the same as this one.
 | 🔧 | **HowLongToBeat** | How long each game takes, over its artwork. |
 | 📚 | **3dmigoto Mods** | The mod loader and Mods tab the five HoYoverse-style games share. |
 | 📚 | **Anime Games** | What the four HoYoverse games share: their launcher helper, set-up page and updates. |
-| 📖 | **Demonstration Extension** | Every extension point, once, commented. Copy it to start your own. |
 
 ## Writing one
 
@@ -67,7 +66,7 @@ need to restart Playrax.
 * [docs/source-format.md](docs/source-format.md) — hosting your own source
 * [playrax.org/docs](https://playrax.org/docs/) — the same, on the web, with the
   api reference generated from the source
-* [extensions/demonstration_extension](extensions/demonstration_extension) — a
+* [examples/demonstration_extension](examples/demonstration_extension) — a
   working tour of all of it
 
 An extension is ordinary Python running inside Playrax. It can add games,
