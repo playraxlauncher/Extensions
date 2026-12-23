@@ -19,7 +19,6 @@ it has been dealt with. Everything else about a game lives in its
 | Game | How it is installed |
 |---|---|
 | **Arknights: Endfield** | The official Gryphline CDN, under dwProton, with 3dmigoto for mods |
-| **Boom Beach** | The official Supercell launcher under Proton, with the fix below |
 | **Genshin Impact**, **Honkai Impact 3rd**, **Honkai: Star Rail**, **Zenless Zone Zero** | Playrax's own helper, built from the an-anime-team launcher SDK: it downloads, updates, repairs and starts the game, picks the Wine build itself, and loads the 3dmigoto mods itself |
 | **Minecraft: Bedrock** | BedrockOnLinux's engine, driven from Playrax – see below |
 | **Minecraft: Java Edition** | Mojang's own files, checked against their checksums, with the mod loader and the Java each instance needs |
@@ -166,19 +165,3 @@ Playrax ships any Minecraft files.
 
 Everything lands in `~/.local/share/playrax/games/minecraft_bedrock` — the engine,
 the prefix, the builds and your worlds — rather than in `~/.local/share`.
-
-## Boom Beach
-
-Supercell's official Windows launcher refused to install the game under Wine
-because its disk-space check asks PowerShell – and Wine's PowerShell is a stub
-that answers nothing. With PowerShell taken off the prefix's `PATH` the
-launcher falls back to `wmic`, whose output Wine writes as UTF-16 into a pipe
-where Windows writes plain text, so the launcher's parser still found nothing.
-The extension puts a 20 KB `wmic.exe` stand-in first on the prefix's `PATH`
-([`extensions/boom_beach/bin/wmic_fix.c`](../extensions/boom_beach/bin/wmic_fix.c)) that answers in plain text and passes
-everything else to Wine's own wmic.
-
-The game itself does not start: `BoomBeach.exe` is wrapped in Promon SHIELD,
-which stops with "failed to launch the protected process" under every Wine and
-Proton tried. The extension is marked `broken` and says so before installing
-and in place of Play.

@@ -77,32 +77,6 @@
       "size": 5309759
     },
     {
-      "id": "boom_beach",
-      "name": "Boom Beach",
-      "version": "3.4.0",
-      "kind": "game",
-      "summary": "Supercell's amphibious strategy game – the official Windows PC version, installed into a Proton prefix.",
-      "description": "Supercell's amphibious strategy game – the official Windows PC version, installed into a Proton prefix. The launcher works on Linux, but the game's own protection currently refuses to start there.",
-      "author": "Playrax",
-      "license": "GPL-3.0-or-later",
-      "homepage": "https://github.com/playraxlauncher/Extensions",
-      "repository": "https://github.com/playraxlauncher/Extensions",
-      "tags": [
-        "Strategy",
-        "Base Building",
-        "Multiplayer"
-      ],
-      "icon": "extensions/boom_beach/assets/icon.png",
-      "banner": "extensions/boom_beach/assets/hero.jpg",
-      "playrax": ">=2.1",
-      "install_size": "1 GB",
-      "status": "broken",
-      "status_note": "The launcher installs and updates the game, but the game's tamper protection (Promon SHIELD) refuses to start under Wine and Proton. Only Supercell can change that.",
-      "download": "dist/boom_beach-3.4.0.zip",
-      "sha256": "8f8e1dd95ac330e327b082253743d04fe36d1cfaa8d6e125403c8c006b29ab8a",
-      "size": 888287
-    },
-    {
       "id": "game_roulette",
       "name": "Game Roulette",
       "version": "3.2.1",
