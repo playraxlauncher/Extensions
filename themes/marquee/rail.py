@@ -35,14 +35,16 @@ class Cover(QWidget):
         super().__init__(parent)
         self.game = game
         self._pixmap = QPixmap()
+        self._named = False
         self._selected = False
         self._hover = False
         self.setFixedSize(CARD_W, CARD_H)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
 
-    def set_picture(self, pixmap: QPixmap) -> None:
-        self._pixmap = pixmap
+    def set_picture(self, pixmap: QPixmap, named: bool = False) -> None:
+        """``named`` writes the game's name over it, for a picture that has none in it."""
+        self._pixmap, self._named = pixmap, named
         self.update()
 
     def set_selected(self, value: bool) -> None:
@@ -86,10 +88,10 @@ class Cover(QWidget):
         painter.setClipPath(path)
         if self._pixmap.isNull():
             painter.fillRect(box, t.c("raised"))
-            painter.setPen(QPen(t.c("text_faint")))
-            painter.setFont(font(9))
-            painter.drawText(box, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
-                             self.game.name)
+            painter.setPen(QPen(t.c("text_muted")))
+            painter.setFont(font(9.5))
+            painter.drawText(box.adjusted(10, 0, -10, 0),
+                             Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self.game.name)
         else:
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
             size = self._pixmap.deviceIndependentSize().scaled(
@@ -102,6 +104,11 @@ class Cover(QWidget):
                 # Everything but the chosen one is pushed back, so the eye has
                 # somewhere to land in a row of forty covers.
                 painter.fillRect(box, QColor(0, 0, 0, 110 if not self._hover else 60))
+            if self._named:
+                painter.setPen(QColor(255, 255, 255, 235))
+                painter.setFont(font(10.5, weight=font().Weight.Bold))
+                painter.drawText(box.adjusted(10, 0, -10, -14), Qt.AlignmentFlag.AlignHCenter
+                                 | Qt.AlignmentFlag.AlignBottom | Qt.TextFlag.TextWordWrap, self.game.name)
         painter.setClipping(False)
         painter.setPen(QPen(t.c("accent") if self._selected else t.c("border"),
                             2.0 if self._selected else 1.0))
@@ -167,14 +174,14 @@ class CoverRail(QScrollArea):
         kind = "cover" if self.host.picture_path(cover.game, "cover") else "hero"
         path = self.host.picture_path(cover.game, kind)
         if path in self._pictures:
-            cover.set_picture(self._pictures[path])
+            cover.set_picture(self._pictures[path], kind == "hero")
             return
         scale = self.devicePixelRatioF()
 
         def arrived(pixmap: QPixmap) -> None:
             pixmap.setDevicePixelRatio(scale)
             self._pictures[path] = pixmap
-            cover.set_picture(pixmap)
+            cover.set_picture(pixmap, kind == "hero")
         self.host.picture(cover.game, kind, round(CARD_W * scale), round(CARD_H * scale), arrived,
                           until=cover)
 

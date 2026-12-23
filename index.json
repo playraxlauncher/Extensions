@@ -6,7 +6,7 @@
     {
       "id": "achievements",
       "name": "Achievements",
-      "version": "2.8.0",
+      "version": "2.8.1",
       "kind": "tool",
       "summary": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux.",
       "description": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux. Reads what a Steam emulator writes – Goldberg, GSE, CODEX, RUNE, TENOKE or Online-Fix – finding which one a game uses from its own folder, and for real Steam games reads Steam's own cached files, so a list appears with Steam closed and nothing asked for. Names, icons and how rare each one is come from Steam when a game needs them. Can unlock and re-lock achievements by hand, for Steam games and emulated ones alike.",
@@ -19,15 +19,16 @@
         "Quality of life"
       ],
       "icon": "extensions/achievements/assets/icon.png",
+      "banner": "extensions/achievements/assets/banner.png",
       "playrax": ">=2.5",
-      "download": "dist/achievements-2.8.0.zip",
-      "sha256": "e0baa982a025167a70c5acb5edc7fa0be77e27d7037b0c92ae86a513045c7fed",
-      "size": 64509
+      "download": "dist/achievements-2.8.1.zip",
+      "sha256": "2457a321046d54262e06a37939608d55c986352e784ad8eed077f41997558d66",
+      "size": 126837
     },
     {
       "id": "anime_games",
       "name": "Anime Game Launcher",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "library",
       "summary": "What Genshin Impact, Honkai Impact 3rd, Honkai: Star Rail and Zenless Zone Zero have in common: the an-anime-team launcher SDK, driven by Playrax.",
       "description": "What Genshin Impact, Honkai Impact 3rd, Honkai: Star Rail and Zenless Zone Zero have in common: the an-anime-team launcher SDK, driven by Playrax. A library: it adds nothing on its own, and the games that need it bring it along.",
@@ -38,13 +39,15 @@
       "tags": [
         "Library"
       ],
+      "icon": "extensions/anime_games/assets/icon.png",
+      "banner": "extensions/anime_games/assets/banner.png",
       "playrax": ">=2.5",
       "requires": [
         "migoto_mods"
       ],
-      "download": "dist/anime_games-1.0.0.zip",
-      "sha256": "1fb6c2696a52a263fd1fc35332f58a2033764923734268ea0b7eae8b30764d62",
-      "size": 14604
+      "download": "dist/anime_games-1.0.1.zip",
+      "sha256": "aecd736f122884d92bc1f66781eda7bbf87614ae5229c404c2b64513af95630b",
+      "size": 79949
     },
     {
       "id": "arknights_endfield",
@@ -100,7 +103,7 @@
     {
       "id": "demonstration_extension",
       "name": "Demonstration Extension",
-      "version": "3.1.1",
+      "version": "3.1.2",
       "kind": "other",
       "summary": "A commented example that uses every part of the extension API. Enable it to see what extensions can do, or copy it as a starting point for your own.",
       "description": "A commented example that uses every part of the extension API. Enable it to see what extensions can do, or copy it as a starting point for your own.",
@@ -112,15 +115,17 @@
         "Example",
         "Reference"
       ],
+      "icon": "extensions/demonstration_extension/assets/icon.png",
+      "banner": "extensions/demonstration_extension/assets/banner.png",
       "playrax": ">=2.1",
-      "download": "dist/demonstration_extension-3.1.1.zip",
-      "sha256": "0274a1bf84e3566a8ec70de3520f4313080d125a10ac63b7f74ae9eea151a38b",
-      "size": 5367
+      "download": "dist/demonstration_extension-3.1.2.zip",
+      "sha256": "932f72ae77185fc1f254dc34c2ace1c6ef7a1b7af5bb0e2010df8920a9f32cff",
+      "size": 57271
     },
     {
       "id": "game_roulette",
       "name": "Game Roulette",
-      "version": "3.2.0",
+      "version": "3.2.1",
       "kind": "tool",
       "summary": "Can't decide what to play? A dice button in the toolbar picks a random game from the current list – optionally favouring games you've barely touched.",
       "description": "Can't decide what to play? A dice button in the toolbar picks a random game from the current list – optionally favouring games you've barely touched.",
@@ -132,10 +137,12 @@
         "Library",
         "Quality of life"
       ],
+      "icon": "extensions/game_roulette/assets/icon.png",
+      "banner": "extensions/game_roulette/assets/banner.png",
       "playrax": ">=2.1",
-      "download": "dist/game_roulette-3.2.0.zip",
-      "sha256": "b3a923426736f018749dd1809c76cbf7537273dcd868cc0ed23ee87c9e921639",
-      "size": 5222
+      "download": "dist/game_roulette-3.2.1.zip",
+      "sha256": "4c107ec3c795608f52ff996fa7901b5c18dde91e601f7ca22d4a47d5ccd6c357",
+      "size": 84284
     },
     {
       "id": "genshin_impact",
@@ -223,7 +230,7 @@
     {
       "id": "howlongtobeat",
       "name": "HowLongToBeat",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "kind": "metadata",
       "summary": "How long each game takes, over its artwork and above the Play button: the main story, the main story with the side things, and everything.",
       "description": "How long each game takes, over its artwork and above the Play button: the main story, the main story with the side things, and everything. Every game is looked up once by its title and kept, and the id it matched is in Edit metadata so a wrong match can be corrected.",
@@ -237,15 +244,16 @@
         "Quality of life"
       ],
       "icon": "extensions/howlongtobeat/assets/icon.png",
+      "banner": "extensions/howlongtobeat/assets/banner.png",
       "playrax": ">=2.5",
-      "download": "dist/howlongtobeat-1.3.0.zip",
-      "sha256": "29149592844d1a4d01fa33ce030a10cca34188124527e8a8415f476f84a10724",
-      "size": 24325
+      "download": "dist/howlongtobeat-1.3.1.zip",
+      "sha256": "7b8c2e4e050ce5d995023d91f69a88b0d52bd34ef0eb0d8db3a3f3fcb73f9e7a",
+      "size": 100465
     },
     {
       "id": "migoto_mods",
       "name": "3dmigoto Mods",
-      "version": "3.5.0",
+      "version": "3.5.1",
       "kind": "library",
       "summary": "The 3dmigoto mod loader and its Mods tab, for the games that use it. A library: it adds nothing on its own, and the games that need it bring it along.",
       "description": "The 3dmigoto mod loader and its Mods tab, for the games that use it. A library: it adds nothing on its own, and the games that need it bring it along.",
@@ -257,15 +265,17 @@
         "Mods",
         "Library"
       ],
+      "icon": "extensions/migoto_mods/assets/icon.png",
+      "banner": "extensions/migoto_mods/assets/banner.png",
       "playrax": ">=2.5",
-      "download": "dist/migoto_mods-3.5.0.zip",
-      "sha256": "b4788ff984ae5209717d0ef843e9eee8b783ae40569fce137f65b5f03cde72e8",
-      "size": 27114
+      "download": "dist/migoto_mods-3.5.1.zip",
+      "sha256": "09bbf8c9a26850074f3cc470c6d3c3c69a37669c0b1b999986c17a60edf7f4fa",
+      "size": 121589
     },
     {
       "id": "minecraft_bedrock",
       "name": "Minecraft: Bedrock",
-      "version": "3.6.0",
+      "version": "3.6.1",
       "kind": "game",
       "summary": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – you sign in to Microsoft on their own page in a Playrax window…",
       "description": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – you sign in to Microsoft on their own page in a Playrax window, and the version picker, the downloaded builds and the Wine prefix are Playrax pages too. No second launcher window ever opens.",
@@ -281,9 +291,9 @@
       "icon": "extensions/minecraft_bedrock/assets/icon.png",
       "banner": "extensions/minecraft_bedrock/assets/hero.png",
       "playrax": ">=2.5",
-      "download": "dist/minecraft_bedrock-3.6.0.zip",
-      "sha256": "16634ef6f0334ee5d876830ba21496c3fc0ff068dfd30b04e95bf30b74c69e43",
-      "size": 2466505
+      "download": "dist/minecraft_bedrock-3.6.1.zip",
+      "sha256": "6a4c009663c5f1df665ef59d97eb6f2809e3de3a4127be8dc5b662a69bf1b932",
+      "size": 2466861
     },
     {
       "id": "minecraft_java",
@@ -305,8 +315,8 @@
       "banner": "extensions/minecraft_java/assets/hero.png",
       "playrax": ">=2.5",
       "download": "dist/minecraft_java-3.7.0.zip",
-      "sha256": "f36947778d82996f1f24750b35bb9225f7e16e1e6728325e89cd183f0a1d67ef",
-      "size": 2586439
+      "sha256": "535efb4d2379b571ca18edb29fd0ce94531eec1d4f2e2927fefe234b2b5c9715",
+      "size": 2586435
     },
     {
       "id": "neverness_to_everness",

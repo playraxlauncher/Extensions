@@ -1,7 +1,7 @@
 {
   "id": "anime_games",
   "name": "Anime Game Launcher",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": 3,
   "kind": "library",
   "description": "What Genshin Impact, Honkai Impact 3rd, Honkai: Star Rail and Zenless Zone Zero have in common: the an-anime-team launcher SDK, driven by Playrax. A library: it adds nothing on its own, and the games that need it bring it along.",
@@ -9,9 +9,22 @@
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/playraxlauncher/Extensions",
   "repository": "https://github.com/playraxlauncher/Extensions",
-  "tags": ["Library"],
-  "platforms": ["linux"],
+  "tags": [
+    "Library"
+  ],
+  "platforms": [
+    "linux"
+  ],
   "playrax": ">=2.5",
-  "requires": ["migoto_mods"],
-  "capabilities": ["network", "filesystem", "process", "ui"]
+  "requires": [
+    "migoto_mods"
+  ],
+  "capabilities": [
+    "network",
+    "filesystem",
+    "process",
+    "ui"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png"
 }

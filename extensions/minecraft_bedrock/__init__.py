@@ -38,6 +38,9 @@ class MinecraftBedrock(GameController):
     platform = "windows"
     legacy_names = ("Minecraft: Bedrock",)
     install_size = "3 GB"
+    # Its own page has Gamescope and the environment variables already, kept
+    # where BedrockOnLinux reads them.
+    launch_options = False
     # "Install" is wrong for a first step that fetches an engine and then
     # wants a Microsoft account: nothing of Minecraft is installed by it.
     install_label = "Set up"

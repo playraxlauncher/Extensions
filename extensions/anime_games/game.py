@@ -233,7 +233,7 @@ class AnimeGame(GameController):
 
     # ── where it all lives in the window ─────────────────────────────────
     def properties_pages(self):
-        return [(self.spec.name, lambda game, parent: SetupPage(self, parent))]
+        return [(tr("gameext_tab"), lambda game, parent: SetupPage(self, parent))]
 
     def tabs(self):
         return [(tr("mods_tab"), lambda game, parent: ModsPage(self, parent))]
@@ -275,6 +275,14 @@ class SetupPage(QWidget):
             row.addWidget(widget)
         card.body.addLayout(row)
 
+        # Nothing below means anything until the helper is here to do it.
+        self.rest = QWidget()
+        outer, lay = lay, QVBoxLayout(self.rest)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(14)
+        outer.addWidget(self.rest)
+        outer.addStretch()
+
         lay.addWidget(section_label("Wine"))
         wine = Card()
         lay.addWidget(wine)
@@ -301,7 +309,6 @@ class SetupPage(QWidget):
         extra.add(label("Blocking telemetry writes the game's telemetry servers into /etc/hosts and asks "
                         "for your password once. Playrax offers it in place of Play before the game is "
                         "first started.", "muted", wrap=True, size=8.5))
-        lay.addStretch()
         if ctl.api is not None:
             for event in ("job_started", "job_finished", "game_updated"):
                 ctl.api.events.on(event, lambda *_: self.refresh(), until=self)
@@ -323,10 +330,13 @@ class SetupPage(QWidget):
         self.detail.setText(text or (str(launcher.game_dir) if installed else ctl.install_note))
         self.primary.setText(tr("gameext_play") if installed else tr("gameext_install"))
         self.primary.setEnabled(not busy)
+        self.rest.setVisible(built)
+        for widget in (self.update_btn, self.repair_btn):
+            widget.setVisible(built)
         for widget in (self.update_btn, self.repair_btn, self.wine_btn, self.telemetry_btn,
                        self.rebuild_btn, self.uninstall_btn):
             widget.setEnabled(built and not busy)
-        self.folder_btn.setEnabled(launcher.game_dir.is_dir())
+        self.folder_btn.setVisible(launcher.game_dir.is_dir())
         using = launcher.wine_label()
         self.wine_state.setText(f"Using {using}" if using else "No Wine build yet")
 

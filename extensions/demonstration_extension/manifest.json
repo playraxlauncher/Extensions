@@ -1,7 +1,7 @@
 {
   "id": "demonstration_extension",
   "name": "Demonstration Extension",
-  "version": "3.1.1",
+  "version": "3.1.2",
   "api": 3,
   "kind": "other",
   "description": "A commented example that uses every part of the extension API. Enable it to see what extensions can do, or copy it as a starting point for your own.",
@@ -22,5 +22,7 @@
     "library",
     "process"
   ],
-  "default_enabled": false
+  "default_enabled": false,
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png"
 }

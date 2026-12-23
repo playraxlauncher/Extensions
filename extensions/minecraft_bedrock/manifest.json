@@ -1,7 +1,7 @@
 {
   "id": "minecraft_bedrock",
   "name": "Minecraft: Bedrock",
-  "version": "3.6.0",
+  "version": "3.6.1",
   "api": 3,
   "kind": "game",
   "description": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – you sign in to Microsoft on their own page in a Playrax window, and the version picker, the downloaded builds and the Wine prefix are Playrax pages too. No second launcher window ever opens.",

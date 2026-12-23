@@ -6,8 +6,8 @@ extension carries its own pictures and its own words. This script is how those
 pictures get into ``extensions/<id>/assets`` – run it when a publisher
 refreshes their art.
 
-    python3 scripts/fetch_extension_art.py            # every game
-    python3 scripts/fetch_extension_art.py genshin_impact roblox_sober
+    python3 tools/fetch_art.py                        # every game
+    python3 tools/fetch_art.py genshin_impact roblox_sober
 
 Each extension gets a CREDITS.md saying where its art came from; the art stays
 the property of the game's publisher.
@@ -57,7 +57,7 @@ def save(data: bytes, dest: Path, *, max_size: tuple[int, int] | None = None, jp
 
 def credits(ext_id: str, lines: list[str]) -> None:
     (EXTENSIONS / ext_id / "assets" / "CREDITS.md").write_text(
-        f"# Artwork\n\nThe pictures in this folder come from the game's own publisher.\n\n"
+        "# Artwork\n\nThe pictures in this folder come from the game's own publisher.\n\n"
         + "\n".join(f"- {line}" for line in lines)
         + "\n\nThey are used to show the game inside Playrax and stay the property of "
           "their owners. Playrax claims no rights to them.\n")

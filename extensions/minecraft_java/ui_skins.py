@@ -22,7 +22,7 @@ from playrax.api import theme
 from playrax.api.ui import (FlowLayout, FormRow, PlayraxDialog, Segmented, Spinner, alert, ask_text, button,
                             confirm, label, make_menu, section_label)
 
-from . import accounts as A, net, skins as S, tasks, versions as V
+from . import accounts as A, skins as S, tasks, versions as V
 from .ui_common import T
 
 log = logging.getLogger("playrax.ext.minecraft_java")

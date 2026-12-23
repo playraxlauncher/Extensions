@@ -316,7 +316,7 @@ class MarqueeShell(QWidget):
     def facts(self, game) -> list[str]:
         """The line under the logo: what Playrax knows that is worth a word."""
         played = self.host.playtime(game)
-        out = [format_playtime(played / 60.0) if played else "Never played"]
+        out = [f"{format_playtime(played / 60.0)} played" if played else "Never played"]
         if self.host.is_running(game):
             out.append("Running")
         return out

@@ -1,7 +1,7 @@
 {
   "id": "migoto_mods",
   "name": "3dmigoto Mods",
-  "version": "3.5.0",
+  "version": "3.5.1",
   "api": 3,
   "kind": "library",
   "description": "The 3dmigoto mod loader and its Mods tab, for the games that use it. A library: it adds nothing on its own, and the games that need it bring it along.",
@@ -22,5 +22,7 @@
     "filesystem",
     "ui"
   ],
-  "default_enabled": true
+  "default_enabled": true,
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png"
 }

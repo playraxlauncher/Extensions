@@ -46,9 +46,27 @@ class BedrockPage(QWidget):
         # A scroll area hides the horizontal bar, so a page that insists on
         # being wide has its right-hand side quietly cut off instead.
         self.setMinimumWidth(420)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(24, 16, 24, 24)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(4, 12, 10, 12)
+        outer.setSpacing(14)
+
+        # ── before anything else is of any use ──
+        self.setup_card = Card()
+        self.setup_card.add(label(tr("gameext_not_installed_title", name=controller.spec.name),
+                                  size=12.5, bold=True))
+        self.setup_card.add(label(controller.install_note, "muted", wrap=True, size=9))
+        setup_row = QHBoxLayout()
+        self.setup_btn = button(controller.install_label, "primary", on_click=self._set_up)
+        setup_row.addWidget(self.setup_btn)
+        setup_row.addStretch()
+        self.setup_card.body.addLayout(setup_row)
+        outer.addWidget(self.setup_card)
+        self.rest = QWidget()
+        lay = QVBoxLayout(self.rest)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(14)
+        outer.addWidget(self.rest)
+        outer.addStretch()
 
         # ── why it will not start, when it will not ──
         # Above the account, because it outranks everything else on the page:
@@ -85,10 +103,8 @@ class BedrockPage(QWidget):
         row.setSpacing(6)
         self.signin_btn = button(T("bedrock_signin", "Sign in to play"), "primary",
                                  on_click=self._sign_in)
-        self.store_btn = button(T("bedrock_store_signin", "Sign in to download"),
-                                on_click=self._store_sign_in)
         self.signout_btn = button(T("bedrock_signout", "Sign out"), on_click=self._sign_out)
-        for widget in (self.signin_btn, self.store_btn, self.signout_btn):
+        for widget in (self.signin_btn, self.signout_btn):
             row.addWidget(widget)
         row.addStretch()
         self.account_card.body.addLayout(row)
@@ -129,9 +145,8 @@ class BedrockPage(QWidget):
             wrap=True, size=10))
         self.version_locked.add(label(
             T("bedrock_locked_text",
-              "Minecraft is downloaded from the Microsoft Store with your own account, which has "
-              "to own the game. Once the download is signed in, every build Microsoft offers is "
-              "listed here."), "muted", wrap=True, size=8.5))
+              "A sign-in of its own, with the same account. Every build Microsoft offers is listed "
+              "here afterwards."), "muted", wrap=True, size=8.5))
         locked_row = QHBoxLayout()
         locked_row.addWidget(button(T("bedrock_store_signin", "Sign in to download"), "primary",
                                     on_click=self._store_sign_in))
@@ -222,6 +237,9 @@ class BedrockPage(QWidget):
         self.renderer.changed.connect(lambda key: self._save_setting("renderer", key))
         self.input_backend.changed.connect(
             lambda key: self._save_setting("input_backend", key))
+        # Off until BedrockOnLinux has said how they stand: drawn before that,
+        # every one of them would claim to be switched off.
+        self.settings_card.setEnabled(False)
         lay.addWidget(self.settings_card)
 
         lay.addWidget(section_label(T("bedrock_env", "Extra environment variables")))
@@ -259,7 +277,6 @@ class BedrockPage(QWidget):
                              on_click=lambda: self.ctl.api.ui.open_path(runtime.BASE)))
         self.engine_card.body.addLayout(row)
         lay.addWidget(self.engine_card)
-        lay.addStretch()
 
         self.refresh()
 
@@ -272,9 +289,20 @@ class BedrockPage(QWidget):
         The probe still gets the last word, in the background, because it is
         the authority on where BedrockOnLinux keeps things.
         """
+        there = runtime.installed()
+        self.setup_card.setVisible(not there)
+        self.setup_btn.setEnabled(not self.ctl.busy())
+        self.rest.setVisible(there)
+        if not there:
+            return
         self._got_state(runtime.status())
         self._load_settings()
         self._ask(runtime.confirm, self._confirmed)
+
+    def _set_up(self) -> None:
+        if self.ctl.install():
+            self.close_dialog()
+        self.refresh()
 
     def _ask(self, work, done, failed=None) -> None:
         """Ask BedrockOnLinux something, and forget the answer if the page has gone."""
@@ -301,7 +329,6 @@ class BedrockPage(QWidget):
                     else T("bedrock_store_not_ready", "the Store download is not signed in yet"))
         self.account_line.setText(" · ".join(bits))
         self.signin_btn.setVisible(not signed_in)
-        self.store_btn.setVisible(not store)
         self.signout_btn.setVisible(signed_in)
         self.version_card.setVisible(store)
         self.version_locked.setVisible(not store)
@@ -386,6 +413,7 @@ class BedrockPage(QWidget):
                     self.env_table.add_row(key, value)
             finally:
                 self._quiet = False
+            self.settings_card.setEnabled(True)
 
         self._ask(runtime.game_settings, done)
 
