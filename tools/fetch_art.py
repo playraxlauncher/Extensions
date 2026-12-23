@@ -42,9 +42,25 @@ def fetch(url: str, timeout: float = 60, referer: str = "") -> bytes:
     return r.content
 
 
-def save(data: bytes, dest: Path, *, max_size: tuple[int, int] | None = None, jpeg: bool = False) -> None:
+def shape(img: Image.Image, name: str, across: float | None) -> Image.Image:
+    """A tall cover cut out of a wide picture, ``across`` of the way along it, or a logo set on a square."""
+    if across is not None:
+        width = img.height * 2 // 3
+        left = int((img.width - width) * across)
+        return img.crop((left, 0, left + width, img.height))
+    if name == "icon.png" and img.width != img.height:
+        side = max(img.size)
+        square = Image.new("RGBA", (side, side))
+        square.paste(img.convert("RGBA"), ((side - img.width) // 2, (side - img.height) // 2))
+        return square
+    return img
+
+
+def save(data: bytes, dest: Path, *, max_size: tuple[int, int] | None = None, jpeg: bool = False,
+         across: float | None = None) -> None:
     img = Image.open(io.BytesIO(data))
     img.load()
+    img = shape(img, dest.name, across)
     if max_size:
         img.thumbnail(max_size, Image.LANCZOS)
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -92,7 +108,46 @@ def hoyo(ids: list[str]) -> None:
 
 
 # ── anything with a plain list of URLs ───────────────────────────────────────
+OSU = "https://raw.githubusercontent.com/ppy/"
+MINDUSTRY = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1127400/"
+HYTALE = "https://cdn.hytale.com/"
+MINECLONIA = "https://cdn.content.luanti.org/uploads/864a6133e4.png"
+
+#: ``name: address``, or ``name: (address, 0.5)`` for a cover cut out of the middle of a wide picture.
 SIMPLE: dict[str, dict] = {
+    "osu": {
+        "source": "osu!'s own repositories",
+        "images": {"hero.jpg": OSU + "osu-resources/master/osu.Game.Resources/Textures/Menu/menu-background-1.jpg",
+                   "cover.jpg": (OSU + "osu-resources/master/osu.Game.Resources/Textures/Menu/menu-background-1.jpg",
+                                 0.5),
+                   "icon.png": OSU + "osu/master/assets/lazer.png",
+                   "logo.png": OSU + "osu-resources/master/osu.Game.Resources/Textures/Menu/logo.png"},
+        "credits": ["The logo and the menu's background from osu! itself (github.com/ppy/osu-resources, CC BY-NC 4.0); "
+                    "they belong to ppy Pty Ltd."],
+    },
+    "mindustry": {
+        "source": "Steam (the developer's own store page) and the game",
+        "images": {"hero.jpg": MINDUSTRY + "library_hero.jpg", "cover.jpg": MINDUSTRY + "library_600x900.jpg",
+                   "logo.png": MINDUSTRY + "logo.png",
+                   "icon.png": "https://raw.githubusercontent.com/Anuken/Mindustry/master/core/assets/icons/icon.png"},
+        "credits": ["Art from the game's own Steam page and repository; it belongs to Anuken."],
+    },
+    "hytale": {
+        "source": "hytale.com",
+        "images": {"hero.jpg": HYTALE + "5e7a961e5e334000189a2a7a_1__1_.jpg",
+                   "cover.jpg": (HYTALE + "5e7a961e5e334000189a2a7b_2.jpg", 0.72),
+                   "logo.png": "https://hytale.com/images/logo.webp", "icon.png": "https://hytale.com/images/logo.webp"},
+        "credits": ["Wallpapers and logo from Hytale's own site (hytale.com/media); they belong to Hypixel Studios."],
+    },
+    "luanti": {
+        "source": "ContentDB and Flathub",
+        "images": {"hero.jpg": MINECLONIA, "cover.jpg": (MINECLONIA, 0.62),
+                   "icon.png": "https://dl.flathub.org/media/org/luanti/luanti/8f1bccd1f9458ad6cf82531e417a3ede/"
+                               "icons/128x128/org.luanti.luanti.png"},
+        "credits": ["The icon is Luanti's own (CC BY-SA 3.0).",
+                    "The picture is a screenshot of Mineclonia, a game for Luanti, from its page on ContentDB "
+                    "(content.luanti.org/packages/ryvnf/mineclonia); it belongs to its authors."],
+    },
     "boom_beach": {
         "source": "supercell.com",
         "images": {"hero.jpg": "https://supercell.com/images/1a060c8c58ec85dac9c3cd758f939958/"
@@ -150,7 +205,9 @@ def simple(ids: list[str]) -> None:
             size = {"hero.jpg": (1920, 1080), "cover.jpg": (600, 900), "logo.png": (1200, 600),
                     "icon.png": (256, 256)}.get(name)
             try:
-                save(fetch(url, referer=cfg.get("referer", "")), assets / name, max_size=size, jpeg=jpeg)
+                url, across = url if isinstance(url, tuple) else (url, None)
+                save(fetch(url, referer=cfg.get("referer", "")), assets / name, max_size=size, jpeg=jpeg,
+                     across=across)
             except Exception as exc:                        # noqa: BLE001 – reported and skipped
                 print(f"    ! {name}: {exc}")
         credits(ext_id, cfg["credits"])

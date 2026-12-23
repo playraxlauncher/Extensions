@@ -1,0 +1,32 @@
+{
+  "id": "luanti",
+  "name": "Luanti",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "game",
+  "description": "The open source voxel engine that used to be called Minetest, from Flathub. Browse and install the games, mods and texture packs on ContentDB from its page, with what they need.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Sandbox",
+    "Survival",
+    "Free",
+    "Mods"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/hero.jpg",
+  "cover": "assets/cover.jpg",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.6",
+  "capabilities": [
+    "network",
+    "filesystem",
+    "process"
+  ],
+  "install_size": "30 MB",
+  "default_enabled": false
+}

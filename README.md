@@ -25,9 +25,13 @@ Playrax treats yours exactly the same as this one.
 | 🎮 | **Honkai Impact 3rd** | Same helper, with HIMI mods. |
 | 🎮 | **Honkai: Star Rail** | Same helper, with SRMI mods. |
 | 🎮 | **Zenless Zone Zero** | Same helper, with ZZMI mods. |
+| 🎮 | **Hytale** | Hypixel Studios' own Linux launcher, fetched from hytale.com and checked. Needs an account that owns the game. |
+| 🎮 | **Luanti** | The voxel engine once called Minetest, from Flathub, with every game, mod and texture pack on ContentDB. |
 | 🎮 | **Minecraft: Java Edition** | Instances in your own sections, Fabric/Quilt/Forge/NeoForge/Ornithe/Babric/LiteLoader/Rift/ModLoader, Better than Adventure!, Modrinth mods and modpacks with updates, Java picking, Microsoft or offline accounts with skins. |
 | 🎮 | **Minecraft: Bedrock** | BedrockOnLinux's engine, driven entirely from Playrax — no second launcher window. |
+| 🎮 | **Mindustry** | The free desktop version with its Java, kept up to date, and its thousand mods to browse. |
 | 🎮 | **Neverness to Everness** | Installed into a Proton prefix. |
+| 🎮 | **osu!** | The current version (lazer), from its own releases and kept up to date. |
 | 🎮 | **Roblox** | Through Sober, the Vinegar team's Flatpak. |
 | 🎮 | **Vintage Story** | Instances and mods. |
 | 🎮 | **Yandere Simulator** | The developer's own build, kept up to date, under Proton. |

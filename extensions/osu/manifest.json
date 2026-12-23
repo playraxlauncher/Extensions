@@ -1,0 +1,32 @@
+{
+  "id": "osu",
+  "name": "osu!",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "game",
+  "description": "The free rhythm game, in its current version (lazer). Installed from its own releases, unpacked so that it needs no FUSE, and kept up to date from Playrax.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Rhythm",
+    "Music",
+    "Free"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/hero.jpg",
+  "cover": "assets/cover.jpg",
+  "logo": "assets/logo.png",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.6",
+  "capabilities": [
+    "network",
+    "filesystem",
+    "process"
+  ],
+  "install_size": "320 MB",
+  "default_enabled": false
+}

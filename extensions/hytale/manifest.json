@@ -1,0 +1,32 @@
+{
+  "id": "hytale",
+  "name": "Hytale",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "game",
+  "description": "Hypixel Studios' sandbox adventure, through its own Linux launcher. The launcher is fetched from hytale.com and checked, and downloads the game once you have signed in. Needs an account that owns the game.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Sandbox",
+    "Adventure",
+    "Role-playing"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/hero.jpg",
+  "cover": "assets/cover.jpg",
+  "logo": "assets/logo.png",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.6",
+  "capabilities": [
+    "network",
+    "filesystem",
+    "process"
+  ],
+  "install_size": "4 GB",
+  "default_enabled": false
+}

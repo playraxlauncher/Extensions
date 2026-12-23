@@ -229,6 +229,55 @@
       "size": 100483
     },
     {
+      "id": "hytale",
+      "name": "Hytale",
+      "version": "1.0.0",
+      "kind": "game",
+      "summary": "Hypixel Studios' sandbox adventure, through its own Linux launcher.",
+      "description": "Hypixel Studios' sandbox adventure, through its own Linux launcher. The launcher is fetched from hytale.com and checked, and downloads the game once you have signed in. Needs an account that owns the game.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Sandbox",
+        "Adventure",
+        "Role-playing"
+      ],
+      "icon": "extensions/hytale/assets/icon.png",
+      "banner": "extensions/hytale/assets/hero.jpg",
+      "playrax": ">=2.6",
+      "install_size": "4 GB",
+      "download": "dist/hytale-1.0.0.zip",
+      "sha256": "43b9c7c3f9b1744229cf9f3983bb34d0be58ba1d17adf162b41f2db2e0d47438",
+      "size": 797537
+    },
+    {
+      "id": "luanti",
+      "name": "Luanti",
+      "version": "1.0.0",
+      "kind": "game",
+      "summary": "The open source voxel engine that used to be called Minetest, from Flathub. Browse and install the games, mods and texture packs on ContentDB from its page, with what they need.",
+      "description": "The open source voxel engine that used to be called Minetest, from Flathub. Browse and install the games, mods and texture packs on ContentDB from its page, with what they need.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Sandbox",
+        "Survival",
+        "Free",
+        "Mods"
+      ],
+      "icon": "extensions/luanti/assets/icon.png",
+      "banner": "extensions/luanti/assets/hero.jpg",
+      "playrax": ">=2.6",
+      "install_size": "30 MB",
+      "download": "dist/luanti-1.0.0.zip",
+      "sha256": "7928313726b7bec75c9093ed8ccb9103f831d07a83552ae2f7ccd802861c7791",
+      "size": 576727
+    },
+    {
       "id": "migoto_mods",
       "name": "3dmigoto Mods",
       "version": "3.5.1",
@@ -249,6 +298,31 @@
       "download": "dist/migoto_mods-3.5.1.zip",
       "sha256": "09bbf8c9a26850074f3cc470c6d3c3c69a37669c0b1b999986c17a60edf7f4fa",
       "size": 121589
+    },
+    {
+      "id": "mindustry",
+      "name": "Mindustry",
+      "version": "1.0.0",
+      "kind": "game",
+      "summary": "The free factory and tower defence game, from its own releases, with the Java it runs on if you have none. Its thousand mods can be browsed and installed from its page.",
+      "description": "The free factory and tower defence game, from its own releases, with the Java it runs on if you have none. Its thousand mods can be browsed and installed from its page.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Strategy",
+        "Factory",
+        "Free",
+        "Mods"
+      ],
+      "icon": "extensions/mindustry/assets/icon.png",
+      "banner": "extensions/mindustry/assets/hero.jpg",
+      "playrax": ">=2.6",
+      "install_size": "90 MB",
+      "download": "dist/mindustry-1.0.0.zip",
+      "sha256": "f90ac3c2873734e9072613aec669e8bd707d0a00451ec16bf6b6cbc3beb4990b",
+      "size": 477414
     },
     {
       "id": "minecraft_bedrock",
@@ -321,6 +395,30 @@
       "download": "dist/neverness_to_everness-5.0.0.zip",
       "sha256": "21437fdd6e77cbc57134b8e604ecd38b7499a06b475f3cd2478493725e4da865",
       "size": 5297133
+    },
+    {
+      "id": "osu",
+      "name": "osu!",
+      "version": "1.0.0",
+      "kind": "game",
+      "summary": "The free rhythm game, in its current version (lazer). Installed from its own releases, unpacked so that it needs no FUSE, and kept up to date from Playrax.",
+      "description": "The free rhythm game, in its current version (lazer). Installed from its own releases, unpacked so that it needs no FUSE, and kept up to date from Playrax.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Rhythm",
+        "Music",
+        "Free"
+      ],
+      "icon": "extensions/osu/assets/icon.png",
+      "banner": "extensions/osu/assets/hero.jpg",
+      "playrax": ">=2.6",
+      "install_size": "320 MB",
+      "download": "dist/osu-1.0.0.zip",
+      "sha256": "dd24405c2ec1ef91f92e16cd5190b2f631d59f0cba10f2358560bfc4ba1a0b7c",
+      "size": 333896
     },
     {
       "id": "roblox_sober",
