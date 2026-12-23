@@ -170,6 +170,26 @@ def _instance():
     return ext_manager.current().extensions["howlongtobeat"].instance
 
 
+@pytest.fixture
+def run_now(hltb, monkeypatch):
+    """The extension, doing its background work on the spot and forgetting it afterwards."""
+    extension = _instance()
+
+    def now(fn, *args, on_done=None, on_error=None, **_kw):
+        try:
+            result = fn(*args)
+        except Exception as exc:
+            return on_error(exc)
+        on_done(result)
+
+    monkeypatch.setattr(extension, "run_async", now)
+    monkeypatch.setattr(extension.api.ui, "status", lambda text="": None)
+    monkeypatch.setattr(extension, "_times", {})
+    extension._not_before = 0.0
+    yield extension
+    extension._not_before = 0.0
+
+
 # ── the sweep must not touch the library ─────────────────────────────────────
 #
 # api.games.changed() rebuilds the library, which re-emits library_loaded,
@@ -242,29 +262,87 @@ def test_a_second_sweep_is_refused_while_one_is_running(hltb, monkeypatch):
         extension._sweeping = False
 
 
-def test_one_bad_game_does_not_end_the_sweep(hltb, monkeypatch):
-    """Fifty lookups, and one site hiccup should not stop the other forty-nine."""
-    extension = _instance()
-    game = _game("Explodes")
+def test_no_connection_is_not_the_same_as_no_such_game(hltb, monkeypatch, run_now):
+    """One start-up offline marked a whole library as not found, for a month."""
+    extension = run_now
+    game = _game("Offline Game")
 
-    def boom(_title, limit=8):
-        raise RuntimeError("the site fell over")
+    def offline(_title, limit=8):
+        raise hltb.hltb.Unreachable("no network")
 
-    monkeypatch.setattr(extension.client, "search", boom)
+    monkeypatch.setattr(extension.client, "search", offline)
+    extension._sweep([game])
+    assert extension.record(game) == {} and not extension._sweeping
+    assert extension._needs_lookup(game)
+    asked = []
+    monkeypatch.setattr(extension.client, "search", lambda title: asked.append(title) or [])
+    extension._sweep([game])
+    assert asked == [], "it should leave the site alone for a while first"
+    extension._not_before = 0
+    extension._sweep([game])
+    assert asked == ["Offline Game"] and not extension._needs_lookup(game)
+
+
+def test_looking_everything_up_again_keeps_what_somebody_corrected(hltb, monkeypatch, run_now):
+    extension = run_now
+    mine, other = _game("Mine"), _game("Other")
+    monkeypatch.setattr(extension.api, "library", type("L", (), {"all": staticmethod(lambda: [mine, other])}))
+    extension._times[extension.key(mine)] = {"times": _times(hltb, 5, "Mine", 60).to_dict(), "manual": True}
+    extension._times[extension.key(other)] = {"times": _times(hltb, 6, "Other", 60).to_dict()}
+    monkeypatch.setattr(extension.client, "search", lambda title: [])
+    extension._refresh_all()
+    assert extension.times_for(mine).game_id == 5
+    assert extension.times_for(other).game_id == 6, "nothing found is no reason to forget"
+
+
+def test_only_the_game_you_open_when_that_is_what_you_chose(hltb, monkeypatch, run_now):
+    extension = run_now
+    game = _game("Opened Game")
+    monkeypatch.setattr(extension.client, "search", lambda title: [_times(hltb, 9, title, 3600)])
+    extension.config.set("look_up_new", False)
     try:
-        assert extension._look_up(game) is False
+        extension._library_loaded([game])
+        assert extension.times_for(game) is None
+        extension._game_opened(game)
+        assert extension.times_for(game).game_id == 9
     finally:
-        extension._times.pop(extension.key(game), None)
+        extension.config.set("look_up_new", True)
 
 
-def test_the_status_line_says_what_it_is_doing(hltb, monkeypatch):
+def test_an_id_is_read_from_the_games_own_page(hltb, monkeypatch):
+    """The search does not know ids, so correcting a wrong match never worked."""
+    page = ('<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"game":'
+            '{"data":{"game":[{"game_id":18962,"game_name":"The Forest","comp_main":56600}]}}}}}</script>')
+    asked = []
+    monkeypatch.setattr(hltb.hltb, "_ask", lambda request, missing=None: asked.append(request.full_url) or page)
+    found = hltb.hltb.Client().by_id(18962)
+    assert found.name == "The Forest" and found.main == 56600
+    assert asked == ["https://howlongtobeat.com/game/18962"]
+    monkeypatch.setattr(hltb.hltb, "_ask", lambda request, missing=None: missing)
+    assert hltb.hltb.Client().by_id(1) is None
+
+
+def test_a_sequel_is_not_its_predecessor(hltb):
+    match = hltb.hltb.best_match
+    assert match("Resident Evil 5", [_times(hltb, 4, "Resident Evil 4")]) is None
+    assert match("Dead Space II", [_times(hltb, 1, "Dead Space 3"), _times(hltb, 2, "Dead Space 2")]).game_id == 2
+
+
+def test_a_dressed_up_title_is_tried_plainly(hltb, monkeypatch):
+    asked = []
+    monkeypatch.setattr(hltb.hltb.Client, "_search", lambda self, title, limit: asked.append(title) or [])
+    hltb.hltb.Client().search("Middle-earth™: Shadow of War™ - Definitive Edition")
+    assert asked == ["Middle-earth: Shadow of War - Definitive Edition", "Middle-earth: Shadow of War"]
+
+
+def test_the_status_line_says_what_it_is_doing(hltb, monkeypatch, run_now):
     """The same quiet line at the foot of the library that artwork uses."""
-    extension = _instance()
+    extension = run_now
     said = []
     monkeypatch.setattr(extension.api.ui, "status", said.append)
-    extension._bridge.said.connect(extension.api.ui.status)
-    extension._say("Getting play times — 3 of 10", "Some Game")
-    assert said and "3 of 10" in said[-1] and "Some Game" in said[-1]
+    monkeypatch.setattr(extension.client, "search", lambda title: [])
+    extension._sweep([_game("Some Game")])
+    assert "1 of 1" in said[0] and "Some Game" in said[0] and said[-1] == ""
 
 
 # ── the strip has to be readable on anybody's key art ────────────────────────

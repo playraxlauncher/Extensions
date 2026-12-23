@@ -42,10 +42,6 @@ class BoomBeach(GameController):
         except Exception:                               # noqa: BLE001 – a name, not a launch
             return ""
 
-    def status_text(self) -> str:
-        from playrax.api import tr
-        return "" if self.installed() else tr("gameext_not_installed")
-
     def install_steps(self, ask: Ask) -> list[Step]:
         setup = G.find_setup()
         if setup is None and not G.is_installed():

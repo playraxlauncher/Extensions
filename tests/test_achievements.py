@@ -784,7 +784,7 @@ def test_an_ordinary_locked_one_is_not_concealed(ach, qapp):
 
 def test_a_click_anywhere_on_a_hidden_row_shows_it(ach, qapp):
     """The whole row is the target, not a small link in it."""
-    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtCore import Qt
     from PySide6.QtGui import QMouseEvent
     row = _row(ach, qapp, key="ACH_SECRET", name="Killed the final boss",
                description="Finish the game.", hidden=True)
@@ -1181,3 +1181,46 @@ def test_steamhunters_is_keyed_by_the_internal_name(ach, monkeypatch):
     win = found.get("ACH_WIN")
     assert win.name == "Winner" and win.percent == pytest.approx(12.5)
     assert win.icon == "https://x/win.jpg" and win.hidden
+
+
+# ── a long list ──────────────────────────────────────────────────────────────
+def test_five_hundred_achievements_do_not_stop_the_window(ach, qapp):
+    """They were all laid out before the window got a turn, for the best part of half a second."""
+    schema = ach.schema.Schema(appid="1", entries={
+        f"A{i}": ach.schema.Definition(key=f"A{i}", name=f"Name {i:03}", hidden=i == 7) for i in range(250)})
+    answer = [schema, {"A1": ach.sources.Unlocked(key="A1", earned=True)}, "Steam"]
+
+    from PySide6.QtCore import QObject, Signal
+
+    class Ext(QObject):
+        icons_ready, schema_ready, state_changed = Signal(), Signal(str), Signal(str)
+        state_for = staticmethod(lambda game: tuple(answer))
+        sort_order = staticmethod(lambda: "name")
+        icon_for = staticmethod(lambda *a: None)
+        cheats = False
+
+        def can_cheat(self, game):
+            return self.cheats
+    ext = Ext()
+    page = ach.page.AchievementsPage(ext, object())
+
+    def finish():
+        for _ in range(50):
+            qapp.processEvents()
+            if page._laying is None:
+                break
+    assert len(page._rows) == page.AT_ONCE
+    page.reload()                                       # and again before it had finished
+    finish()
+    holder = page.list.parentWidget()
+    assert [r.key for r in page._rows] == [f"A{i}" for i in range(250)]
+    assert len(holder.findChildren(ach.page.AchievementRow)) == 250, "a row was left behind"
+    first = page._rows[0]
+    page._rows[7].reveal()
+    page.reload()
+    assert page._laying is None and page._rows[0] is first, "nothing changed, so nothing is made again"
+    ext.cheats = True
+    page.reload()
+    finish()
+    assert all(r.switch is not None for r in page._rows) and len(page._rows) == 250
+    assert page._rows[7].asked, "what somebody asked to see stays shown"

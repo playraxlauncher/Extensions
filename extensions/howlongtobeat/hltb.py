@@ -9,25 +9,24 @@ token and then posts searches with it.
 The token expires, and the site answers 403 when it has — so one retry with a
 fresh token is part of the normal path rather than an error.
 
-Both halves are things the website changes when it likes. The failure that
-matters is therefore "it stopped working", not "it was wrong", so everything
-here fails to ``None`` and says so in the log rather than guessing. Times are
-cached hard: a game's length does not change, and a library of eighty games
-should be eighty requests once, not on every start-up.
+Both halves are things the website changes when it likes, so "it could not be
+asked" (:class:`Unreachable`) is kept apart from "it has no such game" (an
+empty list). Only the second is worth remembering: taking the first for the
+second is how one start-up without a connection emptied a whole library of its
+times for a month. Times are cached hard: a game's length does not change, and
+a library of eighty games should be eighty requests once.
 """
 
 from __future__ import annotations
 
+import http.client
 import json
-import logging
 import re
 import time
+import unicodedata
 import urllib.error
-import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-
-log = logging.getLogger(__name__)
 
 BASE = "https://howlongtobeat.com"
 #: The site serves a different page to something that does not look like a
@@ -41,6 +40,15 @@ TIMEOUT = 20.0
 
 #: How long a search token is reused before asking for another one.
 TOKEN_TTL = 15 * 60
+
+_MARKS = re.compile("[™®©]")
+_DRESSING = re.compile(r"\b(definitive|complete|deluxe|enhanced|ultimate|gold|goty|remastered|"
+                       r"game of the year|special|standard|digital|edition)\b", re.IGNORECASE)
+_PAGE_DATA = re.compile(r'id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.DOTALL)
+
+
+class Unreachable(Exception):
+    """HowLongToBeat could not be asked, which says nothing about the game."""
 
 
 @dataclass
@@ -101,28 +109,44 @@ class Client:
         if not refresh and self._token and time.time() - self._got_at < TOKEN_TTL:
             return self._token
         url = f"{BASE}/api/search/site/init?t={int(time.time() * 1000)}"
-        data = self._get(url)
-        token = str((data or {}).get("token") or "")
-        if token:
-            self._token, self._got_at = token, time.time()
+        try:
+            token = str(json.loads(_ask(urllib.request.Request(url, headers=HEADERS)))["token"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise Unreachable("HowLongToBeat did not hand out a search token") from exc
+        self._token, self._got_at = token, time.time()
         return token
 
     # ── searching ──
     def search(self, title: str, *, limit: int = 8) -> list[Times]:
-        """Games matching ``title``, best match first. Empty on any failure."""
-        found = self._search(title, limit=limit, refresh=False)
-        if found is None:
-            # 403 means the token aged out, which is ordinary rather than wrong.
-            found = self._search(title, limit=limit, refresh=True)
-        return found or []
+        """Games matching ``title``, best match first; empty when there are none.
 
-    def _search(self, title: str, *, limit: int, refresh: bool) -> list[Times] | None:
-        token = self.token(refresh=refresh)
-        if not token:
-            return None
+        Every word has to be in the name for the site to find it, so a title
+        dressed up by a store – "Definitive Edition", a trademark sign – is
+        tried plainly when it finds nothing as it stands.
+        """
+        spoken = _MARKS.sub("", title).strip()
+        found = self._search(spoken, limit)
+        plain = " ".join(_DRESSING.sub(" ", spoken).split()).strip(" -–—:")
+        if not found and plain and plain.lower() != spoken.lower():
+            found = self._search(plain, limit)
+        return found
+
+    def _search(self, title: str, limit: int) -> list[Times]:
+        try:
+            body = self._post(title, limit, self.token())
+        except PermissionError:
+            # The token aged out, which is ordinary rather than wrong.
+            try:
+                body = self._post(title, limit, self.token(refresh=True))
+            except PermissionError as exc:
+                raise Unreachable("HowLongToBeat refused the search") from exc
+        return [_from_result(item) for item in body if isinstance(item, dict)]
+
+    @staticmethod
+    def _post(title: str, limit: int, token: str) -> list:
         payload = {
             "searchType": "games",
-            "searchTerms": [t for t in re.split(r"\s+", title.strip()) if t],
+            "searchTerms": title.split(),
             "searchPage": 1,
             "size": max(1, limit),
             "useCache": True,
@@ -145,41 +169,42 @@ class Client:
             data=json.dumps(payload).encode("utf-8"),
             headers={**HEADERS, "Content-Type": "application/json", "x-auth-token": token})
         try:
-            with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-                body = json.loads(response.read().decode("utf-8", "replace"))
-        except urllib.error.HTTPError as exc:
-            if exc.code == 403:
-                return None                 # the caller retries with a new token
-            log.info("HowLongToBeat said %s for %r", exc.code, title)
-            return []
-        except (urllib.error.URLError, OSError, ValueError) as exc:
-            log.info("HowLongToBeat could not be reached: %s", exc)
-            return []
-        return [_from_result(item) for item in (body.get("data") or [])
-                if isinstance(item, dict)]
+            return json.loads(_ask(request)).get("data") or []
+        except (AttributeError, ValueError) as exc:
+            raise Unreachable("HowLongToBeat's answer could not be read") from exc
 
-    def by_id(self, game_id: int) -> Times | None:
-        """One game by its HowLongToBeat id, for an id the user typed in.
-
-        There is no lookup-by-id endpoint, so this searches for the id and
-        keeps the result that actually has it — which works because the site
-        indexes the number.
-        """
-        for found in self.search(str(game_id), limit=20):
-            if found.game_id == int(game_id):
-                return found
-        return None
-
-    # ── plumbing ──
     @staticmethod
-    def _get(url: str) -> dict | None:
-        request = urllib.request.Request(url, headers=HEADERS)
-        try:
-            with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-                return json.loads(response.read().decode("utf-8", "replace"))
-        except (urllib.error.URLError, OSError, ValueError) as exc:
-            log.info("HowLongToBeat could not be reached: %s", exc)
+    def by_id(game_id: int) -> Times | None:
+        """One game by its HowLongToBeat id, for an id somebody typed in.
+
+        The search does not know ids, so this reads the game's own page, which
+        carries what it shows as data.
+        """
+        page = _ask(urllib.request.Request(f"{BASE}/game/{int(game_id)}", headers=HEADERS),
+                    missing="")
+        found = _PAGE_DATA.search(page)
+        if found is None:
             return None
+        try:
+            games = json.loads(found.group(1))["props"]["pageProps"]["game"]["data"]["game"]
+            return _from_result(games[0])
+        except (KeyError, IndexError, TypeError, ValueError):
+            return None
+
+
+def _ask(request: urllib.request.Request, *, missing: str | None = None) -> str:
+    """What the site answers. 403 is a :class:`PermissionError`; ``missing`` is what a 404 means."""
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            return response.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:
+        if exc.code == 403:
+            raise PermissionError from exc
+        if exc.code == 404 and missing is not None:
+            return missing
+        raise Unreachable(f"HowLongToBeat answered {exc.code}") from exc
+    except (OSError, http.client.HTTPException) as exc:
+        raise Unreachable(f"HowLongToBeat could not be reached ({exc})") from exc
 
 
 def _from_result(item: dict) -> Times:
@@ -206,9 +231,9 @@ _PUNCT = re.compile(r"[^a-z0-9 ]+")
 
 def normalise(title: str) -> str:
     """A title reduced to what two spellings of it have in common."""
-    text = _PUNCT.sub(" ", title.lower())
-    text = text.replace("™", " ").replace("®", " ")
-    text = _NOISE.sub(" ", text)
+    text = unicodedata.normalize("NFKD", _MARKS.sub("", title)).lower()
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    text = _NOISE.sub(" ", _PUNCT.sub(" ", text))
     return " ".join(text.split())
 
 
@@ -228,14 +253,27 @@ def best_match(title: str, results: list[Times]) -> Times | None:
     exact = [r for r in results if normalise(r.name) == wanted]
     if exact:
         return exact[0]
-    # Otherwise the one whose words most overlap, and only if most of them do.
+    # Otherwise the one whose words most overlap, and only if most of them do –
+    # and never one with another number in it. "Resident Evil 5" has two words
+    # of three in common with "Resident Evil 4" and is not it.
     words = set(wanted.split())
     best, score = None, 0.0
     for result in results:
         other = set(normalise(result.name).split())
-        if not other:
+        if not other or _numbers(words) != _numbers(other):
             continue
         overlap = len(words & other) / max(len(words), len(other))
         if overlap > score:
             best, score = result, overlap
     return best if score >= 0.6 else None
+
+
+_ROMAN = {"ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8",
+          "ix": "9", "x": "10", "xi": "11", "xii": "12", "xiii": "13", "xiv": "14", "xv": "15",
+          "xvi": "16"}
+
+
+def _numbers(words: set[str]) -> set[str]:
+    """Which one of a series a title says it is: ``{"4"}``. A year is not that."""
+    found = {_ROMAN.get(word, word) for word in words}
+    return {word for word in found if word.isdigit() and len(word) < 4}

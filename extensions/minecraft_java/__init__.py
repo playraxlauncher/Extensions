@@ -75,8 +75,6 @@ class Controller(QObject):
         skins.migrate()
 
     def start(self) -> None:
-        self._gc_guard = tasks.GcGuard()
-        self._gc_guard.start()
         self._update_timer.start()
         QTimer.singleShot(15_000, self.check_updates)
 
@@ -84,9 +82,6 @@ class Controller(QObject):
         self._update_timer.stop()
         from . import skins
         skins.stop_server()
-        guard = getattr(self, "_gc_guard", None)
-        if guard is not None:
-            guard.stop()
 
     # ── settings ──
     def set_setting(self, key: str, value) -> None:
@@ -348,7 +343,8 @@ class Controller(QObject):
         if game.entry.get("key") == MAIN_KEY:
             self.select(inst)
         from . import launch as L
-        self.api.set_preparing(game, T("mc_preparing", "Preparing {name}…", name=inst.name))
+        self.api.process.preparing(game, T("mc_preparing", "Preparing {name}…", name=inst.name),
+                                   cancel=lambda: tasks.cancel(token))
         game_id, inst_id, inst_name = game.id, inst.id, inst.name
 
         def report(snapshot) -> None:
@@ -378,8 +374,8 @@ class Controller(QObject):
 
         gsettings = dict(self.settings)
         gsettings["_screen"] = _screen_size()
-        tasks.run(self, L.prepare_job, inst, gsettings, progress=True, heavy=True,
-                  on_progress=report, on_done=done, on_error=failed)
+        token = tasks.run(self, L.prepare_job, inst, gsettings, progress=True, heavy=True,
+                          on_progress=report, on_done=done, on_error=failed)
 
     def on_game_stopped(self, game, code: int, seconds: int) -> None:
         entry = self._sessions.pop(getattr(game, "id", ""), None)

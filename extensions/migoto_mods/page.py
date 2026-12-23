@@ -12,15 +12,14 @@ The game's extension supplies a controller with ``mod_loader()``,
 from __future__ import annotations
 
 import logging
-import subprocess
 from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QDragEnterEvent, QDropEvent
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QVBoxLayout, QWidget
 
-from playrax.api import tr
-from playrax.api.run import format_size
+from playrax.api import run_async, tr
+from playrax.api.run import dir_size, format_size
 from playrax.api.ui import (Card, ElidedLabel, EmptyState, SearchField, Toggle, ToggleRow,
                                 alert, button, confirm, label, section_label)
 
@@ -37,7 +36,7 @@ AUTHOR_OPTIONS = (
     ("debug_logging", "mods_debug_logging", "mods_debug_logging_hint", False),
     ("calls_logging", "mods_calls_logging", "mods_calls_logging_hint", False),
 )
-MOD_SUFFIXES = (".zip",)
+MOD_SUFFIXES = (".zip", ".7z", ".rar", ".tar", ".gz", ".xz", ".zst")
 
 
 class ModsPage(QWidget):
@@ -48,6 +47,9 @@ class ModsPage(QWidget):
         self.ctl = ctl
         self.importer = ctl.mod_loader().key
         self._filter = ""
+        self._sizes: dict[tuple[str, int], int] = {}
+        self._drawn: list | None = None
+        self._busy_with = ""            # a mod being added or deleted, in words
         self.setAcceptDrops(True)
 
         lay = QVBoxLayout(self)
@@ -188,15 +190,9 @@ class ModsPage(QWidget):
             row.setChecked(getattr(options, key) != invert)
             row.blockSignals(False)
 
-        body = self.list_card.body
-        while body.count():
-            item = body.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
         found = loader.mods() if ready else []
         shown = [m for m in found if self._filter in m["name"].lower()]
-        for mod in shown:
-            body.addWidget(self._row(mod))
+        self._draw(shown)
         self.list_card.setVisible(bool(shown))
         self.empty.setVisible(ready and not found)
         self.no_matches.setText(tr("mods_no_matches", text=self.search.text()) if found and not shown
@@ -206,7 +202,40 @@ class ModsPage(QWidget):
         self.list_title.setText(tr("mods_installed_count", total=len(found), on=on).upper()
                                 if found else tr("mods_installed").upper())
         for btn, enable in ((self.enable_all_btn, True), (self.disable_all_btn, False)):
-            btn.setEnabled(any(m["enabled"] != enable for m in found))
+            btn.setEnabled(any(m["enabled"] != enable for m in found) and not self._busy_with)
+        self.add_btn.setText(self._busy_with or tr("mods_add"))
+        self.add_btn.setEnabled(not self._busy_with)
+        self.remove_btn.setEnabled(not busy and not self._busy_with)
+
+    def _draw(self, mods: list[dict]) -> None:
+        """The list, rebuilt only when it is not the one already there."""
+        wanted = [(str(m["path"]), m["enabled"]) for m in mods]
+        if wanted == self._drawn:
+            return
+        self._drawn = wanted
+        body = self.list_card.body
+        while body.count():
+            item = body.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        for mod in mods:
+            body.addWidget(self._row(mod))
+
+    def _show_size(self, mod: dict, where) -> None:
+        """How big a mod is. Counting thousands of textures takes a moment, so it
+        is done to one side and remembered for as long as the folder is unchanged."""
+        try:
+            key = (str(mod["path"]), mod["path"].stat().st_mtime_ns)
+        except OSError:
+            return
+        if key in self._sizes:
+            where.setText(format_size(self._sizes[key]))
+            return
+
+        def known(size: int) -> None:
+            self._sizes[key] = size
+            where.setText(format_size(size))
+        run_async(dir_size, mod["path"], on_done=known, until=where)
 
     def _row(self, mod: dict) -> QWidget:
         row = QWidget()
@@ -217,7 +246,9 @@ class ModsPage(QWidget):
         name.setMinimumWidth(180)
         name.setToolTip(str(mod["path"]))
         h.addWidget(name, 1)
-        h.addWidget(label(format_size(mod["size"]), "faint", size=8.5))
+        size = label("", "faint", size=8.5)
+        h.addWidget(size)
+        self._show_size(mod, size)
         toggle = Toggle(mod["enabled"])
         toggle.setToolTip(tr("mods_toggle_hint"))
         toggle.toggled.connect(lambda on, m=mod: self._toggle(m, on))
@@ -242,8 +273,7 @@ class ModsPage(QWidget):
 
     def _remove_loader(self) -> None:
         if confirm(self, tr("mods_remove_loader_title"), tr("mods_remove_loader_text"), danger=True):
-            self.ctl.mod_loader().remove()
-            self.refresh()
+            self._work(tr("mods_removing_loader"), self.ctl.mod_loader().remove)
 
     def _set_enabled(self, on: bool) -> None:
         self.ctl.set_mods_enabled(on)
@@ -265,18 +295,39 @@ class ModsPage(QWidget):
         """Bring in mods from archives or folders, saying what came of it."""
         if not paths:
             return
-        added, failed = [], []
         loader = self.ctl.mod_loader()
-        for path in paths:
-            try:
-                added.append(loader.add(path))
-            except Exception as exc:                    # noqa: BLE001 – shown to the user
-                log.warning("%s could not be added: %s", path, exc)
-                failed.append(f"{path.name}: {exc}")
+
+        def bring_in() -> list[str]:
+            failed = []
+            for path in paths:
+                try:
+                    loader.add(path)
+                except Exception as exc:                # noqa: BLE001 – shown to the user
+                    log.warning("%s could not be added: %s", path, exc)
+                    failed.append(f"{path.name}: {exc}")
+            return failed
+
+        def came_of_it(failed: list[str]) -> None:
+            if failed:
+                alert(self, tr("mods_add"), tr("mods_add_failed", count=len(failed)),
+                      kind="error", details="\n".join(failed))
+        self._work(tr("mods_adding"), bring_in, came_of_it)
+
+    def _work(self, doing: str, work, then=None) -> None:
+        """Do something slow to the Mods folder without the window standing still."""
+        if self._busy_with:
+            return
+        self._busy_with = doing
         self.refresh()
-        if failed:
-            alert(self, tr("mods_add"), tr("mods_add_failed", count=len(failed)),
-                  kind="error", details="\n".join(failed))
+
+        def over(result=None) -> None:
+            self._busy_with, self._drawn = "", None
+            self.refresh()
+            if isinstance(result, Exception):
+                alert(self, tr("mods_installed"), str(result), kind="error")
+            elif then is not None:
+                then(result)
+        run_async(work, on_done=over, on_error=over, until=self)
 
     def _toggle(self, mod: dict, enabled: bool) -> None:
         try:
@@ -298,14 +349,12 @@ class ModsPage(QWidget):
     def _remove(self, mod: dict) -> None:
         if confirm(self, tr("mods_remove_title"), tr("mods_remove_text", name=mod["name"]),
                    danger=True):
-            self.ctl.mod_loader().remove_mod(mod)
-            self.refresh()
+            self._work(tr("mods_removing"), lambda: self.ctl.mod_loader().remove_mod(mod))
 
     def _open_folder(self) -> None:
         folder = self.ctl.mod_loader().mods_dir()
         folder.mkdir(parents=True, exist_ok=True)
-        subprocess.Popen(["xdg-open", str(folder)], stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL)
+        self.ctl.api.ui.open_path(folder)
 
     # ── dropping a mod onto the page ─────────────────────────────────────
     def _dropped(self, event) -> list[Path]:

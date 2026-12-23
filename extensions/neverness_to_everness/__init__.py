@@ -118,16 +118,19 @@ class Game(GameController):
         return [("Check for updates", self._check_now)]
 
     def _check_now(self) -> None:
-        launcher = G.launcher_update_waiting(force=True)
-        proton = G.proton_update_waiting(force=True)
-        if launcher or proton:
-            self.update_now()
-            return
-        window = self.window()
-        if window is not None:
-            Ask(window).tell("Neverness to Everness",
-                             f"The {G.edition_name()} launcher {G.installed_version()} and "
-                             f"{G.installed_proton_tag()} are both current.")
+        """Two servers to ask, so not from here: the window waited for both."""
+        def look() -> bool:
+            launcher = G.launcher_update_waiting(force=True)
+            return G.proton_update_waiting(force=True) or launcher
+
+        def answer(waiting: bool) -> None:
+            if waiting:
+                self.update_now()
+                return
+            self.api.ui.toast(f"The {G.edition_name()} launcher {G.installed_version()} and "
+                              f"{G.installed_proton_tag()} are both current.", "success")
+
+        self.api.jobs.run_async(look, on_done=answer)
 
     # ── playing, and stopping ──
     def launch_spec(self):
@@ -137,6 +140,9 @@ class Game(GameController):
         import shutil
         shutil.rmtree(G.PREFIX, ignore_errors=True)
         shutil.rmtree(G.BASE, ignore_errors=True)
+
+    def open_folder(self) -> None:
+        self.api.ui.open_path(G.GAME_DIR)
 
 
 class NevernessToEverness(Extension):

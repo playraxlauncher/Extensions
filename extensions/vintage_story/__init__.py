@@ -6,18 +6,16 @@ every instance gets its own ``--dataPath`` with worlds, mods and settings.
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
 
-from playrax.api import Extension, run_async
+from playrax.api import Extension
 from playrax.api import run as gamekit
-from playrax.api.run import LaunchError
+from playrax.api.run import LaunchError, Step
 
 from . import core as C
 
-log = logging.getLogger("playrax.ext.vintage_story")
 ASSETS = Path(__file__).resolve().parent / "assets"
 MAIN_KEY = "vintage_story"
 GAME_NAME = "Vintage Story"
@@ -58,9 +56,9 @@ class Controller(QObject):
         return None
 
     # windows
-    def open_new(self) -> None:
+    def open_new(self) -> bool:
         from .ui import NewInstanceDialog
-        NewInstanceDialog(self, self.api.main_window).exec()
+        return bool(NewInstanceDialog(self, self.api.main_window).exec())
 
     def open_editor(self, inst: C.Instance) -> None:
         from .ui import InstanceDialog
@@ -77,36 +75,44 @@ class Controller(QObject):
 
     # launching
     def launch(self, game) -> None:
+        """Start the selected instance, once whatever it needs is here.
+
+        Anything to download is a job, so its progress is on the Play button
+        and it can be stopped like any other.
+        """
         inst = self.selected()
         if inst is None:
-            self.open_new()
+            if self.open_new():
+                self.launch(game)
             return
-        if self.api.process.preparing_text(game) is not None:
+        if self.api.process.busy(game):
             return
         self.api.set_preparing(game, f"Preparing {inst.name}…")
+        f, settings = self.folders(), dict(self.settings)
 
-        def report(text, done, total):
-            pct = f" {done * 100 // total}%" if total else ""
-            self.api.set_preparing(game, f"{text}{pct}")
+        def look():
+            return None if C.missing(f, inst, settings) else C.command(f, inst, settings)
 
-        def done(result):
-            cmd, env, cwd = result
-            try:
-                self.api.launch_process(game, cmd, env, cwd)
-            except LaunchError as exc:
-                self.api.launch_failed(game, str(exc))
+        def ready(found):
+            if found is not None:
+                self._start(game, inst, *found)
                 return
-            self._session = (game.id, inst.id)
-            self.changed.emit()
+            self.api.set_preparing(game, None)
+            self.api.start_job(game, f"Getting {inst.name} ready",
+                               [Step("Downloading", lambda p: C.fetch_missing(f, inst, settings, p))],
+                               on_success=lambda: self.launch(game))
 
-        def failed(exc):
-            if isinstance(exc, C.Cancelled):
-                self.api.set_preparing(game, None)
-            else:
-                self.api.launch_failed(game, f"Vintage Story could not be started:\n{exc}")
+        self.api.jobs.run_async(look, on_done=ready,
+                                on_error=lambda exc: self.api.launch_failed(game, str(exc)))
 
-        run_async(C.prepare, self.folders(), inst, dict(self.settings), C.Progress(report),
-                  on_done=done, on_error=failed)
+    def _start(self, game, inst: C.Instance, cmd: list[str], env: dict, cwd: str) -> None:
+        try:
+            self.api.launch_process(game, cmd, env, cwd)
+        except LaunchError as exc:
+            self.api.launch_failed(game, str(exc))
+            return
+        self._session = (game.id, inst.id)
+        self.changed.emit()
 
     def on_game_stopped(self, game, code, seconds) -> None:
         if self._session and self._session[0] == game.id:
@@ -117,12 +123,14 @@ class Controller(QObject):
                 inst.record_session(seconds)
             self.changed.emit()
 
-    def status(self, game) -> str:
+    def status(self, game) -> tuple[str, str]:
+        """``(caption, value)`` for the line beside the Play button."""
         running = self.running_instance()
         inst = self.selected()
         if running:
-            return f"Playing {running}"
-        return f"Instance: {inst.name} ({inst.version})" if inst else "No instance yet – Play creates one"
+            playing = next((i.name for i in self.instances() if i.id == running), running)
+            return "Playing", playing
+        return "Instance", f"{inst.name} ({inst.version})" if inst else "None yet – Play makes one"
 
     def games(self) -> list[dict]:
         from .ui import InstancesTab
@@ -153,15 +161,22 @@ class VintageStory(Extension):
     current: "VintageStory | None" = None
 
     def activate(self) -> None:
-        # Anything the old standalone launcher left in ~/.vs_launcher comes
-        # in once, so the game stops living outside Playrax entirely.
-        for line in C.migrate_legacy():
-            self.api.log.info("Vintage Story: %s", line)
         self.controller = Controller(self.api)
         type(self).current = self
         self.api.games.provide(self.controller.games, id="vintage_story")
         self.api.events.on("game_stopped", self.controller.on_game_stopped)
         self.api.ui.settings_page("Vintage Story", self._settings_page)
+        # Anything the old standalone launcher left in ~/.vs_launcher comes
+        # in once, so the game stops living outside Playrax entirely. Beside
+        # everything else: on another drive that is gigabytes to copy.
+        if not self.controller.settings.get("dataFolder") and C.legacy_root() is not None:
+            self.api.jobs.run_async(C.migrate_legacy, on_done=self._brought_in)
+
+    def _brought_in(self, lines: list[str]) -> None:
+        for line in lines:
+            self.log.info("Vintage Story: %s", line)
+        if lines and self.controller is not None:
+            self.controller.changed.emit()
 
     def deactivate(self) -> None:
         type(self).current = None

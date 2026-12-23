@@ -63,7 +63,7 @@ class _Serve(http.server.BaseHTTPRequestHandler):
 def server():
     _Serve.ranges_seen = []
     httpd = http.server.HTTPServer(("127.0.0.1", 0), _Serve)
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread = threading.Thread(target=httpd.serve_forever, args=(0.02,), daemon=True)
     thread.start()
     yield httpd
     httpd.shutdown()
@@ -274,11 +274,6 @@ def test_the_tally_says_how_fast_and_how_long(endfield):
     assert said and "Endfield 1.5.3" in said[0] and "part.001" in said[0]
 
 
-@pytest.mark.parametrize("seconds,shown", [(45, "45s"), (600, "10m"), (9000, "2h 30m")])
-def test_time_left_is_readable(endfield, seconds, shown):
-    assert endfield._remaining(seconds) == shown
-
-
 # ── mods, and the anti-cheat that used to end the session ────────────────────
 # Endfield ships Anti-Cheat Expert, and ACE audits the folder its executable is
 # in. A loader left there is found and the session ends part-way through, which
@@ -396,3 +391,29 @@ def test_a_loader_an_older_playrax_left_beside_the_game_is_cleared_away(installe
     ext.save_settings({**ext.settings(), "use_xxmi": True})
     ext.launch_command()
     assert _left_in(game) == sorted(["Endfield_Data", ext.GAME_EXE])
+
+
+# ── dwProton, shared and kept current ────────────────────────────────────────
+def _build(folder, name):
+    (folder / name).mkdir(parents=True)
+    (folder / name / "proton").write_text("#!/bin/sh\n")
+    return folder / name
+
+
+def test_the_tenth_build_is_newer_than_the_ninth(endfield, monkeypatch, tmp_path):
+    monkeypatch.setattr(endfield, "PROTON_DIR", tmp_path)
+    monkeypatch.setattr(endfield.gamekit, "installed_build", lambda family: None)
+    _build(tmp_path, "dwproton-11.0-9-x86_64")
+    newest = _build(tmp_path, "dwproton-11.0-14-x86_64")
+    assert endfield.installed_proton() == newest
+
+
+def test_gamemode_is_a_program_and_not_a_variable(endfield, monkeypatch, tmp_path):
+    """As ``GAMEMODERUN=1`` in the environment it was read by nothing at all."""
+    monkeypatch.setattr(endfield, "installed_proton", lambda: tmp_path)
+    monkeypatch.setattr(endfield, "is_installed", lambda: True)
+    monkeypatch.setattr(endfield, "PREFIX", tmp_path / "prefix")
+    monkeypatch.setattr(endfield, "settings", lambda: {**endfield.DEFAULTS, "use_gamemode": True})
+    monkeypatch.setattr(endfield.shutil, "which", lambda name: f"/usr/bin/{name}")
+    cmd, env, _cwd = endfield.launch_command()
+    assert cmd[0] == "gamemoderun" and "GAMEMODERUN" not in env

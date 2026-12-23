@@ -139,17 +139,36 @@ def base_version(version_id: str) -> str:
     """The vanilla Minecraft version at the root of the inheritance chain.
 
     A base the extension built itself (Ornithe's, Better than Adventure's)
-    says which game version it really is in ``playraxGameVersion``.
+    says which game version it really is in ``playraxGameVersion``. From what
+    is on the disk and, past that, from the name: this is asked while a list
+    of instances is being drawn, which is no time to go looking on a network.
     """
-    try:
-        levels = chain(version_id)
-        for data in levels:
-            if data.get("playraxGameVersion"):
-                return str(data["playraxGameVersion"])
-        return levels[-1].get("id", version_id)
-    except (FileNotFoundError, net.DownloadError):
-        m = re.search(r"(\d+\.\d+(?:\.\d+)?|[ab]\d[\d._]*)$", version_id)
-        return m.group(1) if m else version_id
+    vid, seen = version_id, set()
+    while vid not in seen and is_installed(vid):
+        seen.add(vid)
+        try:
+            data = load(vid)
+        except FileNotFoundError:
+            break
+        if data.get("playraxGameVersion"):
+            return str(data["playraxGameVersion"])
+        parent = data.get("inheritsFrom", "")
+        if not parent:
+            return str(data.get("id") or vid)
+        vid = parent
+    return _version_named(vid)
+
+
+def _version_named(version_id: str) -> str:
+    """The game version an id says it is for. An id with nothing to say is one itself."""
+    m = re.match(r"^neoforge-(\S+)$", version_id)
+    if m:
+        from .loaders import _neoforge_minecraft
+        return _neoforge_minecraft(m.group(1)) or version_id
+    m = re.match(r"^(.+?)-(?:forge|ornithe-gen\d)", version_id) or \
+        re.match(r"^(?:[a-z]+-)+(?:gen\d-)?loader-.+?-(\d.*|[abc]\d.*|\d{2}w.*)$", version_id) or \
+        re.match(r"^(?:liteloader|rift|modloader)-.+-(\d[\d.]*|[ab]\d[\d._]*)$", version_id)
+    return m.group(1) if m else version_id
 
 
 def _lib_key(name: str) -> str:

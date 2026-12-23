@@ -51,6 +51,7 @@ log = logging.getLogger("playrax.ext.minecraft_java")
 #: Set by the controller to the extension's data folder.
 DATA: Path | None = None
 _lock = threading.RLock()
+_key_lock = threading.Lock()
 
 VARIANTS = ("classic", "slim")
 MC_SKINS_URL = "https://api.minecraftservices.com/minecraft/profile/skins"
@@ -404,7 +405,9 @@ def _key() -> dict:
     if DATA is None:
         raise SkinError("The Minecraft extension is not running")
     path = DATA / "yggdrasil-key.json"
-    with _lock:
+    # A lock of its own: this can take seconds, and the other one is what the
+    # skins page waits for.
+    with _key_lock:
         stored = read_json(path, None)
         if isinstance(stored, dict) and stored.get("n"):
             return {k: int(v, 16) for k, v in stored.items()}
@@ -592,8 +595,9 @@ def server_root() -> str:
             thread = threading.Thread(target=httpd.serve_forever, name="mc-skin-server", daemon=True)
             thread.start()
             _Server.httpd, _Server.thread = httpd, thread
-            _key()                                   # made now, not while the game waits for it
-        return f"http://127.0.0.1:{_Server.httpd.server_address[1]}/"
+        root = f"http://127.0.0.1:{_Server.httpd.server_address[1]}/"
+    _key()                                           # made now, not while the game waits for it
+    return root
 
 
 def stop_server() -> None:

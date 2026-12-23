@@ -16,10 +16,7 @@ other games and uninstalling it takes everything with it.
 
 from __future__ import annotations
 
-import os
-import platform
 import shutil
-import tarfile
 import zipfile
 from pathlib import Path
 
@@ -27,7 +24,7 @@ import requests
 
 from playrax.api import paths, read_json, write_json
 from playrax.api import run as gamekit
-from playrax.api.run import Cancelled, Progress, StepError
+from playrax.api.run import Progress, StepError
 
 BASE = paths.INSTALLED_GAMES_DIR / "yandere_simulator"
 GAME_DIR = BASE / "game"
@@ -41,7 +38,6 @@ STATE_FILE = BASE / "state.json"
 GAME_EXE = "YandereSimulator.exe"
 VERSION_URL = "https://yanderesimulator.com/version.txt"
 DOWNLOAD_URL = "https://yanderesimulator.com/dl/latest.zip"
-PROTON_RELEASES = "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases/latest"
 
 #: The author's server answers quickly or not at all.
 API_TIMEOUT = 20
@@ -102,62 +98,27 @@ def check_for_update() -> str:
 
 
 # ── proton ───────────────────────────────────────────────────────────────────
-#: What this machine's architecture is called in a Proton-GE asset name.
-#: Proton-GE publishes an aarch64 build beside the x86_64 one, and it is listed
-#: first — so taking the first tarball installed an ARM build on an ordinary PC
-#: and the game could not start at all.
-ARCH_NAMES = {"x86_64": ("x86_64", "amd64"), "amd64": ("x86_64", "amd64"),
-              "aarch64": ("aarch64", "arm64"), "arm64": ("aarch64", "arm64")}
-
-
-def _proton_asset(release: dict) -> dict | None:
-    """The tarball built for the machine this is running on."""
-    wanted = ARCH_NAMES.get(platform.machine().lower(), (platform.machine().lower(),))
-    tarballs = [a for a in release.get("assets", [])
-                if str(a.get("name", "")).endswith((".tar.gz", ".tar.xz"))]
-    for asset in tarballs:
-        if any(name in str(asset.get("name", "")).lower() for name in wanted):
-            return asset
-    # An older release that published one build and did not say which: it was
-    # x86_64, so take it rather than refusing to install on the usual machine.
-    unmarked = [a for a in tarballs
-                if not any(other in str(a.get("name", "")).lower()
-                           for others in ARCH_NAMES.values() for other in others)]
-    return unmarked[0] if unmarked and wanted[0] in ("x86_64", "amd64") else None
-
-
+# Proton-GE, out of Playrax's own runners. This used to fetch a copy of its own
+# however many were already here, half a gigabyte for one game.
 def installed_proton() -> Path | None:
-    if not PROTON_DIR.is_dir():
-        return None
-    builds = [p for p in PROTON_DIR.iterdir() if p.is_dir() and (p / "proton").exists()]
-    return sorted(builds)[-1] if builds else None
+    return gamekit.installed_build("proton-ge") or _private_proton()
+
+
+def _private_proton() -> Path | None:
+    """The copy an older version of this extension kept for itself, if it is still here."""
+    builds = [p for p in PROTON_DIR.glob("*") if (p / "proton").exists()]
+    return max(builds, key=lambda p: gamekit.version_key(p.name)) if builds else None
 
 
 def install_proton(progress: Progress) -> Path:
-    existing = installed_proton()
-    if existing is not None:
-        progress.line(f"Using {existing.name}.")
-        return existing
-    progress.text("Looking for a Proton-GE build")
-    try:
-        release = gamekit.get_json(PROTON_RELEASES, timeout=API_TIMEOUT)
-    except Exception as exc:                        # noqa: BLE001 – shown to the user
-        raise StepError(f"GitHub could not be reached for a Proton build: {exc}") from exc
-    asset = _proton_asset(release)
-    if asset is None:
-        raise StepError(f"That Proton-GE release publishes no build for {platform.machine()}.")
-    PROTON_DIR.mkdir(parents=True, exist_ok=True)
-    archive = PROTON_DIR / asset["name"]
-    gamekit.download(asset["browser_download_url"], archive, progress,
-                     f"Downloading {release.get('tag_name', 'Proton-GE')}")
-    progress.text("Unpacking Proton")
-    with tarfile.open(archive, "r:gz") as tf:
-        tf.extractall(PROTON_DIR, filter="data")
-    archive.unlink(missing_ok=True)
-    build = installed_proton()
-    if build is None:
-        raise StepError("The Proton archive had no proton binary in it.")
-    progress.line(f"{build.name} is in place.")
+    private = _private_proton()
+    if private is not None and gamekit.installed_build("proton-ge") is None:
+        progress.line(f"Using {private.name}.")
+        return private
+    build = gamekit.ensure_build("proton-ge", progress)
+    if private is not None:
+        shutil.rmtree(PROTON_DIR, ignore_errors=True)
+        progress.line("Removed the private copy of Proton; the shared one is used now.")
     return build
 
 
@@ -182,26 +143,12 @@ def download_game(progress: Progress, *, force: bool = False) -> str:
     archive = BASE / "latest.zip"
     gamekit.download(DOWNLOAD_URL, archive, progress, "Downloading Yandere Simulator")
 
-    progress.text("Unpacking Yandere Simulator")
-    GAME_DIR.mkdir(parents=True, exist_ok=True)
     try:
-        with zipfile.ZipFile(archive) as zf:
-            members = [m for m in zf.infolist() if not m.is_dir()]
-            total = len(members) or 1
-            for index, member in enumerate(members, 1):
-                progress.check()
-                # Refuse anything that would land outside the game folder.
-                target = (GAME_DIR / member.filename).resolve()
-                if not str(target).startswith(str(GAME_DIR.resolve())):
-                    continue
-                zf.extract(member, GAME_DIR)
-                progress.text("Unpacking Yandere Simulator", index, total)
+        gamekit.unpack(archive, GAME_DIR, progress)
     except zipfile.BadZipFile as exc:
         archive.unlink(missing_ok=True)
         raise StepError("The download is not a valid zip – it may have been "
                         "interrupted. Try again.") from exc
-    except Cancelled:
-        raise
     archive.unlink(missing_ok=True)
 
     if not is_installed():
@@ -214,17 +161,14 @@ def download_game(progress: Progress, *, force: bool = False) -> str:
 
 # ── launching ────────────────────────────────────────────────────────────────
 def environment() -> dict:
-    env = dict(os.environ)
-    env.pop("PYTHONHOME", None)
-    env.pop("PYTHONPATH", None)
     PREFIX.mkdir(parents=True, exist_ok=True)
     STEAM_STUB.mkdir(parents=True, exist_ok=True)
-    env.update({
+    return {
+        "PYTHONHOME": None, "PYTHONPATH": None,          # Proton is Python, and not this Python
         "STEAM_COMPAT_DATA_PATH": str(PREFIX),
         "STEAM_COMPAT_CLIENT_INSTALL_PATH": str(STEAM_STUB),
         "WINEDEBUG": "-all",
-    })
-    return env
+    }
 
 
 def launch_command() -> tuple[list[str], dict, str]:

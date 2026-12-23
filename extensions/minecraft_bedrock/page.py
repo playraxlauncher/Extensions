@@ -12,7 +12,7 @@ progress on the game's own Play button.
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QHBoxLayout, QVBoxLayout, QWidget
 
 from playrax.api import tr
 from playrax.api.run import format_size
@@ -41,6 +41,7 @@ class BedrockPage(QWidget):
         self.ctl = controller
         self.state: dict = {}
         self.versions: list[dict] = []
+        self._quiet = False             # the page is filling itself in
 
         # A scroll area hides the horizontal bar, so a page that insists on
         # being wide has its right-hand side quietly cut off instead.
@@ -59,6 +60,12 @@ class BedrockPage(QWidget):
         self.gpu_card.add(self.gpu_line)
         self.gpu_how = label("", "faint", wrap=True, size=8.5)
         self.gpu_card.add(self.gpu_how)
+        self.gpu_copy = button(T("bedrock_gpu_copy", "Copy the command"), icon_name="copy",
+                               on_click=self._copy_gpu_command)
+        copy_row = QHBoxLayout()
+        copy_row.addWidget(self.gpu_copy)
+        copy_row.addStretch()
+        self.gpu_card.body.addLayout(copy_row)
         self.gpu_card.setVisible(False)
         lay.addWidget(self.gpu_card)
 
@@ -244,7 +251,8 @@ class BedrockPage(QWidget):
                              icon_name="refresh", on_click=self._update_engine))
         row.addWidget(button(T("bedrock_repair", "Repair the Windows environment"),
                              on_click=self._repair))
-        row.addWidget(button(T("bedrock_check", "Check this system"), on_click=self._diagnose))
+        self.check_btn = button(T("bedrock_check", "Check this system"), on_click=self._diagnose)
+        row.addWidget(self.check_btn)
         row.addStretch()
         row.addWidget(button(T("bedrock_open_folder", "Open folder"), "ghost",
                              icon_name="folder",
@@ -265,8 +273,16 @@ class BedrockPage(QWidget):
         the authority on where BedrockOnLinux keeps things.
         """
         self._got_state(runtime.status())
-        self.ctl.api.jobs.run_async(runtime.confirm, on_done=self._confirmed,
-                                    on_error=lambda exc: None)
+        self._load_settings()
+        self._ask(runtime.confirm, self._confirmed)
+
+    def _ask(self, work, done, failed=None) -> None:
+        """Ask BedrockOnLinux something, and forget the answer if the page has gone."""
+        self.ctl.api.jobs.run_async(work, on_done=done, until=self,
+                                    on_error=failed or (lambda exc: None))
+
+    def _complain(self, exc: Exception) -> None:
+        alert(self, "Minecraft: Bedrock", str(exc), kind="error")
 
     def _confirmed(self, state: dict) -> None:
         """The probe's answer. Redraw only if it says something different."""
@@ -274,7 +290,7 @@ class BedrockPage(QWidget):
             self._got_state(state)
 
     def _got_state(self, state: dict) -> None:
-        self.state = state or {}
+        before, self.state = self.state, state or {}
         signed_in = bool(self.state.get("signed_in"))
         store = bool(self.state.get("store_signed_in"))
         gamertag = self.state.get("gamertag") or ""
@@ -299,10 +315,15 @@ class BedrockPage(QWidget):
             T("bedrock_current_build", "Playing build {version}.", version=current) if current
             else T("bedrock_no_build", "No build is installed yet."))
         self._show_gpu_block()
-        if store:
+        # Each of these is a question of its own, so only when what it is about
+        # is not what it was.
+        def differs(*keys) -> bool:
+            return not before or any(before.get(k) != self.state.get(k) for k in keys)
+
+        if store and differs("store_signed_in", "edition"):
             self._load_editions()
-        self._load_builds()
-        self._load_settings()
+        if differs("game_dir", "mc_version", "playable"):
+            self._load_builds()
 
     # ── why it will not start ──
     def _show_gpu_block(self) -> None:
@@ -324,30 +345,31 @@ class BedrockPage(QWidget):
             "BedrockOnLinux stopped before starting Wine, Vulkan or Minecraft, because the "
             "last graphics session did not come back cleanly. Nothing is missing and nothing "
             "is broken in this installation.") + (f"\n\n{detail}" if detail else ""))
+        self.gpu_copy.setVisible(bool(self.state.get("gpu_can_acknowledge")))
         if self.state.get("gpu_can_acknowledge"):
             self.gpu_how.setText(T(
                 "bedrock_gpu_clear",
                 "It was a previous boot, so it can be cleared once you are satisfied the "
-                "graphics driver is in order. In a terminal:\n\n"
-                "    {python} {app} doctor --acknowledge-gpu-crash",
-                python=runtime.interpreter(), app=str(runtime.zipapp() or "")))
+                "graphics driver is in order, with this command in a terminal:\n\n{command}",
+                command=runtime.terminal_command("doctor", "--acknowledge-gpu-crash")))
         else:
             self.gpu_how.setText(T(
                 "bedrock_gpu_reboot_text",
                 "It happened during this boot, so it cannot be cleared yet — look at the "
                 "graphics driver and reboot first."))
 
+    def _copy_gpu_command(self) -> None:
+        QApplication.clipboard().setText(
+            runtime.terminal_command("doctor", "--acknowledge-gpu-crash"))
+        self.gpu_copy.setText(T("bedrock_code_copied", "Copied"))
+
     # ── how it runs ──
     def _load_settings(self) -> None:
         """Read BedrockOnLinux's settings off the interface thread."""
-        def work():
-            return runtime.game_settings()
-
         def done(result):
             values = (result or {}).get("settings") or {}
             if not values:
                 return
-            self._settings = values
             # Set without reporting: assigning a value fires the signal, and a
             # signal here would write the value straight back.
             self._quiet = True
@@ -365,30 +387,19 @@ class BedrockPage(QWidget):
             finally:
                 self._quiet = False
 
-        self.ctl.api.jobs.run_async(work, on_done=done, on_error=lambda exc: None)
+        self._ask(runtime.game_settings, done)
 
     def _save_setting(self, name: str, value) -> None:
-        if getattr(self, "_quiet", False):
-            return
-
-        def work():
-            return runtime.set_game_settings({name: value})
-
-        self.ctl.api.jobs.run_async(
-            work, on_done=lambda _: None,
-            on_error=lambda exc: alert(
-                self, T("bedrock_setting_failed", "That setting was not saved"), str(exc)))
+        if not self._quiet:
+            self._save({name: value})
 
     def _save_env(self) -> None:
-        text = runtime.env_text(self.env_table.value())
+        self._save({"custom_env": runtime.env_text(self.env_table.value())})
 
-        def work():
-            return runtime.set_game_settings({"custom_env": text})
-
-        self.ctl.api.jobs.run_async(
-            work, on_done=lambda _: None,
-            on_error=lambda exc: alert(
-                self, T("bedrock_setting_failed", "That setting was not saved"), str(exc)))
+    def _save(self, values: dict) -> None:
+        self._ask(lambda: runtime.set_game_settings(values), lambda _: None,
+                  lambda exc: alert(self, T("bedrock_setting_failed", "That setting was not saved"),
+                                    str(exc), kind="error"))
 
     def _load_editions(self) -> None:
         def work():
@@ -406,7 +417,7 @@ class BedrockPage(QWidget):
                 self.edition.setCurrentIndex(index)
             self.edition.blockSignals(False)
             self._load_versions()
-        self.ctl.api.jobs.run_async(work, on_done=done, on_error=lambda exc: None)
+        self._ask(work, done)
 
     def _load_versions(self, *, refresh: bool = False) -> None:
         edition = self.edition.currentData()
@@ -415,33 +426,36 @@ class BedrockPage(QWidget):
         self.version.clear()
         self.version.addItem(T("bedrock_looking", "Looking…"))
         self.version.setEnabled(False)
+        self.install_btn.setEnabled(False)
         args = [edition] + (["--refresh"] if refresh else [])
 
         def work():
             return runtime.quiet_probe("versions", *args, default={}) or {}
 
         def done(result):
+            if self.edition.currentData() != edition:
+                return                  # looking at the other one by now
             self.versions = result.get("versions") or []
             self.version.clear()
             for item in self.versions:
                 mark = T("bedrock_have_it", " (downloaded)") if item.get("installed") else ""
                 self.version.addItem(f"{item['version']}{mark}", item["version"])
             self.version.setEnabled(bool(self.versions))
+            self.install_btn.setEnabled(bool(self.versions))
             if not self.versions:
                 self.version.addItem(T("bedrock_none_listed", "Nothing listed"))
-        self.ctl.api.jobs.run_async(work, on_done=done, on_error=lambda exc: None)
+        self._ask(work, done)
 
     def _load_builds(self) -> None:
-        while self.builds_body.count():
-            item = self.builds_body.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
-
         def work():
             return runtime.quiet_probe("builds", default={}) or {}
 
         def done(result):
             builds = result.get("builds") or []
+            while self.builds_body.count():
+                item = self.builds_body.takeAt(0)
+                if item.widget():
+                    item.widget().deleteLater()
             if not builds:
                 self.builds_body.addWidget(label(
                     T("bedrock_builds_empty", "Nothing downloaded yet."), "muted", size=9))
@@ -450,7 +464,7 @@ class BedrockPage(QWidget):
             self.builds_note.show()
             for build in builds:
                 self.builds_body.addWidget(self._build_row(build))
-        self.ctl.api.jobs.run_async(work, on_done=done, on_error=lambda exc: None)
+        self._ask(work, done)
 
     def _build_row(self, build: dict) -> QWidget:
         row = QWidget()
@@ -493,10 +507,8 @@ class BedrockPage(QWidget):
                          "Playrax will forget the linked Microsoft account. Your worlds and "
                          "downloaded builds are kept."), danger=True):
             return
-        self.ctl.api.jobs.run_async(lambda: runtime.probe("logout"),
-                                    on_done=lambda _: self._account_changed(),
-                                    on_error=lambda exc: alert(self, "Minecraft: Bedrock",
-                                                               str(exc), kind="error"))
+        self._ask(lambda: runtime.probe("logout"), lambda _: self._account_changed(),
+                  self._complain)
 
     def _install_build(self) -> None:
         edition = self.edition.currentData()
@@ -519,10 +531,8 @@ class BedrockPage(QWidget):
                          "Remove the {version} download? Worlds and settings are kept.",
                          version=build.get("version", "")), danger=True):
             return
-        self.ctl.api.jobs.run_async(
-            lambda: runtime.probe("remove-build", str(build.get("path", ""))),
-            on_done=lambda _: self._load_builds(),
-            on_error=lambda exc: alert(self, "Minecraft: Bedrock", str(exc), kind="error"))
+        self._ask(lambda: runtime.probe("remove-build", str(build.get("path", ""))),
+                  lambda _: self._load_builds(), self._complain)
 
     def _update_engine(self) -> None:
         if self.ctl.update_engine():
@@ -538,10 +548,15 @@ class BedrockPage(QWidget):
             self.close_dialog()
 
     def _diagnose(self) -> None:
-        def work():
-            return runtime.quiet_probe("diagnose", default={}) or {}
+        self.check_btn.setEnabled(False)
+        self.check_btn.setText(T("bedrock_checking", "Checking…"))
+
+        def over() -> None:
+            self.check_btn.setEnabled(True)
+            self.check_btn.setText(T("bedrock_check", "Check this system"))
 
         def done(result):
+            over()
             findings = result.get("findings") or []
             alert(self, T("bedrock_check", "Check this system"),
                   T("bedrock_check_ok", "Nothing looks wrong.") if not findings
@@ -549,15 +564,13 @@ class BedrockPage(QWidget):
                          n=len(findings)),
                   kind="info" if not findings else "warning",
                   details="\n".join(f"• {line}" for line in findings))
-        self.ctl.api.jobs.run_async(work, on_done=done,
-                                    on_error=lambda exc: alert(self, "Minecraft: Bedrock",
-                                                               str(exc), kind="error"))
+        def failed(exc):
+            over()
+            self._complain(exc)
+        self._ask(lambda: runtime.probe("diagnose"), done, failed)
 
     def close_dialog(self) -> None:
         """Get out of the way so the work can be watched where it is shown."""
-        from PySide6.QtWidgets import QDialog
-        parent = self.parent()
-        while parent is not None and not isinstance(parent, QDialog):
-            parent = parent.parent()
-        if parent is not None:
-            parent.accept()
+        window = self.window()
+        if isinstance(window, QDialog):
+            window.accept()

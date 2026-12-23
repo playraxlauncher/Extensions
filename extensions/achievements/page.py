@@ -81,10 +81,10 @@ def groups_for(order: str, schema, states, keys, earned) -> list[tuple[str, list
 
 def _rounded(pixmap: QPixmap, size: int, radius: int = 8) -> QPixmap:
     """A square picture with its corners taken off, at ``size``."""
+    if pixmap.isNull():
+        return QPixmap()                # no picture, and not a see-through one either
     out = QPixmap(size, size)
     out.fill(Qt.GlobalColor.transparent)
-    if pixmap.isNull():
-        return out
     scaled = pixmap.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                            Qt.TransformationMode.SmoothTransformation)
     painter = QPainter(out)
@@ -353,7 +353,10 @@ class AchievementRow(QWidget):
         # Arriving, it grows from the left as it fades in: the length is the
         # thing it says, so the length is what moves.
         fade = self._fade
-        width = self.width() * max(0.0, min(100.0, percent)) / 100.0 * fade
+        # As far as the figure at the end and no further, or the edge of a
+        # common one runs through its own number.
+        room = self.width() - PERCENT_WIDTH - 16
+        width = room * max(0.0, min(100.0, percent)) / 100.0 * fade
         if width < 1:
             return
         # A lift rather than a colour: it is behind the text, and text on a
@@ -459,11 +462,17 @@ class _IconLabel(QWidget):
 class AchievementsPage(QWidget):
     """A game's achievements, with the summary first."""
 
+    #: How many new rows are made before the window gets a turn.
+    AT_ONCE = 60
+
     def __init__(self, extension, game, parent=None):
         super().__init__(parent)
         self.ext = extension
         self.game = game
         self._rows: list[AchievementRow] = []
+        self._keep: dict[str, AchievementRow] = {}     # drawn before, not placed again yet
+        self._laying = None                            # the rows still to come
+        self._cheating = False
         self._appid = ""
         self._schema = None
         # Pictures arrive after the list is drawn — there are hundreds of them
@@ -601,11 +610,18 @@ class AchievementsPage(QWidget):
         cheating = self.ext.can_cheat(self.game)
         self._schema, self._appid = schema, appid
         old = {row.key: row for row in self._rows}
-        keep = old if getattr(self, "_cheating", None) == cheating else {}
-        self._cheating = cheating
+        asked = {key for key, row in old.items() if row.asked}
+        # Rows an unfinished redraw had not got to yet, and – when the switches
+        # came or went – all of them.
+        spare = list(self._keep.values())
+        if self._cheating != cheating:
+            spare, old = spare + list(old.values()), {}
+        for row in spare:
+            row.setParent(None)
+            row.deleteLater()
+        self._keep, self._cheating = old, cheating
         scrolled = self.scroll.verticalScrollBar().value()
-        holder = self.list.parentWidget()
-        holder.setUpdatesEnabled(False)
+
         while self.list.count():
             item = self.list.takeAt(0)
             widget = item.widget()
@@ -613,8 +629,33 @@ class AchievementsPage(QWidget):
                 widget.setParent(None)
                 widget.deleteLater()
         self._rows = []
+        self._laying = self._lay_rows(self._groups(schema, states, keys, earned), schema, states,
+                                      appid, asked, scrolled)
+        self._lay_some()
 
-        for title, group in self._groups(schema, states, keys, earned):
+    def _lay_some(self) -> None:
+        """Lay rows until a screenful of new ones is made; the rest follow at once.
+
+        A new row is most of a millisecond and there can be five hundred,
+        which all together is a window that has stopped.
+        """
+        if self._laying is None:
+            return
+        holder = self.list.parentWidget()
+        holder.setUpdatesEnabled(False)
+        try:
+            for _ in range(self.AT_ONCE):
+                next(self._laying)
+        except StopIteration:
+            self._laying = None
+        holder.setUpdatesEnabled(True)
+        if self._laying is not None:
+            QTimer.singleShot(0, self, self._lay_some)
+
+    def _lay_rows(self, groups, schema, states, appid, asked, scrolled):
+        """Every row in order, stopping after each that had to be made."""
+        needle = self.search.text().strip().lower()
+        for title, group in groups:
             if not group:
                 continue
             if title:
@@ -623,27 +664,30 @@ class AchievementsPage(QWidget):
                 self.list.addWidget(heading)
             for key in group:
                 definition, state = schema.get(key), states.get(key)
-                row = keep.pop(key, None)
-                if row is not None and row.matches(definition, state):
+                row = self._keep.get(key)
+                kept = row is not None and row.matches(definition, state)
+                if kept:
+                    del self._keep[key]
                     row.set_definition(definition)
                 else:
-                    if row is not None:
-                        keep[key] = row             # replaced: goes with the rest
                     row = AchievementRow(definition, state,
                                          self.ext.icon_for(self.game, definition, appid),
-                                         on_toggle=self._toggle if cheating else None)
-                    if key in old and old[key].asked:
-                        # Somebody had already asked to see this hidden one.
-                        row.reveal()
+                                         on_toggle=self._toggle if self._cheating else None)
+                    if key in asked:
+                        row.reveal()        # somebody had already asked to see this hidden one
+                    if needle and needle not in row.haystack:
+                        row.hide()
                 self.list.addWidget(row)
                 self._rows.append(row)
-        for row in set(old.values()) - set(self._rows):
+                if not kept:
+                    yield
+        for row in self._keep.values():
             row.setParent(None)
             row.deleteLater()
+        self._keep = {}
         self.list.addStretch()
         self._filter(self.search.text())
-        holder.setUpdatesEnabled(True)
-        QTimer.singleShot(0, lambda: self._scroll_to(scrolled))
+        QTimer.singleShot(0, self, lambda: self._scroll_to(scrolled))
 
     def _scroll_to(self, value: int) -> None:
         try:

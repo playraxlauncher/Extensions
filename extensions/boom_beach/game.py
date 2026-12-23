@@ -70,8 +70,11 @@ def find_setup() -> Path | None:
     seen: list[Path] = []
     for pattern in ("*oom*each*.exe", "*upercell*.exe", "*BoomBeach*.exe", "setup*.exe"):
         seen += sorted(downloads.glob(pattern), key=lambda p: -p.stat().st_mtime)
-    for candidate in seen:
-        if is_launcher_setup(candidate, sz):
+    for candidate in dict.fromkeys(seen):
+        # It is over a hundred megabytes. 7-Zip is only shown the ones that
+        # could be it: this runs while somebody waits for the first question,
+        # and a Downloads folder is full of setup.exe.
+        if candidate.stat().st_size > 60 << 20 and is_launcher_setup(candidate, sz):
             return candidate
     return None
 

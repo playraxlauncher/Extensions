@@ -12,8 +12,6 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
-import tarfile
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -26,7 +24,7 @@ from urllib3.util.retry import Retry
 from playrax.api import paths
 from playrax.api import run as gamekit
 from playrax.api import require
-from playrax.api.run import Cancelled, Progress, StepError
+from playrax.api.run import Cancelled, Progress, StepError, Tally
 from playrax.api import read_json, write_json
 
 # The 3dmigoto mod loader, named in this extension's manifest.
@@ -43,7 +41,6 @@ SETTINGS_FILE = BASE / "settings.json"
 GAME_APPCODE = "YDUTE5gscDZ229CW"
 CHANNEL, SUB_CHANNEL, DEVICE_ID = "6", "9999", "llauncher"
 BATCH_PROXY_URL = "https://launcher.gryphline.com/api/proxy/batch_proxy"
-DWPROTON_URL = "https://dawn.wine/api/v1/repos/dawn-winery/dwproton/releases"
 
 # Asking what the current version is should be instant. If it is not, the
 # network is the problem and saying so beats sitting on a spinner.
@@ -147,43 +144,35 @@ def latest_version(current: str = "") -> dict:
 
 
 # ── proton ───────────────────────────────────────────────────────────────────
+# dwProton, because this game's anti-cheat is what its authors patch Wine for.
+# The build is one of Playrax's own runners, shared with any other game that
+# wants the same: it used to be a private copy, a gigabyte and a half of it,
+# kept for good at whatever version was current the day the game was installed.
 def installed_proton() -> Path | None:
-    if not PROTON_DIR.is_dir():
-        return None
-    builds = [p for p in PROTON_DIR.iterdir() if p.is_dir() and (p / "proton").exists()]
-    return sorted(builds)[-1] if builds else None
+    return gamekit.installed_build("dwproton") or _private_proton()
 
 
-def install_proton(progress: Progress) -> Path:
-    existing = installed_proton()
-    if existing is not None:
-        progress.line(f"Using {existing.name}.")
-        return existing
-    progress.text("Looking for a dwProton build")
-    try:
-        release = http.get(f"{DWPROTON_URL}/latest", timeout=API_TIMEOUT).json()
-    except requests.Timeout as exc:
-        raise StepError(f"dawn.wine did not answer within {API_TIMEOUT} seconds. "
-                        "Check the connection and try again.") from exc
-    except requests.RequestException as exc:
-        raise StepError(f"dawn.wine could not be reached: {exc}") from exc
-    except ValueError as exc:
-        raise StepError("dawn.wine answered with something that is not JSON.") from exc
-    asset = next((a for a in release.get("assets", [])
-                  if "x86_64" in a["name"] and a["name"].endswith(".tar.xz")), None)
-    if asset is None:
-        raise StepError("No suitable dwProton build was offered by dawn.wine.")
-    archive = PROTON_DIR / asset["name"]
-    gamekit.download(asset["browser_download_url"], archive, progress,
-                     f"Downloading {release.get('tag_name', 'dwProton')}")
-    progress.text("Unpacking dwProton")
-    with tarfile.open(archive, "r:xz") as tf:
-        tf.extractall(PROTON_DIR, filter="data")
-    archive.unlink(missing_ok=True)
-    build = installed_proton()
-    if build is None:
-        raise StepError("The dwProton archive had no proton binary in it.")
+def _private_proton() -> Path | None:
+    """The copy an older version of this extension kept for itself, if it is still here."""
+    builds = [p for p in PROTON_DIR.glob("*") if (p / "proton").exists()]
+    return max(builds, key=lambda p: gamekit.version_key(p.name)) if builds else None
+
+
+def install_proton(progress: Progress, *, update: bool = False) -> Path:
+    if gamekit.installed_build("dwproton") is None and _private_proton() is not None and not update:
+        build = _private_proton()
+        progress.line(f"Using {build.name}.")
+        return build
+    build = gamekit.ensure_build("dwproton", progress, update=update)
+    if PROTON_DIR.is_dir():
+        shutil.rmtree(PROTON_DIR, ignore_errors=True)
+        progress.line("Removed the private copy of dwProton; the shared one is used now.")
     return build
+
+
+def proton_update_waiting() -> bool:
+    build = installed_proton()
+    return build is not None and gamekit.build_update_waiting("dwproton", build)
 
 
 # ── downloading the game ─────────────────────────────────────────────────────
@@ -197,48 +186,6 @@ def install_proton(progress: Progress) -> Path:
 #     silent MD5 is the "stuck forever" this used to be.
 #   * a server that stops sending is given up on. No total time limit: a
 #     multi-gigabyte transfer takes as long as it takes.
-class Tally:
-    """Bytes done out of bytes wanted, shared by every download thread."""
-
-    def __init__(self, progress: Progress, total: int, label: str):
-        self.progress = progress
-        self.total = total
-        self.label = label
-        self.done = 0
-        self._lock = threading.Lock()
-        self._last = 0.0
-        self._started = time.monotonic()
-
-    def add(self, count: int, what: str = "") -> None:
-        with self._lock:
-            self.done += count
-            now = time.monotonic()
-            if now - self._last < 0.15:
-                return
-            self._last = now
-            done, total = self.done, self.total
-        elapsed = max(0.001, time.monotonic() - self._started)
-        speed = done / elapsed
-        text = f"{self.label}{f' · {what}' if what else ''}"
-        if speed > 0 and total > done:
-            left = (total - done) / speed
-            text += f" · {speed / (1024 ** 2):.1f} MB/s · {_remaining(left)} left"
-        self.progress.text(text, done, total)
-
-    def drop(self, count: int) -> None:
-        with self._lock:
-            self.done = max(0, self.done - count)
-
-
-def _remaining(seconds: float) -> str:
-    seconds = int(seconds)
-    if seconds < 90:
-        return f"{seconds}s"
-    if seconds < 5400:
-        return f"{seconds // 60}m"
-    return f"{seconds // 3600}h {(seconds % 3600) // 60}m"
-
-
 def _md5_file(path: Path, progress: Progress, tally: Tally | None = None,
               what: str = "") -> str:
     """The MD5 of a file, saying how far it has got as it reads.
@@ -534,19 +481,17 @@ def xxmi_update_waiting() -> bool:
 def environment() -> dict:
     cfg = settings()
     steam_root = Path.home() / ".steam" / "steam"
-    env = dict(os.environ)
-    env.pop("PYTHONHOME", None)
-    env.pop("PYTHONPATH", None)
-    env.update({
+    env: dict = {
+        "PYTHONHOME": None, "PYTHONPATH": None,          # Proton is Python, and not this Python
         "STEAM_COMPAT_CLIENT_INSTALL_PATH": str(steam_root if steam_root.exists() else PROTON_DIR),
         "STEAM_COMPAT_DATA_PATH": str(PREFIX),
         "PROTON_USE_WINED3D": "0",
         "WINEDLLOVERRIDES": "d3dcompiler_47=n,b",
         "DXVK_LOG_LEVEL": "none",
-    })
+    }
     if cfg.get("use_dxvk_async", True):
         env["DXVK_ASYNC"] = "1"
-    if cfg.get("use_wayland", True):
+    if cfg.get("use_wayland", True) and os.environ.get("WAYLAND_DISPLAY"):
         env["PROTON_ENABLE_WAYLAND"] = "1"
     if cfg.get("disable_esync"):
         env["PROTON_NO_ESYNC"] = "1"
@@ -558,8 +503,6 @@ def environment() -> dict:
         env["WINE_CANONICAL_HOLE"] = "skip_volatile_check"
     if Path("/dev/ntsync").exists():
         env["PROTON_ENABLE_NTSYNC"] = "1"
-    if cfg.get("use_gamemode"):
-        env["GAMEMODERUN"] = "1"
     if cfg.get("use_mangohud"):
         env.update({"MANGOHUD": "1", "MANGOHUD_DLSYM": "1"})
     for line in str(cfg.get("custom_env_vars") or "").splitlines():
@@ -602,4 +545,8 @@ def launch_command() -> tuple[list[str], dict, str]:
         # also what it has to look like for the anti-cheat.
         mods.remove_from_game()
     cmd = [str(proton / "proton"), "run", str(game_exe()), "-force-d3d11", *extra]
+    if cfg.get("use_gamemode") and shutil.which("gamemoderun"):
+        # A wrapper, not a variable. As a variable it was read by nothing, and
+        # the setting did nothing at all.
+        cmd = ["gamemoderun", *cmd]
     return cmd, env, str(work_dir)

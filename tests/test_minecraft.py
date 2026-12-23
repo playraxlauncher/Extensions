@@ -471,6 +471,110 @@ def test_modpack_update_keeps_what_the_player_did(tmp_path, monkeypatch):
     assert IM.get(inst.id).modpack["version_id"] == "v2"
 
 
+def test_a_modpack_update_that_breaks_off_changes_nothing(tmp_path, monkeypatch):
+    """The old version was taken out first, so a lost connection left neither."""
+    PK = __import__("playrax_ext_minecraft_java.modpacks", fromlist=["x"])
+    NET, MR, IM = PK.net, PK.MR, PK.IM
+    v1, v2 = tmp_path / "v1.mrpack", tmp_path / "v2.mrpack"
+    blobs = _mrpack(v1, "1", {"mods/a.jar": b"a1", "mods/gone.jar": b"g"}, {})
+    _mrpack(v2, "2", {"mods/a.jar": b"a2", "mods/new.jar": b"n"}, {})
+
+    def arrives(jobs, progress, text, **kw):
+        for job in jobs:
+            job.dest.parent.mkdir(parents=True, exist_ok=True)
+            job.dest.write_bytes(blobs[job.url])
+    monkeypatch.setattr(NET, "download_many", arrives)
+    inst = IM.create("breaks", "1.0")
+    record = MR.install_mrpack_files(v1, inst, NET.Progress())
+    PK._remember(inst, MR.read_mrpack(v1), record, {"project_id": "p", "version_id": "v1"})
+
+    def breaks_off(jobs, progress, text, **kw):
+        jobs[0].dest.parent.mkdir(parents=True, exist_ok=True)
+        jobs[0].dest.write_bytes(b"a2")
+        raise NET.DownloadError("the connection went")
+    monkeypatch.setattr(NET, "download_many", breaks_off)
+    monkeypatch.setattr(NET, "get_json", lambda url, **kw: {"id": "v2", "version_number": "2"})
+    monkeypatch.setattr(PK, "_download_pack", lambda version, progress: v2)
+    monkeypatch.setattr(PK, "_loader_for", lambda *a: "2.0")
+    with pytest.raises(NET.DownloadError):
+        PK.update(NET.Progress(), inst.id, "v2", {})
+    mods = inst.game_dir / "mods"
+    assert {p.name: p.read_bytes() for p in mods.iterdir()} == {"a.jar": b"a1", "gone.jar": b"g"}
+    after = IM.get(inst.id)
+    assert after.version == "1.0" and after.modpack["version_id"] == "v1"
+
+
+def test_half_a_modpack_is_not_left_as_an_instance(tmp_path, monkeypatch):
+    PK = __import__("playrax_ext_minecraft_java.modpacks", fromlist=["x"])
+    pack = tmp_path / "p.mrpack"
+    _mrpack(pack, "1", {"mods/a.jar": b"a"}, {})
+
+    def breaks_off(*_a, **_k):
+        raise PK.net.DownloadError("the connection went")
+    monkeypatch.setattr(PK.net, "download_many", breaks_off)
+    monkeypatch.setattr(PK, "_loader_for", lambda *a: "1.0")
+    with pytest.raises(PK.net.DownloadError):
+        PK.create_from_file(PK.net.Progress(), "Half", pack, {})
+    assert PK.IM.get("Half") is None and not (PK.V.INSTANCES_DIR / "Half").exists()
+
+
+@pytest.mark.parametrize("version, game", [
+    ("1.21.1", "1.21.1"), ("24w14a", "24w14a"), ("b1.7.3", "b1.7.3"), ("1.14 Pre-Release 1", "1.14 Pre-Release 1"),
+    ("fabric-loader-0.16.5-1.21.1", "1.21.1"), ("fabric-loader-0.16.5-24w14a", "24w14a"),
+    ("quilt-loader-0.29.0-beta.1-1.20.4", "1.20.4"), ("babric-loader-0.15.6-b1.7.3", "b1.7.3"),
+    ("1.20.1-forge-47.2.0", "1.20.1"), ("neoforge-21.1.258", "1.21.1"), ("neoforge-26.1.2.7", "26.1.2"),
+    ("liteloader-1.12.2-SNAPSHOT-1.12.2", "1.12.2"), ("1.8.9-ornithe-gen2", "1.8.9")])
+def test_which_game_an_instance_is_for_is_known_without_a_network(monkeypatch, version, game):
+    """Asked for every tile as it is drawn, and it went to Mojang for the answer."""
+    monkeypatch.setattr(V, "is_installed", lambda vid: False)
+    monkeypatch.setattr(V.net, "get_json", lambda *a, **k: pytest.fail("went to the network"))
+    assert V.base_version(version) == game
+
+
+def test_a_service_that_is_down_does_not_stop_somebody_playing(tmp_path, monkeypatch):
+    A = __import__("playrax_ext_minecraft_java.accounts", fromlist=["x"])
+    monkeypatch.setattr(A, "STORE", tmp_path / "accounts.json")
+    A._put({"id": "a" * 32, "name": "Steve", "refresh": "r", "token": "old", "expires": 0})
+    monkeypatch.setattr(A, "_post", lambda url, **kw: (503, {}))
+    assert A.for_launch("a" * 32)["token"] == "old"
+    monkeypatch.setattr(A, "_post", lambda url, **kw: (400, {"error": "invalid_grant"}))
+    with pytest.raises(A.NeedsSignIn):
+        A.for_launch("a" * 32)
+
+
+def test_a_file_that_is_not_there_is_not_asked_for_again(tmp_path, monkeypatch):
+    NET = V.net
+    asked = []
+
+    class Missing:
+        status_code = 404
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def raise_for_status(self):
+            raise NET.requests.HTTPError("404", response=self)
+    monkeypatch.setattr(NET, "session", lambda: type("S", (), {
+        "get": lambda self, url, **kw: asked.append(url) or Missing()})())
+    with pytest.raises(NET.DownloadError):
+        NET.download(NET.Job("https://x/a.jar", tmp_path / "a.jar"))
+    assert len(asked) == 1
+
+
+def test_a_mod_that_describes_itself_oddly_does_not_empty_the_list(tmp_path):
+    import zipfile
+    C = __import__("playrax_ext_minecraft_java.content", fromlist=["x"])
+    mods = tmp_path / "mods"
+    mods.mkdir()
+    for name, text in (("odd.jar", "[1, 2]"), ("odder.jar", '{"name": "X", "authors": 5}')):
+        with zipfile.ZipFile(mods / name, "w") as zf:
+            zf.writestr("fabric.mod.json", text)
+    assert [C.describe(mods, p).name for p in sorted(mods.iterdir())] == ["odd", "odder"]
+
+
 def test_log_viewer_search_and_filters(qapp):
     inst = IM.create("logged", "1.0")
     logs = inst.game_dir / "logs"
@@ -661,7 +765,7 @@ def test_nilloader_instances_move_off_it(tmp_path):
 
 def test_drops_anywhere_on_the_tab_reach_the_nearest_section(qapp):
     UI = __import__("playrax_ext_minecraft_java.ui_instances", fromlist=["x"])
-    from PySide6.QtCore import QByteArray, QMimeData, QPoint, QPointF, Qt
+    from PySide6.QtCore import QByteArray, QMimeData, QPointF, Qt
     from PySide6.QtGui import QDropEvent
     for name in ("Drop A", "Drop B", "Drop C"):
         IM.create(name, "1.0")

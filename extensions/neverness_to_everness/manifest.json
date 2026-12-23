@@ -1,7 +1,7 @@
 {
   "id": "neverness_to_everness",
   "name": "Neverness to Everness",
-  "version": "4.1.0",
+  "version": "5.0.0",
   "api": 3,
   "kind": "game",
   "description": "Urban open-world RPG. Playrax builds the game's own launcher from the manifest it updates itself from, so there is no Windows installer to run; the launcher then downloads the game.",
@@ -19,7 +19,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.1",
+  "playrax": ">=2.5",
   "capabilities": [
     "network",
     "filesystem",
@@ -29,5 +29,5 @@
   "install_size": "95 GB",
   "default_enabled": false,
   "status": "partial",
-  "status_note": "Playrax keeps both the launcher and dwProton current \u2013 stock Proton does not run this game. Playing needs an account for the edition you pick."
+  "status_note": "Playrax keeps both the launcher and dwProton current – stock Proton does not run this game. Playing needs an account for the edition you pick."
 }

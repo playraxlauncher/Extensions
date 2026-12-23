@@ -97,7 +97,7 @@ def cdn(nte, monkeypatch, tmp_path):
             self.wfile.write(payload)
 
     httpd = http.server.HTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread = threading.Thread(target=httpd.serve_forever, args=(0.02,), daemon=True)
     thread.start()
     root = f"http://127.0.0.1:{httpd.server_port}"
 
@@ -365,72 +365,48 @@ def test_the_newest_build_wins_not_the_last_one_alphabetically(nte, monkeypatch,
     assert nte.installed_proton_tag() == "dwproton-11.0-14"
 
 
-def test_a_newer_build_is_offered_as_an_update(nte, monkeypatch, tmp_path):
+def _private(nte, monkeypatch, tmp_path, name="dwproton-11.0-13-x86_64"):
+    """The build an older version of this extension kept for itself."""
     monkeypatch.setattr(nte, "PROTON_DIR", tmp_path / "proton")
-    monkeypatch.setattr(nte, "_PROTON_CACHE", {"checked": 0.0, "tag": ""})
-    build = nte.PROTON_DIR / "dwproton-11.0-13-x86_64"
+    monkeypatch.setattr(nte.gamekit, "installed_build", lambda family: None)
+    build = nte.PROTON_DIR / name
     build.mkdir(parents=True)
     (build / "proton").write_text("#!/bin/sh\n")
-
-    monkeypatch.setattr(nte, "latest_proton", lambda: ("dwproton-11.0-14", "http://x/y.tar.xz"))
-    assert nte.proton_update_waiting(force=True)
-    monkeypatch.setattr(nte, "latest_proton", lambda: ("dwproton-11.0-13", "http://x/y.tar.xz"))
-    assert not nte.proton_update_waiting(force=True)
+    return build
 
 
-def test_nothing_is_downloaded_when_the_build_is_already_current(nte, monkeypatch, tmp_path):
-    """An update that is not one must not pull down 300 MB to find that out."""
-    monkeypatch.setattr(nte, "PROTON_DIR", tmp_path / "proton")
-    build = nte.PROTON_DIR / "dwproton-11.0-14-x86_64"
-    build.mkdir(parents=True)
-    (build / "proton").write_text("#!/bin/sh\n")
-    monkeypatch.setattr(nte, "latest_proton", lambda: ("dwproton-11.0-14", "http://x/y.tar.xz"))
+def test_a_private_build_goes_on_being_used(nte, monkeypatch, tmp_path):
+    build = _private(nte, monkeypatch, tmp_path)
 
     def no(*a, **k):
         raise AssertionError("downloaded when it did not need to")
-
-    monkeypatch.setattr(nte.gamekit, "download", no)
-    progress, lines = _progress()
-    assert nte.install_proton(progress, update=True) == build
-    assert any("current dwProton" in line for line in lines)
-
-
-def test_a_build_still_running_something_is_not_deleted(nte, monkeypatch, tmp_path):
-    """Updating while the launcher is open is the normal case – it is how the
-    update gets started – and taking Wine's libraries out from under it is
-    not a tidy-up."""
-    monkeypatch.setattr(nte, "PROTON_DIR", tmp_path / "proton")
-    old = nte.PROTON_DIR / "dwproton-11.0-13-x86_64"
-    new = nte.PROTON_DIR / "dwproton-11.0-14-x86_64"
-    for build in (old, new):
-        build.mkdir(parents=True)
-        (build / "proton").write_text("#!/bin/sh\n")
-
-    monkeypatch.setattr(nte, "_in_use", lambda b: b == old)
-    progress, lines = _progress()
-    nte._remove_older_protons(new, progress)
-    assert old.exists()
-    assert any("still running something" in line for line in lines)
-
-    monkeypatch.setattr(nte, "_in_use", lambda b: False)
+    monkeypatch.setattr(nte.gamekit, "ensure_build", no)
     progress, _ = _progress()
-    nte._remove_older_protons(new, progress)
-    assert not old.exists()
-    assert new.exists()
+    assert nte.install_proton(progress) == build == nte.installed_proton()
 
 
-def test_offline_is_not_an_update(nte, monkeypatch, tmp_path):
-    monkeypatch.setattr(nte, "PROTON_DIR", tmp_path / "proton")
-    monkeypatch.setattr(nte, "_PROTON_CACHE", {"checked": 0.0, "tag": ""})
-    build = nte.PROTON_DIR / "dwproton-11.0-13-x86_64"
-    build.mkdir(parents=True)
-    (build / "proton").write_text("#!/bin/sh\n")
+@pytest.mark.parametrize("running", [False, True])
+def test_an_update_moves_to_the_shared_build(nte, monkeypatch, tmp_path, running):
+    """The private copy goes – unless something is running out of it, which
+    taking Wine's libraries away from is not a tidy-up."""
+    old, shared = _private(nte, monkeypatch, tmp_path), tmp_path / "runners" / "dwproton-11.0-20"
+    monkeypatch.setattr(nte.gamekit, "ensure_build", lambda family, progress, update: shared)
+    monkeypatch.setattr(nte, "_in_use", lambda folder: running)
+    progress, _ = _progress()
+    assert nte.install_proton(progress, update=True) == shared
+    assert old.exists() is running
 
-    def down(*a, **k):
-        raise nte.requests.ConnectionError("no network")
 
-    monkeypatch.setattr(nte, "latest_proton", down)
-    assert not nte.proton_update_waiting(force=True)
+def test_checking_by_hand_does_not_fall_over_when_all_is_current(manager, nte, monkeypatch):
+    """It called the window as though it were a function."""
+    game = manager.extensions["neverness_to_everness"].instance.game
+    said = []
+    monkeypatch.setattr(nte, "launcher_update_waiting", lambda force: False)
+    monkeypatch.setattr(nte, "proton_update_waiting", lambda force: False)
+    monkeypatch.setattr(game.api.jobs, "run_async", lambda fn, on_done: on_done(fn()))
+    monkeypatch.setattr(game.api.ui, "toast", lambda text, kind="info": said.append(text))
+    game._check_now()
+    assert "both current" in said[0]
 
 
 # ── the prefix setting that lets the login form take typing ──────────────────

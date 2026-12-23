@@ -5,7 +5,6 @@ exactly what Playrax loads at start-up – no imports that only work in a test.
 """
 
 import io
-import json
 import zipfile
 from pathlib import Path
 
@@ -599,6 +598,59 @@ def test_a_mod_zip_cannot_escape_the_mods_folder(loader, tmp_path):
     mods.add(archive)
     assert not (tmp_path / "escaped.txt").exists()
     assert (mods.mods_dir() / "evil" / "ok.ini").exists()
+
+
+@pytest.mark.parametrize("folder, name", [("DISABLED_Skin", "Skin"), ("DISABLED Skin", "Skin"),
+                                          ("disabledSkin", "Skin"), ("DISABLED_My_Skin", "My_Skin")])
+def test_a_mod_another_manager_switched_off_can_be_switched_back_on(loader, folder, name):
+    mods, _, _ = loader
+    mods.install(Progress())
+    (mods.mods_dir() / folder).mkdir()
+    [mod] = mods.mods()
+    assert mod["name"] == name and not mod["enabled"]
+    mods.set_enabled(mod, True)
+    assert (mods.mods_dir() / name).is_dir()
+
+
+def test_a_newer_copy_of_a_mod_that_is_off_replaces_it_and_leaves_it_off(loader, tmp_path):
+    mods, _, _ = loader
+    mods.install(Progress())
+    (mods.mods_dir() / "DISABLED_Skin").mkdir()
+    archive = tmp_path / "Skin.zip"
+    archive.write_bytes(_zip({"Skin/mod.ini": b"new"}))
+    mods.add(archive)
+    [mod] = mods.mods()
+    assert not mod["enabled"] and (mod["path"] / "mod.ini").read_text() == "new"
+
+
+def test_a_broken_archive_leaves_nothing_behind(loader, tmp_path):
+    mods, _, _ = loader
+    mods.install(Progress())
+    (tmp_path / "Bad.zip").write_bytes(b"not a zip at all")
+    with pytest.raises(Exception):
+        mods.add(tmp_path / "Bad.zip")
+    assert mods.mods() == [] and list(mods.mods_dir().iterdir()) == []
+
+
+def test_removing_the_loader_leaves_the_mods_even_when_it_holds_them(outside):
+    """The dialog says they stay. They were inside what it deleted."""
+    mods, *_ = outside
+    mods.install(Progress())
+    mods.stage("GenshinImpact.exe")
+    (mods.mods_dir() / "Skin").mkdir()
+    (mods.mods_dir() / "Skin" / "mod.ini").write_text("mine")
+    mods.remove()
+    assert (mods.mods_dir() / "Skin" / "mod.ini").read_text() == "mine"
+    assert not mods.ready() and list(mods.loader_dir.iterdir()) == [mods.mods_dir()]
+
+
+def test_a_version_with_two_digits_is_read_whole(migoto, monkeypatch):
+    class Answer:
+        def json(self):
+            return {"tag_name": "v10.1.2", "body": "", "assets": [
+                {"name": "XXMI-PACKAGE-v10.1.2.zip", "browser_download_url": "https://x"}]}
+    monkeypatch.setattr(migoto.requests, "get", lambda *a, **k: Answer())
+    assert migoto.latest_release(migoto.LIBS).version == "10.1.2"
 
 
 def test_windows_path_is_on_the_z_drive(migoto):

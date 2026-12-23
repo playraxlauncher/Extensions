@@ -59,7 +59,7 @@ class Game(GameController):
         an update waiting on the game."""
         if not self.installed():
             return False
-        if G.game_update_waiting():
+        if G.game_update_waiting() or G.proton_update_waiting():
             return True
         return self.mods_enabled() and G.xxmi_update_waiting()
 
@@ -72,12 +72,15 @@ class Game(GameController):
         steps = []
         if G.game_update_waiting():
             steps.append(Step("Updating Endfield", lambda p: G.download_game(p)))
+        if G.proton_update_waiting():
+            # The fixes this game needs arrive in dwProton, not in anything here.
+            steps.append(Step("Updating dwProton", lambda p: G.install_proton(p, update=True)))
         if self.mods_enabled() and G.xxmi_update_waiting():
             steps.append(Step("Updating XXMI (mods)", lambda p: G.install_xxmi(p)))
         return steps or [Step("Checking for updates", lambda p: G.download_game(p))]
 
     def repair_steps(self, ask: Ask) -> list[Step]:
-        return [Step("Getting dwProton", lambda p: G.install_proton(p)),
+        return [Step("Getting dwProton", lambda p: G.install_proton(p, update=True)),
                 Step("Checking and repairing the game files", lambda p: G.download_game(p, repair=True))]
 
     def launch_spec(self):
@@ -107,6 +110,9 @@ class Game(GameController):
         import shutil
         shutil.rmtree(G.PREFIX, ignore_errors=True)
         shutil.rmtree(G.BASE, ignore_errors=True)
+
+    def open_folder(self) -> None:
+        self.api.ui.open_path(G.GAME_DIR)
 
 
 class ArknightsEndfield(Extension):

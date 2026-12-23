@@ -1,7 +1,7 @@
 {
   "id": "zenless_zone_zero",
   "name": "Zenless Zone Zero",
-  "version": "3.3.4",
+  "version": "4.0.0",
   "api": 3,
   "kind": "game",
   "description": "Zenless Zone Zero is an all-new 3D action game from HoYoverse that takes place in a near future, with the world plagued by a mysterious disaster known as “Hollows.”",
@@ -19,9 +19,9 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.1",
+  "playrax": ">=2.5",
   "requires": [
-    "migoto_mods"
+    "anime_games"
   ],
   "capabilities": [
     "network",

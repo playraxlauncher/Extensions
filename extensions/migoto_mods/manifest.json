@@ -1,7 +1,7 @@
 {
   "id": "migoto_mods",
   "name": "3dmigoto Mods",
-  "version": "3.4.1",
+  "version": "3.5.0",
   "api": 3,
   "kind": "library",
   "description": "The 3dmigoto mod loader and its Mods tab, for the games that use it. A library: it adds nothing on its own, and the games that need it bring it along.",
@@ -16,7 +16,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.1",
+  "playrax": ">=2.5",
   "capabilities": [
     "network",
     "filesystem",

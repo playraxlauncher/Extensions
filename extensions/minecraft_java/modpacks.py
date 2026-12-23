@@ -63,8 +63,10 @@ def create_from_file(progress: net.Progress, name: str, path: Path, settings: di
         record = MR.install_mrpack_files(path, inst, progress, int(settings.get("downloadWorkers") or 8))
         _remember(inst, index, record, source)
         I.install_version(version_id, progress, workers=int(settings.get("downloadWorkers") or 8))
-    except net.Cancelled:
-        IM.delete(inst)
+    except Exception:
+        # Half of a pack is not an instance anybody asked for. Made a moment
+        # ago and with nothing of the player's in it, so not to the trash.
+        shutil.rmtree(inst.dir, ignore_errors=True)
         raise
     return inst
 
@@ -82,6 +84,7 @@ def create_from_modrinth(progress: net.Progress, name: str, project: dict, versi
         "icon_url": project.get("icon_url", ""), "published": version.get("date_published", ""),
     }, extra)
     _fetch_icon(inst, project.get("icon_url") or "")
+    path.unlink(missing_ok=True)
     return inst
 
 
@@ -179,46 +182,42 @@ def update(progress: net.Progress, instance_id: str, version_id: str, settings: 
     version = net.get_json(f"{MR.API}/version/{version_id}")
     path = _download_pack(version, progress)
     index = MR.read_mrpack(path)
-    # A new Minecraft or loader version comes first: if it fails, nothing else has changed.
+    # A new Minecraft or loader is installed first and the instance moved to it
+    # last: whatever fails on the way, what is there still starts.
     mc, loader, lv = MR.mrpack_loader(index)
+    new_version = inst.version
     if (mc, loader, lv) != (inst.mc_version, inst.loader[0], inst.loader[1] if loader != "none" else ""):
         new_version = _loader_for(index, settings, progress)
-        if new_version != inst.version:
-            inst.set("loaderBackup", inst.version, save=False)
-            inst.set("version", new_version)
+
     old_files: dict[str, str] = dict(pack.get("files") or {})
     new_rels = {rel for rel, _job in MR.mrpack_jobs(index, inst.game_dir)}
-    progress.stage("Removing what the new version no longer has")
-    for rel, sha1 in old_files.items():
-        if rel in new_rels:
-            continue
-        target = MR.safe_target(inst.game_dir, rel)
-        if target is None:
-            continue
-        for candidate in (target, target.with_name(target.name + C.DISABLED)):
-            if not candidate.is_file():
-                continue
-            try:
-                same = not sha1 or net.sha1_file(candidate) == sha1
-            except OSError:
-                same = False
-            if same:
-                candidate.unlink(missing_ok=True)
-                C.remove_index(candidate.parent, candidate.name)
     # Files the player disabled stay disabled in the new version.
-    disabled = {rel for rel in old_files
-                if (t := MR.safe_target(inst.game_dir, rel)) is not None
-                and t.with_name(t.name + C.DISABLED).exists()}
-    for rel in disabled:
-        t = MR.safe_target(inst.game_dir, rel)
-        if t is not None:
-            t.with_name(t.name + C.DISABLED).unlink(missing_ok=True)
+    off = {rel: twin for rel in {*old_files, *new_rels}
+           if (target := MR.safe_target(inst.game_dir, rel)) is not None
+           and (twin := target.with_name(target.name + C.DISABLED)).exists()}
+
+    def take_out_the_old() -> None:
+        progress.stage("Removing what the new version no longer has")
+        for rel, sha1 in old_files.items():
+            target = MR.safe_target(inst.game_dir, rel)
+            if rel in new_rels or target is None:
+                continue
+            for candidate in (target, target.with_name(target.name + C.DISABLED)):
+                if candidate.is_file() and (not sha1 or net.sha1_file(candidate) == sha1):
+                    candidate.unlink(missing_ok=True)
+                    C.remove_index(candidate.parent, candidate.name)
+
     record = MR.install_mrpack_files(path, inst, progress, int(settings.get("downloadWorkers") or 8),
-                                     keep_changed=dict(pack.get("overrides") or {}))
-    for rel in disabled:
-        t = MR.safe_target(inst.game_dir, rel)
-        if t is not None and t.exists():
-            C.set_enabled(t, False)
+                                     keep_changed=dict(pack.get("overrides") or {}),
+                                     before_placing=take_out_the_old)
+    for rel, twin in off.items():
+        fresh = MR.safe_target(inst.game_dir, rel)
+        if rel in new_rels and fresh is not None and fresh.exists():
+            twin.unlink(missing_ok=True)
+            C.set_enabled(fresh, False)
+    if new_version != inst.version:
+        inst.set("loaderBackup", inst.version, save=False)
+        inst.set("version", new_version)
     pack.update({"version_id": version.get("id", ""), "version_number": version.get("version_number", ""),
                  "published": version.get("date_published", "")})
     _remember(inst, index, record, pack)

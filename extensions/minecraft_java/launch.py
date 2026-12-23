@@ -14,7 +14,8 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from playrax.api.run import split_command
+from playrax.api import __playrax__
+from playrax.api.run import discrete_gpu_env, split_command
 
 from . import install as I, java as J, net, versions as V
 from .instances import Instance
@@ -22,7 +23,7 @@ from .instances import Instance
 log = logging.getLogger("playrax.ext.minecraft_java")
 
 LAUNCHER_NAME = "Playrax"
-LAUNCHER_VERSION = "2.0"
+LAUNCHER_VERSION = __playrax__
 
 
 @dataclass
@@ -460,8 +461,7 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
         env["MESA_LOADER_DRIVER_OVERRIDE"] = "zink"
         env["GALLIUM_DRIVER"] = "zink"
     if s("useDiscreteGpu"):
-        env.update({"DRI_PRIME": "1", "__NV_PRIME_RENDER_OFFLOAD": "1", "__GLX_VENDOR_LIBRARY_NAME": "nvidia",
-                    "__VK_LAYER_NV_optimus": "NVIDIA_only"})
+        env.update(discrete_gpu_env())
     if inst.config.get("forceGLVersion") and inst.config.get("glVersionString"):
         env["MESA_GL_VERSION_OVERRIDE"] = str(inst.config["glVersionString"]).split()[0]
     if inst.config.get("useCpuRenderer"):

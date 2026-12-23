@@ -32,10 +32,9 @@ from __future__ import annotations
 import configparser
 import hashlib
 import io
+import logging
 import os
 import shutil
-import tarfile
-import threading
 import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -50,7 +49,9 @@ from urllib3.util.retry import Retry
 
 from playrax.api import paths, read_json
 from playrax.api import run as gamekit
-from playrax.api.run import Cancelled, Progress, StepError, format_size
+from playrax.api.run import Cancelled, Progress, StepError, Tally, format_size
+
+log = logging.getLogger(__name__)
 
 BASE = paths.INSTALLED_GAMES_DIR / "neverness_to_everness"
 # The launcher's own folder. Its patcher puts the game in ``Client`` beside
@@ -61,8 +62,6 @@ GAME_DIR = BASE / "game"
 PROTON_DIR = BASE / "proton"
 STAGE_DIR = BASE / "_staging"
 PREFIX = paths.PREFIXES_DIR / "Neverness to Everness"
-
-DWPROTON_URL = "https://dawn.wine/api/v1/repos/dawn-winery/dwproton/releases"
 
 # Asking what the current version is should be instant. If it is not, the
 # network is the problem and saying so beats sitting on a spinner.
@@ -356,50 +355,6 @@ def file_list(url: str) -> tuple[str, str, list[Item]]:
 
 
 # ── progress across many small files ─────────────────────────────────────────
-class Tally:
-    """Bytes done out of bytes wanted, shared by every download thread."""
-
-    def __init__(self, progress: Progress, total: int, label: str):
-        self.progress = progress
-        self.total = total
-        self.label = label
-        self.done = 0
-        self._lock = threading.Lock()
-        self._last = 0.0
-        self._started = time.monotonic()
-
-    def drop(self, count: int) -> None:
-        """Give back bytes that turned out not to count – a file being fetched
-        again has already been added once."""
-        with self._lock:
-            self.done = max(0, self.done - count)
-
-    def add(self, count: int, what: str = "") -> None:
-        with self._lock:
-            self.done += count
-            now = time.monotonic()
-            if now - self._last < 0.15:
-                return
-            self._last = now
-            done, total = self.done, self.total
-        elapsed = max(0.001, time.monotonic() - self._started)
-        speed = done / elapsed
-        text = f"{self.label}{f' · {what}' if what else ''}"
-        if speed > 0 and total > done:
-            text += (f" · {speed / (1024 ** 2):.1f} MB/s · "
-                     f"{_remaining((total - done) / speed)} left")
-        self.progress.text(text, done, total)
-
-
-def _remaining(seconds: float) -> str:
-    seconds = int(seconds)
-    if seconds < 90:
-        return f"{seconds}s"
-    if seconds < 5400:
-        return f"{seconds // 60}m"
-    return f"{seconds // 3600}h {(seconds % 3600) // 60}m"
-
-
 def _md5_file(path: Path, progress: Progress, tally: Tally | None = None,
               what: str = "") -> str:
     digest = hashlib.md5()
@@ -824,16 +779,19 @@ def launcher_update_waiting(*, force: bool = False) -> bool:
 # from Playrax's runner list. Which build matters too: 11.0-14 carries
 # GE-Proton's multi-process-launcher X11 fallback, and NTE's launcher is a
 # multi-process one, Chromium embedded in Qt.
+#
+# It is one of Playrax's own runners, shared with any other game that wants the
+# same build, and Settings → Runners shows it with the rest.
 def installed_proton() -> Path | None:
-    if not PROTON_DIR.is_dir():
-        return None
-    builds = [p for p in PROTON_DIR.iterdir() if p.is_dir() and (p / "proton").exists()]
-    if not builds:
-        return None
+    return gamekit.installed_build("dwproton") or _private_proton()
+
+
+def _private_proton() -> Path | None:
+    """The copy an older version of this extension kept for itself, if it is still here."""
+    builds = [p for p in PROTON_DIR.glob("*") if (p / "proton").exists()]
     # By version, not by name. Sorted as text, "dwproton-11.0-9" comes after
-    # "dwproton-11.0-14", so the newest build would have been ignored in favour
-    # of an older one for every release past the ninth.
-    return max(builds, key=lambda p: gamekit.version_key(p.name))
+    # "dwproton-11.0-14", so the newest build would have been passed over.
+    return max(builds, key=lambda p: gamekit.version_key(p.name)) if builds else None
 
 
 def installed_proton_tag() -> str:
@@ -842,88 +800,47 @@ def installed_proton_tag() -> str:
     return build.name.removesuffix("-x86_64") if build is not None else ""
 
 
-def latest_proton() -> tuple[str, str]:
-    """``(tag, url)`` of the newest dwProton build dawn.wine is offering."""
-    try:
-        release = http.get(f"{DWPROTON_URL}/latest", timeout=API_TIMEOUT).json()
-    except requests.Timeout as exc:
-        raise StepError(f"dawn.wine did not answer within {API_TIMEOUT} seconds. "
-                        "Check the connection and try again.") from exc
-    except requests.RequestException as exc:
-        raise StepError(f"dawn.wine could not be reached: {exc}") from exc
-    except ValueError as exc:
-        raise StepError("dawn.wine answered with something that is not JSON.") from exc
-    asset = next((a for a in release.get("assets", [])
-                  if "x86_64" in a["name"] and a["name"].endswith(".tar.xz")), None)
-    if asset is None:
-        raise StepError("No suitable dwProton build was offered by dawn.wine.")
-    return str(release.get("tag_name") or ""), asset["browser_download_url"]
-
-
-_PROTON_CACHE: dict = {"checked": 0.0, "tag": ""}
-
-
 def proton_update_waiting(*, force: bool = False) -> bool:
     """Whether dawn.wine has a newer dwProton than the one installed.
 
     Worth asking, because the build is this game's whole compatibility story
     and the fixes that matter arrive in it rather than in anything here.
     """
-    installed = installed_proton_tag()
-    if not installed:
+    build = installed_proton()
+    if build is None:
         return False
-    if not force and time.time() - _PROTON_CACHE["checked"] < _UPDATE_AGE:
-        return bool(_PROTON_CACHE["tag"]) and _PROTON_CACHE["tag"] != installed
-    try:
-        newest = latest_proton()[0]
-    except Exception:                        # noqa: BLE001 – offline is not an update
-        _PROTON_CACHE["checked"] = time.time()
-        return False
-    _PROTON_CACHE.update({"checked": time.time(), "tag": newest})
-    return bool(newest) and newest != installed
+    if force:
+        try:
+            gamekit.newest_build("dwproton", force=True)
+        except Exception as exc:             # noqa: BLE001 – offline is not an update
+            log.debug("dawn.wine could not be asked: %s", exc)
+    return gamekit.build_update_waiting("dwproton", build)
 
 
 def install_proton(progress: Progress, *, update: bool = False) -> Path:
-    """The dwProton build, fetched if it is not here or if a newer one is.
-
-    ``update`` is what makes this different from how it started: a build was
-    downloaded once and then kept for good, so an installation stayed on
-    whatever dwProton was current the day it was made while the fixes this
-    game needs went on landing in later ones.
-    """
-    existing = installed_proton()
-    if existing is not None and not update:
-        progress.line(f"Using {existing.name}.")
-        return existing
-    progress.text("Asking dawn.wine for the current dwProton")
-    tag, url = latest_proton()
-    if existing is not None and tag == installed_proton_tag():
-        progress.line(f"{existing.name} is the current dwProton.")
-        return existing
-    archive = PROTON_DIR / f"{tag}-x86_64.tar.xz"
-    gamekit.download(url, archive, progress, f"Downloading {tag or 'dwProton'}")
-    progress.text("Unpacking dwProton")
-    with tarfile.open(archive, "r:xz") as tf:
-        tf.extractall(PROTON_DIR, filter="data")
-    archive.unlink(missing_ok=True)
-    build = installed_proton()
-    if build is None:
-        raise StepError("The dwProton archive had no proton binary in it.")
-    _remove_older_protons(build, progress)
-    _PROTON_CACHE.update({"checked": time.time(), "tag": tag})
-    if existing is not None and build != existing:
-        progress.line(f"dwProton is now {build.name}.")
+    """The dwProton build, fetched if it is not here or if a newer one is."""
+    private = _private_proton()
+    if private is not None and gamekit.installed_build("dwproton") is None and not update:
+        progress.line(f"Using {private.name}.")
+        return private
+    build = gamekit.ensure_build("dwproton", progress, update=update)
+    if private is not None:
+        if _in_use(PROTON_DIR):
+            progress.line(f"{private.name} is still running something – leaving it for now.")
+        else:
+            shutil.rmtree(PROTON_DIR, ignore_errors=True)
+            progress.line("Removed the private copy of dwProton; the shared one is used now.")
     return build
 
 
-def _in_use(build: Path) -> bool:
-    """Whether anything running is loaded out of this build.
+def _in_use(folder: Path) -> bool:
+    """Whether anything running is loaded out of this folder.
 
-    Asked because deleting one that is in use takes Wine's own libraries away
-    from a launcher mid-session. The game can be open while an update runs –
-    the launcher is how people start the update in the first place.
+    Asked because deleting a build that is in use takes Wine's own libraries
+    away from a launcher mid-session, and the game can be open while an update
+    runs – the launcher is how people start the update in the first place.
     """
-    needle = str(build).encode()
+    needle = str(folder).encode()
     for entry in Path("/proc").iterdir():
         if not entry.name.isdigit():
             continue
@@ -933,18 +850,6 @@ def _in_use(build: Path) -> bool:
         except OSError:
             continue                      # it exited, or it is not ours to read
     return False
-
-
-def _remove_older_protons(keep: Path, progress: Progress) -> None:
-    """Builds are well over a gigabyte unpacked; keeping every one of them adds up."""
-    for path in sorted(PROTON_DIR.iterdir()):
-        if not path.is_dir() or path == keep or not (path / "proton").exists():
-            continue
-        if _in_use(path):
-            progress.line(f"{path.name} is still running something – leaving it for now.")
-            continue
-        shutil.rmtree(path, ignore_errors=True)
-        progress.line(f"Removed the old {path.name}.")
 
 
 # ── the prefix ───────────────────────────────────────────────────────────────
@@ -966,10 +871,8 @@ def environment(proton: Path | None = None) -> dict:
     """
     proton = proton or installed_proton()
     steam_root = Path.home() / ".steam" / "steam"
-    env = dict(os.environ)
-    env.pop("PYTHONHOME", None)
-    env.pop("PYTHONPATH", None)
-    env.update({
+    env = {
+        "PYTHONHOME": None, "PYTHONPATH": None,          # Proton is Python, and not this Python
         "STEAM_COMPAT_CLIENT_INSTALL_PATH": str(steam_root if steam_root.exists()
                                                 else PROTON_DIR),
         "STEAM_COMPAT_DATA_PATH": str(PREFIX),
@@ -981,9 +884,17 @@ def environment(proton: Path | None = None) -> dict:
         "SteamAppId": "0",
         "WINEDEBUG": "-all",
         "DXVK_LOG_LEVEL": "none",
-    })
+    }
     if Path("/dev/ntsync").exists():
         env["PROTON_ENABLE_NTSYNC"] = "1"
+    return env
+
+
+def _whole(changes: dict) -> dict:
+    """Those changes over the environment there is, for a command run directly."""
+    env = {**os.environ, **{k: v for k, v in changes.items() if v is not None}}
+    for name in (k for k, v in changes.items() if v is None):
+        env.pop(name, None)
     return env
 
 
@@ -1007,7 +918,7 @@ def create_prefix(proton: Path, progress: Progress) -> None:
             shutil.rmtree(PREFIX, ignore_errors=True)
         PREFIX.mkdir(parents=True, exist_ok=True)
         gamekit.run([str(proton / "proton"), "run", "wineboot.exe", "-u"], progress,
-                    env=environment(proton), text="Creating the Windows environment")
+                    env=_whole(environment(proton)), text="Creating the Windows environment")
         if not (PREFIX / "pfx" / "system.reg").exists():
             raise StepError("The Windows environment was not created – see the log above.")
     settle_prefix(proton, progress)
@@ -1045,7 +956,7 @@ def settle_prefix(proton: Path, progress: Progress) -> None:
     progress.text("Letting the launcher keep keyboard focus")
     gamekit.run([str(proton / "proton"), "run", "reg.exe", "add", key,
                  "/v", name, "/t", "REG_SZ", "/d", value, "/f"], progress,
-                env=environment(proton), text="Letting the launcher keep keyboard focus")
+                env=_whole(environment(proton)), text="Letting the launcher keep keyboard focus")
     if not focus_fix_applied():
         # Not fatal: the launcher runs either way, it is typing into it that
         # may not, and saying so beats failing an install that otherwise worked.

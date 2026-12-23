@@ -7,7 +7,6 @@ import html
 import re
 import shutil
 import threading
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable
 
@@ -15,20 +14,17 @@ import shiboken6
 from PySide6.QtCore import QObject, QPoint, QRectF, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QImage, QPainter, QPen,
                            QPixmap)
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QHBoxLayout, QFileDialog, QHeaderView, QLabel,
-                               QLineEdit,
-                               QListWidget, QListWidgetItem, QProgressBar, QSplitter, QTabWidget, QTextBrowser,
-                               QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QHBoxLayout,
+                               QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+                               QProgressBar, QSplitter, QTabWidget, QTextBrowser, QTreeWidget,
+                               QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from playrax.api import tr
-from playrax.api import run_async
-from playrax.api.run import format_last_played, format_playtime
-from playrax.api import icons
-from playrax.api import theme
-from playrax.api.ui import EnvTable
-from playrax.api.ui import (Card, Chip, ElidedLabel, EmptyState, FlowLayout, FormRow, IconButton,
-                                PlayraxDialog, SearchField, Spinner, ToggleRow, alert, ask_text, button, confirm,
-                                label, make_menu, section_label)
+from playrax.api import icons, run_async, theme, tr
+from playrax.api.run import (Cancelled, Progress, dir_size, download, format_last_played,
+                             format_playtime, format_size, version_key)
+from playrax.api.ui import (Card, Chip, ElidedLabel, EmptyState, EnvTable, FlowLayout, FormRow,
+                            IconButton, PlayraxDialog, SearchField, Spinner, ToggleRow, alert,
+                            ask_text, button, confirm, label, make_menu, section_label)
 
 from . import core as C
 from . import icons as vs_icons
@@ -53,7 +49,7 @@ def open_path(path: Path) -> None:
 
 # ── progress ─────────────────────────────────────────────────────────────────
 class _Bridge(QObject):
-    progress = Signal(str, int, int)
+    progress = Signal(str, object, object)        # sizes past two gigabytes do not fit an int
 
 
 class ProgressDialog(PlayraxDialog):
@@ -80,8 +76,8 @@ class ProgressDialog(PlayraxDialog):
     def _on_progress(self, text: str, done: int, total: int) -> None:
         self.status.setText(text)
         if total > 0:
-            self.bar.setRange(0, total)
-            self.bar.setValue(done)
+            self.bar.setRange(0, 1000)
+            self.bar.setValue(int(done * 1000 / total))
             self.detail.setText(f"{done / 1048576:.0f} / {total / 1048576:.0f} MB" if total > 5_000_000
                                 else f"{done} / {total}")
         else:
@@ -102,16 +98,16 @@ class ProgressDialog(PlayraxDialog):
             self.result["error"] = exc
             self.done(0)
 
-        run_async(job, C.Progress(lambda t, d, n: self._bridge.progress.emit(t, d, n), self.cancel),
+        run_async(job, Progress(self._bridge.progress.emit, cancel=self.cancel),
                   on_done=done, on_error=failed)
         self.exec()
 
 
-def run_with_progress(parent, title: str, job: Callable[[C.Progress], Any]) -> tuple[bool, Any]:
+def run_with_progress(parent, title: str, job: Callable[[Progress], Any]) -> tuple[bool, Any]:
     dlg = ProgressDialog(title, parent)
     dlg.run(job)
     err = dlg.result.get("error")
-    if isinstance(err, C.Cancelled):
+    if isinstance(err, Cancelled):
         return False, None
     if err is not None:
         alert(parent, T("vs_failed", "Something went wrong"), str(err), kind="error")
@@ -132,7 +128,7 @@ class InstanceCard(QWidget):
         self.selected = self.running = self._hover = False
         self.setFixedSize(232, 112)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        mods = len([p for p in inst.mods_dir.iterdir() if not p.name.startswith(".")]) if inst.mods_dir.is_dir() else 0
+        mods = len(C.installed_mods(inst))
         self._line2 = (T("vs_card_line_one", "Version {v} · 1 mod", v=inst.version) if mods == 1
                        else T("vs_card_line", "Version {v} · {n} mods", v=inst.version, n=mods))
         parts = [format_playtime(inst.total_seconds / 60)] if inst.total_seconds >= 60 else []
@@ -261,9 +257,8 @@ class InstancesTab(QWidget):
 
     def _play(self, inst: C.Instance) -> None:
         self.ctl.select(inst)
-        win = self.ctl.api.main_window
-        if win is not None and not self.ctl.api.is_running(self.game):
-            win.play_or_stop(self.game)
+        if not self.ctl.api.is_running(self.game):
+            self.ctl.api.process.play(self.game)
 
     def _menu(self, inst: C.Instance, pos: QPoint) -> None:
         m = make_menu(self)
@@ -347,7 +342,8 @@ class NewInstanceDialog(PlayraxDialog):
             for v in sorted(installed - {x["version"] for x in items}, reverse=True):
                 self.version.addItem(f"{v}   ·   {T('vs_installed', 'installed')}", v)
 
-        run_async(C.available_versions, f, self.unstable.isChecked(), on_done=done, on_error=lambda e: done([]))
+        run_async(C.available_versions, f, self.unstable.isChecked(), until=self,
+                  on_done=done, on_error=lambda e: done([]))
 
     def _create(self) -> None:
         version = self.version.currentData()
@@ -409,20 +405,18 @@ class InstanceDialog(PlayraxDialog):
         return page
 
     def _fill_mods(self) -> None:
-        d = self.inst.mods_dir
-        files = sorted((p for p in d.iterdir() if not p.name.startswith(".")), key=lambda p: p.name.lower()) \
-            if d.is_dir() else []
+        files = C.installed_mods(self.inst)
         index = C.mod_index(self.inst)
         self.mods.blockSignals(True)
         self.mods.clear()
         for p in files:
-            base = p.name[:-9] if p.name.endswith(".disabled") else p.name
+            base = p.name.removesuffix(C.OFF)
             info = index.get(base) or {}
             meta = C.read_mod_info(p) if not info else {}
             it = QTreeWidgetItem([info.get("name") or meta.get("name") or base,
                                   info.get("version") or str(meta.get("version", "")), base])
             it.setData(0, ROLE, str(p))
-            it.setCheckState(0, Qt.CheckState.Unchecked if p.name.endswith(".disabled") else Qt.CheckState.Checked)
+            it.setCheckState(0, Qt.CheckState.Unchecked if p.name.endswith(C.OFF) else Qt.CheckState.Checked)
             self.mods.addTopLevelItem(it)
         self.mods.blockSignals(False)
         self.mod_count.setText(T("vs_mod_count", "{n} mods", n=len(files)))
@@ -430,13 +424,17 @@ class InstanceDialog(PlayraxDialog):
     def _mod_toggled(self, item: QTreeWidgetItem, col: int) -> None:
         if col != 0:
             return
-        p = Path(item.data(0, ROLE))
-        want = item.checkState(0) == Qt.CheckState.Checked
-        if want and p.name.endswith(".disabled"):
-            p.rename(p.with_name(p.name[:-9]))
-        elif not want and not p.name.endswith(".disabled"):
-            p.rename(p.with_name(p.name + ".disabled"))
-        self._fill_mods()
+        # Only this row changes. Filling the list again from here would delete
+        # the item Qt is still in the middle of telling us about.
+        try:
+            path = C.set_mod_enabled(Path(item.data(0, ROLE)), item.checkState(0) == Qt.CheckState.Checked)
+        except OSError as exc:
+            QTimer.singleShot(0, self._fill_mods)
+            alert(self, T("vs_failed", "Something went wrong"), str(exc), kind="error")
+            return
+        self.mods.blockSignals(True)
+        item.setData(0, ROLE, str(path))
+        self.mods.blockSignals(False)
 
     def _remove_mods(self) -> None:
         items = self.mods.selectedItems()
@@ -472,17 +470,15 @@ class InstanceDialog(PlayraxDialog):
         card.add(FormRow(T("vs_icon", "Icon"), icon_row,
                          T("vs_icon_hint", "A square PNG or JPG looks best. Without one the instance uses "
                            "Vintage Story's own icon.")))
-        version = QComboBox()
-        installed = C.installed_versions(self.ctl.folders())
-        for v in installed:
-            version.addItem(v, v)
-        if self.inst.version not in installed:
-            version.addItem(self.inst.version, self.inst.version)
-        version.setCurrentIndex(max(0, version.findData(self.inst.version)))
-        version.currentIndexChanged.connect(lambda: self.inst.set("version", version.currentData()))
-        card.add(FormRow(T("vs_version", "Game version"), version,
-                         T("vs_version_hint", "To use a version that isn't installed yet, create a new instance "
-                           "with it first – or switch here after it's installed.")))
+        self.version = QComboBox()
+        self.version.setMinimumWidth(240)
+        self._offer_versions([])
+        self.version.activated.connect(lambda _: self.inst.set("version", self.version.currentData()))
+        card.add(FormRow(T("vs_version", "Game version"), self.version,
+                         T("vs_version_hint", "One that isn't installed yet is downloaded the next time you "
+                           "press Play. Keep a copy of your worlds before going back to an older version.")))
+        run_async(C.available_versions, self.ctl.folders(), until=self, on_done=self._offer_versions,
+                  on_error=lambda _exc: None)
         args = QLineEdit(self.inst.config.get("extraArgs", ""))
         args.setPlaceholderText("--connect=server.example.net")
         args.editingFinished.connect(lambda: self.inst.set("extraArgs", args.text().strip() or None))
@@ -505,6 +501,14 @@ class InstanceDialog(PlayraxDialog):
         lay.addLayout(row)
         lay.addStretch()
         return page
+
+    def _offer_versions(self, published: list[dict]) -> None:
+        installed = C.installed_versions(self.ctl.folders())
+        known = [*installed, self.inst.version, *(v["version"] for v in published)]
+        self.version.clear()
+        for v in sorted(set(known), key=version_key, reverse=True):
+            self.version.addItem(f"{v}   ·   {T('vs_installed', 'installed')}" if v in installed else v, v)
+        self.version.setCurrentIndex(max(0, self.version.findData(self.inst.version)))
 
     def _show_icon(self) -> None:
         self.icon_preview.setPixmap(vs_icons.instance_pixmap(self.ctl.folders(), self.inst, 48))
@@ -548,7 +552,6 @@ def clean_html(text: str) -> str:
 class IconLoader(QObject):
     """Mod logos, fetched and cached next to the game data."""
     loaded = Signal(str, QImage)
-    _pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="vs-icons")
 
     def __init__(self, cache_dir: Path, parent=None):
         super().__init__(parent)
@@ -563,30 +566,28 @@ class IconLoader(QObject):
             return self._mem[url]
         if url not in self._pending:
             self._pending.add(url)
-            self._pool.submit(self._fetch, url)
+            run_async(self._fetch, url, until=self, on_done=lambda img: self._have(url, img))
         return None
 
-    def _fetch(self, url: str) -> None:
+    def _fetch(self, url: str) -> QImage:
         path = self._dir / hashlib.sha1(url.encode()).hexdigest()
         img = QImage()
         try:
             if not path.exists():
                 self._dir.mkdir(parents=True, exist_ok=True)
-                C._download(url, path, C.Progress(), "")
+                download(url, path)
             img = QImage(str(path))
             if not img.isNull():
                 img = img.scaled(96, 96, Qt.AspectRatioMode.KeepAspectRatio,
                                  Qt.TransformationMode.SmoothTransformation)
-        except Exception:
+        except Exception:                               # noqa: BLE001 – a logo is not worth a word
             pass
-        try:
-            self.loaded.emit(url, img)
-        except RuntimeError:
-            pass
+        return img
 
-    def store(self, url: str, img: QImage) -> None:
+    def _have(self, url: str, img: QImage) -> None:
         self._pending.discard(url)
         self._mem[url] = img
+        self.loaded.emit(url, img)
 
 
 class ModRow(QWidget):
@@ -748,7 +749,11 @@ class ModBrowser(PlayraxDialog):
         text, order = self.search.text().strip(), self.order.currentData()
         version = self.inst.version if self.only.isChecked() else ""
 
+        self._asked = asked = object()
+
         def done(mods):
+            if self._asked is not asked:
+                return                  # typed on since; a newer answer is coming
             self.results.clear()
             self._rows.clear()
             installed = {v.get("modid") for v in C.mod_index(self.inst).values()}
@@ -770,11 +775,10 @@ class ModBrowser(PlayraxDialog):
             if self.results.count():
                 self.results.setCurrentRow(0)
 
-        run_async(C.search_mods, text, version, order, on_done=done,
+        run_async(C.search_mods, text, version, order, until=self, on_done=done,
                   on_error=lambda e: self.status.setText(str(e)))
 
     def _logo_loaded(self, url: str, img: QImage) -> None:
-        self.icons.store(url, img)
         for row in self._rows.get(url, []):
             try:
                 row.set_logo(img)
@@ -835,7 +839,8 @@ class ModBrowser(PlayraxDialog):
                 w.setEnabled(self.release.count() > 0)
             self._release_changed()
 
-        run_async(C.mod_details, mid, on_done=done, on_error=lambda e: self.d_body.setPlainText(str(e)))
+        run_async(C.mod_details, mid, until=self, on_done=done,
+                  on_error=lambda e: self.d_body.setPlainText(str(e)))
 
     def _release_changed(self) -> None:
         release = self.release.currentData()
@@ -911,24 +916,52 @@ class SettingsPage(QWidget):
         card.add(runtimes)
 
         def show_runtimes(found):
-            # The page may have been closed while the look was still going on,
-            # and a Qt widget that has gone raises rather than ignoring you.
-            if not shiboken6.isValid(runtimes):
-                return
             names = ", ".join(f"{k} ({'system' if v == 'system' else 'Playrax'})"
                               for k, v in sorted(found.items()))
             runtimes.setText(T("vs_dotnet_found", ".NET runtimes found: {list}",
                                list=names or T("vs_none", "none")))
 
-        run_async(C.dotnet_runtimes, f, on_done=show_runtimes)
-        installed = C.installed_versions(f)
-        card.add(label(T("vs_installed_versions", "Installed game versions: {list}",
-                         list=", ".join(installed) or T("vs_none", "none")), "muted", wrap=True, size=8.5))
+        run_async(C.dotnet_runtimes, f, on_done=show_runtimes, until=runtimes)
+        self.versions = label("", "muted", wrap=True, size=8.5)
+        card.add(self.versions)
         row = QHBoxLayout()
         row.addWidget(button(T("vs_open_folder", "Open folder"), icon_name="folder", on_click=lambda: open_path(f.root)))
-        row.addWidget(button(T("vs_clear_downloads", "Delete downloaded installers"), icon_name="trash",
-                             on_click=lambda: (shutil.rmtree(f.downloads, ignore_errors=True),
-                                               f.downloads.mkdir(parents=True, exist_ok=True))))
+        self.tidy = button(T("vs_tidy", "Free up space…"), icon_name="trash", on_click=self._tidy)
+        row.addWidget(self.tidy)
         row.addStretch()
         card.body.addLayout(row)
         lay.addStretch()
+        self._show_versions()
+
+    def _show_versions(self) -> None:
+        f = self.ctl.folders()
+        self.versions.setText(T("vs_installed_versions", "Installed game versions: {list}",
+                                list=", ".join(C.installed_versions(f)) or T("vs_none", "none")))
+        self.tidy.setEnabled(bool(self._spare()))
+
+    def _spare(self) -> list[Path]:
+        """What could go: versions nothing is set to, and half-finished downloads."""
+        f = self.ctl.folders()
+        left = list(f.downloads.iterdir()) if f.downloads.is_dir() else []
+        return [f.versions / v for v in C.unused_versions(f)] + left
+
+    def _tidy(self) -> None:
+        spare = self._spare()
+        run_async(lambda: sum(dir_size(p) if p.is_dir() else p.stat().st_size for p in spare),
+                  until=self, on_done=lambda size: self._tidy_these(spare, size))
+
+    def _tidy_these(self, spare: list[Path], size: int) -> None:
+        if not confirm(self, T("vs_tidy_title", "Free up {size}?", size=format_size(size)),
+                       T("vs_tidy_text", "Game versions that no instance uses and leftover downloads are "
+                         "deleted: {list}. Worlds, mods and settings are not touched.",
+                         list=", ".join(p.name for p in spare)),
+                       ok_text=T("vs_delete_ok", "Delete"), danger=True):
+            return
+
+        def delete() -> None:
+            for path in spare:
+                if path.is_dir():
+                    shutil.rmtree(path, ignore_errors=True)
+                else:
+                    path.unlink(missing_ok=True)
+        run_async(delete, until=self, on_done=lambda _: self._show_versions())

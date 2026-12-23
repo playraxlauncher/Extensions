@@ -2,25 +2,23 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
-import os
 import re
 import shutil
 import subprocess
 import tarfile
-import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import requests
 
 from playrax.api import paths as app_paths
 from playrax.api import read_json, write_json
-from playrax.api.run import version_key
+from playrax.api.run import (UA, Progress, StepError, discrete_gpu_env, download, split_command,
+                             untar, version_key)
 
 log = logging.getLogger("playrax.ext.vintage_story")
 
@@ -28,16 +26,8 @@ API_STABLE = "https://api.vintagestory.at/stable.json"
 API_UNSTABLE = "https://api.vintagestory.at/unstable.json"
 MODDB = "https://mods.vintagestory.at"
 DOTNET_META = "https://builds.dotnet.microsoft.com/dotnet/release-metadata/{major}.0/releases.json"
-UA = {"User-Agent": "Playrax/2.0 (github.com/SwightsNotFound/Playrax)"}
 LEGACY_CONFIG = Path.home() / ".vs_launcher" / "config.json"
-
-
-class Cancelled(Exception):
-    pass
-
-
-class VSError(Exception):
-    """Readable failure shown to the user."""
+OFF = ".disabled"           # on the end of a mod's file name: the game skips it
 
 
 # ── folders ──────────────────────────────────────────────────────────────────
@@ -116,9 +106,11 @@ def migrate_legacy(log=None) -> list[str]:
         except OSError:
             shutil.move(str(item), str(target))
         note(f"{item.name} -> {target}")
-    # The config is what made this folder look adoptable; with it gone nothing
-    # points here again.
-    LEGACY_CONFIG.unlink(missing_ok=True)
+    # The config is what made this folder look adoptable; with it out of the
+    # way nothing points here again. Kept, because it is not ours to delete.
+    kept = root / "old-launcher-config.json"
+    if LEGACY_CONFIG.exists() and not kept.exists():
+        shutil.move(str(LEGACY_CONFIG), str(kept))
     try:
         if not any(old.iterdir()):
             old.rmdir()
@@ -133,64 +125,14 @@ def ensure(f: Folders) -> None:
         d.mkdir(parents=True, exist_ok=True)
 
 
-# ── progress ─────────────────────────────────────────────────────────────────
-class Progress:
-    def __init__(self, cb: Callable[[str, int, int], None] | None = None, cancel: threading.Event | None = None):
-        self.cb = cb
-        self.cancel = cancel or threading.Event()
-        self._last = 0.0
-
-    def check(self) -> None:
-        if self.cancel.is_set():
-            raise Cancelled()
-
-    def report(self, text: str, done: int = 0, total: int = 0, force: bool = False) -> None:
-        self.check()
-        now = time.monotonic()
-        if self.cb and (force or now - self._last > 0.15 or done >= total):
-            self._last = now
-            try:
-                self.cb(text, done, total)
-            except Exception:
-                pass
-
-
+# ── the network ──────────────────────────────────────────────────────────────
 def _get_json(url: str, **params) -> Any:
     try:
         r = requests.get(url, params=params or None, headers=UA, timeout=30)
         r.raise_for_status()
         return r.json()
     except (requests.RequestException, ValueError) as exc:
-        raise VSError(f"{url}: {exc}") from exc
-
-
-def _download(url: str, dest: Path, progress: Progress, text: str, *, md5: str = "", sha512: str = "") -> None:
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_name(dest.name + ".part")
-    h = hashlib.md5() if md5 else hashlib.sha512() if sha512 else None
-    try:
-        with requests.get(url, headers=UA, stream=True, timeout=(15, 60)) as r:
-            r.raise_for_status()
-            total = int(r.headers.get("content-length") or 0)
-            done = 0
-            with open(tmp, "wb") as fh:
-                for chunk in r.iter_content(1 << 16):
-                    progress.check()
-                    fh.write(chunk)
-                    if h:
-                        h.update(chunk)
-                    done += len(chunk)
-                    progress.report(text, done, total)
-    except Cancelled:
-        tmp.unlink(missing_ok=True)
-        raise
-    except (requests.RequestException, OSError) as exc:
-        tmp.unlink(missing_ok=True)
-        raise VSError(f"Download failed: {exc}") from exc
-    if h is not None and h.hexdigest().lower() != (md5 or sha512).lower():
-        tmp.unlink(missing_ok=True)
-        raise VSError(f"The download of {dest.name} is corrupted (checksum mismatch) – please try again.")
-    os.replace(tmp, dest)
+        raise StepError(f"{url}: {exc}") from exc
 
 
 # ── game versions ────────────────────────────────────────────────────────────
@@ -208,7 +150,7 @@ def available_versions(f: Folders, include_unstable: bool = False) -> list[dict]
                 out.append({"version": ver, "channel": channel, "url": lin["urls"].get("cdn") or lin["urls"].get("local"),
                             "md5": lin.get("md5", ""), "size": lin.get("filesize", ""), "filename": lin["filename"]})
         write_json(cache, out)
-    except VSError as exc:
+    except (StepError, AttributeError, KeyError, TypeError) as exc:
         log.warning("version list: %s", exc)
         out = read_json(cache, []) or []
     out.sort(key=lambda v: version_key(v["version"]), reverse=True)
@@ -229,40 +171,39 @@ def _exe(vdir: Path) -> Path | None:
     return None
 
 
+def unused_versions(f: Folders) -> list[str]:
+    """Installed versions that no instance is set to. Some 600 MB each."""
+    wanted = {inst.version for inst in list_instances(f)}
+    return [v for v in installed_versions(f) if v not in wanted]
+
+
 def install_version(f: Folders, entry: dict, progress: Progress) -> Path:
     ensure(f)
-    target = f.versions / entry["version"]
+    version = entry["version"]
+    target = f.versions / version
     if _exe(target) is not None:
         return target
-    archive = f.downloads / entry["filename"]
+    archive = f.downloads / Path(entry["filename"]).name
     if not archive.exists():
-        _download(entry["url"], archive, progress, f"Downloading Vintage Story {entry['version']}",
-                  md5=entry.get("md5", ""))
-    progress.report(f"Unpacking Vintage Story {entry['version']}", force=True)
-    tmp = f.versions / f".{entry['version']}.unpacking"
+        download(entry["url"], archive, progress, f"Downloading Vintage Story {version}",
+                 checksum=entry.get("md5", ""))
+    tmp = f.versions / f".{version}.unpacking"
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
     try:
-        with tarfile.open(archive) as tar:
-            members = tar.getmembers()
-            for i, m in enumerate(members):
-                progress.check()
-                parts = Path(m.name).parts
-                if not parts or m.name.startswith("/") or ".." in parts:
-                    continue
-                m.name = str(Path(*parts[1:])) if len(parts) > 1 and parts[0].lower() == "vintagestory" else m.name
-                if not m.name or m.name == ".":
-                    continue
-                tar.extract(m, tmp, filter="data" if hasattr(tarfile, "data_filter") else None)
-                if i % 50 == 0:
-                    progress.report(f"Unpacking Vintage Story {entry['version']}", i, len(members))
+        untar(archive, tmp, progress)
+        # It all sits in one folder called "vintagestory".
+        inside = list(tmp.iterdir())
+        root = inside[0] if len(inside) == 1 and inside[0].is_dir() else tmp
+        if _exe(root) is None:
+            raise StepError(f"The download of Vintage Story {version} has no game in it.")
+        shutil.rmtree(target, ignore_errors=True)
+        root.rename(target)
     except (tarfile.TarError, OSError) as exc:
-        shutil.rmtree(tmp, ignore_errors=True)
         archive.unlink(missing_ok=True)
-        raise VSError(f"Unpacking failed: {exc}") from exc
-    if target.exists():
-        shutil.rmtree(target)
-    tmp.rename(target)
+        raise StepError(f"Unpacking failed: {exc}") from exc
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     archive.unlink(missing_ok=True)          # 600 MB we don't need any more
     return target
 
@@ -303,14 +244,12 @@ def install_dotnet(f: Folders, major: int, progress: Progress) -> str:
     runtime = (meta.get("releases") or [{}])[0].get("runtime") or {}
     file = next((x for x in runtime.get("files", []) if x.get("name") == "dotnet-runtime-linux-x64.tar.gz"), None)
     if not file:
-        raise VSError(f"Microsoft offers no Linux download for .NET {major}")
+        raise StepError(f"Microsoft offers no Linux download for .NET {major}")
     archive = f.downloads / f"dotnet-runtime-{runtime.get('version', major)}-linux-x64.tar.gz"
-    _download(file["url"], archive, progress, f"Downloading .NET {runtime.get('version', major)}",
-              sha512=file.get("hash", ""))
-    progress.report(f"Installing .NET {major}", force=True)
+    download(file["url"], archive, progress, f"Downloading .NET {runtime.get('version', major)}",
+             checksum=file.get("hash", ""))
     f.dotnet.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(archive) as tar:
-        tar.extractall(f.dotnet, filter="data" if hasattr(tarfile, "data_filter") else None)
+    untar(archive, f.dotnet, progress)
     archive.unlink(missing_ok=True)
     return str(f.dotnet)
 
@@ -390,45 +329,58 @@ def create_instance(f: Folders, name: str, version: str) -> Instance:
 
 
 # ── launching ────────────────────────────────────────────────────────────────
-def prepare(f: Folders, inst: Instance, settings: dict, progress: Progress,
-            available: list[dict] | None = None) -> tuple[list[str], dict, str]:
+def missing(f: Folders, inst: Instance, settings: dict) -> bool:
+    """Whether something has to be downloaded before this instance can start."""
     vdir = f.versions / inst.version
     if _exe(vdir) is None:
-        entry = next((v for v in (available or available_versions(f, True)) if v["version"] == inst.version), None)
+        return True
+    need = required_dotnet(vdir)
+    return bool(need and settings.get("autoDownloadDotnet", True) and need not in dotnet_runtimes(f))
+
+
+def fetch_missing(f: Folders, inst: Instance, settings: dict, progress: Progress) -> None:
+    """Get the game version an instance is set to and the .NET it runs on."""
+    vdir = f.versions / inst.version
+    if _exe(vdir) is None:
+        progress.text(f"Looking for Vintage Story {inst.version}")
+        entry = next((v for v in available_versions(f, True) if v["version"] == inst.version), None)
         if entry is None:
-            raise VSError(f"Vintage Story {inst.version} is not installed and can't be downloaded.")
+            raise StepError(f"Vintage Story {inst.version} is not installed and can't be downloaded.")
         install_version(f, entry, progress)
+    need = required_dotnet(vdir)
+    if need and settings.get("autoDownloadDotnet", True) and need not in dotnet_runtimes(f):
+        install_dotnet(f, need, progress)
+
+
+def command(f: Folders, inst: Instance, settings: dict) -> tuple[list[str], dict, str]:
+    """What starts an instance: ``(command, environment, folder)``."""
+    vdir = f.versions / inst.version
     exe = _exe(vdir)
+    if exe is None:
+        raise StepError(f"Vintage Story {inst.version} is not installed.")
     env: dict[str, str | None] = {}
     if (vdir / "fonts.conf").exists():
         env["FONTCONFIG_FILE"] = str(vdir / "fonts.conf")
-    need = required_dotnet(vdir)
     if exe.name.endswith(".exe"):
         mono = shutil.which("mono")
         if not mono:
-            raise VSError(f"Vintage Story {inst.version} is an old Mono build – install mono to run it.")
+            raise StepError(f"Vintage Story {inst.version} is an old Mono build – install mono to run it.")
         cmd = [mono, str(exe)]
     else:
         cmd = [str(exe)]
+        need = required_dotnet(vdir)
         if need:
-            runtimes = dotnet_runtimes(f)
-            where = runtimes.get(need)
+            where = dotnet_runtimes(f).get(need)
             if where is None:
-                if not settings.get("autoDownloadDotnet", True):
-                    raise VSError(f"Vintage Story {inst.version} needs the .NET {need} runtime. Install it with "
-                                  f"your package manager (e.g. dotnet-runtime-{need}.0) or enable automatic "
-                                  ".NET downloads in Settings → Vintage Story.")
-                where = install_dotnet(f, need, progress)
+                raise StepError(f"Vintage Story {inst.version} needs the .NET {need} runtime. Install it with "
+                                f"your package manager (e.g. dotnet-runtime-{need}.0) or enable automatic "
+                                ".NET downloads in Settings → Vintage Story.")
             if where != "system":
                 env["DOTNET_ROOT"] = where
     inst.data_path.mkdir(parents=True, exist_ok=True)
-    cmd += ["--dataPath", str(inst.data_path)]
-    extra = inst.config.get("extraArgs") or ""
-    if extra.strip():
-        from playrax.api.run import split_command
-        cmd += split_command(extra)
+    cmd += ["--dataPath", str(inst.data_path), *split_command(inst.config.get("extraArgs") or "")]
     if inst.config.get("dedicatedGpu", settings.get("dedicatedGpu")):
-        env.update({"DRI_PRIME": "1", "__NV_PRIME_RENDER_OFFLOAD": "1", "__GLX_VENDOR_LIBRARY_NAME": "nvidia"})
+        env.update(discrete_gpu_env())
     for k, v in (inst.config.get("envVars") or {}).items():
         env[str(k)] = str(v)
     wrappers = []
@@ -460,11 +412,8 @@ _gameversion_tags: dict[str, int] | None = None
 def gameversion_tag(version: str) -> int | None:
     global _gameversion_tags
     if _gameversion_tags is None:
-        try:
-            data = _get_json(f"{MODDB}/api/gameversions")
-            _gameversion_tags = {g["name"]: g["tagid"] for g in data.get("gameversions", [])}
-        except VSError:
-            _gameversion_tags = {}
+        data = _get_json(f"{MODDB}/api/gameversions")
+        _gameversion_tags = {g["name"]: g["tagid"] for g in data.get("gameversions", [])}
     return _gameversion_tags.get(version)
 
 
@@ -507,20 +456,48 @@ def mod_index(inst: Instance) -> dict:
 
 
 def install_mod(inst: Instance, mod: dict, release: dict, progress: Progress) -> str:
+    """Fetch a release and put it in the place of whichever one was there.
+
+    In that order: a download that fails must not cost the mod that worked.
+    One that was switched off stays off.
+    """
     inst.mods_dir.mkdir(parents=True, exist_ok=True)
-    index = mod_index(inst)
+    name = Path(release["filename"]).name
     modid = release.get("modidstr") or str(mod.get("modid"))
-    for fname, info in list(index.items()):
-        if info.get("modid") == modid and fname != release["filename"]:
-            for p in (inst.mods_dir / fname, inst.mods_dir / (fname + ".disabled")):
-                p.unlink(missing_ok=True)
-            index.pop(fname, None)
-    _download(release["mainfile"], inst.mods_dir / release["filename"], progress,
-              f"Downloading {mod.get('name', modid)}")
-    index[release["filename"]] = {"modid": modid, "name": mod.get("name", ""), "version": release.get("modversion", ""),
-                                  "assetid": mod.get("assetid"), "releaseid": release.get("releaseid")}
+    title = mod.get("name") or modid
+    fresh = inst.mods_dir / f".{name}.new"
+    download(release["mainfile"], fresh, progress, f"Downloading {title}")
+    index = mod_index(inst)
+    off = False
+    for old in [name, *(f for f, info in index.items() if info.get("modid") == modid)]:
+        off = off or (inst.mods_dir / (old + OFF)).exists()
+        for path in (inst.mods_dir / old, inst.mods_dir / (old + OFF)):
+            path.unlink(missing_ok=True)
+        index.pop(old, None)
+    fresh.rename(inst.mods_dir / (name + OFF if off else name))
+    index[name] = {"modid": modid, "name": mod.get("name", ""), "version": release.get("modversion", ""),
+                   "assetid": mod.get("assetid"), "releaseid": release.get("releaseid")}
     write_json(inst.mods_dir / ".playrax-mods.json", index)
-    return mod.get("name", modid)
+    return title
+
+
+def installed_mods(inst: Instance) -> list[Path]:
+    """Everything in the Mods folder, on or off, by name."""
+    if not inst.mods_dir.is_dir():
+        return []
+    return sorted((p for p in inst.mods_dir.iterdir() if not p.name.startswith(".")),
+                  key=lambda p: p.name.lower())
+
+
+def set_mod_enabled(path: Path, enabled: bool) -> Path:
+    """Switch a mod by renaming it, which is all the game looks at. Where it is now."""
+    is_on = not path.name.endswith(OFF)
+    if enabled == is_on:
+        return path
+    target = path.with_name(path.name.removesuffix(OFF) if enabled else path.name + OFF)
+    if target.exists():
+        raise FileExistsError(f"There is already a file called {target.name}.")
+    return path.rename(target)
 
 
 def read_mod_info(path: Path) -> dict:

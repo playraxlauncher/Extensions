@@ -12,11 +12,12 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import shutil
 import time
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 
 from . import content as C, net
@@ -140,7 +141,9 @@ def project_versions(pid: str, *, mc: str | list[str] = "", loaders: list[str] |
 
 def primary_file(version: dict) -> dict | None:
     files = version.get("files") or []
-    return next((f for f in files if f.get("primary")), files[0] if files else None)
+    file = next((f for f in files if f.get("primary")), files[0] if files else None)
+    # A name, whatever the answer says: this is where the file is written.
+    return {**file, "filename": Path(str(file.get("filename") or "file")).name} if file else None
 
 
 def kind_uses_loader(kind: C.Kind) -> bool:
@@ -581,8 +584,13 @@ def mrpack_jobs(index: dict, root: Path) -> list[tuple[str, net.Job]]:
 
 
 def install_mrpack_files(path: Path, inst: Instance, progress: net.Progress, workers: int = 8,
-                         *, keep_changed: dict[str, str] | None = None) -> dict:
+                         *, keep_changed: dict[str, str] | None = None, before_placing=None) -> dict:
     """Download a modpack's files and copy its overrides into the instance.
+
+    Everything is fetched to one side first. Only once all of it is here is
+    ``before_placing`` called – for an update to take the old version out –
+    and the files moved in, so a connection that drops half-way leaves the
+    instance exactly as it was, and what had arrived is there to carry on from.
 
     Returns ``{"files": {path: sha1}, "overrides": {path: sha1}}`` – what the
     pack put where, so an update knows what it may replace or remove.
@@ -591,7 +599,17 @@ def install_mrpack_files(path: Path, inst: Instance, progress: net.Progress, wor
     """
     index = read_mrpack(path)
     jobs = mrpack_jobs(index, inst.game_dir)
-    net.download_many([j for _rel, j in jobs], progress, "Modpack files", workers=workers)
+    staging = inst.game_dir / ".playrax" / "modpack"
+    staged = {rel: replace(job, dest=staging / rel) for rel, job in jobs if not job.satisfied(verify=True)}
+    net.download_many(list(staged.values()), progress, "Modpack files", workers=workers)
+    progress.check()
+    if before_placing is not None:
+        before_placing()
+    for rel, job in jobs:
+        if rel in staged:
+            job.dest.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(staged[rel].dest, job.dest)
+    shutil.rmtree(staging, ignore_errors=True)
     files = {rel: job.sha1 for rel, job in jobs}
     overrides: dict[str, str] = {}
     progress.stage("Copying the modpack's settings")

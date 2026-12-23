@@ -14,9 +14,11 @@ from typing import Any, Callable
 
 import requests
 
+from playrax.api import __playrax__
+
 log = logging.getLogger("playrax.ext.minecraft_java")
 
-USER_AGENT = "Playrax/2.0 (github.com/SwightsNotFound/Playrax)"
+USER_AGENT = f"Playrax/{__playrax__} (+https://github.com/playraxlauncher/Playrax)"
 _local = threading.local()
 
 
@@ -130,7 +132,15 @@ def download(job: Job, cancel: threading.Event | None = None, retries: int = 3,
             tmp.unlink(missing_ok=True)
             if on_bytes is not None and received:
                 on_bytes(-received)          # the retry starts again from nothing
-            time.sleep(0.8 * (attempt + 1))
+            answer = getattr(exc, "response", None)
+            if answer is not None and answer.status_code in (401, 403, 404, 410):
+                break                        # not there, and asking again will not put it there
+            if attempt + 1 < retries:
+                wait = 0.8 * (attempt + 1)
+                if cancel is None:
+                    time.sleep(wait)
+                elif cancel.wait(wait):
+                    raise Cancelled() from None
     raise DownloadError(f"{job.url}: {last}")
 
 

@@ -23,6 +23,7 @@ import json
 import re
 import sys
 import zipfile
+import zlib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -50,25 +51,50 @@ def files_of(folder: Path) -> list[Path]:
     return out
 
 
-def build_zip(folder: Path, version: str) -> tuple[Path, str, int]:
+class OutOfDate(Exception):
+    """``--check`` found something a build would change."""
+
+
+def _members(folder: Path) -> list[tuple[str, int, bytes]]:
+    return [(str(Path(folder.name) / path.relative_to(folder)),
+             (0o755 if path.stat().st_mode & 0o100 else 0o644) << 16, path.read_bytes())
+            for path in files_of(folder)]
+
+
+def _holds(archive: Path, members: list[tuple[str, int, bytes]]) -> bool:
+    """Whether an archive already has exactly these files in it."""
+    try:
+        with zipfile.ZipFile(archive) as zf:
+            return [(i.filename, i.external_attr, i.CRC) for i in zf.infolist()] == \
+                [(name, mode, zlib.crc32(data)) for name, mode, data in members]
+    except (OSError, zipfile.BadZipFile):
+        return False
+
+
+def build_zip(folder: Path, version: str, *, check: bool = False) -> tuple[Path, str, int]:
     """Pack an extension. Returns ``(archive, sha256, size)``.
 
-    The archive is built deterministically – fixed timestamps, sorted members –
-    so rebuilding an unchanged extension produces an identical file and the
-    checksum in the index does not churn.
+    An archive that already holds these very files is left alone. Fixed
+    timestamps and sorted members are not enough to get the same bytes twice:
+    two versions of zlib pack the same file differently, and the checksum of
+    an extension nobody touched would change with the machine it was built on.
     """
-    DIST.mkdir(parents=True, exist_ok=True)
     archive = DIST / f"{folder.name}-{version}.zip"
-    for old in DIST.glob(f"{folder.name}-*.zip"):
-        if old != archive:
+    members = _members(folder)
+    stale = [old for old in DIST.glob(f"{folder.name}-*.zip") if old != archive]
+    if not _holds(archive, members) or stale:
+        if check:
+            raise OutOfDate(f"dist/{archive.name} is not what {folder.name} holds now")
+        DIST.mkdir(parents=True, exist_ok=True)
+        for old in stale:
             old.unlink()
-    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
-        for path in files_of(folder):
-            inside = Path(folder.name) / path.relative_to(folder)
-            info = zipfile.ZipInfo(str(inside), date_time=(1980, 1, 1, 0, 0, 0))
-            info.compress_type = zipfile.ZIP_DEFLATED
-            info.external_attr = (0o755 if path.stat().st_mode & 0o100 else 0o644) << 16
-            zf.writestr(info, path.read_bytes())
+        if not _holds(archive, members):
+            with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
+                for name, mode, data in members:
+                    info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+                    info.compress_type = zipfile.ZIP_DEFLATED
+                    info.external_attr = mode
+                    zf.writestr(info, data)
     data = archive.read_bytes()
     return archive, hashlib.sha256(data).hexdigest(), len(data)
 
@@ -82,10 +108,10 @@ def summary_of(manifest: dict) -> str:
     return cut if len(cut) <= 220 else text[:177].rstrip() + "…"
 
 
-def entry_for(folder: Path, base: str) -> dict:
+def entry_for(folder: Path, base: str, check: bool) -> dict:
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     version = str(manifest.get("version") or "0.0.0")
-    archive, digest, size = build_zip(folder, version)
+    archive, digest, size = build_zip(folder, version, check=check)
 
     def art(key: str) -> str:
         value = str(manifest.get(key) or "")
@@ -126,12 +152,12 @@ def entry_for(folder: Path, base: str) -> dict:
     return {k: v for k, v in entry.items() if v not in ("", [], None)}
 
 
-def build(base: str) -> dict:
+def build(base: str, check: bool = False) -> dict:
     entries = []
     for folder in sorted(EXTENSIONS.iterdir()):
         if not folder.is_dir() or not (folder / "manifest.json").is_file():
             continue
-        entry = entry_for(folder, base)
+        entry = entry_for(folder, base, check)
         entries.append(entry)
         print(f"  {entry['id']:26} v{entry['version']:9} {entry['kind']:8} "
               f"{entry['size'] / 1024:8.0f} KiB")
@@ -147,7 +173,11 @@ def main() -> int:
     args = ap.parse_args()
 
     base = args.base.rstrip("/") + "/" if args.base else ""
-    index = build(base)
+    try:
+        index = build(base, args.check)
+    except OutOfDate as exc:
+        print(f"\n{exc} – run: python3 tools/build_index.py")
+        return 1
     text = json.dumps(index, indent=2, ensure_ascii=False) + "\n"
     if args.check:
         current = INDEX.read_text(encoding="utf-8") if INDEX.exists() else ""

@@ -7,13 +7,13 @@ and Risugami's ModLoader in :mod:`extra_loaders`.
 from __future__ import annotations
 
 import logging
-import subprocess
 import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 
 from playrax.api import write_json
-from playrax.api.run import version_key
+from playrax.api.run import Cancelled, Progress, StepError, version_key
+from playrax.api.run import run as run_command
 
 from . import extra_loaders as XL, net, versions as V
 
@@ -68,8 +68,7 @@ def supported_versions(loader: str, generation: int = ORNITHE_GEN) -> set[str] |
         data = net.get_json(f"{ORNITHE_META.format(gen=generation)}/intermediary") or []
         found = {e["gameVersion"] for e in data if e.get("gameVersion") and e.get("environment") in ("*", "client")}
     elif loader == "forge":
-        root = ET.fromstring(net.session().get(f"{FORGE_MAVEN}/maven-metadata.xml", timeout=30).text)
-        found = {v.text.split("-", 1)[0] for v in root.findall("./versioning/versions/version") if v.text}
+        found = {v.split("-", 1)[0] for v in _forge_builds()}
     elif loader == "neoforge":
         data = net.get_json(NEOFORGE_API + "neoforge") or {}
         found = {mc for mc in (_neoforge_minecraft(v) for v in data.get("versions", [])) if mc} | {"1.20.1"}
@@ -135,16 +134,22 @@ def ornithe_versions(mc: str, generation: int = ORNITHE_GEN) -> list[str]:
     return _sorted_loader_versions([e for e in data or [] if e.get("type", "FABRIC") == "FABRIC"])
 
 
-def forge_versions(mc: str) -> list[str]:
+def _forge_builds() -> list[str]:
+    """Every Forge build there is, as ``<minecraft>-<forge>``."""
     try:
-        xml = net.session().get(f"{FORGE_MAVEN}/maven-metadata.xml", timeout=30).text
-        root = ET.fromstring(xml)
-    except Exception as exc:
+        root = ET.fromstring(net.get_text(f"{FORGE_MAVEN}/maven-metadata.xml"))
+    except ET.ParseError as exc:
+        raise net.DownloadError(f"Forge's list of versions could not be read: {exc}") from exc
+    return [v.text for v in root.findall("./versioning/versions/version") if v.text]
+
+
+def forge_versions(mc: str) -> list[str]:
+    prefix = f"{mc}-"
+    try:
+        found = [v[len(prefix):] for v in _forge_builds() if v.startswith(prefix)]
+    except net.DownloadError as exc:
         log.warning("forge versions: %s", exc)
         return []
-    prefix = f"{mc}-"
-    found = [v.text[len(prefix):] for v in root.findall("./versioning/versions/version")
-             if v.text and v.text.startswith(prefix)]
     found.sort(key=version_key, reverse=True)
     try:
         promos = net.get_json(FORGE_PROMOS).get("promos", {})
@@ -321,33 +326,26 @@ def _install_forge_like(loader: str, mc: str, loader_version: str, java_path: st
     before = {d.name for d in V.VERSIONS_DIR.iterdir() if d.is_dir()}
     progress.stage(f"Running the {V.LOADER_NAMES[loader]} installer (this can take a few minutes)")
     log_lines: list[str] = []
+
+    def heard(line: str) -> bool:
+        log_lines.append(line.rstrip("\n"))
+        shown = _installer_status(line)
+        if shown:
+            progress.set_text(f"{V.LOADER_NAMES[loader]}: {shown}")
+        return True
+
     try:
-        proc = subprocess.Popen([java_path, "-jar", str(jar), "--installClient", str(V.ROOT)],
-                                cwd=str(V.TMP_DIR), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                text=True, errors="replace")
-    except OSError as exc:
-        raise net.DownloadError(f"Could not run Java: {exc}")
-    try:
-        assert proc.stdout is not None
-        for line in proc.stdout:
-            log_lines.append(line.rstrip("\n"))
-            if progress.cancel.is_set():
-                proc.kill()
-                raise net.Cancelled()
-            shown = _installer_status(line)
-            if shown:
-                progress.set_text(f"{V.LOADER_NAMES[loader]}: {shown}")
-        code = proc.wait(timeout=1200)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        raise net.DownloadError("The installer did not finish within 20 minutes")
-    finally:
-        if proc.poll() is None:
-            proc.kill()
-        (V.TMP_DIR / f"{jar.stem}.log").write_text("\n".join(log_lines), encoding="utf-8")
-    if code != 0:
+        run_command([java_path, "-jar", str(jar), "--installClient", str(V.ROOT)],
+                    Progress(cancel=progress.cancel), cwd=V.TMP_DIR, on_line=heard)
+    except Cancelled:
+        raise net.Cancelled() from None
+    except StepError as exc:
         tail = "\n".join(log_lines[-12:])
-        raise net.DownloadError(f"The {V.LOADER_NAMES[loader]} installer failed:\n{tail}")
+        raise net.DownloadError(f"The {V.LOADER_NAMES[loader]} installer failed:\n{tail or exc}") from exc
+    except OSError as exc:
+        raise net.DownloadError(f"Could not run Java: {exc}") from exc
+    finally:
+        (V.TMP_DIR / f"{jar.stem}.log").write_text("\n".join(log_lines), encoding="utf-8")
     return _find_installed(loader, mc, loader_version, before)
 
 

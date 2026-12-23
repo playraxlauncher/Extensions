@@ -43,7 +43,7 @@ from pathlib import Path
 
 from playrax.api import paths, read_json, write_json
 from playrax.api import run as gamekit
-from playrax.api.run import Cancelled, Progress, StepError
+from playrax.api.run import Cancelled, Progress, StepError, version_key
 
 REPO = "Wyze3306/BedrockOnLinux"
 PROJECT_PAGE = f"https://github.com/{REPO}"
@@ -104,37 +104,34 @@ def version() -> str:
 
 
 def update_due() -> bool:
+    """Whether it is time to *look* for a newer BedrockOnLinux. Not whether there is one."""
     return installed() and time.time() - float(state().get("checked") or 0) > UPDATE_EVERY
 
 
+def engine_update_waiting() -> bool:
+    """Whether a newer BedrockOnLinux than this one is known about, from what was written down."""
+    newest = str(state().get("newest_engine") or "")
+    return bool(installed() and newest and version_key(newest) > version_key(version()))
+
+
+def check_engine_update() -> None:
+    """Ask GitHub what the newest BedrockOnLinux is, and write it down. Background only."""
+    if not update_due():
+        return
+    try:
+        newest = str(latest_release().get("tag_name") or "").lstrip("vV")
+    except Exception:                                # noqa: BLE001 – offline is not an update
+        return
+    save(checked=time.time(), newest_engine=newest)
+
+
 # ── is there a newer Minecraft? ──────────────────────────────────────────────
-# Separate from :func:`update_due`, which is about BedrockOnLinux's own release
-# and was the only thing "update waiting" ever meant here – so a new Minecraft
-# build could arrive, the game would keep saying it was current, and the only
-# way to find out was to open Properties and read the version list.
-#
-# The answer costs a Store catalogue lookup, and Playrax asks whether an update
-# is waiting every time the game is drawn. So nothing here goes to the network:
-# the lookup happens in :func:`check_game_update` on a background thread, and
-# what it learns is written down. Asking is a file read.
+# Separate from the engine above. The answer costs a Store catalogue lookup, so
+# it happens in :func:`check_game_update` on a background thread, and what it
+# learns is written down. Asking is a file read.
 #: How long a catalogue answer is trusted. Bedrock ships a build every week or
 #: two, so this only has to be shorter than that.
 GAME_CHECK_EVERY = 6 * 3600
-
-
-def _version_key(version: str) -> tuple:
-    """A build as numbers, so ``1.26.9`` sorts below ``1.26.51``.
-
-    Compared as text, ``1.26.9`` looks *newer* than ``1.26.51`` – which would
-    have the extension offer an update back to an older build.
-    """
-    text = str(version or "").strip()
-    if not text:
-        return ()
-    parts = []
-    for piece in text.replace("-", ".").split("."):
-        parts.append(int(piece) if piece.isdigit() else 0)
-    return tuple(parts)
 
 
 def newer_build() -> str:
@@ -153,7 +150,7 @@ def game_update_waiting() -> bool:
     current = str(local_status().get("mc_version") or "")
     if not newest or not current:
         return False
-    return _version_key(newest) > _version_key(current)
+    return version_key(newest) > version_key(current)
 
 
 def game_check_due() -> bool:
@@ -177,7 +174,7 @@ def check_game_update(*, force: bool = False) -> str:
     newest = ""
     for item in builds:
         version = str(item.get("version") or "")
-        if version and (not newest or _version_key(version) > _version_key(newest)):
+        if version and (not newest or version_key(version) > version_key(newest)):
             newest = version
     # Written even when nothing is newer, so the next six hours are quiet.
     save(game_checked=time.time(), newest_build=newest)
@@ -199,8 +196,10 @@ def _asset(release: dict, ends_with: str) -> dict | None:
 def _published_sha256(release: dict, name: str) -> str:
     """The digest the release publishes for ``name``, or ``""`` if it does not.
 
-    BedrockOnLinux signs its releases with a ``SHA256SUMS`` file. Playrax
-    downloads a program that will run on this machine, so it checks.
+    BedrockOnLinux publishes a ``SHA256SUMS`` file with its releases. Playrax
+    downloads a program that will run on this machine, so it checks – and one
+    that is published but cannot be read is a reason to stop, not to go
+    without.
     """
     sums = _asset(release, "SHA256SUMS")
     if sums is None:
@@ -210,8 +209,8 @@ def _published_sha256(release: dict, name: str) -> str:
         response = requests.get(sums["browser_download_url"], headers=gamekit.UA, timeout=30)
         response.raise_for_status()
         text = response.text
-    except Exception:                                # noqa: BLE001 – absence is not fatal
-        return ""
+    except Exception as exc:                         # noqa: BLE001 – shown to the user
+        raise StepError(f"BedrockOnLinux's checksums could not be read: {exc}") from exc
     for line in text.splitlines():
         parts = line.split()
         if len(parts) == 2 and parts[1].lstrip("*") == name:
@@ -233,7 +232,7 @@ def fetch(progress: Progress, *, force: bool = False) -> str:
 
     newest = str(release.get("tag_name", "")).lstrip("vV")
     if installed() and newest == version() and not force:
-        save(checked=time.time())
+        save(checked=time.time(), newest_engine=newest)
         progress.line(f"BedrockOnLinux {newest} is already the newest.")
         return newest
 
@@ -245,13 +244,13 @@ def fetch(progress: Progress, *, force: bool = False) -> str:
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
     target = RUNTIME_DIR / item["name"]
     gamekit.download(item["browser_download_url"], target, progress,
-                     f"Downloading BedrockOnLinux {newest}", sha256=wanted)
+                     f"Downloading BedrockOnLinux {newest}", checksum=wanted)
     if not wanted:
         progress.line("Note: this release published no checksum for the zipapp.")
     for old in RUNTIME_DIR.glob("*.pyz"):
         if old != target:
             old.unlink(missing_ok=True)
-    save(version=newest, file=item["name"], checked=time.time(),
+    save(version=newest, file=item["name"], checked=time.time(), newest_engine=newest,
          sha256=wanted or hashlib.sha256(target.read_bytes()).hexdigest())
     progress.line(f"BedrockOnLinux {newest} is in place.")
     return newest
@@ -301,6 +300,15 @@ def command(args: list[str]) -> tuple[list[str], dict, str]:
     """``(command, environment, working directory)`` for one BedrockOnLinux run."""
     app = require_runtime()
     return [interpreter(), str(app), *args], environment(), str(BASE)
+
+
+def terminal_command(*args: str) -> str:
+    """The same run, as something to paste into a terminal.
+
+    With the folder it is to act on: without that, BedrockOnLinux looks at the
+    installation its own launcher would have made, and finds nothing there.
+    """
+    return shlex.join(["env", f"BOL_HOME={BOL_HOME}", interpreter(), str(zipapp() or ""), *args])
 
 
 def run(args: list[str], progress: Progress, *, text: str = "") -> int:
@@ -413,6 +421,17 @@ def probe(command_name: str, *args: str, timeout: float = PROBE_TIMEOUT,
     asking = Asking(process)
     if started is not None:
         started(asking)
+    # Reading waits for as long as the probe has its output open, so the limit
+    # has to be kept by something that is not reading.
+    too_long = threading.Event()
+
+    def give_up() -> None:
+        too_long.set()
+        asking.stop()
+
+    limit = threading.Timer(timeout, give_up)
+    limit.daemon = True
+    limit.start()
     result: dict = {}
     failure = ""
     tail: list[str] = []
@@ -458,12 +477,12 @@ def probe(command_name: str, *args: str, timeout: float = PROBE_TIMEOUT,
                 failure = str(payload.get("message") or "")
             elif on_event is not None:
                 on_event(kind, payload)
-        process.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        asking.stop()
-        raise ProbeError(f"BedrockOnLinux did not answer within {int(timeout)} seconds.") from None
+        process.wait()
     finally:
+        limit.cancel()
         noise_reader.join(timeout=2)
+    if too_long.is_set():
+        raise ProbeError(f"BedrockOnLinux did not answer within {int(timeout)} seconds.")
     noise = "\n".join(tail)
     if asking.cancelled:
         raise Cancelled()
@@ -659,7 +678,12 @@ def status() -> dict:
     """Everything the game's page needs. Cheap enough to call on every redraw."""
     if not installed():
         return dict(UNKNOWN)
-    return {**local_status(), **_confirmed}
+    here = local_status()
+    known = {**here, **_confirmed}
+    if here["gpu_blocked"]:
+        # The marker is there now, whatever the answer was a while ago.
+        known.update({key: here[key] for key in here if key.startswith("gpu_")})
+    return known
 
 
 def engine_label() -> str:
@@ -768,21 +792,11 @@ def set_game_settings(values: dict) -> dict:
 
 
 def confirm() -> dict:
-    """Ask the probe, and remember what it said. For a background thread.
-
-    Also the one place the Store catalogue is looked at, for the same reason:
-    this already runs off the interface thread, once, when the extension wakes
-    up — so that is where the cost of finding out about a new Minecraft build
-    belongs.
-    """
+    """Ask the probe, and remember what it said. For a background thread."""
     global _confirmed
     answer = quiet_probe("state", default=None)
     if isinstance(answer, dict) and answer:
         _confirmed = answer
-    try:
-        check_game_update()
-    except Exception:                                # noqa: BLE001 – offline is not an update
-        pass
     return status()
 
 

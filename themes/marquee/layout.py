@@ -31,21 +31,26 @@ This one:
 * leaves the **library panel** parked rather than destroyed, so the search
   box can drive Playrax's real filtering and switching back to Playrax's
   layout is instant;
-* asks ``host.action_for`` what the Play button should say, instead of
-  guessing — so "Install", "Update" and a download in progress all still work
-  for a game an extension provides.
+* asks ``host.action_text`` what the Play button should say and
+  ``host.watch`` when to ask again, instead of guessing — so "Install",
+  "Update" and a download in progress all still work for a game an extension
+  provides;
+* gets its pictures through ``host.picture``, which loads them beside
+  everything else and at the size they will be drawn. Key art is thirty
+  megabytes unpacked: a layout that keeps one for every game looked at has
+  soon filled the memory of the machine it is meant to start games on.
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, Qt, QTimer
+from collections import OrderedDict
+
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPixmap
-from PySide6.QtWidgets import (QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
 from playrax.api.run import format_playtime
-from playrax.api.ui import IconButton, SearchField, font, label, shell_host, theme
-
-from playrax.core import artwork
+from playrax.api.ui import IconButton, SearchField, button, font, label, shell_host, theme
 
 # A theme folder is loaded as a package, so its other modules are siblings.
 from . import rail as rail_mod
@@ -53,37 +58,35 @@ from . import rail as rail_mod
 TOP_BAR = 54
 #: Tall enough for a cover and the lift a selected one gets.
 RAIL_HEIGHT = 226
+#: How many heroes and logos to keep for going back to.
+KEEP = 12
+LOGO = (460, 190)
 
 
 class Artwork:
-    """A game's pictures, decoded once and kept.
+    """The big pictures of the last few games, at the size they are drawn."""
 
-    Decoding 4K key art takes long enough to be seen if it happens every time
-    the selection moves, and walking the rail with the arrow keys moves it a
-    lot.
-    """
+    def __init__(self, host, widget: QWidget):
+        self.host, self.widget = host, widget
+        self._kept: OrderedDict[tuple, QPixmap] = OrderedDict()
 
-    def __init__(self):
-        self._cache: dict[tuple[str, str], QPixmap] = {}
+    def get(self, game, kind: str, width: int, height: int, done) -> None:
+        """``done(pixmap)``, at once when it is one of those kept."""
+        scale = self.widget.devicePixelRatioF()
+        size = (round(width * scale), round(height * scale))
+        key = (self.host.picture_path(game, kind), *size)
+        if key in self._kept:
+            self._kept.move_to_end(key)
+            done(self._kept[key])
+            return
 
-    def get(self, game, kind: str) -> QPixmap:
-        key = (getattr(game, "id", ""), kind)
-        if key not in self._cache:
-            path = artwork.effective_path(game, kind) or ""
-            self._cache[key] = QPixmap(path) if path else QPixmap()
-        return self._cache[key]
-
-    def cover(self, game) -> QPixmap:
-        """A cover for the rail, falling back to the hero when there is none.
-
-        A row of covers with gaps in it looks broken; a hero cropped to a
-        portrait shape looks deliberate.
-        """
-        cover = self.get(game, "cover")
-        return cover if not cover.isNull() else self.get(game, "hero")
-
-    def clear(self) -> None:
-        self._cache.clear()
+        def arrived(pixmap: QPixmap) -> None:
+            pixmap.setDevicePixelRatio(scale)
+            self._kept[key] = pixmap
+            while len(self._kept) > KEEP:
+                self._kept.popitem(last=False)
+            done(pixmap)
+        self.host.picture(game, kind, *size, arrived, until=self.widget)
 
 
 class Hero(QWidget):
@@ -96,15 +99,40 @@ class Hero(QWidget):
 
     def __init__(self, host, parent=None):
         super().__init__(parent)
-        self.host = host
+        self.art = Artwork(host, self)
         self.game = None
         self._hero = QPixmap()
         self._logo = QPixmap()
         self._facts: list[str] = []
+        # Resizing a window is a hundred sizes on the way to one.
+        self._settled = QTimer(self)
+        self._settled.setSingleShot(True)
+        self._settled.setInterval(150)
+        self._settled.timeout.connect(self.load)
 
-    def show_game(self, game, hero: QPixmap, logo: QPixmap, facts: list[str]) -> None:
-        self.game, self._hero, self._logo, self._facts = game, hero, logo, facts
+    def show_game(self, game, facts: list[str]) -> None:
+        if game is None or self.game is None or game.id != self.game.id:
+            self._hero = self._logo = QPixmap()
+        self.game, self._facts = game, facts
+        self.load()
         self.update()
+
+    def load(self) -> None:
+        """Ask for this game's pictures at the size there is for them."""
+        game = self.game
+        if game is None or self.width() < 50:
+            return
+
+        def put(name: str, pixmap: QPixmap) -> None:
+            if self.game is game:               # and not one passed on the way
+                setattr(self, name, pixmap)
+                self.update()
+        self.art.get(game, "hero", self.width(), self.height(), lambda p: put("_hero", p))
+        self.art.get(game, "logo", *LOGO, lambda p: put("_logo", p))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._settled.start()
 
     def paintEvent(self, _):
         t = theme()
@@ -115,10 +143,12 @@ class Hero(QWidget):
         painter.fillRect(area, t.c("base"))
 
         if not self._hero.isNull():
-            scaled = self._hero.scaled(area.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                                       Qt.TransformationMode.SmoothTransformation)
-            painter.drawPixmap((area.width() - scaled.width()) // 2,
-                               (area.height() - scaled.height()) // 2, scaled)
+            # Already about this size; what is left to scale is what a window
+            # being dragged needs until the right one has been loaded.
+            size = self._hero.deviceIndependentSize().toSize().scaled(
+                area.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding)
+            painter.drawPixmap((area.width() - size.width()) // 2, (area.height() - size.height()) // 2,
+                               size.width(), size.height(), self._hero)
             # Darkened from the bottom, because that is where the text is and
             # key art is bright exactly where it is inconvenient.
             fade = QLinearGradient(0, area.height() * 0.25, 0, area.height())
@@ -135,11 +165,9 @@ class Hero(QWidget):
 
         left, bottom = 46, area.height() - 40
         if not self._logo.isNull():
-            width = min(460, area.width() // 2)
-            logo = self._logo.scaledToWidth(width, Qt.TransformationMode.SmoothTransformation)
-            if logo.height() > 190:
-                logo = self._logo.scaledToHeight(190, Qt.TransformationMode.SmoothTransformation)
-            painter.drawPixmap(left, bottom - logo.height() - 46, logo)
+            size = self._logo.deviceIndependentSize().toSize().scaled(
+                min(LOGO[0], area.width() // 2), LOGO[1], Qt.AspectRatioMode.KeepAspectRatio)
+            painter.drawPixmap(left, bottom - size.height() - 46, size.width(), size.height(), self._logo)
         elif self.game is not None:
             painter.setPen(QColor("#ffffff"))
             painter.setFont(font(30, weight=font().Weight.Bold))
@@ -158,7 +186,6 @@ class MarqueeShell(QWidget):
         super().__init__(parent)
         self.window = window
         self.host = shell_host(window)
-        self.art = Artwork()
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -180,18 +207,10 @@ class MarqueeShell(QWidget):
         root.addWidget(self._action_bar())
         root.addWidget(self.host.fill_slot("window.bottom", _slot()))
 
-        # The library: the cover rail, taken out of Playrax's panel rather
-        # than built again here. It is the live widget — the one Playrax hands
-        # the games to on every search, filter and refresh — so building a
-        # second copy would get a rail that is never fed anything.
-        #
-        # The panel around it is parked rather than thrown away: the search
-        # box above drives its real filtering, and going back to Playrax's
-        # layout is instant. Playrax takes the rail back when that happens.
         # The library: the theme's own row of covers. It is fed from
         # host.visible(), which is the list after the search box and every
         # filter — so both keep working without this knowing they exist.
-        self.rail = rail_mod.build(self.art, self)
+        self.rail = rail_mod.build(self.host, self)
         self.rail.setFixedHeight(RAIL_HEIGHT)
         self.rail.game_selected.connect(lambda game: self.host.select(game))
         self.rail.game_activated.connect(lambda game: self.host.play(game))
@@ -207,8 +226,12 @@ class MarqueeShell(QWidget):
         self.host.on("game_selected", self._selected, until=self)
         self.host.on("page_changed", self._page_changed, until=self)
         self.host.on("library_loaded", lambda *_: self._reload_games(), until=self)
-        self.host.on("game_started", lambda *_: self._refresh_action(), until=self)
-        self.host.on("game_stopped", lambda *_: self._refresh_action(), until=self)
+        self.host.on("game_updated", self._updated, until=self)
+        # Playrax tells the window an extension came or went while it is still
+        # dealing with it, so the buttons are drawn again once it has.
+        for event in ("extension_loaded", "extension_unloaded"):
+            self.host.on(event, lambda *_: QTimer.singleShot(0, self, self._fill_buttons), until=self)
+        self.host.watch(self._doing_changed, until=self)
         QTimer.singleShot(0, self._reload_games)
 
     def _reload_games(self) -> None:
@@ -233,46 +256,54 @@ class MarqueeShell(QWidget):
         row.addWidget(self.host.fill_slot("library.header", _slot()))
         row.addStretch()
 
-        # Every other extension's screen, so none of them is lost in here.
+        self._buttons = QHBoxLayout()
+        self._buttons.setSpacing(8)
+        row.addLayout(self._buttons)
         self._page_buttons = {}
-        for item in self.host.sidebar_items():
-            key = self.host.page_key(item)
-            icon = item.icon if isinstance(item.icon, str) else "puzzle"
-            button = IconButton(icon, item.title, 32)
-            button.clicked.connect(lambda _=False, k=key: self.host.show_page(k))
-            row.addWidget(button)
-            self._page_buttons[key] = button
-
-        for spec in self.host.toolbar_buttons():
-            icon = spec.icon if isinstance(spec.icon, str) else "puzzle"
-            button = IconButton(icon, spec.tooltip, 32)
-            button.clicked.connect(lambda _=False, s=spec: s.callback())
-            row.addWidget(button)
+        self._fill_buttons()
 
         for icon, tip, what in (("plus", "Add a game", "add_game"),
                                 ("puzzle", "Extensions", "store"),
                                 ("gear", "Settings", "settings")):
-            button = IconButton(icon, tip, 32)
-            button.clicked.connect(lambda _=False, w=what: self.host.open(w))
-            row.addWidget(button)
+            item = IconButton(icon, tip, 32)
+            item.clicked.connect(lambda _=False, w=what: self.host.open(w))
+            row.addWidget(item)
         return bar
+
+    def _fill_buttons(self) -> None:
+        """Every other extension's screens and buttons, so none is lost in here."""
+        while self._buttons.count():
+            self._buttons.takeAt(0).widget().deleteLater()
+        self._page_buttons = {}
+        for item in self.host.sidebar_items():
+            key = self.host.page_key(item)
+            icon = item.icon if isinstance(item.icon, str) else "puzzle"
+            page = IconButton(icon, item.title, 32)
+            page.clicked.connect(lambda _=False, k=key: self.host.show_page(k))
+            self._buttons.addWidget(page)
+            self._page_buttons[key] = page
+
+        for spec in self.host.toolbar_buttons():
+            icon = spec.icon if isinstance(spec.icon, str) else "puzzle"
+            tool = IconButton(icon, spec.tooltip, 32)
+            tool.clicked.connect(lambda _=False, s=spec: s.callback())
+            self._buttons.addWidget(tool)
 
     def _action_bar(self) -> QWidget:
         bar = _Bar(66)
         row = QHBoxLayout(bar)
         row.setContentsMargins(46, 10, 24, 10)
         row.setSpacing(10)
-        from playrax.api.ui import button as make_button
-        self.play = make_button("Play", "primary", icon_name="play", on_click=self._play)
+        self.play = button("Play", "primary", icon_name="play", on_click=self._play)
         self.play.setMinimumWidth(170)
         self.play.setMinimumHeight(40)
         row.addWidget(self.play)
         for icon, tip, what in (("gear", "Properties", "properties"),
                                 ("pencil", "Edit metadata", "description"),
                                 ("image", "Artwork", "artwork")):
-            button = IconButton(icon, tip, 34)
-            button.clicked.connect(lambda _=False, w=what: self._for_game(w))
-            row.addWidget(button)
+            item = IconButton(icon, tip, 34)
+            item.clicked.connect(lambda _=False, w=what: self._for_game(w))
+            row.addWidget(item)
         # Where another extension's game.actions regions land, so a button an
         # extension adds for a game is on this bar as it would be on Playrax's.
         self._actions_slot = _slot()
@@ -284,21 +315,10 @@ class MarqueeShell(QWidget):
 
     def facts(self, game) -> list[str]:
         """The line under the logo: what Playrax knows that is worth a word."""
-        out = []
-        played = 0.0
-        app = self.host.app
-        if app is not None and hasattr(app, "library"):
-            try:
-                played = app.library.playtime(game)
-            except Exception:
-                played = 0.0
-        out.append(format_playtime(played / 60.0) if played else "Never played")
-        if self.host.window is not None and game is not None:
-            try:
-                if app.processes.is_running(game.id):
-                    out.append("Running")
-            except Exception:
-                pass
+        played = self.host.playtime(game)
+        out = [format_playtime(played / 60.0) if played else "Never played"]
+        if self.host.is_running(game):
+            out.append("Running")
         return out
 
     # ── keeping up ──
@@ -315,13 +335,11 @@ class MarqueeShell(QWidget):
 
     def _selected(self, game) -> None:
         if game is None:
-            self.hero.show_game(None, QPixmap(), QPixmap(), [])
+            self.hero.show_game(None, [])
             self._refresh_action()
             return
-        self.hero.show_game(game, self.art.get(game, "hero"), self.art.get(game, "logo"),
-                            self.facts(game))
-        if hasattr(self.rail, "show_selected"):
-            self.rail.show_selected(game)
+        self.hero.show_game(game, self.facts(game))
+        self.rail.show_selected(game)
         self.host.fill_slot("game.actions", self._actions_slot, game=game)
         self._refresh_action()
 
@@ -329,18 +347,26 @@ class MarqueeShell(QWidget):
         """An extension's screen was opened, or closed: show the right half."""
         self.stack.setCurrentWidget(self.host.stack if key else self.hero)
 
+    def _updated(self, game, what: str) -> None:
+        if what == "artwork":
+            self.rail.redraw(game)
+        selected = self.host.selected()
+        if selected is not None and selected.id == game.id:
+            self._selected(selected)
+
+    def _doing_changed(self, game_id: str) -> None:
+        selected = self.host.selected()
+        if selected is not None and selected.id == game_id:
+            self.hero.show_game(selected, self.facts(selected))
+            self._refresh_action()
+
     def _refresh_action(self) -> None:
         game = self.host.selected()
         mode, _extra = self.host.action_for(game)
-        words = {"play": "Play", "stop": "Stop", "install": "Install", "update": "Update",
-                 "progress": "Working…", "busy": "Please wait", "disabled": "Play"}
-        self.play.setText(words.get(mode, mode.title()))
-        self.play.setEnabled(mode not in ("disabled", "progress", "busy"))
-        # The hero already carries the facts; this says only what the button
-        # cannot, which is why it is disabled when it is.
-        self.state.setText({"progress": "Something is already running for this game",
-                            "busy": "Getting it ready",
-                            "disabled": "Nothing selected"}.get(mode, ""))
+        self.play.setText(self.host.action_text(game))
+        self.play.setEnabled(mode not in ("disabled", "busy"))
+        self.play.setToolTip("Press to stop it" if mode == "progress" else "")
+        self.state.setText("Nothing selected" if game is None else self.host.status_text(game))
 
     def _play(self) -> None:
         self.host.play()

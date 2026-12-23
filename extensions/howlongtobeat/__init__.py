@@ -11,33 +11,19 @@ means it is sometimes wrong, so the id it settled on is in **Edit metadata**
 next to the Steam and IGDB ones and can be corrected there.
 
 Nothing here blocks anything. Looking a game up happens off the interface
-thread, failures are logged rather than shown, and a game HowLongToBeat has
-never heard of simply has no strip over its art.
+thread, and a game HowLongToBeat has never heard of simply has no strip over
+its art. Without a connection the pass stops and is picked up another time.
 """
 
 from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import QObject, Signal
-
-from playrax.api import Extension
+from playrax.api import Extension, on_gui
 
 from . import hltb
 from .strip import TimesStrip
 
-
-class _Bridge(QObject):
-    """Carries news from the lookup thread back to the interface thread.
-
-    The sweep runs off the interface thread and has two things to say while
-    it works — what it is doing, and that one game now has times. Neither may
-    touch a widget from a worker, so both go through a signal, which Qt
-    queues onto the right thread for us.
-    """
-
-    said = Signal(str)
-    found = Signal(object)
 
 SETTINGS = [
     {"key": "enabled", "type": "bool", "default": True,
@@ -56,6 +42,8 @@ SETTINGS = [
 #: that is not on HowLongToBeat today may be next month, but asking on every
 #: start-up for the rest of time is somebody else's bandwidth.
 MISS_TTL = 30 * 24 * 60 * 60
+#: And how long to leave the site alone after it could not be reached.
+RETRY_AFTER = 10 * 60
 
 
 class HowLongToBeat(Extension):
@@ -67,9 +55,8 @@ class HowLongToBeat(Extension):
         self._times: dict[str, dict] = self.api.storage.load("times.json", {}) or {}
         self._looking: set[str] = set()
         self._sweeping = False
-        self._bridge = _Bridge()
-        self._bridge.said.connect(self.api.ui.status)
-        self._bridge.found.connect(self.api.games.updated)
+        self._stopped = False
+        self._not_before = 0.0          # when the site may be asked again
 
         # Over the hero, above the Play bar, on the right.
         self.api.ui.region("game.hero", self.strip, id="times", predicate=self.handles)
@@ -79,13 +66,12 @@ class HowLongToBeat(Extension):
         self.api.commands.add("refresh", "Look this game up on HowLongToBeat again",
                               self.refresh_selected)
 
-        if self.config.get("look_up_new"):
-            self.on("library_loaded", self._library_loaded)
+        self.on("library_loaded", self._library_loaded)
+        self.on("game_selected", self._game_opened)
 
     def deactivate(self) -> None:
-        self._sweeping = False
+        self._stopped = True
         self.api.ui.status("")
-        self._save()
 
     # ── what is known ──
     def key(self, game) -> str:
@@ -114,35 +100,44 @@ class HowLongToBeat(Extension):
     # second, which starves artwork loading and makes the page thrash. So a
     # game that is found redraws only itself, and only one sweep runs at once.
 
+    #
+    # What is known is only ever changed on the interface thread. The lookups
+    # run beside it and hand each answer over as they get it.
+
     def _library_loaded(self, games) -> None:
         """Look up anything new, one at a time, in the background."""
-        if self._sweeping:
-            return
-        wanted = [g for g in games if self._needs_lookup(g)]
-        if not wanted:
+        if self.config.get("look_up_new"):
+            self._sweep([g for g in games if self._needs_lookup(g)])
+
+    def _game_opened(self, game) -> None:
+        if game is not None and not self._sweeping and self._needs_lookup(game):
+            self._sweep([game], quietly=True)
+
+    def _sweep(self, wanted: list, quietly: bool = False) -> None:
+        if self._sweeping or not wanted or time.time() < self._not_before:
             return
         # Claimed up front, so a library reload arriving mid-sweep finds
         # nothing left to do rather than starting a second pass over the same
         # games.
         self._sweeping = True
-        for game in wanted:
-            self._looking.add(self.key(game))
-        self.api.ui.status(f"Getting play times for {len(wanted)} games")
-        self.run_async(self._look_up_many, wanted,
-                       on_done=self._sweep_finished,
-                       on_error=self._sweep_failed)
+        self._looking.update(self.key(game) for game in wanted)
+        self.run_async(self._look_up_many, wanted, quietly,
+                       on_done=self._sweep_finished, on_error=self._sweep_failed)
 
     def _sweep_finished(self, found: int) -> None:
-        self._sweeping = False
-        self._looking.clear()
-        self.api.ui.status("")
-        self.log.info("HowLongToBeat: %d games looked up", found)
+        self._sweep_over()
+        self.log.info("HowLongToBeat: %d games found", found)
 
     def _sweep_failed(self, exc: BaseException) -> None:
+        self._sweep_over()
+        self._not_before = time.time() + RETRY_AFTER
+        self.log.info("HowLongToBeat lookups stopped: %s", exc)
+
+    def _sweep_over(self) -> None:
         self._sweeping = False
         self._looking.clear()
         self.api.ui.status("")
-        self.log.info("HowLongToBeat lookups stopped: %s", exc)
+        self._save()
 
     def _needs_lookup(self, game) -> bool:
         key = self.key(game)
@@ -154,46 +149,41 @@ class HowLongToBeat(Extension):
         missed = stored.get("missed_at") or 0
         return time.time() - missed > MISS_TTL
 
-    def _look_up_many(self, games, progress=None) -> int:
+    def _look_up_many(self, games, quietly: bool = False) -> int:
         """One at a time, with a pause. It is somebody else's server."""
         found = 0
-        total = len(games)
         for index, game in enumerate(games, start=1):
-            self._say(f"Getting play times — {index} of {total}", game.name)
-            if self._look_up(game):
-                found += 1
-                # Just this game's row and page, never the whole library.
-                self._bridge.found.emit(game)
-            if index % 10 == 0:
-                self._save()
-            time.sleep(0.35)
-        self._save()
+            if self._stopped:
+                break
+            if index > 1:
+                time.sleep(0.35)
+            if not quietly:
+                self.api.ui.status(f"Getting play times — {index} of {len(games)}: {game.name}")
+            record = self._look_up(game)
+            found += "times" in record
+            on_gui(self._learned, game, record, index % 10 == 0)
         return found
 
-    def _look_up(self, game) -> bool:
-        """One game, by title. Returns whether anything was found.
-
-        A game that fails takes only itself down: the sweep is fifty of these
-        and one bad answer should not end it.
-        """
-        key = self.key(game)
-        try:
-            results = self.client.search(game.name)
-            best = hltb.best_match(game.name, results)
-        except Exception as exc:                        # noqa: BLE001 - one game
-            self.log.info("HowLongToBeat failed on %r: %s", game.name, exc)
-            return False
+    def _look_up(self, game) -> dict:
+        """What to remember about one game: its times, or that it has none."""
+        now = int(time.time())
+        best = hltb.best_match(game.name, self.client.search(game.name))
         if best is None:
-            self._times.setdefault(key, {})["missed_at"] = int(time.time())
-            return False
-        self._times[key] = {"times": best.to_dict(), "found_at": int(time.time())}
-        self.log.info("%s: %s / %s / %s", game.name, hltb.hours(best.main),
-                      hltb.hours(best.main_extra), hltb.hours(best.completionist))
-        return True
+            return {"missed_at": now}
+        return {"times": best.to_dict(), "found_at": now}
 
-    def _say(self, text: str, name: str = "") -> None:
-        """Say what the sweep is doing, from the thread doing it."""
-        self._bridge.said.emit(f"{text}: {name}" if name else text)
+    def _learned(self, game, record: dict, save: bool = True) -> None:
+        if self._stopped:
+            return
+        known = self.record(game)
+        if known.get("manual") or (known.get("times") and "times" not in record):
+            return                      # corrected meanwhile, or better than nothing
+        self._times[self.key(game)] = record
+        if save:
+            self._save()
+        if "times" in record:
+            # Just this game's row and page, never the whole library.
+            self.api.games.updated(game)
 
     def set_id(self, game, game_id: int) -> None:
         """Use a particular HowLongToBeat game, because the match was wrong."""
@@ -202,10 +192,8 @@ class HowLongToBeat(Extension):
             self._times.pop(key, None)
             self._save()
             self.api.games.updated(game)
+            self._sweep([game], quietly=True)
             return
-
-        def work():
-            return self.client.by_id(int(game_id))
 
         def done(found):
             if found is None:
@@ -216,20 +204,26 @@ class HowLongToBeat(Extension):
             self._save()
             self.api.games.updated(game)
 
-        self.run_async(work, on_done=done,
-                       on_error=lambda exc: self.toast(f"Could not look that up: {exc}", "error"))
+        self.run_async(self.client.by_id, int(game_id), on_done=done, on_error=self._could_not)
+
+    def _could_not(self, exc: Exception) -> None:
+        self.toast(str(exc) or "HowLongToBeat would not answer.", "error")
 
     def refresh_selected(self) -> None:
         game = self.api.library.selected()
         if game is None:
             return
-        self._times.pop(self.key(game), None)
 
-        def work():
-            self._look_up(game)
+        def found(record: dict) -> None:
+            if "times" not in record:
+                self.toast(f"HowLongToBeat has no match for {game.name}.", "info")
+                return
+            self._times[self.key(game)] = record
             self._save()
+            self.api.games.updated(game)
+            self.toast(f"{game.name} matched “{record['times']['name']}”.", "success")
 
-        self.run_async(work, on_done=lambda _: self.api.games.updated(game))
+        self.run_async(self._look_up, game, on_done=found, on_error=self._could_not)
 
     def _save(self) -> None:
         self.api.storage.save("times.json", self._times)
@@ -271,7 +265,7 @@ class HowLongToBeat(Extension):
                 self.edit.setPlaceholderText("e.g. 18962")
                 self.edit.setText(str(found.game_id) if found else "")
                 box.addWidget(field("HowLongToBeat id", self.edit))
-                caption = (f"Matched “{found.name}”. Clear it to look again."
+                caption = (f"Matched “{found.name}”. Another id here corrects it; clear it to look again."
                            if found else "Nothing matched. Put an id here to say which game.")
                 box.addWidget(label(caption, "faint", size=8, wrap=True))
                 self._was = self.edit.text().strip()
@@ -312,8 +306,9 @@ class HowLongToBeat(Extension):
         lay.addWidget(card)
 
         card = Card()
-        known = sum(1 for v in self._times.values() if v.get("times"))
-        missed = sum(1 for v in self._times.values() if not v.get("times"))
+        records = [self.record(game) for game in self.api.library.all()]
+        known = sum(1 for v in records if v.get("times"))
+        missed = sum(1 for v in records if v and not v.get("times"))
         card.add(label(f"{known} games have times. {missed} were looked up and not found.",
                        "muted", wrap=True))
         card.add(button("Look everything up again", "ghost", icon_name="refresh",
@@ -335,7 +330,7 @@ class HowLongToBeat(Extension):
         if self._sweeping:
             self.toast("Already looking games up.", "info")
             return
-        self._times.clear()
-        self._looking.clear()
-        self._save()
-        self._library_loaded(self.api.library.all())
+        # What is known stays until something better replaces it, and an id put
+        # in by hand is the answer to exactly this going wrong.
+        self._not_before = 0.0
+        self._sweep([g for g in self.api.library.all() if not self.record(g).get("manual")])

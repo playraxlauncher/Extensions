@@ -83,6 +83,15 @@ class NeedsSignIn(AuthError):
     """The stored sign-in is no longer accepted – the person has to sign in again."""
 
 
+class Unavailable(AuthError):
+    """A service that is down or overloaded. It says nothing about the account."""
+
+
+def _check_up(service: str, status: int) -> None:
+    if status == 429 or status >= 500:
+        raise Unavailable(f"{service} is not available just now ({status}). Try again in a minute.")
+
+
 # ── storage ──────────────────────────────────────────────────────────────────
 def _path() -> Path:
     if STORE is None:
@@ -160,6 +169,7 @@ def _microsoft_token(form: dict) -> dict:
     status, body = _post(TOKEN_URL, form={"client_id": CLIENT_ID, "scope": SCOPE, **form})
     if status == 200 and body.get("access_token"):
         return body
+    _check_up("Microsoft's sign-in", status)
     error = str(body.get("error") or "")
     if error in ("invalid_grant", "interaction_required", "consent_required"):
         raise NeedsSignIn("Microsoft no longer accepts this sign-in. Sign in again.")
@@ -206,11 +216,13 @@ def _xbox(ms_access: str) -> tuple[str, str, str]:
     status, body = _post(XBL_URL, json_body={
         "Properties": {"AuthMethod": "RPS", "SiteName": "user.auth.xboxlive.com", "RpsTicket": ms_access},
         "RelyingParty": "http://auth.xboxlive.com", "TokenType": "JWT"})
+    _check_up("Xbox Live", status)
     if status != 200 or not body.get("Token"):
         raise AuthError(f"Xbox Live refused the sign-in ({status})")
     status, xsts = _post(XSTS_URL, json_body={
         "Properties": {"SandboxId": "RETAIL", "UserTokens": [body["Token"]]},
         "RelyingParty": "rp://api.minecraftservices.com/", "TokenType": "JWT"})
+    _check_up("Xbox Live", status)
     if status == 401:
         raise AuthError(XSTS_ERRORS.get(int(xsts.get("XErr") or 0),
                                         f"Xbox Live refused this account (error {xsts.get('XErr')})."))
@@ -223,8 +235,7 @@ def _xbox(ms_access: str) -> tuple[str, str, str]:
 def _minecraft(xsts: str, uhs: str) -> tuple[str, int]:
     status, body = _post(MC_LOGIN_URL, json_body={"identityToken": f"XBL3.0 x={uhs};{xsts}",
                                                   "ensureLegacyEnabled": True})
-    if status == 429:
-        raise AuthError("Minecraft's sign-in service is busy. Try again in a minute.")
+    _check_up("Minecraft's sign-in service", status)
     if status != 200 or not body.get("access_token"):
         raise AuthError(f"Minecraft's services refused the sign-in ({status})")
     return body["access_token"], int(body.get("expires_in") or 86400)
@@ -232,6 +243,7 @@ def _minecraft(xsts: str, uhs: str) -> tuple[str, int]:
 
 def _profile(mc_token: str) -> dict:
     status, body = _get(MC_PROFILE_URL, mc_token)
+    _check_up("Minecraft's services", status)
     if status == 404:
         _status, ent = _get(MC_ENTITLEMENTS_URL, mc_token)
         owns = any(str(i.get("name", "")).endswith(("minecraft", "game_minecraft"))
@@ -304,6 +316,6 @@ def for_launch(account_id: str, progress: net.Progress | None = None) -> dict:
         progress.stage(f"Signing in as {account.get('name') or 'your account'}")
     try:
         return refresh(account_id)
-    except net.DownloadError as exc:
+    except (net.DownloadError, Unavailable) as exc:
         log.warning("could not renew the Minecraft sign-in, starting with the old token: %s", exc)
         return account

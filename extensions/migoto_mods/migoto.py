@@ -61,6 +61,7 @@ import logging
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 import zipfile
 from dataclasses import dataclass
@@ -69,7 +70,7 @@ from pathlib import Path
 
 import requests
 
-from playrax.api.run import Progress, StepError
+from playrax.api.run import Progress, StepError, unpack
 from playrax.api import read_json, write_json
 
 from . import winereg
@@ -78,7 +79,7 @@ log = logging.getLogger(__name__)
 
 UA = {"User-Agent": "Playrax", "Accept": "application/vnd.github+json"}
 API = "https://api.github.com/repos/%s/releases/latest"
-VERSION_PATTERN = re.compile(r".*(\d+\.\d+\.\d+).*")
+VERSION_PATTERN = re.compile(r"\d+\.\d+\.\d+")
 SIGNATURE_PATTERN = re.compile(
     r"^## Signature[\r\n]+- ((?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{4}|[A-Za-z0-9+/]{3}=|"
     r"[A-Za-z0-9+/]{2}={2})$)", re.MULTILINE)
@@ -207,10 +208,10 @@ def latest_release(pkg: Package, *, timeout: float = 30.0) -> Release:
         raise StepError(f"{pkg.name}: its releases could not be reached ({exc}).") from exc
     if not isinstance(data, dict) or "tag_name" not in data:
         raise StepError(f"{pkg.name}: GitHub did not return a release.")
-    found = VERSION_PATTERN.findall(str(data.get("tag_name") or ""))
+    found = VERSION_PATTERN.search(str(data.get("tag_name") or ""))
     if not found:
         raise StepError(f"{pkg.name}: no version could be read from the tag {data.get('tag_name')!r}.")
-    version = found[0]
+    version = found.group(0)
     wanted = pkg.asset % version
     url = manifest_url = ""
     for asset in data.get("assets") or []:
@@ -591,8 +592,24 @@ class ModLoader:
         self.save_state(checked_at=0, update_waiting=False)
 
     def remove(self) -> None:
+        """Take the loader away and leave the mods, which are the player's.
+
+        They are only at risk where the loader keeps to its own folder: there
+        ``Mods`` is inside everything else this deletes.
+        """
         self.remove_from_game()
-        shutil.rmtree(self.root, ignore_errors=True)
+        mods = self.mods_dir()
+        if not (self.outside and mods.is_dir() and any(mods.iterdir())):
+            shutil.rmtree(self.root, ignore_errors=True)
+            return
+        for folder, keep in ((self.loader_dir, mods), (self.root, self.loader_dir)):
+            for path in folder.iterdir():
+                if path == keep:
+                    continue
+                if path.is_dir() and not path.is_symlink():
+                    shutil.rmtree(path, ignore_errors=True)
+                else:
+                    path.unlink(missing_ok=True)
 
     # ── getting it in place ──────────────────────────────────────────────
     def preflight(self, game_exe: str) -> None:
@@ -892,19 +909,23 @@ class ModLoader:
 
     # ── the mods themselves ──────────────────────────────────────────────
     def mods(self) -> list[dict]:
-        """Every folder under ``Mods/`` – ``DISABLED_`` in front means it is off."""
+        """Every folder under ``Mods/`` – ``DISABLED`` in front means it is off.
+
+        That is 3dmigoto's own rule and it does not mind what follows the
+        word, so ``DISABLED_Skin``, ``DISABLED Skin`` and ``DISABLEDSkin`` –
+        other mod managers write all three – are each "Skin", switched off.
+        """
         folder = self.mods_dir()
         if not folder.is_dir():
             return []
         out = []
-        for path in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
+        for path in folder.iterdir():
             if not path.is_dir() or path.name.startswith("."):
                 continue
-            disabled = path.name.upper().startswith("DISABLED")
-            name = path.name.split("_", 1)[1] if disabled and "_" in path.name else path.name
-            out.append({"name": name, "path": path, "enabled": not disabled,
-                        "size": sum(f.stat().st_size for f in path.rglob("*") if f.is_file())})
-        return out
+            off = _DISABLED.match(path.name)
+            out.append({"name": path.name[off.end():] if off else path.name,
+                        "path": path, "enabled": not off})
+        return sorted(out, key=lambda mod: mod["name"].lower())
 
     @staticmethod
     def set_enabled(mod: dict, enabled: bool) -> Path:
@@ -912,22 +933,44 @@ class ModLoader:
         if enabled == mod["enabled"]:
             return path
         target = path.with_name(mod["name"] if enabled else f"DISABLED_{mod['name']}")
+        if target.exists():
+            raise FileExistsError(f"There is already a folder called {target.name}.")
         path.rename(target)
         return target
 
-    def add(self, archive: Path) -> str:
-        """Take in a mod as a folder or a .zip."""
-        self.mods_dir().mkdir(parents=True, exist_ok=True)
-        if archive.is_dir():
-            shutil.copytree(archive, self.mods_dir() / archive.name, dirs_exist_ok=True)
-            return archive.name
-        name = archive.stem
-        _unpack_into(archive.read_bytes(), self.mods_dir() / name, strip_root=True)
+    def add(self, source: Path, progress: Progress | None = None) -> str:
+        """Take in a mod: a folder, or a zip, 7z, rar or tar of one.
+
+        A mod that is here already is updated where it is, and stays switched
+        off if it was. Unpacked to one side first, so an archive that turns
+        out to be broken leaves nothing half-made behind.
+        """
+        source, folder = Path(source), self.mods_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        name = source.name if source.is_dir() else _ARCHIVE_ENDING.sub("", source.name)
+        target = next((m["path"] for m in self.mods() if m["name"].lower() == name.lower()),
+                      folder / name)
+        if source.is_dir():
+            shutil.copytree(source, target, dirs_exist_ok=True)
+            return name
+        with tempfile.TemporaryDirectory(dir=folder, prefix=".adding-") as tmp:
+            unpack(source, Path(tmp), progress)
+            shutil.rmtree(Path(tmp) / "__MACOSX", ignore_errors=True)
+            inside = list(Path(tmp).iterdir())
+            if not inside:
+                raise StepError("There is nothing in it.")
+            # Most are packed inside one folder named after the mod.
+            root = inside[0] if len(inside) == 1 and inside[0].is_dir() else Path(tmp)
+            shutil.copytree(root, target, dirs_exist_ok=True)
         return name
 
     @staticmethod
     def remove_mod(mod: dict) -> None:
         shutil.rmtree(mod["path"], ignore_errors=True)
+
+
+_DISABLED = re.compile(r"disabled[ _]*(?=[^ _])", re.IGNORECASE)
+_ARCHIVE_ENDING = re.compile(r"(\.tar)?\.[^.]+$", re.IGNORECASE)
 
 
 # ── files ────────────────────────────────────────────────────────────────────
@@ -979,19 +1022,12 @@ def _mirror(source: Path, target: Path) -> None:
         shutil.copyfile(path, destination)
 
 
-def _unpack_into(data: bytes, dest: Path, *, strip_root: bool = False) -> None:
-    """Unpack over ``dest``: what is in the archive is replaced, the rest stays.
-
-    ``strip_root`` drops a single wrapping folder – common in a mod somebody
-    downloaded, never the case in the packages themselves.
-    """
+def _unpack_into(data: bytes, dest: Path) -> None:
+    """Unpack over ``dest``: what is in the archive is replaced, the rest stays."""
     dest.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(BytesIO(data)) as zf:
-        members = [n for n in zf.namelist() if not n.startswith("__MACOSX")]
-        strip = strip_root and len({n.split("/")[0] for n in members}) == 1 \
-            and not any("/" not in n.rstrip("/") for n in members)
-        for member in members:
-            rel = Path(member.split("/", 1)[1] if strip and "/" in member else member)
+        for member in zf.namelist():
+            rel = Path(member)
             if member.endswith("/") or rel.is_absolute() or ".." in rel.parts or not rel.parts:
                 continue
             target = dest / rel

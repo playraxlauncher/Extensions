@@ -54,11 +54,9 @@ class GameRoulette(Extension):
         del self.recent[:-5]
         self.api.ui.select_game(chosen)
         if self.config.get("launch"):
-            window = self.api.window
-            if window is not None:
-                window.play_or_stop(chosen)
+            self.api.process.play(chosen)
         else:
-            self.toast(f"🎲  {chosen.name}", "success")
+            self.toast(chosen.name, "success")
 
     # ── its page ──
     def page(self, parent) -> QWidget:

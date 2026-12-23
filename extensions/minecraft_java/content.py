@@ -225,8 +225,8 @@ def read_archive(path: Path) -> dict:
                     info["icon_member"] = "pack.png"
             if info.get("icon_member") and info["icon_member"] not in names:
                 info.pop("icon_member")
-    except (OSError, zipfile.BadZipFile, ValueError, KeyError) as exc:
-        log.debug("could not read %s: %s", path.name, exc)
+    except Exception as exc:            # noqa: BLE001 – what a mod says about itself can be anything,
+        log.debug("could not read %s: %s", path.name, exc)      # and one of them must not cost the list
     return info
 
 
@@ -250,7 +250,7 @@ def extract_icon(path: Path, member: str, dest: Path) -> Path | None:
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(data)
         return dest
-    except (OSError, KeyError, zipfile.BadZipFile):
+    except Exception:                   # noqa: BLE001 – a mod without a picture is still a mod
         return None
 
 

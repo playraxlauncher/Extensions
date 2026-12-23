@@ -202,6 +202,52 @@ def test_the_play_button_asks_playrax_what_it_should_say(window):
     assert shell.play.text() == "Install"
 
 
+def test_the_button_never_shows_an_internal_word(window, monkeypatch):
+    """"Ext_Update" and "Gate" are what Playrax calls them, not what they are called."""
+    win, app = window
+    shell = win.body.currentWidget()
+    win.library_panel.select(_add_game(app, "Something").id)
+    said = {}
+    for mode, extra in (("gate", ("Sign in", None)), ("ext_update", ("x", "2.0")), ("stop", None),
+                        ("busy", None), ("progress", None), ("play", None)):
+        monkeypatch.setattr(app, "game_action", lambda game, m=mode, e=extra: (m, e))
+        shell._refresh_action()
+        said[mode] = (shell.play.text().strip(), shell.play.isEnabled())
+    assert said["gate"] == ("Sign in", True) and said["stop"] == ("Stop", True)
+    assert "_" not in said["ext_update"][0] and said["ext_update"][1]
+    assert said["progress"][1], "a download can be stopped"
+    assert not said["busy"][1]
+
+
+def test_only_a_few_big_pictures_are_ever_kept(window, tmp_path, monkeypatch):
+    """One for every game looked at, unpacked, is gigabytes."""
+    from PySide6.QtGui import QImage
+    win, app = window
+    shell = win.body.currentWidget()
+    picture = QImage(1920, 620, QImage.Format.Format_RGB32)
+    for i in range(20):
+        picture.save(str(tmp_path / f"{i}.png"))
+    monkeypatch.setattr(shell.host, "picture_path", lambda game, kind: str(tmp_path / f"{game.name}.png"))
+    monkeypatch.setattr("playrax.core.tasks.run_async",
+                        lambda fn, on_done=None, **kw: on_done(fn()))
+    shell.hero.resize(800, 400)
+    for i in range(20):
+        shell.hero.show_game(_add_game(app, str(i)), [])
+    kept = shell.hero.art._kept
+    assert len(kept) == shell_module(shell).KEEP
+    assert max(p.width() for p in kept.values()) < 1920, "and none bigger than it is drawn"
+
+
+def test_a_theme_uses_only_the_public_api():
+    for file in THEME.glob("*.py"):
+        assert "playrax.core" not in file.read_text() and "playrax.ui" not in file.read_text(), file.name
+
+
+def shell_module(shell):
+    import sys
+    return sys.modules[type(shell).__module__]
+
+
 def test_the_search_box_drives_playraxs_real_filtering(window):
     win, app = window
     shell = win.body.currentWidget()

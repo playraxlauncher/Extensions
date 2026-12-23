@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from playrax.api import Extension, tr
+from playrax.api import Extension
 from playrax.api.game import Ask, GameController
 from playrax.api.run import GameSpec, Step
 
@@ -64,6 +64,9 @@ class YandereSimulator(GameController):
 
     def uninstall(self) -> None:
         G.uninstall()
+
+    def open_folder(self) -> None:
+        self.api.ui.open_path(G.GAME_DIR)
 
 
 class YandereSimulatorExtension(Extension):

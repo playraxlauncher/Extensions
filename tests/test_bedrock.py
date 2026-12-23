@@ -493,7 +493,6 @@ def test_closing_a_sign_in_does_not_hold_the_window(runtime):
     """Closing has to return at once; the waiting happens somewhere else."""
     import time
     _fake_zipapp(runtime, {})
-    holder: dict = {}
     runtime.RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
     slow = runtime.RUNTIME_DIR / "slow.py"
     slow.write_text("import signal, time\n"
@@ -774,12 +773,71 @@ def test_a_build_the_game_updated_itself_to_is_noticed(runtime):
 
 def test_builds_are_compared_as_numbers_not_as_text(runtime):
     """``1.26.9`` is older than ``1.26.51``, which sorting as text gets wrong."""
-    assert runtime._version_key("1.26.9.1") < runtime._version_key("1.26.51.1")
-    assert runtime._version_key("1.26.51.1") < runtime._version_key("1.26.52.3")
-    assert runtime._version_key("1.27.0.1") > runtime._version_key("1.26.99.9")
-    # A build with something odd in it must not raise.
-    assert runtime._version_key("1.26.beta.3") == (1, 26, 0, 3)
-    assert runtime._version_key("") == ()
+    _fake_zipapp(runtime, {})
+    _bol_home(runtime)
+    runtime.save(newest_build="1.26.9.1", game_checked=9e9)
+    assert not runtime.game_update_waiting(), "1.26.9 is older than 1.26.51"
+
+
+def test_six_hours_going_by_is_not_an_update(runtime, monkeypatch):
+    """The Play button said Update every time it had been a while since the last look."""
+    _fake_zipapp(runtime, {})
+    assert runtime.update_due() and not runtime.engine_update_waiting()
+    monkeypatch.setattr(runtime, "latest_release", lambda: {"tag_name": "v9.9.9"})
+    runtime.check_engine_update()
+    assert not runtime.update_due() and not runtime.engine_update_waiting()
+    runtime.save(checked=0)
+    monkeypatch.setattr(runtime, "latest_release", lambda: {"tag_name": "v9.9.10"})
+    runtime.check_engine_update()
+    assert runtime.engine_update_waiting()
+
+
+def test_a_question_that_never_ends_is_given_up_on(runtime):
+    """The limit was only looked at once the probe had finished talking, which it never did."""
+    import time
+    _setup_zipapp(runtime, steps=1, hang=True)
+    began = time.monotonic()
+    with pytest.raises(runtime.ProbeError, match="did not answer"):
+        runtime.probe("setup", "--mc", "release", timeout=1.0)
+    assert time.monotonic() - began < 20
+
+
+def test_a_checksum_that_cannot_be_read_stops_the_download(runtime, monkeypatch):
+    import requests
+
+    def down(*_a, **_k):
+        raise requests.ConnectionError("no")
+    monkeypatch.setattr(requests, "get", down)
+    release = {"assets": [{"name": "SHA256SUMS", "browser_download_url": "https://x"}]}
+    with pytest.raises(runtime.StepError, match="checksums"):
+        runtime._published_sha256(release, "app.pyz")
+    assert runtime._published_sha256({"assets": []}, "app.pyz") == ""
+
+
+def test_a_sign_in_closed_before_it_started_is_still_stopped(bedrock, runtime, qapp, manager):
+    ctl = manager.extensions["minecraft_bedrock"].instance.game
+    signin = __import__(type(ctl).__module__ + ".signin", fromlist=["x"])
+    dialog = signin.StoreSignIn(ctl)
+    dialog.reject()
+    stopped = []
+    dialog._begun(type("A", (), {"stop": lambda self: stopped.append(1)})())
+    assert stopped == [1]
+
+
+def test_the_page_lists_each_build_once(bedrock, runtime, qapp, manager, monkeypatch):
+    """Two answers to the same question, one after the other, drew the list twice."""
+    ctl = manager.extensions["minecraft_bedrock"].instance.game
+    page = __import__(type(ctl).__module__ + ".page", fromlist=["x"])
+    waiting = []
+    monkeypatch.setattr(ctl.api.jobs, "run_async",
+                        lambda fn, *a, on_done=None, **k: waiting.append(on_done))
+    widget = page.BedrockPage(ctl)
+    waiting.clear()
+    widget._load_builds()
+    widget._load_builds()
+    for answer in waiting:
+        answer({"builds": [{"version": "1.26", "path": "/x", "managed": True, "playable": True}]})
+    assert widget.builds_body.count() == 1
 
 
 def test_asking_whether_an_update_waits_never_touches_the_network(runtime, monkeypatch):

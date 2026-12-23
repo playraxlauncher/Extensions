@@ -13,7 +13,7 @@ All it has to do is draw them and say which one was clicked.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QScrollArea, QWidget
 
@@ -31,15 +31,19 @@ class Cover(QWidget):
     activated = Signal(object)
     menu_wanted = Signal(object, QPoint)
 
-    def __init__(self, game, pixmap: QPixmap | None, parent=None):
+    def __init__(self, game, parent=None):
         super().__init__(parent)
         self.game = game
-        self._pixmap = pixmap or QPixmap()
+        self._pixmap = QPixmap()
         self._selected = False
         self._hover = False
         self.setFixedSize(CARD_W, CARD_H)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+
+    def set_picture(self, pixmap: QPixmap) -> None:
+        self._pixmap = pixmap
+        self.update()
 
     def set_selected(self, value: bool) -> None:
         if self._selected != value:
@@ -87,12 +91,13 @@ class Cover(QWidget):
             painter.drawText(box, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
                              self.game.name)
         else:
-            scaled = self._pixmap.scaled(
-                box.size().toSize(), Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                Qt.TransformationMode.SmoothTransformation)
-            painter.drawPixmap(
-                int(box.left() + (box.width() - scaled.width()) / 2),
-                int(box.top() + (box.height() - scaled.height()) / 2), scaled)
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            size = self._pixmap.deviceIndependentSize().scaled(
+                box.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding)
+            painter.drawPixmap(QRectF(box.left() + (box.width() - size.width()) / 2,
+                                      box.top() + (box.height() - size.height()) / 2,
+                                      size.width(), size.height()),
+                               self._pixmap, QRectF(self._pixmap.rect()))
             if not self._selected:
                 # Everything but the chosen one is pushed back, so the eye has
                 # somewhere to land in a row of forty covers.
@@ -111,9 +116,11 @@ class CoverRail(QScrollArea):
     is ordinary Qt.
     """
 
-    def __init__(self, art, base, parent=None):
+    def __init__(self, host, base, parent=None):
         super().__init__(parent)
-        self.art = art
+        self.host = host
+        #: Covers by file, at the size of a card – a few hundred kilobytes each.
+        self._pictures: dict[str, QPixmap] = {}
         self._base = base
         self._covers: list[Cover] = []
         self._selected_id = ""
@@ -139,7 +146,8 @@ class CoverRail(QScrollArea):
 
         x = PAD
         for game in games:
-            cover = Cover(game, self.art.cover(game), self._strip)
+            cover = Cover(game, self._strip)
+            self._dress(cover)
             cover.move(x, PAD // 2)
             cover.show()
             cover.clicked.connect(self._pick)
@@ -149,6 +157,34 @@ class CoverRail(QScrollArea):
             x += CARD_W + GAP
         self._strip.setFixedSize(x - GAP + PAD, CARD_H + PAD)
         self._mark(self._selected_id)
+
+    def _dress(self, cover: Cover) -> None:
+        """Put a game's cover on its card – or its hero, when it has no cover.
+
+        A row of covers with gaps in it looks broken; a hero cropped to a
+        portrait shape looks deliberate.
+        """
+        kind = "cover" if self.host.picture_path(cover.game, "cover") else "hero"
+        path = self.host.picture_path(cover.game, kind)
+        if path in self._pictures:
+            cover.set_picture(self._pictures[path])
+            return
+        scale = self.devicePixelRatioF()
+
+        def arrived(pixmap: QPixmap) -> None:
+            pixmap.setDevicePixelRatio(scale)
+            self._pictures[path] = pixmap
+            cover.set_picture(pixmap)
+        self.host.picture(cover.game, kind, round(CARD_W * scale), round(CARD_H * scale), arrived,
+                          until=cover)
+
+    def redraw(self, game) -> None:
+        """This game's pictures changed."""
+        for cover in self._covers:
+            if cover.game.id == game.id:
+                for kind in ("cover", "hero"):
+                    self._pictures.pop(self.host.picture_path(game, kind), None)
+                self._dress(cover)
 
     def show_selected(self, game) -> None:
         """Playrax says the selection changed; follow it.
@@ -234,7 +270,7 @@ class CoverRail(QScrollArea):
         super().paintEvent(event)
 
 
-def build(art, parent):
+def build(host, parent):
     """The rail, wearing the contract Playrax's library views use.
 
     The base class is fetched here rather than at import because it is the one
@@ -250,7 +286,7 @@ def build(art, parent):
             from PySide6.QtWidgets import QVBoxLayout
             box = QVBoxLayout(self)
             box.setContentsMargins(0, 0, 0, 0)
-            self.rail = CoverRail(art, self, self)
+            self.rail = CoverRail(host, self, self)
             box.addWidget(self.rail)
 
         def set_games(self, games):
@@ -258,5 +294,8 @@ def build(art, parent):
 
         def show_selected(self, game):
             self.rail.show_selected(game)
+
+        def redraw(self, game):
+            self.rail.redraw(game)
 
     return Rail(parent)

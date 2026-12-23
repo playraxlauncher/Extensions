@@ -189,7 +189,7 @@ class Demonstration(Extension):
         lay.setSpacing(12)
         lay.addWidget(label(game.name, "title"))
         card = Card()
-        card.add(label(f"This tab is on every game, and it came from an extension.", "muted",
+        card.add(label("This tab is on every game, and it came from an extension.", "muted",
                        wrap=True))
         card.add(label(f"Playtime: {self.api.library.playtime(game) / 3600:.1f} hours", "muted"))
         lay.addWidget(card)

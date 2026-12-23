@@ -93,11 +93,6 @@ class MinecraftBedrock(GameController):
                      version=runtime.newer_build())
         return super().status_text()
 
-    def play_state(self) -> str:
-        if not self.installed():
-            return "missing"
-        return "update" if self.update_waiting() else "ready"
-
     def gate(self):
         """Nothing can be played until there is an account and a build.
 
@@ -150,12 +145,15 @@ class MinecraftBedrock(GameController):
     def update_waiting(self) -> bool:
         """A newer Minecraft, or a newer BedrockOnLinux – both are updates.
 
-        Only the engine was ever counted, so a Minecraft release could come
-        and go without the game ever saying so.
+        Playrax asks this off the interface thread and remembers the answer,
+        so this is where the looking is done. Neither looks more often than
+        every few hours.
         """
         if not self.installed():
             return False
-        return runtime.game_update_waiting() or runtime.update_due()
+        runtime.check_engine_update()
+        runtime.check_game_update()
+        return runtime.game_update_waiting() or runtime.engine_update_waiting()
 
     def update_steps(self) -> list[Step]:
         """Whatever is actually out of date: the engine, the game, or both."""
@@ -200,6 +198,7 @@ class MinecraftBedrock(GameController):
     def settled(self) -> None:
         """A job finished: whatever was remembered about the state is stale."""
         runtime.forget_confirmation()
+        self.check_for_update_now()
         self.refresh()
 
     def log_line(self, text: str) -> None:
