@@ -6,10 +6,10 @@
     {
       "id": "achievements",
       "name": "Achievements",
-      "version": "2.6.1",
+      "version": "2.7.0",
       "kind": "tool",
-      "summary": "Steam-style achievements, for games on Steam and games that are not.",
-      "description": "Steam-style achievements, for games on Steam and games that are not. Reads what a Steam emulator writes — Goldberg, GSE, CODEX, RUNE or TENOKE — and for real Steam games reads Steam's own cached files, so a list appears with Steam closed and nothing asked for. Names, icons and how rare each one is come from Steam when a game needs them.",
+      "summary": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux.",
+      "description": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux. Reads what a Steam emulator writes – Goldberg, GSE, CODEX, RUNE, TENOKE or Online-Fix – finding which one a game uses from its own folder, and for real Steam games reads Steam's own cached files, so a list appears with Steam closed and nothing asked for. Names, icons and how rare each one is come from Steam when a game needs them. Can unlock and re-lock achievements by hand, for Steam games and emulated ones alike.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -20,9 +20,9 @@
       ],
       "icon": "extensions/achievements/assets/icon.png",
       "playrax": ">=2.4",
-      "download": "dist/achievements-2.6.1.zip",
-      "sha256": "13edf8771fe4c5898f7a2d4c1873366d057d1f9c62d44e238b5b0a2455aeab26",
-      "size": 44711
+      "download": "dist/achievements-2.7.0.zip",
+      "sha256": "678169c62e26d86d65e6a3a2f1161f4c311fee067cc7ac346027ce04d876585c",
+      "size": 63987
     },
     {
       "id": "arknights_endfield",

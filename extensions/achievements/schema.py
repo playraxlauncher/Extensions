@@ -20,7 +20,11 @@ place: the game.
 
 Everything here is cached on disk. A schema changes when a game is updated,
 which is rarely, and a game with five hundred achievements should not be
-fetched twice.
+fetched twice. A cached copy is always used straight away, however old –
+what changes over time is how many players have each achievement, and a
+figure from last week is far better than an empty column while the page
+waits. An old copy is refreshed behind it (see :data:`MAX_AGE`), and a game
+Steam said nothing about is not asked again for a while (:data:`MISS_AGE`).
 """
 
 from __future__ import annotations
@@ -58,9 +62,16 @@ BROWSER_HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/53
                                  "(KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"}
 TIMEOUT = 20.0
 
-#: How long a cached schema is trusted. A game adding achievements in an
-#: update is the only thing that changes it, so this is generous.
-MAX_AGE = 14 * 24 * 60 * 60
+#: How long a cached schema is taken as current. Past this it is still used,
+#: and fetched again behind the page – the rarity figures drift, slowly.
+MAX_AGE = 3 * 24 * 60 * 60
+#: How long a game Steam had nothing about is left alone before asking again.
+MISS_AGE = 12 * 60 * 60
+
+#: SteamHunters keeps Steam's own list with the internal names *and* how many
+#: players have each, which is what the community page lacks. Sentinel's
+#: default source, and the second one tried here.
+STEAMHUNTERS_URL = "https://steamhunters.com/api/apps/{appid}/achievements"
 
 
 @dataclass
@@ -111,6 +122,14 @@ class Schema:
 
     appid: str
     entries: dict[str, Definition] = field(default_factory=dict)
+    #: When it was fetched, as a unix time. 0 for one that was never fetched.
+    fetched_at: float = 0.0
+
+    @property
+    def stale(self) -> bool:
+        """Whether it is old enough to be fetched again behind the page."""
+        import time
+        return time.time() - self.fetched_at > MAX_AGE
 
     def get(self, key: str) -> Definition:
         """The definition for ``key``, or a bare one standing in for it.
@@ -176,9 +195,71 @@ def fetch(appid: str, *, language: str = "english") -> Schema:
         return fetch_from_api(appid, language=language)
     except SchemaError as api_failed:
         try:
+            return fetch_from_steamhunters(appid, language=language)
+        except SchemaError:
+            pass
+        try:
             return fetch_from_community(appid, language=language)
         except SchemaError:
             raise api_failed from None
+
+
+def fetch_from_steamhunters(appid: str, *, language: str = "english") -> Schema:
+    """Steam's list as SteamHunters keeps it, with the pictures from the community page.
+
+    SteamHunters has the internal names – which is what the emulator's file
+    is keyed by – and the rarity, but no pictures and no hidden flag. The
+    community page has those, keyed by the display name, so the two are
+    joined on that, case-insensitively, the way Sentinel joins them.
+    """
+    request = urllib.request.Request(STEAMHUNTERS_URL.format(appid=appid),
+                                      headers=BROWSER_HEADERS)
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            items = json.loads(response.read().decode("utf-8", "replace"))
+    except (urllib.error.URLError, OSError) as exc:
+        raise SchemaError(f"could not reach SteamHunters: {exc}") from exc
+    except ValueError as exc:
+        raise SchemaError(f"SteamHunters sent something that is not JSON: {exc}") from exc
+    if not isinstance(items, list):
+        raise SchemaError("SteamHunters listed no achievements for this game")
+    entries: dict[str, Definition] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        key = str(item.get("apiName") or "").strip()
+        if not key:
+            continue
+        entries[key] = Definition(
+            key=key, name=str(item.get("name") or "").strip(),
+            description=str(item.get("description") or "").strip(),
+            percent=_percent(item.get("steamPercentage")))
+    if not entries:
+        raise SchemaError("SteamHunters listed no achievements for this game")
+    found = Schema(appid=str(appid), entries=entries)
+    try:
+        pictures = fetch_from_community(appid, language=language)
+    except SchemaError:
+        return found
+    by_name = {d.label.lower(): d for d in pictures.entries.values()}
+    for definition in found.entries.values():
+        other = by_name.get(definition.label.lower())
+        if other is not None:
+            definition.icon = other.icon
+            definition.hidden = other.hidden
+    return found
+
+
+def _percent(value) -> float | None:
+    """A share of players, 0–100, from a number or a string. Anything else is unknown."""
+    import math
+    try:
+        number = float(str(value).strip().strip('"'))
+    except (TypeError, ValueError):
+        return None
+    if math.isnan(number) or math.isinf(number) or not 0 <= number <= 100:
+        return None
+    return number
 
 
 def fetch_from_api(appid: str, *, language: str = "english") -> Schema:
@@ -257,18 +338,11 @@ def parse(appid: str, payload: dict) -> Schema:
             icon=str(item.get("icon") or "").strip(),
             icon_locked=str(item.get("icon_gray") or "").strip(),
             hidden=bool(item.get("hidden")),
-            percent=_as_float(item.get("player_percent_unlocked")),
+            percent=_percent(item.get("player_percent_unlocked")),
             target=_as_int(item.get("max_progress_int")))
     if not entries:
         raise SchemaError("Steam listed no achievements for this game")
     return Schema(appid=str(appid), entries=entries)
-
-
-def _as_float(value) -> float | None:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def _as_int(value) -> int:
@@ -279,15 +353,18 @@ def _as_int(value) -> int:
 
 
 # ── keeping it ───────────────────────────────────────────────────────────────
-def load_cached(folder: Path, appid: str, *, max_age: float = MAX_AGE) -> Schema | None:
-    """A schema from disk, if it is there and not too old."""
+def load_cached(folder: Path, appid: str, *, max_age: float | None = None) -> Schema | None:
+    """A schema from disk, if it is there – however old, unless ``max_age`` says.
+
+    Its :attr:`Schema.stale` says whether it ought to be fetched again.
+    """
     path = Path(folder) / f"schema-{appid}.json"
     try:
         stat = path.stat()
     except OSError:
         return None
     import time
-    if time.time() - stat.st_mtime > max_age:
+    if max_age is not None and time.time() - stat.st_mtime > max_age:
         return None
     try:
         data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
@@ -302,19 +379,40 @@ def load_cached(folder: Path, appid: str, *, max_age: float = MAX_AGE) -> Schema
                 k: v for k, v in value.items()
                 if k in ("name", "description", "icon", "icon_locked", "hidden",
                          "percent", "target")})
-    return Schema(appid=str(appid), entries=entries) if entries else None
+    fetched = data.get("fetched_at")
+    fetched = float(fetched) if isinstance(fetched, (int, float)) else stat.st_mtime
+    return Schema(appid=str(appid), entries=entries, fetched_at=fetched) if entries else None
 
 
 def save_cached(folder: Path, schema: Schema) -> None:
+    import time
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    payload = {"appid": schema.appid, "entries": {
+    schema.fetched_at = schema.fetched_at or time.time()
+    (folder / f"schema-{schema.appid}.miss").unlink(missing_ok=True)
+    payload = {"appid": schema.appid, "fetched_at": schema.fetched_at, "entries": {
         key: {"name": d.name, "description": d.description, "icon": d.icon,
               "icon_locked": d.icon_locked, "hidden": d.hidden, "percent": d.percent,
               "target": d.target}
         for key, d in schema.entries.items()}}
     (folder / f"schema-{schema.appid}.json").write_text(
         json.dumps(payload, indent=1), encoding="utf-8")
+
+
+def remember_miss(folder: Path, appid: str) -> None:
+    """Note that Steam had nothing about this game, so it is not asked every time."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"schema-{appid}.miss").write_text("", encoding="utf-8")
+
+
+def recently_missed(folder: Path, appid: str, *, max_age: float = MISS_AGE) -> bool:
+    """Whether Steam was asked about this game lately and had nothing."""
+    import time
+    try:
+        return time.time() - (Path(folder) / f"schema-{appid}.miss").stat().st_mtime < max_age
+    except OSError:
+        return False
 
 
 def icon_cache_path(folder: Path, appid: str, name: str) -> Path:

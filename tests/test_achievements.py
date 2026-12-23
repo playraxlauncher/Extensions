@@ -230,13 +230,26 @@ def test_a_schema_survives_being_written_and_read_back(ach, tmp_path):
     assert again.get("ACH_COUNT").hidden
 
 
-def test_a_stale_cache_is_not_used(ach, tmp_path):
-    import os
+def test_an_old_cache_is_still_used_and_says_it_is_old(ach, tmp_path):
+    """Last week's rarity beats an empty column while the page waits for Steam."""
     found = ach.schema.parse("480", STEAM_ANSWER)
+    found.fetched_at = 1.0
     ach.schema.save_cached(tmp_path, found)
-    path = tmp_path / "schema-480.json"
-    os.utime(path, (1, 1))
-    assert ach.schema.load_cached(tmp_path, "480") is None
+    again = ach.schema.load_cached(tmp_path, "480")
+    assert again is not None and again.get("ACH_WIN").percent == pytest.approx(0.4)
+    assert again.stale
+    fresh = ach.schema.parse("480", STEAM_ANSWER)
+    ach.schema.save_cached(tmp_path, fresh)
+    assert not ach.schema.load_cached(tmp_path, "480").stale
+
+
+def test_a_game_steam_knows_nothing_about_is_not_asked_again_at_once(ach, tmp_path):
+    assert not ach.schema.recently_missed(tmp_path, "480")
+    ach.schema.remember_miss(tmp_path, "480")
+    assert ach.schema.recently_missed(tmp_path, "480")
+    # And a successful fetch clears it.
+    ach.schema.save_cached(tmp_path, ach.schema.parse("480", STEAM_ANSWER))
+    assert not ach.schema.recently_missed(tmp_path, "480")
 
 
 def test_the_icon_url_points_at_steams_cdn(ach):
@@ -823,10 +836,348 @@ def test_the_date_it_was_unlocked_is_still_said(ach, qapp):
     assert row._percent.text() == "73.0%"
 
 
-def test_a_concealed_one_does_not_give_its_rarity_away(ach, qapp):
-    """On a list sorted by rarity the figure alone says roughly what it is."""
+def test_a_concealed_one_still_says_how_many_players_have_it(ach, qapp):
+    """As Steam does. A blank among figures reads as missing, not as a secret."""
     row = _row(ach, qapp, key="ACH", name="Secret", description="Shh.",
                hidden=True, percent=0.4)
-    assert row.concealed and row._percent.text() == ""
+    assert row.concealed and row._percent.text() == "0.4%"
+    assert row._name.text() == "Hidden" and "Secret" not in row._percent.toolTip()
     row.reveal()
     assert row._percent.text() == "0.4%"
+
+
+def test_rarity_arriving_later_goes_into_the_row_already_there(ach, qapp):
+    row = _row(ach, qapp, key="ACH", name="Done", description="Do it.", percent=None)
+    assert row._percent.text() == ""
+    later = ach.schema.Definition(key="ACH", name="Done", description="Do it.", percent=12.5)
+    assert row.matches(later, None), "only the rarity moved; the row should be kept"
+    row.set_definition(later)
+    assert row._percent.text() == "12.5%"
+
+
+def test_a_row_is_rebuilt_when_what_it_says_changed(ach, qapp):
+    row = _row(ach, qapp, key="ACH", name="Done")
+    earned = ach.sources.Unlocked(key="ACH", earned=True, earned_at=5)
+    assert not row.matches(ach.schema.Definition(key="ACH", name="Done"), earned)
+    assert not row.matches(ach.schema.Definition(key="ACH", name="Renamed"), None)
+
+
+# ── Sentinel's places, and the ones it does not look ─────────────────────────
+def _drive_c(tmp_path, name="pfx"):
+    root = tmp_path / name
+    (root / "drive_c" / "users" / "Public").mkdir(parents=True)
+    return root
+
+
+def test_plain_wine_saves_under_your_own_name_not_steamuser(ach, tmp_path):
+    """Proton calls the user steamuser; Wine uses the login name."""
+    root = _drive_c(tmp_path)
+    save = root / "drive_c/users/swight/AppData/Roaming/GSE Saves/501300"
+    save.mkdir(parents=True)
+    (save / "achievements.json").write_text('{"A": {"earned": true}}')
+    found = ach.sources.find_in_prefix(root, "501300")
+    assert [f.path for f in found] == [save / "achievements.json"]
+
+
+def test_uplay_folders_are_named_by_ubisoft_and_mapped_to_steam(ach, tmp_path):
+    root = _drive_c(tmp_path)
+    base = root / "drive_c/users/steamuser/AppData/Roaming/Goldberg UplayEmu Saves"
+    (base / "5").mkdir(parents=True)
+    (base / "5" / "achievements.json").write_text("{}")
+    # An id with no Steam counterpart is skipped rather than guessed.
+    (base / "999999").mkdir()
+    (base / "999999" / "achievements.json").write_text("{}")
+    found = ach.sources.find_in_prefix(root)
+    assert [(f.appid, f.emulator) for f in found] == [("1099490", "Goldberg Uplay R2")]
+    assert ach.sources.find_in_prefix(root, "1099490")
+
+
+def test_online_fix_keeps_its_stats_in_a_folder_of_their_own(ach, tmp_path):
+    root = _drive_c(tmp_path)
+    stats = root / "drive_c/users/Public/Documents/OnlineFix/648800/Stats"
+    stats.mkdir(parents=True)
+    (stats / "Achievements.ini").write_text(
+        "[ACH_RAFT]\nachieved=true\ntimestamp=1700000000\n\n[ACH_OTHER]\nachieved=false\n")
+    found = ach.sources.find_in_prefix(root, "648800")
+    assert found and found[0].emulator == "Online-Fix"
+    state = ach.sources.read_state(found[0])
+    assert state["ACH_RAFT"].earned and state["ACH_RAFT"].earned_at == 1700000000
+    assert not state["ACH_OTHER"].earned
+
+
+def test_codex_in_appdata_is_looked_for_as_well(ach, tmp_path):
+    root = _drive_c(tmp_path)
+    save = root / "drive_c/users/steamuser/AppData/Roaming/Steam/CODEX/690830"
+    save.mkdir(parents=True)
+    (save / "achievements.ini").write_text("[A]\nAchieved=1\n")
+    assert [f.emulator for f in ach.sources.find_in_prefix(root, "690830")] == ["CODEX (older)"]
+
+
+def test_a_native_game_saves_under_xdg_data_home(ach, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
+    save = tmp_path / "share" / "GSE Saves" / "1243850"
+    save.mkdir(parents=True)
+    (save / "achievements.json").write_text('{"A": {"earned": 1}}')
+    found = ach.sources.find_native("1243850")
+    assert found and found[0].emulator == "Goldberg / GSE (Linux)"
+    assert not ach.sources.find_native("480")
+
+
+def test_times_written_in_milliseconds_are_read_as_seconds(ach, tmp_path):
+    path = tmp_path / "achievements.json"
+    path.write_text('{"A": {"earned": true, "earned_time": 1700000000123}}')
+    assert ach.sources.read(path)["A"].earned_at == 1700000000
+
+
+def test_a_file_that_was_not_there_announces_everything_in_its_first_version(ach):
+    """The emulator writes it at the first unlock, so that unlock is new."""
+    now = {"A": ach.sources.Unlocked("A", earned=True, earned_at=5)}
+    assert [e.key for e in ach.sources.compare(ach.sources.Baseline(), now).unlocked] == ["A"]
+    # Whereas never having looked still announces nothing.
+    assert not ach.sources.compare(None, now).any
+    assert not ach.sources.compare({}, now).any
+
+
+# ── the game's own folder ────────────────────────────────────────────────────
+def test_tenoke_is_found_in_a_unity_games_plugins_folder(ach, tmp_path):
+    """Fabledom: tenoke.ini beside the Steam library, the state at the top."""
+    game = tmp_path / "Fabledom"
+    plugins = game / "Fabledom_Data" / "Plugins" / "x86_64"
+    plugins.mkdir(parents=True)
+    (plugins / "tenoke.ini").write_text(TENOKE_INI)
+    (game / "SteamData").mkdir()
+    (game / "SteamData" / "user_stats.ini").write_text(TENOKE_STATE)
+    (game / "Fabledom.exe").write_bytes(b"MZ")
+    found = ach.sources.find_in_game_folder(game)
+    assert len(found) == 1 and found[0].exists
+    assert found[0].path == game / "SteamData" / "user_stats.ini"
+    assert found[0].appid == "2533600"
+
+
+def test_the_game_folder_names_the_app_id_whichever_emulator_it_is(ach, tmp_path):
+    game = tmp_path / "Game"
+    plugins = game / "Game_Data" / "Plugins" / "x86_64"
+    plugins.mkdir(parents=True)
+    (plugins / "steam_emu.ini").write_text(
+        "### Game data is stored at %SystemDrive%\\Users\\Public\\Documents\\Steam\\RUNE\\690830\n"
+        "[Settings]\nAppId=690830\n")
+    info = ach.gamefolder.scan(game)
+    assert info.appids == ["690830"] and info.codex[0][1] == "RUNE"
+
+
+def test_online_fix_gives_the_real_app_id_not_spacewar(ach, tmp_path):
+    game = tmp_path / "Raft"
+    game.mkdir()
+    (game / "OnlineFix.ini").write_text("[Main]\nRealAppId=648800\nFakeAppId=480\n")
+    assert ach.gamefolder.scan(game).appids == ["648800"]
+    (game / "OnlineFix.ini").write_text(
+        "[Main]\nRealAppId=480\n\n[OnlineFix Linux]\nRealAppId=648800\n")
+    assert ach.gamefolder.scan(game).appids == ["648800"]
+
+
+def test_goldbergs_settings_folder_gives_its_list_and_where_it_saves(ach, tmp_path):
+    game = tmp_path / "This Bed We Made"
+    settings = game / "steam_settings"
+    (settings / "achievement_images").mkdir(parents=True)
+    (settings / "steam_appid.txt").write_text("1243850\n")
+    (settings / "achievement_images" / "a.jpg").write_bytes(b"x")
+    (settings / "achievements.json").write_text(json.dumps([
+        {"name": "SlippinAndrew", "displayName": "Slippin' Andrew",
+         "description": "You did not clean the puddle.", "hidden": "0",
+         "icon": "achievement_images/a.jpg", "icongray": "achievement_images/a_gray.jpg"},
+        {"name": "Secret", "displayName": {"english": "Hush"}, "description": "",
+         "hidden": "1", "icon": "b.jpg"}]))
+    (settings / "configs.user.ini").write_text(
+        "[user::saves]\nlocal_save_path=./saves\nsaves_folder_name=My Saves\n")
+    info = ach.gamefolder.scan(game)
+    gbe = info.gbe[0]
+    assert info.appids == ["1243850"] and gbe.saves_name == "My Saves"
+    assert gbe.local_save == game / "saves"
+    own = ach.gamefolder.read_gbe_schema(gbe.schema)
+    assert own["SlippinAndrew"]["name"] == "Slippin' Andrew"
+    assert own["SlippinAndrew"]["icon"] == str(settings / "achievement_images" / "a.jpg")
+    assert own["Secret"]["name"] == "Hush" and own["Secret"]["hidden"]
+
+
+def test_a_game_loose_in_a_shared_folder_is_not_walked(ach, tmp_path):
+    assert ach.gamefolder.broad(pathlib.Path.home())
+    assert ach.gamefolder.broad(pathlib.Path.home() / "Downloads")
+    assert ach.gamefolder.broad(pathlib.Path("/tmp"))
+    assert not ach.gamefolder.broad(pathlib.Path.home() / "Games" / "Raft")
+
+
+def test_the_game_folder_is_the_one_under_the_games_folder(ach, tmp_path):
+    games = tmp_path / "Games"
+    exe = games / "Hollow" / "Binaries" / "Win64" / "Hollow.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"MZ")
+    assert ach.gamefolder.game_root(exe, games) == games / "Hollow"
+    # Elsewhere, out of the binaries folders and up to the one with Engine in it.
+    other = tmp_path / "Elsewhere" / "Hollow" / "Hollow" / "Binaries" / "Win64" / "H.exe"
+    other.parent.mkdir(parents=True)
+    (tmp_path / "Elsewhere" / "Hollow" / "Engine").mkdir()
+    assert ach.gamefolder.game_root(other, games) == tmp_path / "Elsewhere" / "Hollow"
+
+
+# ── earning and taking back, in the emulator's own file ──────────────────────
+def test_goldberg_json_is_changed_and_nothing_else_in_it(ach, tmp_path):
+    path = tmp_path / "GSE Saves" / "480" / "achievements.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"KEEP": {"earned": True, "earned_time": 5},
+                                "COUNT": {"earned": False, "progress": 3, "max_progress": 10}}))
+    save = ach.sources.SaveFile(path, "480", "Goldberg / GSE")
+    ach.sources.write(save, "NEW", True, when=99)
+    ach.sources.write(save, "KEEP", False)
+    data = json.loads(path.read_text())
+    assert data["NEW"] == {"earned": True, "earned_time": 99}
+    assert data["KEEP"] == {"earned": False, "earned_time": 0}
+    assert data["COUNT"]["progress"] == 3 and data["COUNT"]["max_progress"] == 10
+
+
+def test_a_goldberg_file_is_made_when_there_is_none(ach, tmp_path):
+    path = tmp_path / "GSE Saves" / "480" / "achievements.json"
+    save = ach.sources.SaveFile(path, "480", "Goldberg / GSE")
+    ach.sources.write(save, "FIRST", True, when=7)
+    assert ach.sources.read(path)["FIRST"].earned_at == 7
+
+
+def test_codex_gets_a_new_section_and_its_index_entry(ach, tmp_path):
+    path = tmp_path / "achievements.ini"
+    path.write_text("[SteamAchievements]\n00000=ACH_ONE\nCount=1\n\n"
+                    "[ACH_ONE]\nAchieved=1\nCurProgress=0\nMaxProgress=0\nUnlockTime=5\n")
+    save = ach.sources.SaveFile(path, "690830", "RUNE")
+    ach.sources.write(save, "ACH_TWO", True, when=9)
+    ach.sources.write(save, "ACH_ONE", False)
+    text = path.read_text()
+    assert "00001=ACH_TWO" in text and "Count=2" in text
+    state = ach.sources.read(path)
+    assert state["ACH_TWO"].earned and state["ACH_TWO"].earned_at == 9
+    assert not state["ACH_ONE"].earned and state["ACH_ONE"].earned_at == 0
+    assert set(state) == {"ACH_ONE", "ACH_TWO"}
+
+
+def test_an_empty_codex_file_is_started_the_way_codex_starts_one(ach, tmp_path):
+    path = tmp_path / "achievements.ini"
+    path.write_text("[SteamAchievements]\nCount=0\n\n")
+    save = ach.sources.SaveFile(path, "1229490", "RUNE")
+    ach.sources.write(save, "13", True, when=3)
+    assert "00000=13" in path.read_text() and "Count=1" in path.read_text()
+    assert ach.sources.read(path)["13"].earned
+
+
+def test_online_fix_keeps_its_own_spelling(ach, tmp_path):
+    path = tmp_path / "Achievements.ini"
+    path.write_text("[A]\nachieved=false\ntimestamp=0\n")
+    save = ach.sources.SaveFile(path, "648800", "Online-Fix")
+    ach.sources.write(save, "A", True, when=4)
+    ach.sources.write(save, "B", True, when=6)
+    text = path.read_text()
+    assert "achieved=true\ntimestamp=4" in text and "[B]\nachieved=true\ntimestamp=6" in text
+    assert "SteamAchievements" not in text
+
+
+def test_tenoke_gets_a_line_for_an_unlock_and_loses_it_for_a_relock(ach, tenoke_game):
+    path = tenoke_game / "SteamData" / "user_stats.ini"
+    save = ach.sources.SaveFile(path, "2533600", "TENOKE",
+                                schema_path=tenoke_game / "tenoke.ini")
+    ach.sources.write(save, "FIRST_MEDAL", True, when=11)
+    ach.sources.write(save, "beat_level_1", False)
+    state = ach.sources.read_tenoke_state(path)
+    assert set(state) == {"first_medal"} and state["first_medal"].earned_at == 11
+
+
+def test_the_switches_for_an_emulated_game_need_their_own_setting(ach, manager, tmp_path,
+                                                                  monkeypatch):
+    extension = _instance()
+    prefix = tmp_path / "Emu" / "pfx"
+    save = prefix / "drive_c/users/steamuser/AppData/Roaming/GSE Saves/480"
+    save.mkdir(parents=True)
+    (save / "achievements.json").write_text('{"A": {"earned": false}}')
+    game = _game("Emu")
+    monkeypatch.setattr(extension.api.library, "prefix", lambda g: prefix)
+    extension.forget()
+    extension.config.set("cheat_emulated", False)
+    assert not extension.can_cheat(game)
+    extension.config.set("cheat_emulated", True)
+    try:
+        assert extension.can_cheat(game)
+        monkeypatch.setattr(extension.api.process, "is_running", lambda g: False)
+        done = []
+        extension.set_unlocked(game, "A", True, on_done=done.append)
+        assert done == [True]
+        assert ach.sources.read(save / "achievements.json")["A"].earned
+        # Not while it runs: the emulator would write its own copy back over it.
+        monkeypatch.setattr(extension.api.process, "is_running", lambda g: True)
+        monkeypatch.setattr(extension.api.ui, "alert", lambda *a, **k: None)
+        extension.set_unlocked(game, "A", False, on_done=done.append)
+        assert done == [True, False]
+        assert ach.sources.read(save / "achievements.json")["A"].earned
+    finally:
+        extension.config.set("cheat_emulated", False)
+
+
+def test_a_native_game_with_goldberg_is_watched_where_linux_goldberg_saves(
+        ach, manager, tmp_path, monkeypatch):
+    """What "native games are not supported" came down to."""
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
+    folder = tmp_path / "Games" / "Native"
+    (folder / "steam_settings").mkdir(parents=True)
+    (folder / "steam_settings" / "steam_appid.txt").write_text("1243850")
+    exe = folder / "game.x86_64"
+    exe.write_bytes(b"\x7fELF")
+    from playrax.core.games import Game
+    game = Game(id="playrax_native", name="Native", source="playrax", exe=str(exe),
+                platform="linux")
+    extension = _instance()
+    monkeypatch.setattr(extension.api.library, "prefix", lambda g: None)
+    monkeypatch.setattr(extension.api.library, "prefixes", list)
+    extension.forget()
+    expected = extension.expected_save(game)
+    assert expected.path == tmp_path / "share/GSE Saves/1243850/achievements.json"
+    assert extension.handles(game), "an installed emulator is a game with achievements"
+    expected.path.parent.mkdir(parents=True)
+    expected.path.write_text('{"A": {"earned": true, "earned_time": 1}}')
+    extension.forget()
+    schema, states, where = extension.state_for(game)
+    assert where == "Goldberg / GSE (Linux)" and states["A"].earned
+
+
+def test_state_keys_take_the_schemas_spelling(ach):
+    schema = ach.schema.Schema(appid="1", entries={
+        "ACH_WIN": ach.schema.Definition(key="ACH_WIN")})
+    states = {"ach_win": ach.sources.Unlocked("ach_win", earned=True)}
+    matched = ach._match_keys(states, schema)
+    assert list(matched) == ["ACH_WIN"] and matched["ACH_WIN"].key == "ACH_WIN"
+
+
+def test_steamhunters_is_keyed_by_the_internal_name(ach, monkeypatch):
+    """The community page has only display names, which nothing joins on."""
+    import io
+    answers = {
+        "steamhunters": json.dumps([{"apiName": "ACH_WIN", "name": "Winner",
+                                     "description": "Win.", "steamPercentage": 12.5}]),
+        "steamcommunity": '<div class="achieveRow"><div class="achieveImgHolder">'
+                          '<img src="https://x/win.jpg"></div><div class="achieveTxt">'
+                          '<h3>Winner</h3><h5></h5></div></div>',
+    }
+
+    def fake(request, timeout=0):
+        url = request.full_url
+        if "api.steampowered" in url:
+            raise ach.schema.urllib.error.URLError("no")
+        body = next(v for k, v in answers.items() if k in url)
+        return io.BytesIO(body.encode())
+
+    class Opened(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(ach.schema.urllib.request, "urlopen",
+                        lambda request, timeout=0: Opened(fake(request).read()))
+    found = ach.schema.fetch("480")
+    win = found.get("ACH_WIN")
+    assert win.name == "Winner" and win.percent == pytest.approx(12.5)
+    assert win.icon == "https://x/win.jpg" and win.hidden

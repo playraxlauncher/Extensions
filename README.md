@@ -30,7 +30,7 @@ Playrax treats yours exactly the same as this one.
 | 🎮 | **Neverness to Everness** | Installed into a Proton prefix. |
 | 🎮 | **Roblox** | Through Sober, the Vinegar team's Flatpak. |
 | 🎮 | **Vintage Story** | Instances and mods. |
-| 🔧 | **Achievements** | Steam-style achievements for games that are not on Steam, read from Goldberg, GSE, CODEX or RUNE. |
+| 🔧 | **Achievements** | Steam-style achievements for games that are not on Steam – Windows or native Linux – read from Goldberg, GSE, CODEX, RUNE, TENOKE or Online-Fix. |
 | 🔧 | **Game Roulette** | A dice in the toolbar that picks something to play. |
 | 📚 | **3dmigoto Mods** | The mod loader and Mods tab the five HoYoverse-style games share. |
 | 📖 | **Demonstration Extension** | Every extension point, once, commented. Copy it to start your own. |

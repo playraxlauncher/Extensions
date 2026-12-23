@@ -19,15 +19,17 @@ They join on that key, because both come from the game. If Steam has nothing
 to say about a game, the keys are shown as they are and the counting still
 works.
 
-Which emulators and which formats are in ``sources.py``; where the readable
-half comes from is in ``schema.py``. The approach follows
+Which emulators and which formats are in ``sources.py``; what a game's own
+folder says about which one it uses is in ``gamefolder.py``; where the
+readable half comes from is in ``schema.py``. The approach follows
 `Sentinel <https://github.com/RemakeCode/sentinel>`_, which worked out the
-paths and the file formats.
+paths, the file formats and the order to ask Steam's sources in.
 """
 
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
@@ -36,6 +38,7 @@ from PySide6.QtGui import QPixmap
 from playrax.api import Extension
 from playrax.api.run import fetch
 
+from . import gamefolder
 from . import schema as schema_mod
 from . import sources
 from . import steamlocal
@@ -70,6 +73,11 @@ SETTINGS = [
      "title": "Let me unlock and re-lock Steam achievements",
      "hint": "Adds a switch to each achievement of a Steam game. This changes your real "
              "Steam profile and other people can see it. Steam must be running."},
+    {"key": "cheat_emulated", "type": "bool", "default": False,
+     "title": "Let me unlock and re-lock achievements of games not on Steam",
+     "hint": "Adds a switch to each achievement of a game that runs through a Steam "
+             "emulator. It changes the emulator's own save file, nothing online. The game "
+             "has to be closed while you do it."},
     {"key": "sort", "type": "choice", "default": "progress",
      "options": ["progress", "global", "name"],
      "title": "How the achievement list is ordered",
@@ -84,11 +92,15 @@ class _Bridge(QObject):
     """Carries news from the fetching threads back to the interface thread.
 
     ``icons`` says some pictures have arrived; an open page puts them into the
-    rows already drawn. A plain callback would be called on the wrong thread,
-    and a signal queues onto the right one for us.
+    rows already drawn. ``schema`` says Steam's list for an app id has arrived
+    – names, and how many players have each – and ``state`` that a game's
+    file changed while it was being watched. A plain callback would be
+    called on the wrong thread, and a signal queues onto the right one for us.
     """
 
     icons = Signal()
+    schema = Signal(str)
+    state = Signal(str)
 
 
 class Achievements(Extension):
@@ -97,8 +109,16 @@ class Achievements(Extension):
     def activate(self) -> None:
         self.config.declare(SETTINGS)
         self._schemas: dict[str, schema_mod.Schema] = {}
-        self._seen: dict[str, dict[str, sources.Unlocked]] = {}
+        #: Per game being watched: the file it was read from, and what was in it.
+        self._seen: dict[str, tuple] = {}
         self._mtimes: dict[str, float] = {}
+        self._started_at: dict[str, float] = {}
+        self._handles: dict[str, bool] = {}
+        self._appids: dict[str, str] = {}
+        self._folders: dict = {}
+        #: App ids being fetched now, and ones already asked about this session.
+        self._fetching: set[str] = set()
+        self._asked: set[str] = set()
         self._icons: dict[tuple[str, str], QPixmap] = {}
         self._stack: ToastStack | None = None
         self._watching: set[str] = set()
@@ -136,6 +156,16 @@ class Achievements(Extension):
         """Emitted when some achievement pictures have been fetched."""
         return self._bridge.icons
 
+    @property
+    def schema_ready(self):
+        """Emitted with an app id when Steam's list for it has been fetched."""
+        return self._bridge.schema
+
+    @property
+    def state_changed(self):
+        """Emitted with a game's id when its achievements changed while it ran."""
+        return self._bridge.state
+
     # ── how the list is ordered ──
     def sort_order(self) -> str:
         """``progress`` | ``global`` | ``name`` – remembered between games."""
@@ -154,73 +184,198 @@ class Achievements(Extension):
 
     # ── finding a game's achievements ──
     #
-    # Three places, because there are three kinds of game:
+    # Four places, because there are four kinds of game:
     #
     # 1. **The game's own folder.** TENOKE keeps everything there — the app
-    #    id, the whole schema and the unlock state. Nothing is in the prefix,
-    #    so a game using it looked like a game with no achievements.
-    # 2. **The prefix.** Goldberg, GSE, CODEX and RUNE write a folder named
-    #    after the app id the game was told to pretend to be. The app id is
-    #    read off the folder, not required up front.
-    # 3. **Steam itself.** A real Steam game has both files cached on disk,
-    #    so nothing needs asking for.
+    #    id, the whole schema and the unlock state — and a Goldberg can be set
+    #    up to. Even when it does not, the emulator's config is there, and it
+    #    names the app id the save folder is called after.
+    # 2. **The prefix.** Goldberg, GSE, CODEX, RUNE and Online-Fix write a
+    #    folder named after the app id the game was told to pretend to be.
+    # 3. **Linux itself.** A native game patched with Goldberg's Linux build
+    #    saves under ~/.local/share the same way.
+    # 4. **Steam.** A real Steam game – or a native one run against the real
+    #    Steam library – has both files cached on disk, so nothing needs
+    #    asking for.
     #
     # And the app id, when none of those supply one, comes from Playrax —
     # which already looks a title up on the Steam store for its description
     # and keeps what it matched.
 
-    def save_file(self, game):
-        """Where this game's achievements are recorded, or ``None``."""
-        folder = self.game_folder(game)
-        if folder is not None:
-            found = sources.find_in_game_folder(folder)
-            if found:
-                return found[0]
+    def folder_info(self, game):
+        """What the game's own folder says, read once per game and kept.
 
-        prefix = self.api.library.prefix(game)
-        if prefix is not None:
-            found = sources.find_in_prefix(prefix)
-            if found:
-                return sources.newest(found)
+        ``None`` for a game with no folder of its own – a Steam game, or an
+        extension's game that has no executable.
+        """
+        game_id = getattr(game, "id", "")
+        cache = self._folders
+        if game_id in cache:
+            return cache[game_id]
+        info = None
+        if not getattr(game, "is_steam", False):
+            root = self.game_folder(game)
+            if root is not None:
+                shallow = gamefolder.broad(root, self._games_folder())
+                info = gamefolder.scan(root, depth=0 if shallow else gamefolder.MAX_DEPTH)
+        cache[game_id] = info
+        return info
 
-        # Playrax's id, not appid_of — that asks this method, and two
-        # functions asking each other is a stack overflow, not a lookup.
-        appid = self.api.metadata.steam_appid(game)
-        if not appid:
-            return None
-        found = []
-        for other in self.api.library.prefixes():
-            found.extend(sources.find_in_prefix(other, appid))
-        return sources.newest(found)
-
-    @staticmethod
-    def game_folder(game):
-        """The folder the game runs from, for the emulators that live there."""
+    def game_folder(self, game):
+        """The folder a game lives in, worked out from its executable."""
         exe = getattr(game, "exe", "") or ""
         if not exe:
             return None
-        path = Path(exe)
-        if path.is_file():
-            return path.parent
-        return path if path.is_dir() else None
+        return gamefolder.game_root(Path(exe), self._games_folder())
+
+    def _games_folder(self) -> Path | None:
+        """Where Playrax keeps games, if this Playrax has the setting."""
+        try:
+            told = self.api.settings.get("games_folder")
+        except Exception:                       # noqa: BLE001 – an older Playrax
+            return None
+        return Path(str(told)).expanduser() if told else None
+
+    def _run_folder(self, game) -> Path | None:
+        """The folder the game runs in, which is where TENOKE writes its state."""
+        entry = getattr(game, "entry", None) or {}
+        told = str(entry.get("workdir") or "").strip() if isinstance(entry, dict) else ""
+        if told:
+            return Path(told).expanduser()
+        exe = getattr(game, "exe", "") or ""
+        if not exe:
+            return None
+        path = Path(exe).expanduser()
+        return path if path.is_dir() else path.parent
+
+    def _saves_names(self, info) -> tuple[str, ...]:
+        """Save folders a Goldberg config renamed from ``GSE Saves``."""
+        if info is None:
+            return ()
+        return tuple(dict.fromkeys(g.saves_name for g in info.gbe
+                                   if g.saves_name and g.saves_name != "GSE Saves"))
+
+    def _native(self, game) -> bool:
+        return getattr(game, "platform", "windows") == "linux" \
+            or self.api.library.prefix(game) is None
+
+    def save_file(self, game):
+        """Where this game's achievements are recorded, or ``None``.
+
+        Only a file that is there. :meth:`expected_save` says where one will
+        be for a game that has not recorded anything yet.
+        """
+        info = self.folder_info(game)
+        appids = list(info.appids) if info is not None else []
+
+        # 1. Beside the game.
+        if info is not None:
+            local = [sources.tenoke_save(config, self._run_folder(game) or info.root)
+                     for config in info.tenoke]
+            for gbe in info.gbe:
+                if gbe.local_save is not None:
+                    local.extend(sources.find_in_local_save(gbe.local_save, gbe.appid))
+            for folder in info.local_saves:
+                for appid in appids or [""]:
+                    local.extend(sources.find_in_local_save(folder, appid))
+            local = [save for save in local if save.exists]
+            if local:
+                return sources.newest(local)
+
+        # 2. and 3. In the game's prefix, or on Linux itself – by the app id
+        # its own config names when there is one, so another game's folder in
+        # a shared prefix is never picked up by mistake.
+        extra = self._saves_names(info)
+        prefix = self.api.library.prefix(game)
+        found = []
+        for appid in appids:
+            if prefix is not None:
+                found.extend(sources.find_in_prefix(prefix, appid, extra))
+            found.extend(sources.find_native(appid, extra))
+        if found:
+            return sources.newest(found)
+        if prefix is not None:
+            everything = sources.find_in_prefix(prefix, "", extra)
+            # Without an id to go by, the newest save in the game's own prefix
+            # is the game's. Not when its config named one: an emulator saves
+            # under exactly the id it was given, so that id not being there
+            # means the game has not saved yet – not that somebody else's
+            # folder in a shared prefix is this game's.
+            if everything and not appids:
+                return sources.newest(everything)
+
+        # 4. Playrax's id, across every prefix. Not appid_of — that asks this
+        # method, and two functions asking each other is a stack overflow,
+        # not a lookup.
+        appid = self.api.metadata.steam_appid(game)
+        if not appid:
+            return None
+        found = sources.find_native(appid, extra) if self._native(game) else []
+        for other in self.api.library.prefixes():
+            found.extend(sources.find_in_prefix(other, appid, extra))
+        return sources.newest(found)
+
+    def expected_save(self, game):
+        """Where an emulator *will* record this game's achievements.
+
+        For a game whose emulator is installed but has not unlocked anything
+        yet, so has written nothing. Knowing the path means its first unlock is
+        caught the moment the file appears, and that an achievement can be
+        earned by hand before the game has earned any itself.
+        """
+        info = self.folder_info(game)
+        if info is None:
+            return None
+        if info.tenoke:
+            return sources.tenoke_save(info.tenoke[0], self._run_folder(game) or info.root)
+        appid = info.appids[0] if info.appids else ""
+        if not appid:
+            return None
+        prefix = self.api.library.prefix(game)
+        for gbe in info.gbe:
+            name = gbe.saves_name or "GSE Saves"
+            if gbe.local_save is not None:
+                return sources.SaveFile(gbe.local_save / appid / "achievements.json", appid,
+                                        "Goldberg / GSE (local)")
+            if prefix is None or self._native(game):
+                data = sources.native_roots()[0][1].parent
+                return sources.SaveFile(data / name / appid / "achievements.json", appid,
+                                        "Goldberg / GSE (Linux)")
+            roots = [r for r in sources.emulator_roots(prefix, (name,))
+                     if r[1].name == name]
+            if roots:
+                return sources.SaveFile(roots[0][1] / appid / "achievements.json", appid,
+                                        "Goldberg / GSE")
+        if prefix is not None:
+            for _config, emulator in info.codex:
+                roots = [r for r in sources.emulator_roots(prefix) if r[0] == emulator]
+                if roots:
+                    return sources.SaveFile(roots[0][1] / appid / "achievements.ini", appid,
+                                            emulator)
+            if info.onlinefix:
+                roots = [r for r in sources.emulator_roots(prefix) if r[0] == "Online-Fix"]
+                if roots:
+                    return sources.SaveFile(roots[0][1] / appid / roots[0][2], appid,
+                                            "Online-Fix")
+        return None
 
     def appid_of(self, game) -> str:
         """The Steam app id this game's achievements belong to.
 
         An emulator's own answer wins — it is the id the game was actually
         patched to use, and the id Steam's achievement list has to be looked
-        up by for the names to match. Otherwise Playrax's, which knows one for
-        almost every game whether or not it came from Steam.
+        up by for the names to match. Then the game folder's config, then
+        Playrax's, which knows one for almost every game whether or not it
+        came from Steam.
         """
-        cache = getattr(self, "_appids", None)
-        if cache is None:
-            cache = self._appids = {}
         game_id = getattr(game, "id", "")
+        cache = self._appids
         if game_id in cache:
             return cache[game_id]
-
         found = self.save_file(game)
+        info = self.folder_info(game)
         answer = (found.appid if found is not None and found.appid else "") or \
+            (info.appids[0] if info is not None and info.appids else "") or \
             self.api.metadata.steam_appid(game)
         cache[game_id] = answer
         return answer
@@ -245,9 +400,7 @@ class Achievements(Extension):
         redraw and answering it walks a folder.
         """
         game_id = getattr(game, "id", "")
-        cache = getattr(self, "_handles", None)
-        if cache is None:
-            cache = self._handles = {}
+        cache = self._handles
         if game_id not in cache:
             cache[game_id] = self._would_show(game)
         return cache[game_id]
@@ -255,20 +408,21 @@ class Achievements(Extension):
     def _would_show(self, game) -> bool:
         if self.save_file(game) is not None:
             return True
+        info = self.folder_info(game)
+        if info is not None and info.emulated and self.expected_save(game) is not None:
+            return True
         appid = self.appid_of(game)
         if not appid:
             return False
         folder, account = self.steam_stats()
         if folder is not None and account:
-            return bool(steamlocal.read_schema(folder, appid))
+            if steamlocal.read_schema(folder, appid):
+                return True
         return bool(getattr(game, "is_steam", False))
 
     def forget(self, game=None) -> None:
         """Look again — after a game is played, or the library is rebuilt."""
-        for name in ("_handles", "_appids"):
-            cache = getattr(self, name, None)
-            if cache is None:
-                continue
+        for cache in (self._handles, self._appids, self._folders):
             if game is None:
                 cache.clear()
             else:
@@ -285,41 +439,60 @@ class Achievements(Extension):
         """
         appid = self.appid_of(game)
         found = self.save_file(game)
+        expected = None if found is not None else self.expected_save(game)
         states: dict = {}
         where = ""
-
         if found is not None:
             where = found.emulator
-            states = self._read_state(found)
-            if found.schema_path is not None:
-                own = sources.read_tenoke_schema(found.schema_path)
-                if own:
-                    return self._schema_from_emulator(appid, own), states, where
+            states = sources.read_state(found)
 
-        built = self._local_schema(appid)
+        built = self._emulator_schema(game, found or expected, appid)
         if built is None:
-            built = self.schema_for(appid)
-            if built is not None and len(built):
-                built = schema_mod.Schema(appid=appid, entries=dict(built.entries))
-        if built is None or not len(built):
-            # No description of the achievements from anywhere. The state file
-            # alone is still worth showing: the keys are not pretty but the
-            # count is right.
-            if not states and found is None:
-                return None
-            built = schema_mod.Schema(appid=appid, entries={})
+            built = self._local_schema(appid)
+        if built is None:
+            known = self.schema_for(appid) if appid else None
+            built = schema_mod.Schema(appid=appid, entries={
+                key: replace(definition) for key, definition in known.entries.items()}) \
+                if known is not None else schema_mod.Schema(appid=appid)
 
         if found is None:
-            # A real Steam game: the state is in Steam's files beside the schema.
             folder, account = self.steam_stats()
-            if folder is None or not account or not appid:
+            # An emulator installed in the game records this copy's progress,
+            # and the Steam account's – for a game also owned on Steam – is a
+            # different copy's. Online-Fix is the exception: it runs the game
+            # through the real Steam client, so Steam's is the one it has.
+            emulated = expected is not None and expected.emulator != "Online-Fix"
+            entries = steamlocal.read(folder, appid, account) \
+                if folder is not None and account and appid and not emulated else []
+            if entries:
+                # A real Steam game, or a native one run against the real Steam
+                # library: the state is in Steam's files beside the schema.
+                states = {e.key: sources.Unlocked(key=e.key, earned=e.unlocked) for e in entries}
+                where = "Steam"
+            elif expected is not None and len(built):
+                # The emulator is there and has not recorded anything yet.
+                where = expected.emulator
+            else:
                 return None
-            entries = steamlocal.read(folder, appid, account)
-            if not entries:
-                return None
-            states = {e.key: sources.Unlocked(key=e.key, earned=e.unlocked) for e in entries}
-            where = "Steam"
-        return built, states, where
+        elif not len(built) and not states:
+            return None
+        return built, _match_keys(states, built), where
+
+    def _emulator_schema(self, game, save, appid: str):
+        """The list an emulator shipped with the game, with Steam's rarity added."""
+        own = None
+        if save is not None and save.schema_path is not None:
+            own = sources.read_tenoke_schema(save.schema_path)
+        if not own:
+            info = self.folder_info(game)
+            for gbe in (info.gbe if info is not None else []):
+                if gbe.schema is not None and (not gbe.appid or not appid or gbe.appid == appid):
+                    own = gamefolder.read_gbe_schema(gbe.schema)
+                    if own:
+                        break
+        if not own:
+            return None
+        return self._schema_from_emulator(appid, own)
 
     def _local_schema(self, appid: str):
         """Steam's own cached description of a game's achievements, if it has one.
@@ -361,48 +534,52 @@ class Achievements(Extension):
         """Put Steam's global unlock percentages onto a schema from elsewhere.
 
         Rarity is the one thing no local file has, and the one that makes an
-        achievement feel like something. It is fetched in the background and
-        joined on the key, case-insensitively, because emulators disagree with
-        Steam about capitalisation.
+        achievement feel like something. It comes from the cached copy of
+        Steam's list, which is on disk after the first time and refreshed
+        behind the page when it is old – never fetched while the page waits.
+        Joined on the key, case-insensitively, because emulators disagree with
+        Steam about capitalisation; then on the name, for a list that came
+        from somewhere with no keys in it.
         """
-        known = self._schemas.get(appid)
-        if known is None:
-            if self.config.get("fetch_details"):
-                self._fetch_schema(appid)
+        if not appid:
+            return
+        known = self.schema_for(appid)
+        if not len(known):
             return
         by_key = {k.lower(): v for k, v in known.entries.items()}
+        by_name = {v.label.lower(): v for v in known.entries.values() if v.name}
         for key, definition in built.entries.items():
-            other = by_key.get(key.lower())
+            other = by_key.get(key.lower()) or by_name.get(definition.label.lower())
             if other is not None and other.percent is not None:
                 definition.percent = other.percent
 
     def schema_for(self, appid: str) -> schema_mod.Schema:
         """Steam's description of a game's achievements, cached hard.
 
-        Never fetched on the interface thread: a miss returns an empty schema
-        at once — which draws the keys, so the list is still correct — and the
-        fetch happens behind it, refreshing the page when it lands.
+        Never fetched on the interface thread: what is on disk is answered at
+        once, however old, and an empty schema when there is nothing — which
+        draws the keys, so the list is still correct. Anything missing or old
+        is fetched behind it, once a session, and the open page is told when
+        it lands (:attr:`schema_ready`).
         """
-        if appid in self._schemas:
-            return self._schemas[appid]
-        folder = self.api.storage.dir
-        cached = schema_mod.load_cached(folder, appid)
-        if cached is not None:
-            self._schemas[appid] = cached
-            return cached
-        empty = schema_mod.Schema(appid=appid)
-        self._schemas[appid] = empty
-        if self.config.get("fetch_details"):
+        known = self._schemas.get(appid)
+        if known is None:
+            known = schema_mod.load_cached(self.api.storage.dir, appid) or \
+                schema_mod.Schema(appid=appid)
+            self._schemas[appid] = known
+        if not len(known) or known.stale:
             self._fetch_schema(appid)
-        return empty
+        return known
 
-    def _fetch_schema(self, appid: str) -> None:
-        if appid in getattr(self, "_fetching", set()):
+    def _fetch_schema(self, appid: str, *, force: bool = False) -> None:
+        """Ask Steam, unless it was asked this session or said nothing lately."""
+        if not appid or not self.config.get("fetch_details") or appid in self._fetching:
             return
-        fetching = getattr(self, "_fetching", None)
-        if fetching is None:
-            fetching = self._fetching = set()
-        fetching.add(appid)
+        if not force and (appid in self._asked
+                          or schema_mod.recently_missed(self.api.storage.dir, appid)):
+            return
+        self._asked.add(appid)
+        self._fetching.add(appid)
 
         def work():
             found = schema_mod.fetch(appid)
@@ -414,13 +591,14 @@ class Achievements(Extension):
                        on_error=lambda exc: self._schema_failed(appid, exc))
 
     def _schema_ready(self, appid: str, found) -> None:
-        getattr(self, "_fetching", set()).discard(appid)
+        self._fetching.discard(appid)
         self._schemas[appid] = found
         self.log.info("Steam described %d achievements for app %s", len(found), appid)
-        self.api.games.changed()
+        self._bridge.schema.emit(appid)
 
     def _schema_failed(self, appid: str, exc: BaseException) -> None:
-        getattr(self, "_fetching", set()).discard(appid)
+        self._fetching.discard(appid)
+        schema_mod.remember_miss(self.api.storage.dir, appid)
         # Not an error worth telling anybody about: a game Steam does not
         # know is a normal thing to be watching, and the keys still show.
         self.log.info("Steam had nothing about app %s: %s", appid, exc)
@@ -436,7 +614,13 @@ class Achievements(Extension):
         out walks a prefix, and a list of five hundred achievements would
         otherwise do that five hundred times.
         """
-        if not self.config.get("fetch_details") or not definition.icon:
+        if not definition.icon:
+            return None
+        local = Path(definition.icon)
+        if local.is_absolute() and local.is_file():
+            # The emulator shipped it beside the game; there is nothing to ask.
+            return self._pixmap((appid, definition.icon), local)
+        if not self.config.get("fetch_details"):
             return None
         appid = appid or self.appid_of(game)
         key = (appid, definition.icon)
@@ -446,6 +630,11 @@ class Achievements(Extension):
         if path is None:
             self._want_icon(appid, definition.icon)
             return None
+        return self._pixmap(key, path)
+
+    def _pixmap(self, key, path: Path) -> QPixmap | None:
+        if key in self._icons:
+            return self._icons[key]
         pixmap = QPixmap(str(path))
         if pixmap.isNull():
             return None
@@ -512,10 +701,18 @@ class Achievements(Extension):
             self._icon_timer.start()
 
     # ── watching ──
+    #
+    # Every game that starts is watched, not only the ones already known to
+    # have achievements: a game played for the first time has written nothing
+    # yet, and the first unlock is the one most worth catching. What is
+    # recorded at the start is the baseline; a file that was not there at all
+    # is a baseline too – an empty one – so everything in the first version of
+    # it is announced, which is what Sentinel does for a file it sees created.
+
     def _started(self, game) -> None:
-        if not self.handles(game):
-            return
+        self.forget(game)
         self._watching.add(game.id)
+        self._started_at[game.id] = time.time()
         # Record what is already there before anything is announced, so the
         # first poll of a game does not report its whole back catalogue.
         self._remember(game)
@@ -525,25 +722,34 @@ class Achievements(Extension):
             self._timer.start()
 
     def _stopped(self, game, *_rest) -> None:
-        self._watching.discard(getattr(game, "id", game))
+        game_id = getattr(game, "id", game)
+        self._watching.discard(game_id)
         if not self._watching:
             self._timer.stop()
+        if not hasattr(game, "id"):
+            return
         # One last look: the last achievement of a session is usually written
         # as the game shuts down, after the final poll.
-        if self.handles(game):
-            QTimer.singleShot(1500, lambda: self._check(game))
+        QTimer.singleShot(1500, lambda: self._finish(game))
 
-    def _read_state(self, found) -> dict:
-        """Whichever format this emulator writes."""
-        if found.schema_path is not None:
-            return sources.read_tenoke_state(found.path)
-        return sources.read(found.path)
+    def _finish(self, game) -> None:
+        had_tab = self._handles.get(game.id)
+        self._check(game)
+        self.forget(game)
+        # A game played for the first time may only now have a file, and so
+        # only now a tab. The library is redrawn for that, and only for that.
+        if not had_tab and self.handles(game):
+            self.api.games.changed()
 
     def _remember(self, game) -> None:
         found = self.save_file(game)
         if found is None:
+            expected = self.expected_save(game)
+            self._seen[game.id] = (expected.path if expected is not None else None,
+                                   sources.Baseline())
+            self._mtimes[game.id] = 0.0
             return
-        self._seen[game.id] = self._read_state(found)
+        self._seen[game.id] = (found.path, sources.Baseline(sources.read_state(found)))
         self._mtimes[game.id] = found.mtime
 
     def _poll(self) -> None:
@@ -554,28 +760,41 @@ class Achievements(Extension):
 
     def _check(self, game) -> None:
         """Look at the file, and announce whatever is new since last time."""
+        # Asked afresh each time: a file that was not there when the game
+        # started appears with its first unlock.
+        self._appids.pop(game.id, None)
         found = self.save_file(game)
         if found is None:
             return
         mtime = found.mtime
-        if mtime and self._mtimes.get(game.id) == mtime:
+        path, before = self._seen.get(game.id, (None, None))
+        if path == found.path and mtime and self._mtimes.get(game.id) == mtime:
             return                              # untouched since we last read it
         self._mtimes[game.id] = mtime
-        now = self._read_state(found)
-        change = sources.compare(self._seen.get(game.id, {}), now)
-        self._seen[game.id] = now
-        if not change.any:
+        now = sources.read_state(found)
+        if path is not None and path != found.path:
+            # A different file from the one the game started with. It is new
+            # if it was not there then, and anything in it from before this
+            # session is not news.
+            before = sources.Baseline()
+        change = sources.compare(before, now)
+        self._seen[game.id] = (found.path, sources.Baseline(now))
+        started = self._started_at.get(game.id, 0.0)
+        unlocked = [entry for entry in change.unlocked
+                    if not entry.earned_at or entry.earned_at >= started - 60]
+        if not unlocked and not change.progressed:
             return
 
         data = self.state_for(game)
         found_schema = data[0] if data else schema_mod.Schema(appid=self.appid_of(game))
-        for entry in change.unlocked:
-            self._announce(game, found_schema.get(entry.key))
+        lookup = {key.lower(): key for key in found_schema.entries}
+        for entry in unlocked:
+            self._announce(game, found_schema.get(lookup.get(entry.key.lower(), entry.key)))
         if self.config.get("notify_progress"):
             for entry in change.progressed:
-                definition = found_schema.get(entry.key)
+                definition = found_schema.get(lookup.get(entry.key.lower(), entry.key))
                 self.toast(f"{definition.label} — {entry.progress} of {entry.target}", "info")
-        self.api.games.changed()
+        self._bridge.state.emit(game.id)
 
     def _announce(self, game, definition) -> None:
         """Say so, over the game.
@@ -637,25 +856,50 @@ class Achievements(Extension):
         self._stack = ToastStack(parent)
         return self._stack
 
-    # ── changing a Steam achievement ──
+    # ── changing an achievement by hand ──
     #
-    # Reading needs nothing; changing needs Steam, because Steam holds its own
-    # files open and rewrites them when it exits. So this goes through the
-    # same library a game uses, in a child process — see steamworks.py for why
-    # it is never done in Playrax's own.
+    # A Steam game is changed through Steam, because Steam holds its own files
+    # open and rewrites them when it exits – see steamworks.py for why that is
+    # done in a child process and never in Playrax's own.
+    #
+    # A game run through an emulator is changed in the emulator's own file,
+    # which is the whole record: the emulator reads it back the next time the
+    # game starts. Never while the game is running, because the emulator keeps
+    # its own copy then and writes it straight back over the change.
 
     def can_cheat(self, game) -> bool:
         """Whether the switches should be offered for this game."""
-        if not self.config.get("cheat_mode"):
+        if getattr(game, "is_steam", False):
+            if not self.config.get("cheat_mode"):
+                return False
+            return steamworks.available(self.api.steam.root)
+        if not self.config.get("cheat_emulated"):
             return False
-        if not getattr(game, "is_steam", False):
-            # Only a real Steam game. An emulator's file is the game's own
-            # business and editing it behind its back breaks it as often as not.
-            return False
-        return steamworks.available(self.api.steam.root)
+        return self.editable_save(game) is not None
+
+    def editable_save(self, game):
+        """The emulator file an achievement can be changed in, or ``None``.
+
+        One that is not there yet is fine for the emulators whose format is
+        known exactly – Goldberg, CODEX, RUNE and TENOKE write it the same way
+        every time. Online-Fix's is only edited once it has written one, so
+        there is a file to copy the layout from.
+        """
+        save = self.save_file(game) or self.expected_save(game)
+        if save is None:
+            return None
+        if save.emulator == "Online-Fix" and not save.exists:
+            return None
+        return save
 
     def set_unlocked(self, game, key: str, unlocked: bool, *, on_done=None) -> None:
-        """Unlock or re-lock one achievement, through Steam."""
+        """Unlock or re-lock one achievement, through Steam or in the emulator's file."""
+        if not getattr(game, "is_steam", False):
+            ok = self._set_emulated(game, key, unlocked)
+            if callable(on_done):
+                on_done(ok)
+            return
+
         appid = self.appid_of(game)
         root = self.api.steam.root
         if not appid or root is None:
@@ -684,16 +928,49 @@ class Achievements(Extension):
                        on_error=lambda exc: self.api.ui.alert(
                            "Steam would not change it", str(exc), kind="error"))
 
+    def _set_emulated(self, game, key: str, unlocked: bool) -> bool:
+        save = self.editable_save(game)
+        if save is None:
+            return False
+        if self.api.process.is_running(game):
+            self.api.ui.alert(
+                "Close the game first",
+                f"{game.name} is running, and its emulator keeps its own copy of what is "
+                "unlocked while it does – it would write that straight back over this change. "
+                "Quit the game and try again.", kind="warning")
+            return False
+        # The spelling the file already uses, if it has this one at all.
+        current = sources.read_state(save) if save.exists else {}
+        written = next((k for k in current if k.lower() == key.lower()), key)
+        try:
+            sources.write(save, written, unlocked)
+        except OSError as exc:
+            self.api.ui.alert("The achievement could not be changed", str(exc), kind="error")
+            return False
+        self.log.info("%s %s for %s in %s", "unlocked" if unlocked else "re-locked", key,
+                      game.name, save.path)
+        # What is on disk now is what the game will start from; the change
+        # was made here and is not news to announce at the next launch.
+        if game.id in self._seen:
+            self._seen[game.id] = (save.path, sources.Baseline(sources.read_state(save)))
+            self._mtimes[game.id] = save.mtime
+        self.forget(game)
+        return True
+
     def refresh_selected(self) -> None:
         game = self.api.library.selected()
-        if game is None or not self.handles(game):
+        if game is None:
+            self.toast("Pick a game with achievements first.", "info")
+            return
+        self.forget(game)
+        if not self.handles(game):
             self.toast("Pick a game with achievements first.", "info")
             return
         appid = self.appid_of(game)
-        self._schemas.pop(appid, None)
         self._mtimes.pop(game.id, None)
-        self._fetch_schema(appid)
+        self._fetch_schema(appid, force=True)
         self._check(game)
+        self._bridge.state.emit(game.id)
 
     def _corner_row(self):
         """Which corner the pop-up goes in, and a line saying what it is for."""
@@ -757,8 +1034,33 @@ class Achievements(Extension):
         card = Card()
         card.add(label("Where it looks", bold=True))
         for name, relative, filename in sources.EMULATORS:
+            relative = relative.replace("users/*/", "users/<you>/")
             card.add(label(f"{name} — drive_c/{relative}/<appid>/{filename}",
                            "faint", wrap=True, size=8))
+        for name, folder, filename in sources.NATIVE:
+            card.add(label(f"{name} — ~/.local/share/{folder}/<appid>/{filename}",
+                           "faint", wrap=True, size=8))
+        card.add(label("TENOKE — tenoke.ini anywhere in the game's folder, and "
+                       "SteamData/user_stats.ini beside the game", "faint", wrap=True, size=8))
+        card.add(label("Goldberg set up to save beside the game — steam_settings/configs.user.ini "
+                       "(local_save_path), or local_save.txt", "faint", wrap=True, size=8))
+        card.add(label("Steam — its own cached stats, for Steam games and for native games "
+                       "run against the real Steam library", "faint", wrap=True, size=8))
         lay.addWidget(card)
         lay.addStretch()
         return widget
+
+
+def _match_keys(states: dict, schema) -> dict:
+    """The state, keyed the way the schema spells each key.
+
+    Emulators disagree with Steam about capitals – TENOKE writes every key in
+    lower case – and a key matched only as written shows up twice: once from
+    the list, locked, and once from the file, unlocked.
+    """
+    spelled = {key.lower(): key for key in schema.entries}
+    out = {}
+    for key, entry in states.items():
+        right = spelled.get(key.lower(), key)
+        out[right] = entry if right == key else replace(entry, key=right)
+    return out

@@ -17,10 +17,10 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import (QEasingCurve, QPoint, QPropertyAnimation, QRect, QRectF, Qt,
-                            QTimer)
+                            QTimer, QVariantAnimation)
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QProgressBar, QScrollArea,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QGraphicsOpacityEffect, QHBoxLayout, QProgressBar,
+                               QScrollArea, QVBoxLayout, QWidget)
 
 from playrax.api.ui import Chip, EmptyState, SearchField, label, section_label, theme
 
@@ -31,6 +31,8 @@ TICK_SIZE = 15
 PERCENT_WIDTH = 54
 #: The bright edge at the end of the rarity bar.
 EDGE_WIDTH = 2
+#: How long the rarity takes to arrive on a row that was drawn without it.
+FADE_MS = 420
 
 #: How the list can be ordered: the key, the chip, and what the chip says it
 #: does when you hover it.
@@ -117,6 +119,10 @@ class AchievementRow(QWidget):
     Steam does it, and it is the right way round — a game hides an achievement
     because knowing about it spoils something, so it stays hidden until
     somebody decides for themselves that they want to know.
+
+    How many players have it is still shown, as Steam shows it. It spoils
+    nothing, and a row with a blank where every other row has a figure reads
+    as missing data rather than as a secret.
     """
 
     HIDDEN_NAME = "Hidden"
@@ -130,6 +136,8 @@ class AchievementRow(QWidget):
         self.earned = bool(state is not None and state.earned)
         #: Hidden, not yet earned, and not yet asked about.
         self.concealed = bool(definition.hidden and not self.earned)
+        #: Somebody clicked it to see what it was – kept when the row is redrawn.
+        self.asked = False
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         if self.concealed:
             self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -181,15 +189,18 @@ class AchievementRow(QWidget):
             self._bar = bar
 
         self._state = state
+        #: 0 → 1 while the rarity arrives; 1 when it was there from the start.
+        self._fade = 1.0
+        self._animation = None
         self._fill_text()
 
-        # Cheat mode: a switch per achievement, only when it is turned on and
-        # only for a real Steam game.
+        # Cheat mode: a switch per achievement, only when it is turned on for
+        # this kind of game – Steam's or an emulator's.
         self.switch = None
         if on_toggle is not None:
             from playrax.api.ui import Toggle
             switch = Toggle(self.earned)
-            switch.setToolTip("Unlock or re-lock this in Steam")
+            switch.setToolTip("Unlock or re-lock this achievement")
             switch.toggled.connect(lambda value, k=definition.key: on_toggle(k, bool(value)))
             row.addWidget(switch, 0, Qt.AlignmentFlag.AlignVCenter)
             self.switch = switch
@@ -197,14 +208,12 @@ class AchievementRow(QWidget):
     # ── what it says ──
     def _fill_text(self) -> None:
         definition, state = self.definition, self._state
+        self._fill_percent()
         if self.concealed:
             self._name.setText(self.HIDDEN_NAME)
             self._description.setText(self.HIDDEN_HINT)
             self._description.setVisible(True)
             self._footer.setVisible(False)
-            # Not even how rare it is: on a list sorted by rarity, the figure
-            # on a concealed row says roughly what it is.
-            self._percent.setText("")
             self.update()
             # Nothing about a concealed one is searchable, including its name:
             # a search box that finds what the page will not show is a spoiler
@@ -216,19 +225,6 @@ class AchievementRow(QWidget):
         self._description.setText(definition.description)
         self._description.setVisible(bool(definition.description))
 
-        # How rare it is is the bar behind the row and the figure at the end
-        # of it, not a sentence: "73.0% of players — common" on forty rows is
-        # forty copies of the same sentence to read instead of one shape to
-        # glance at.
-        if definition.percent is not None:
-            self._percent.setText(f"{definition.percent:.1f}%")
-            self._percent.setToolTip(
-                f"{definition.percent:.1f}% of players have this"
-                + (f" — {definition.rarity}" if definition.rarity else ""))
-        else:
-            self._percent.setText("")
-            self._percent.setToolTip("")
-
         when = (f"Unlocked {_when(state.earned_at)}"
                 if self.earned and state is not None and state.earned_at else "")
         self._footer.setText(when)
@@ -239,10 +235,86 @@ class AchievementRow(QWidget):
         if definition.description:
             self.haystack += " " + definition.description.lower()
 
+    def _fill_percent(self) -> None:
+        """How rare it is: the bar behind the row and the figure at the end of it.
+
+        Not a sentence: "73.0% of players — common" on forty rows is forty
+        copies of the same sentence to read instead of one shape to glance at.
+        """
+        definition = self.definition
+        if definition.percent is not None:
+            self._percent.setText(f"{definition.percent:.1f}%")
+            self._percent.setToolTip(
+                f"{definition.percent:.1f}% of players have this"
+                + (f" — {definition.rarity}" if definition.rarity else ""))
+        else:
+            self._percent.setText("")
+            self._percent.setToolTip("")
+
+    def matches(self, definition, state) -> bool:
+        """Whether this row can stand for ``definition`` and ``state`` as it is.
+
+        A row is kept between redraws when only its rarity moved – the picture,
+        the name and the switch stay put, and the figure fades in – and made
+        again when anything a person would read has changed.
+        """
+        earned = bool(state is not None and state.earned)
+        mine = self._state
+        return (self.definition.label == definition.label
+                and self.definition.description == definition.description
+                and self.definition.hidden == definition.hidden
+                and self.earned == earned
+                and getattr(mine, "progress", 0) == getattr(state, "progress", 0)
+                and getattr(mine, "earned_at", 0) == getattr(state, "earned_at", 0))
+
+    def set_definition(self, definition) -> None:
+        """Take a newer description of the same achievement – one with its rarity.
+
+        The figure and the bar fade in rather than appear, because they arrive
+        while somebody is already reading the list and a column of numbers
+        snapping in under them is the jolt this exists to avoid.
+        """
+        arriving = self.definition.percent is None and definition.percent is not None
+        self.definition = definition
+        self._fill_percent()
+        if arriving and self.isVisible():
+            self._fade_in()
+        else:
+            self.update()
+
+    def _fade_in(self) -> None:
+        effect = QGraphicsOpacityEffect(self._percent)
+        effect.setOpacity(0.0)
+        self._percent.setGraphicsEffect(effect)
+        animation = QVariantAnimation(self)
+        animation.setStartValue(0.0)
+        animation.setEndValue(1.0)
+        animation.setDuration(FADE_MS)
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+        def step(value):
+            self._fade = float(value)
+            effect.setOpacity(self._fade)
+            self.update()
+
+        def done():
+            self._fade = 1.0
+            # An effect per row costs a render per row; it goes once it is done.
+            self._percent.setGraphicsEffect(None)
+            self._animation = None
+            self.update()
+
+        animation.valueChanged.connect(step)
+        animation.finished.connect(done)
+        self._fade = 0.0
+        self._animation = animation
+        animation.start()
+
     def reveal(self) -> None:
         """Show what a hidden one actually is, because somebody asked."""
         if not self.concealed:
             return
+        self.asked = True
         self.concealed = False
         self.setCursor(Qt.CursorShape.ArrowCursor)
         self.setToolTip("")
@@ -273,20 +345,23 @@ class AchievementRow(QWidget):
         Behind the row rather than beside it, because a column of bars would
         take width from the only thing that needs it, which is the name.
         """
-        percent = None if self.concealed else self.definition.percent
+        percent = self.definition.percent
         if percent is None:
             return
         t = theme()
         painter = QPainter(self)
-        width = self.width() * max(0.0, min(100.0, percent)) / 100.0
+        # Arriving, it grows from the left as it fades in: the length is the
+        # thing it says, so the length is what moves.
+        fade = self._fade
+        width = self.width() * max(0.0, min(100.0, percent)) / 100.0 * fade
         if width < 1:
             return
         # A lift rather than a colour: it is behind the text, and text on a
         # coloured band is the thing this is meant to avoid.
-        painter.fillRect(QRectF(0, 0, width, self.height()), t.c("text", 0.05))
+        painter.fillRect(QRectF(0, 0, width, self.height()), t.c("text", 0.05 * fade))
         # The edge is the part you actually read the length from.
         painter.fillRect(QRectF(width - EDGE_WIDTH, 0, EDGE_WIDTH, self.height()),
-                         t.c("accent", 0.85))
+                         t.c("accent", 0.85 * fade))
 
 
 class _IconLabel(QWidget):
@@ -395,6 +470,12 @@ class AchievementsPage(QWidget):
         # and they come one request at a time — so the page is told when some
         # have landed and puts them into the rows that are already there.
         self.ext.icons_ready.connect(self._icons_arrived)
+        # So does how rare each one is, when Steam's list was not on disk yet:
+        # the rows already drawn take it in place rather than the page waiting
+        # for the next time it is opened, which is what it used to do.
+        self.ext.schema_ready.connect(self._schema_arrived)
+        # And an unlock while the game runs, for a page left open beside it.
+        self.ext.state_changed.connect(self._state_arrived)
 
         outer = QVBoxLayout(self)
         # The game page's stack adds no padding, so the tab sets its own.
@@ -481,9 +562,21 @@ class AchievementsPage(QWidget):
         self.summary.show()
 
     def _toggle(self, key: str, unlocked: bool) -> None:
-        """A switch was flipped: tell Steam, then redraw from what it says."""
-        self.ext.set_unlocked(self.game, key, unlocked,
-                              on_done=lambda ok: self.reload() if ok else None)
+        """A switch was flipped: change it, then redraw from what is now true.
+
+        Redrawn either way – a change that was refused has to put the switch
+        back where it was, not leave it saying something that is not so.
+        """
+        self.ext.set_unlocked(self.game, key, unlocked, on_done=lambda _ok: self.reload())
+
+    def _schema_arrived(self, appid: str) -> None:
+        """Steam's list for some game landed. If it is this one, take it in."""
+        if appid and appid == self._appid:
+            self.reload()
+
+    def _state_arrived(self, game_id: str) -> None:
+        if game_id == getattr(self.game, "id", None):
+            self.reload()
 
     def _icons_arrived(self) -> None:
         """Some pictures were fetched. Put them in the rows waiting for them."""
@@ -498,12 +591,25 @@ class AchievementsPage(QWidget):
                 return
 
     def _fill(self, schema, states, keys, earned, appid="") -> None:
+        """Lay the rows out, keeping every one that has not changed.
+
+        Redrawing from scratch made the list blink each time anything moved –
+        a sort, an unlock, the rarity arriving. A row whose achievement reads
+        the same is moved rather than rebuilt, so what changes is only what
+        actually changed, and the scroll position stays where it was.
+        """
         cheating = self.ext.can_cheat(self.game)
         self._schema, self._appid = schema, appid
+        old = {row.key: row for row in self._rows}
+        keep = old if getattr(self, "_cheating", None) == cheating else {}
+        self._cheating = cheating
+        scrolled = self.scroll.verticalScrollBar().value()
+        holder = self.list.parentWidget()
+        holder.setUpdatesEnabled(False)
         while self.list.count():
             item = self.list.takeAt(0)
             widget = item.widget()
-            if widget is not None:
+            if widget is not None and not isinstance(widget, AchievementRow):
                 widget.setParent(None)
                 widget.deleteLater()
         self._rows = []
@@ -516,12 +622,34 @@ class AchievementsPage(QWidget):
                 heading.setContentsMargins(2, 10, 2, 2)
                 self.list.addWidget(heading)
             for key in group:
-                row = AchievementRow(schema.get(key), states.get(key),
-                                     self.ext.icon_for(self.game, schema.get(key), appid),
-                                     on_toggle=self._toggle if cheating else None)
+                definition, state = schema.get(key), states.get(key)
+                row = keep.pop(key, None)
+                if row is not None and row.matches(definition, state):
+                    row.set_definition(definition)
+                else:
+                    if row is not None:
+                        keep[key] = row             # replaced: goes with the rest
+                    row = AchievementRow(definition, state,
+                                         self.ext.icon_for(self.game, definition, appid),
+                                         on_toggle=self._toggle if cheating else None)
+                    if key in old and old[key].asked:
+                        # Somebody had already asked to see this hidden one.
+                        row.reveal()
                 self.list.addWidget(row)
                 self._rows.append(row)
+        for row in set(old.values()) - set(self._rows):
+            row.setParent(None)
+            row.deleteLater()
         self.list.addStretch()
+        self._filter(self.search.text())
+        holder.setUpdatesEnabled(True)
+        QTimer.singleShot(0, lambda: self._scroll_to(scrolled))
+
+    def _scroll_to(self, value: int) -> None:
+        try:
+            self.scroll.verticalScrollBar().setValue(value)
+        except RuntimeError:                    # the page went in the meantime
+            pass
 
     def _groups(self, schema, states, keys, earned) -> list[tuple[str, list[str]]]:
         return groups_for(self.ext.sort_order(), schema, states, keys, earned)
