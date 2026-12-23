@@ -24,7 +24,8 @@ class Game(anime.AnimeGame):
     homepage = "https://zenless.hoyoverse.com/"
     launcher = anime.Launcher(name="Zenless Zone Zero", short="ZZZ", exe="ZenlessZoneZero.exe",
                               binary="playrax-zzz", config_dir="sleepy-launcher",
-                              importer="ZZMI", source=HERE / "launcher")
+                              importer="ZZMI", source=HERE / "launcher",
+                              community="sleepy-launcher", sdk="1.38.3")
     logo_anchor = (0.5, 0.42, 0.40)
     spec = GameSpec(
         key="zenless_zone_zero", name="Zenless Zone Zero",

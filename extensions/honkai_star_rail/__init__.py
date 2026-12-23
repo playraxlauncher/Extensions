@@ -24,7 +24,8 @@ class Game(anime.AnimeGame):
     homepage = "https://hsr.hoyoverse.com/"
     launcher = anime.Launcher(name="Honkai: Star Rail", short="HSR", exe="StarRail.exe",
                               binary="playrax-starrail", config_dir="honkers-railway-launcher",
-                              importer="SRMI", source=HERE / "launcher")
+                              importer="SRMI", source=HERE / "launcher",
+                              community="the-honkers-railway-launcher", sdk="1.36.11")
     logo_anchor = (0.5, 0.42, 0.40)
     spec = GameSpec(
         key="honkai_star_rail", name="Honkai: Star Rail",

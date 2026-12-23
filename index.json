@@ -46,8 +46,8 @@
         "migoto_mods"
       ],
       "download": "dist/anime_games-1.0.1.zip",
-      "sha256": "aecd736f122884d92bc1f66781eda7bbf87614ae5229c404c2b64513af95630b",
-      "size": 79949
+      "sha256": "14ab21b3a0f6d6a76d3582c584631c7a073f3f456860790d0bf9993d8520d459",
+      "size": 80551
     },
     {
       "id": "arknights_endfield",
@@ -168,8 +168,8 @@
       ],
       "install_size": "141 GB",
       "download": "dist/genshin_impact-4.0.0.zip",
-      "sha256": "288cf24b4816ad2cfad21c420f843de3f6793cdd041e81cd71ab7ef37e32c6dd",
-      "size": 1610618
+      "sha256": "4b8219804b37ba5e55b83e9cc2657395a57a9525502b08c861bd49bffb1a2364",
+      "size": 1610600
     },
     {
       "id": "honkai_impact_3rd",
@@ -195,8 +195,8 @@
       ],
       "install_size": "60 GB",
       "download": "dist/honkai_impact_3rd-4.0.0.zip",
-      "sha256": "c979843909a3809d51a9a5a727c41de9e742f561cf41429b24487acac8d1090b",
-      "size": 2308963
+      "sha256": "f6ba36ef85cd41bc2abaa1369681abfb0fdb2a104c1c2662e33a01ad889cbfc5",
+      "size": 2308962
     },
     {
       "id": "honkai_star_rail",
@@ -224,8 +224,8 @@
       "status": "partial",
       "status_note": "Playable and updatable. The community patch reports itself unverified against this game build, which is the patch authors' own advice, not a fault here.",
       "download": "dist/honkai_star_rail-4.0.0.zip",
-      "sha256": "e09e63987a6c9fe584962bf74cf5400f41a659434d0d26d04f6e09d85e0d4d14",
-      "size": 2971568
+      "sha256": "8d5ee1f164045dc0ad831a5682b84f21032d898abdc5584deec93df994e7d587",
+      "size": 2971572
     },
     {
       "id": "howlongtobeat",
@@ -315,8 +315,8 @@
       "banner": "extensions/minecraft_java/assets/hero.png",
       "playrax": ">=2.5",
       "download": "dist/minecraft_java-3.7.0.zip",
-      "sha256": "8af25e9b8526463e63e22e0f864f5403cc4644695bb3502097356a05f98935c7",
-      "size": 2595010
+      "sha256": "5b4d6ed65afcc5ca26af3b9ff4970542789bf5bf7958cc7f3c37580a7cae65e1",
+      "size": 2586261
     },
     {
       "id": "neverness_to_everness",
@@ -439,8 +439,8 @@
       ],
       "install_size": "61 GB",
       "download": "dist/zenless_zone_zero-4.0.0.zip",
-      "sha256": "aee066000d0fbcdfc286543fa2df46e5fbe631ec1836e88d2bf2ec2d7fd7738f",
-      "size": 2892573
+      "sha256": "895ba46f0948606cde7964c48e021fa82c39584e49ec6afdabffe9d3a385f545",
+      "size": 2892991
     }
   ]
 }

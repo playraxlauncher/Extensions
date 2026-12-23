@@ -8,7 +8,7 @@ name = "playrax-genshin"
 path = "src/main.rs"
 
 [dependencies]
-anime-launcher-sdk = { path = "../anime-launcher-sdk", features = ["genshin", "config", "game", "states", "sessions", "components", "fps-unlocker", "environment-emulation"] }
+anime-launcher-sdk = { path = "../anime-launcher-sdk", features = ["all", "genshin"] }
 __CORE_DEP__
 anyhow = "1"
 serde_json = "1"

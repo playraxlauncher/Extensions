@@ -17,8 +17,9 @@ import os
 import re
 import shutil
 import stat
-import subprocess
 from pathlib import Path
+
+import requests
 
 from playrax.api import paths, read_json, require, write_json
 from playrax.api import run as gamekit
@@ -31,19 +32,33 @@ migoto = require("migoto_mods")
 log = logging.getLogger(__name__)
 
 SDK_REPO = "https://github.com/an-anime-team/anime-launcher-sdk.git"
-SDK_BRANCH = "main"
+#: Where a game's own community launcher says which release of the SDK it is
+#: built with. Not the SDK's newest: that is worked on for one game at a time,
+#: and between releases it need not compile at all. What the authors ship to
+#: their own users for this very game does.
+COMMUNITY = "https://raw.githubusercontent.com/an-anime-team/{launcher}/main/Cargo.toml"
 COMPONENTS_SERVER = "https://github.com/an-anime-team/components"
 
 _STAGES = {"downloading": "Downloading", "unpacking": "Unpacking", "patching": "Applying patches",
            "cleaning": "Removing old files", "checking": "Checking files", "repairing": "Repairing"}
 
 
+def _dependency(toml: str, name: str) -> str:
+    """What a ``Cargo.toml`` says about one dependency, in either of the two ways it can be written."""
+    table = re.search(rf"^\[dependencies\.{re.escape(name)}\]\s*\n(.*?)(?=\n\[|\Z)", toml, re.S | re.M)
+    inline = re.search(rf"^{re.escape(name)}\s*=\s*\{{([^}}]*)\}}", toml, re.M)
+    return table.group(1) if table else inline.group(1) if inline else ""
+
+
 class Launcher:
     """One game's helper, and the folders it works in."""
 
     def __init__(self, *, name: str, short: str, exe: str, binary: str, config_dir: str,
-                 importer: str, source: Path):
+                 importer: str, source: Path, community: str, sdk: str):
         self.name = name
+        #: Its community launcher's repository, and the SDK release to use when
+        #: that cannot be asked: the last one known to build.
+        self.community, self.sdk = community, sdk
         self.exe = exe
         self.binary_name = binary
         #: The XXMI model importer for this game – "GIMI", "SRMI" and so on.
@@ -92,10 +107,10 @@ class Launcher:
 
     # ── building it ──────────────────────────────────────────────────────
     def build_all(self, progress: Progress) -> None:
-        self.ensure_sdk(progress)
+        release = self.ensure_sdk(progress)
         self.write_project()
         self.write_config()
-        self.build(progress)
+        self.build(progress, release)
 
     def refresh_helper(self, progress: Progress) -> None:
         """Build the helper again if the SDK it was built from has moved on.
@@ -109,8 +124,8 @@ class Launcher:
         if not self.built():
             self.build_all(progress)
             return
-        newest = self._published_commit()
-        if not newest or newest == self._built_from():
+        newest = self.sdk_release()
+        if not newest or newest in (self._note("built-from"), self._note("could-not-build")):
             progress.line("Playrax's helper is current.")
             return
         if any(shutil.which(tool) is None for tool in ("git", "cargo")):
@@ -121,44 +136,43 @@ class Launcher:
             self.build_all(progress)
         except StepError as exc:
             progress.line(f"It could not be built ({exc}). Carrying on with the one that is here.")
+            # Not every time the game is updated, for minutes at a time.
+            (self.binary.parent / "could-not-build").write_text(newest, encoding="utf-8")
 
-    def _published_commit(self) -> str:
-        """The SDK's newest commit, asked without fetching anything."""
+    def sdk_release(self) -> str:
+        """The SDK release this game's community launcher is built with, or ``""`` if it cannot be asked."""
         try:
-            told = subprocess.run(["git", "ls-remote", SDK_REPO, f"refs/heads/{SDK_BRANCH}"],
-                                  capture_output=True, text=True, timeout=20,
-                                  env={**os.environ, "GIT_TERMINAL_PROMPT": "0"}).stdout
-        except (OSError, subprocess.SubprocessError):
+            answer = requests.get(COMMUNITY.format(launcher=self.community), headers=gamekit.UA, timeout=20)
+            answer.raise_for_status()
+        except requests.RequestException as exc:
+            log.info("%s: could not ask which SDK release to use (%s)", self.name, exc)
             return ""
-        return told.split()[0] if told.split() else ""
+        said = _dependency(answer.text, "anime-launcher-sdk")
+        tag = re.search(r'\btag\s*=\s*"([\w.+-]+)"', said)
+        return tag.group(1) if tag else ""
 
-    def _built_from(self) -> str:
-        """The commit the helper that is here was built from."""
+    def _note(self, name: str) -> str:
+        """Something written down beside the helper: what it was built from, what would not build."""
         try:
-            return (self.binary.parent / "built-from").read_text(encoding="utf-8").strip()
+            return (self.binary.parent / name).read_text(encoding="utf-8").strip()
         except OSError:
-            return self._git("rev-parse", "HEAD")      # built before this was written down
-
-    def _git(self, *args: str) -> str:
-        try:
-            return subprocess.run(["git", *args], cwd=self.sdk_dir, capture_output=True, text=True,
-                                  timeout=30).stdout.strip()
-        except (OSError, subprocess.SubprocessError):
             return ""
 
-    def ensure_sdk(self, progress: Progress) -> None:
-        """Clone the launcher SDK, or bring the copy that is here up to date."""
+    def ensure_sdk(self, progress: Progress) -> str:
+        """Have the right release of the launcher SDK here. Returns which one it is."""
+        release = self.sdk_release() or self.sdk
         self.sdk_dir.parent.mkdir(parents=True, exist_ok=True)
         if not (self.sdk_dir / ".git").is_dir():
             # Whatever is there without a repository in it is half a clone.
             shutil.rmtree(self.sdk_dir, ignore_errors=True)
-            gamekit.run(["git", "clone", "--depth=1", "--branch", SDK_BRANCH, SDK_REPO, str(self.sdk_dir)],
-                        progress, text="Getting the launcher SDK")
-            return
-        gamekit.run(["git", "fetch", "--depth=1", "origin", SDK_BRANCH], progress, cwd=self.sdk_dir,
-                    text="Checking the launcher SDK for updates")
+            gamekit.run(["git", "clone", "--depth=1", "--branch", release, SDK_REPO, str(self.sdk_dir)],
+                        progress, text=f"Getting the launcher SDK {release}")
+            return release
+        gamekit.run(["git", "fetch", "--depth=1", "origin", f"refs/tags/{release}"], progress,
+                    cwd=self.sdk_dir, text=f"Getting the launcher SDK {release}")
         gamekit.run(["git", "reset", "--hard", "FETCH_HEAD"], progress, cwd=self.sdk_dir,
-                    text="Updating the launcher SDK")
+                    text=f"Getting the launcher SDK {release}")
+        return release
 
     def core_dependency(self) -> str:
         """The anime-game-core version the SDK expects, as a Cargo line.
@@ -168,10 +182,7 @@ class Launcher:
         toml = self.sdk_dir / "Cargo.toml"
         if not toml.exists():
             raise StepError("The launcher SDK is missing its Cargo.toml – it has to be downloaded again.")
-        text = toml.read_text(encoding="utf-8")
-        table = re.search(r"^\[dependencies\.anime-game-core\]\s*\n(.*?)(?=\n\[|\Z)", text, re.S | re.M)
-        inline = re.search(r"^anime-game-core\s*=\s*\{([^}]*)\}", text, re.M)
-        said = table.group(1) if table else inline.group(1) if inline else ""
+        said = _dependency(toml.read_text(encoding="utf-8"), "anime-game-core")
         git = re.search(r'\bgit\s*=\s*"([^"]+)"', said)
         tag = re.search(r'\btag\s*=\s*"([^"]+)"', said)
         if not (git and tag):
@@ -186,7 +197,7 @@ class Launcher:
                                                      encoding="utf-8")
         shutil.copy2(self.source / "main.rs", self.project_dir / "src" / "main.rs")
 
-    def build(self, progress: Progress) -> None:
+    def build(self, progress: Progress, release: str) -> None:
         env = {**os.environ, "CARGO_TERM_COLOR": "never"}
         gamekit.run(["cargo", "build", "--release"], progress, cwd=self.project_dir, env=env,
                     text="Building Playrax's helper (the first time takes a few minutes)")
@@ -200,7 +211,7 @@ class Launcher:
         shutil.copy2(made, fresh)
         fresh.chmod(fresh.stat().st_mode | stat.S_IXUSR)
         os.replace(fresh, self.binary)
-        (self.binary.parent / "built-from").write_text(self._git("rev-parse", "HEAD"), encoding="utf-8")
+        (self.binary.parent / "built-from").write_text(release, encoding="utf-8")
         # Rust leaves half a gigabyte of build files behind; the helper is all
         # that is needed, and it is only built again when the SDK changes.
         shutil.rmtree(self.project_dir / "target", ignore_errors=True)
@@ -357,6 +368,30 @@ class Launcher:
                 return Runner(chosen, chosen, "wine", wine, "aagl")
         return None
 
+    def sync_components(self, progress: Progress | None = None) -> None:
+        """Fetch the an-anime-team list of Wine and DXVK builds, or bring it up to date.
+
+        The SDK reads it off the disk and leaves getting it there to whoever
+        uses the SDK. Without it a first install stopped at choosing a Wine
+        build, on every machine that had not had the community launcher on it.
+        """
+        progress = progress or Progress()
+        here = self.config_file.parent / "components"
+        try:
+            if (here / ".git").is_dir():
+                gamekit.run(["git", "fetch", "--depth=1", "origin", "HEAD"], progress, cwd=here,
+                            text="Checking the list of Wine builds")
+                gamekit.run(["git", "reset", "--hard", "FETCH_HEAD"], progress, cwd=here,
+                            text="Checking the list of Wine builds")
+            else:
+                shutil.rmtree(here, ignore_errors=True)
+                gamekit.run(["git", "clone", "--depth=1", COMPONENTS_SERVER, str(here)], progress,
+                            text="Getting the list of Wine builds")
+        except StepError as exc:
+            if not (here / ".git").is_dir():
+                raise
+            progress.line(f"The list of Wine builds could not be updated ({exc}). Using the one here.")
+
     def use_best_wine(self, progress: Progress | None = None) -> None:
         """Put the newest build the an-anime-team components list offers in place.
 
@@ -364,6 +399,7 @@ class Launcher:
         treat as the current one is the build the game gets.
         """
         progress = gamekit.as_progress(progress)
+        self.sync_components(progress)
         answers = self.cli(["wine-list"], progress)
         data = answers[0] if answers else {}
         best = next((v for v in data.get("versions", []) if v.get("suggested")), None)

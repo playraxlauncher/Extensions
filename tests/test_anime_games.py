@@ -13,6 +13,7 @@ with what it hears, and what happens to it when somebody presses Stop.
 from __future__ import annotations
 
 import os
+import sys
 import threading
 import time
 from pathlib import Path
@@ -43,7 +44,8 @@ def helper(library, tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "INSTALLED_GAMES_DIR", tmp_path / "games")
     monkeypatch.setattr(paths, "PREFIXES_DIR", tmp_path / "prefixes")
     launcher = library.Launcher(name="Test Game", short="TG", exe="Test.exe", binary="helper",
-                                config_dir="cfg", importer="GIMI", source=tmp_path)
+                                config_dir="cfg", importer="GIMI", source=tmp_path,
+                                community="a-launcher", sdk="1.0.0")
 
     def write(script: str):
         launcher.binary.parent.mkdir(parents=True, exist_ok=True)
@@ -186,16 +188,71 @@ def test_a_helper_is_built_again_when_the_sdk_moves_on(helper, monkeypatch):
     (launcher.binary.parent / "built-from").write_text("old")
     monkeypatch.setattr(launcher, "build_all", lambda p: built.append(1))
     for published, times in (("old", 0), ("", 0), ("new", 1)):
-        monkeypatch.setattr(launcher, "_published_commit", lambda p=published: p)
+        monkeypatch.setattr(launcher, "sdk_release", lambda p=published: p)
         launcher.refresh_helper(Progress())
         assert len(built) == times, f"the SDK is at {published!r}"
 
     def broken(_progress):
+        built.append(1)
         raise StepError("it does not compile")
     monkeypatch.setattr(launcher, "build_all", broken)
     lines = []
     launcher.refresh_helper(Progress(log_line=lines.append))        # the old one still does the job
     assert any("Carrying on" in line for line in lines)
+    launcher.refresh_helper(Progress())
+    assert len(built) == 2, "one that does not build is not tried again at every update"
+
+
+def test_the_sdk_is_the_release_the_games_own_launcher_is_built_with(helper, monkeypatch):
+    """Its newest commit is written for one game at a time; it stopped compiling for the other three."""
+    launcher, ran = helper("true"), []
+    mod = sys.modules[type(launcher).__module__]
+    monkeypatch.setattr(mod.gamekit, "run", lambda cmd, *a, **k: ran.append(cmd))
+
+    class Answer:
+        text = '[dependencies.anime-launcher-sdk]\ngit = "https://x/sdk"\ntag = "1.36.13"\nfeatures = ["all"]\n'
+
+        def raise_for_status(self):
+            pass
+    asked = []
+    monkeypatch.setattr(mod.requests, "get", lambda url, **k: asked.append(url) or Answer())
+    from playrax.api.run import Progress
+    assert launcher.ensure_sdk(Progress()) == "1.36.13"
+    assert f"/{launcher.community}/" in asked[0] and ran[0][:2] == ["git", "clone"] and "1.36.13" in ran[0]
+
+    def offline(*_a, **_k):
+        raise mod.requests.ConnectionError("no network")
+    monkeypatch.setattr(mod.requests, "get", offline)
+    (launcher.sdk_dir / ".git").mkdir(parents=True)
+    ran.clear()
+    assert launcher.ensure_sdk(Progress()) == launcher.sdk
+    assert ran[0][:2] == ["git", "fetch"] and f"refs/tags/{launcher.sdk}" in ran[0]
+
+
+def test_the_list_of_wine_builds_is_fetched_before_it_is_read(helper, monkeypatch):
+    """Nothing ever did, so a first install stopped there – unless the community launcher had been used."""
+    from playrax.api.run import Progress, StepError
+    launcher, order = helper("true"), []
+    mod = sys.modules[type(launcher).__module__]
+    monkeypatch.setattr(mod.gamekit, "run", lambda cmd, *a, **k: order.append(cmd[1]))
+    monkeypatch.setattr(launcher, "cli", lambda args, p=None: order.append(args[0]) or [])
+    launcher.use_best_wine(Progress())
+    assert order[:2] == ["clone", "wine-list"]
+
+    (launcher.config_file.parent / "components" / ".git").mkdir(parents=True)
+
+    def offline(*_a, **_k):
+        raise StepError("no network")
+    monkeypatch.setattr(mod.gamekit, "run", offline)
+    order.clear()
+    launcher.use_best_wine(Progress())
+    assert order == ["wine-list"], "the list that is here still does"
+
+
+def test_every_game_names_its_launcher_and_a_release_to_fall_back_on(game):
+    launcher = game.launcher
+    assert launcher.community and launcher.sdk.count(".") == 2
+    assert '"all"' in (launcher.source / "Cargo.toml.in").read_text(), "only that is what its authors build"
 
 
 @pytest.mark.parametrize("toml", [

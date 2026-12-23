@@ -24,7 +24,8 @@ class Game(anime.AnimeGame):
     homepage = "https://genshin.hoyoverse.com/"
     launcher = anime.Launcher(name="Genshin Impact", short="GI", exe="GenshinImpact.exe",
                               binary="playrax-genshin", config_dir="anime-game-launcher",
-                              importer="GIMI", source=HERE / "launcher")
+                              importer="GIMI", source=HERE / "launcher",
+                              community="an-anime-game-launcher", sdk="1.36.13")
     logo_anchor = (0.5, 0.42, 0.40)
     spec = GameSpec(
         key="genshin_impact", name="Genshin Impact",

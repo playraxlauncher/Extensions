@@ -24,7 +24,8 @@ class Game(anime.AnimeGame):
     homepage = "https://honkaiimpact3.hoyoverse.com/"
     launcher = anime.Launcher(name="Honkai Impact 3rd", short="HI3", exe="BH3.exe",
                               binary="playrax-honkai", config_dir="honkers-launcher",
-                              importer="HIMI", source=HERE / "launcher")
+                              importer="HIMI", source=HERE / "launcher",
+                              community="honkers-launcher", sdk="1.36.11")
     logo_anchor = (0.5, 0.42, 0.40)
     spec = GameSpec(
         key="honkai_impact_3rd", name="Honkai Impact 3rd",

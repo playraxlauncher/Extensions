@@ -8,7 +8,7 @@ name = "playrax-starrail"
 path = "src/main.rs"
 
 [dependencies]
-anime-launcher-sdk = { path = "../anime-launcher-sdk", features = ["star-rail", "config", "game", "states", "sessions", "star-rail-patch", "components"] }
+anime-launcher-sdk = { path = "../anime-launcher-sdk", features = ["all", "star-rail", "star-rail-patch"] }
 __CORE_DEP__
 anyhow = "1"
 serde_json = "1"

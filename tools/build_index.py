@@ -35,7 +35,7 @@ NAME = "Playrax Extensions"
 DESCRIPTION = "The official source of extensions for Playrax."
 HOMEPAGE = "https://github.com/playraxlauncher/Extensions"
 
-SKIP_PARTS = {"__pycache__", ".git", ".mypy_cache", ".pytest_cache"}
+SKIP_PARTS = {"__pycache__"}
 SKIP_SUFFIXES = (".pyc", ".pyo", ".orig", ".rej")
 
 
@@ -43,7 +43,10 @@ def files_of(folder: Path) -> list[Path]:
     """Everything that belongs in an extension's archive, in a stable order."""
     out = []
     for path in sorted(folder.rglob("*")):
-        if path.is_dir() or SKIP_PARTS & set(path.parts) or path.name.endswith(SKIP_SUFFIXES):
+        inside = path.relative_to(folder).parts
+        if path.is_dir() or any(part.startswith(".") for part in inside[:-1]):
+            continue
+        if SKIP_PARTS & set(inside) or path.name.endswith(SKIP_SUFFIXES):
             continue
         if path.name.startswith(".") and path.name != ".gitkeep":
             continue

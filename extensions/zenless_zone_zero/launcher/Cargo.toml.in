@@ -8,7 +8,7 @@ name = "playrax-zzz"
 path = "src/main.rs"
 
 [dependencies]
-anime-launcher-sdk = { path = "../anime-launcher-sdk", features = ["zzz", "config", "game", "states", "sessions", "components", "environment-emulation", "sandbox"] }
+anime-launcher-sdk = { path = "../anime-launcher-sdk", features = ["all", "zzz"] }
 __CORE_DEP__
 anyhow = "1"
 serde_json = "1"

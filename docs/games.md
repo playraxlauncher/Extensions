@@ -112,6 +112,12 @@ telemetry – is the `anime_games` library, which comes along by itself. What is
 left in each game's extension is its name, its art and its helper's source,
 under `launcher/`.
 
+The helper is built from the SDK release that game's own community launcher is
+built with, read from that launcher's `Cargo.toml`. The SDK's newest commit is
+no use for this: it is written for one of the games at a time and need not
+compile for the others. Zenless Zone Zero is on the SDK's newer line and the
+other three on the older one, which is why its `main.rs` reads differently.
+
 ## Minecraft: Bedrock
 
 Minecraft Bedrock has no Linux build. What runs is the *Windows* one, under
