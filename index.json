@@ -231,7 +231,7 @@
     {
       "id": "luanti",
       "name": "Luanti",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "kind": "game",
       "summary": "The open source voxel engine that used to be called Minetest, from Flathub. Browse and install the games, mods and texture packs on ContentDB from its page, with what they need.",
       "description": "The open source voxel engine that used to be called Minetest, from Flathub. Browse and install the games, mods and texture packs on ContentDB from its page, with what they need.",
@@ -249,9 +249,9 @@
       "banner": "extensions/luanti/assets/hero.jpg",
       "playrax": ">=2.7",
       "install_size": "30 MB",
-      "download": "dist/luanti-1.2.0.zip",
-      "sha256": "195925628c9522034a24522f3b2aa65329d31ad2b64388a2aff1194e5f601d65",
-      "size": 777397
+      "download": "dist/luanti-1.2.1.zip",
+      "sha256": "15ddcfb280f4080d5da289537ec2549ec016decec0c0b7d388b78e791767ea5a",
+      "size": 783227
     },
     {
       "id": "migoto_mods",
