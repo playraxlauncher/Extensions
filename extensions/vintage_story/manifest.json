@@ -1,7 +1,7 @@
 {
   "id": "vintage_story",
   "name": "Vintage Story",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "api": 3,
   "kind": "game",
   "description": "Vintage Story with shared game versions, isolated instances (worlds, mods, settings), automatic .NET and the official mod database.",
@@ -19,7 +19,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.5",
+  "playrax": ">=2.6",
   "capabilities": [
     "network",
     "filesystem",

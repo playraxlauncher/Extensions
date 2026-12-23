@@ -43,10 +43,17 @@ def session() -> requests.Session:
     return s
 
 
+#: For questions, as opposed to files: one for every thread, so that whichever
+#: asks next finds a connection already open.
+_asking = requests.Session()
+_asking.headers["User-Agent"] = USER_AGENT
+_asking.mount("https://", requests.adapters.HTTPAdapter(pool_connections=8, pool_maxsize=16, max_retries=2))
+
+
 def get_json(url: str, *, params: dict | None = None, timeout: float = 30, method: str = "GET",
              json_body: Any = None, headers: dict | None = None) -> Any:
     try:
-        r = session().request(method, url, params=params, json=json_body, timeout=timeout, headers=headers)
+        r = _asking.request(method, url, params=params, json=json_body, timeout=timeout, headers=headers)
         r.raise_for_status()
         return r.json()
     except (requests.RequestException, ValueError) as exc:

@@ -1,9 +1,7 @@
-"""Vintage Story windows: instances tab, new-instance dialog, instance editor and mod browser."""
+"""Vintage Story windows: instances tab, new-instance dialog and instance editor."""
 
 from __future__ import annotations
 
-import hashlib
-import html
 import re
 import shutil
 import threading
@@ -11,19 +9,18 @@ from pathlib import Path
 from typing import Any, Callable
 
 import shiboken6
-from PySide6.QtCore import QObject, QPoint, QRectF, QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QImage, QPainter, QPen,
+from PySide6.QtCore import QObject, QPoint, QRectF, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QPainter, QPen,
                            QPixmap)
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QHBoxLayout,
-                               QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QProgressBar, QSplitter, QTabWidget, QTextBrowser, QTreeWidget,
+                               QHeaderView, QLabel, QLineEdit, QProgressBar, QTabWidget, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from playrax.api import icons, run_async, theme, tr
 from playrax.api.run import (Cancelled, Progress, dir_size, download, format_last_played,
                              format_playtime, format_size, version_key)
-from playrax.api.ui import (Card, Chip, ElidedLabel, EmptyState, EnvTable, FlowLayout, FormRow,
-                            IconButton, PlayraxDialog, SearchField, Spinner, ToggleRow, alert,
+from playrax.api.ui import (Card, EmptyState, EnvTable, FlowLayout, FormRow,
+                            IconButton, PlayraxDialog, Spinner, ToggleRow, alert,
                             ask_text, button, confirm, label, make_menu, section_label)
 
 from . import core as C
@@ -384,6 +381,9 @@ class InstanceDialog(PlayraxDialog):
         bar = QHBoxLayout()
         bar.addWidget(button(T("vs_browse_mods", "Browse mods"), "primary", icon_name="download",
                              on_click=lambda: (self.ctl.open_mods(self.inst, self), self._fill_mods())))
+        self.update_btn = button(T("vs_update_mods", "Check for updates"), icon_name="refresh",
+                                 on_click=self._check_updates)
+        bar.addWidget(self.update_btn)
         bar.addStretch()
         folder = IconButton("folder", T("vs_open_folder", "Open folder"), 34)
         folder.clicked.connect(lambda: open_path(self.inst.mods_dir))
@@ -409,22 +409,53 @@ class InstanceDialog(PlayraxDialog):
         return page
 
     def _fill_mods(self) -> None:
-        files = C.installed_mods(self.inst)
-        index = C.mod_index(self.inst)
+        """Every mod is a zip that has to be opened to know its name, so not on this thread."""
+        run_async(C.describe_mods, self.inst, until=self, on_done=self._show_mods,
+                  on_error=lambda exc: self.mod_count.setText(str(exc)))
+
+    def _show_mods(self, mods: list[tuple[Path, str, str]]) -> None:
         self.mods.blockSignals(True)
         self.mods.clear()
-        for p in files:
-            base = p.name.removesuffix(C.OFF)
-            info = index.get(base) or {}
-            meta = C.read_mod_info(p) if not info else {}
-            it = QTreeWidgetItem([info.get("name") or meta.get("name") or base,
-                                  info.get("version") or str(meta.get("version", "")), base])
-            it.setData(0, ROLE, str(p))
-            it.setCheckState(0, Qt.CheckState.Unchecked if p.name.endswith(C.OFF) else Qt.CheckState.Checked)
+        for path, name, version in mods:
+            it = QTreeWidgetItem([name, version, path.name.removesuffix(C.OFF)])
+            it.setData(0, ROLE, str(path))
+            it.setCheckState(0, Qt.CheckState.Unchecked if path.name.endswith(C.OFF) else Qt.CheckState.Checked)
             self.mods.addTopLevelItem(it)
         self.mods.blockSignals(False)
         self.remove_btn.setEnabled(False)
-        self.mod_count.setText(T("vs_mod_count", "{n} mods", n=len(files)))
+        self.update_btn.setEnabled(bool(mods))
+        self.mod_count.setText(T("vs_mod_count", "{n} mods", n=len(mods)))
+
+    def _check_updates(self) -> None:
+        self.update_btn.setEnabled(False)
+        self.mod_count.setText(T("vs_checking", "Checking for updates…"))
+
+        def failed(exc) -> None:
+            self.update_btn.setEnabled(True)
+            self.mod_count.setText(str(exc))
+
+        run_async(C.mod_updates, self.inst, until=self, on_done=self._offer_updates, on_error=failed)
+
+    def _offer_updates(self, updates: list[dict]) -> None:
+        self.update_btn.setEnabled(True)
+        if not updates:
+            self.mod_count.setText(T("vs_up_to_date", "Every mod is up to date"))
+            return
+        self.mod_count.setText("")
+        what = "\n".join(f"{u['name']}   {u['version']} → {u['release'].get('modversion')}" for u in updates)
+        if not confirm(self, T("vs_updates", "{n} updates", n=len(updates)), what,
+                       ok_text=T("vs_update_all", "Update all")):
+            return
+
+        def job(progress):
+            for u in updates:
+                C.install_mod(self.inst, u["mod"], u["release"], progress)
+            return C.install_needed(self.inst, progress)
+
+        ok, result = run_with_progress(self, T("vs_updating", "Updating mods"), job)
+        if ok and result[1]:
+            alert(self, T("vs_updating", "Updating mods"), "\n".join(result[1]), kind="warning")
+        self._fill_mods()
 
     def _mod_toggled(self, item: QTreeWidgetItem, col: int) -> None:
         if col != 0:
@@ -446,11 +477,7 @@ class InstanceDialog(PlayraxDialog):
         if items and confirm(self, T("vs_remove_title", "Remove {n} mod(s)?", n=len(items)),
                              ", ".join(i.text(0) for i in items[:6]), ok_text=T("vs_remove", "Remove"), danger=True):
             for it in items:
-                p = Path(it.data(0, ROLE))
-                if p.is_dir():
-                    shutil.rmtree(p)
-                else:
-                    p.unlink(missing_ok=True)
+                C.remove_mod(self.inst, Path(it.data(0, ROLE)))
             self._fill_mods()
 
     # settings
@@ -541,355 +568,6 @@ def change_icon(parent, inst: C.Instance) -> bool:
         alert(parent, T("vs_failed", "Something went wrong"), str(exc), kind="error")
         return False
     return True
-
-
-# ── mod browser ──────────────────────────────────────────────────────────────
-_STYLE_ATTR = re.compile(r'\s(?:style|bgcolor|color|background|class)="[^"]*"', re.I)
-_TAG_DROP = re.compile(r"<\s*(script|style|img|iframe)[^>]*>.*?<\s*/\s*\1\s*>|<\s*(img|br/?)[^>]*>", re.I | re.S)
-
-
-def clean_html(text: str) -> str:
-    """Mod pages bring their own colours and images; strip those so the text stays readable."""
-    text = _TAG_DROP.sub(lambda m: "<br>" if (m.group(2) or "").lower().startswith("br") else "", text or "")
-    return _STYLE_ATTR.sub("", text)
-
-
-class IconLoader(QObject):
-    """Mod logos, fetched and cached next to the game data."""
-    loaded = Signal(str, QImage)
-
-    def __init__(self, cache_dir: Path, parent=None):
-        super().__init__(parent)
-        self._dir = cache_dir
-        self._mem: dict[str, QImage] = {}
-        self._pending: set[str] = set()
-
-    def get(self, url: str) -> QImage | None:
-        if not url:
-            return None
-        if url in self._mem:
-            return self._mem[url]
-        if url not in self._pending:
-            self._pending.add(url)
-            run_async(self._fetch, url, until=self, on_done=lambda img: self._have(url, img))
-        return None
-
-    def _fetch(self, url: str) -> QImage:
-        path = self._dir / hashlib.sha1(url.encode()).hexdigest()
-        img = QImage()
-        try:
-            if not path.exists():
-                self._dir.mkdir(parents=True, exist_ok=True)
-                download(url, path)
-            img = QImage(str(path))
-            if not img.isNull():
-                img = img.scaled(96, 96, Qt.AspectRatioMode.KeepAspectRatio,
-                                 Qt.TransformationMode.SmoothTransformation)
-        except Exception:                               # noqa: BLE001 – a logo is not worth a word
-            pass
-        return img
-
-    def _have(self, url: str, img: QImage) -> None:
-        self._pending.discard(url)
-        self._mem[url] = img
-        self.loaded.emit(url, img)
-
-
-class ModRow(QWidget):
-    def __init__(self, mod: dict, installed: bool):
-        super().__init__()
-        self.mod = mod
-        self.setFixedHeight(74)
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(8, 6, 8, 6)
-        lay.setSpacing(10)
-        self.logo = QLabel()
-        self.logo.setFixedSize(46, 46)
-        self.logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.logo.setPixmap(icons.pixmap("cube", 28, vs_icons.FALLBACK_COLOR))
-        lay.addWidget(self.logo, 0, Qt.AlignmentFlag.AlignTop)
-        col = QVBoxLayout()
-        col.setSpacing(1)
-        head = QHBoxLayout()
-        head.setSpacing(6)
-        title = ElidedLabel(mod.get("name", ""))
-        f = title.font()
-        f.setWeight(QFont.Weight.DemiBold)
-        f.setPointSizeF(10.5)
-        title.setFont(f)
-        head.addWidget(title, 1)
-        if installed:
-            badge = label(T("vs_installed_badge", "Installed"), size=8, bold=True)
-            badge.setStyleSheet(f"color:{theme.current().success};")
-            head.addWidget(badge)
-        col.addLayout(head)
-        summary = label(mod.get("summary") or "", "muted", wrap=True, size=8.5)
-        summary.setFixedHeight(30)
-        summary.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        col.addWidget(summary)
-        meta = label(T("vs_mod_row_meta", "by {author}  ·  {dl} downloads  ·  {side}",
-                       author=mod.get("author", "?"), dl=f"{int(mod.get('downloads', 0)):,}",
-                       side=mod.get("side", "")), "muted", size=8)
-        col.addWidget(meta)
-        lay.addLayout(col, 1)
-
-    def set_logo(self, img: QImage) -> None:
-        if not img.isNull():
-            self.logo.setPixmap(QPixmap.fromImage(img).scaled(46, 46, Qt.AspectRatioMode.KeepAspectRatio,
-                                                              Qt.TransformationMode.SmoothTransformation))
-
-
-class ModBrowser(PlayraxDialog):
-    def __init__(self, ctl, inst: C.Instance, parent=None):
-        super().__init__(T("vs_mods_title", "Mods – {name}", name=inst.name), parent, size=(1120, 760),
-                         subtitle=T("vs_mods_sub", "From mods.vintagestory.at · game version {v}", v=inst.version))
-        self.ctl, self.inst = ctl, inst
-        self._mod: dict | None = None
-        self.icons = IconLoader(ctl.folders().cache / "modlogos", self)
-        self.icons.loaded.connect(self._logo_loaded)
-        self._rows: dict[str, list[ModRow]] = {}
-        bar = QHBoxLayout()
-        bar.setSpacing(8)
-        self.search = SearchField(T("vs_search", "Search mods…"))
-        self._debounce = QTimer(self)
-        self._debounce.setSingleShot(True)
-        self._debounce.setInterval(400)
-        self._debounce.timeout.connect(self._search)
-        self.search.textChanged.connect(lambda _: self._debounce.start())
-        self.search.returnPressed.connect(self._search)
-        bar.addWidget(self.search, 1)
-        self.order = QComboBox()
-        for key, text in (("downloads", T("vs_sort_downloads", "Most downloaded")),
-                          ("trendingpoints", T("vs_sort_trending", "Trending")),
-                          ("lastreleased", T("vs_sort_updated", "Recently updated")),
-                          ("follows", T("vs_sort_follows", "Most followed"))):
-            self.order.addItem(text, key)
-        self.order.currentIndexChanged.connect(self._search)
-        bar.addWidget(self.order)
-        self.only = QCheckBox(T("vs_only_version", "Only for {v}", v=inst.version))
-        self.only.setChecked(True)
-        self.only.toggled.connect(self._search)
-        bar.addWidget(self.only)
-        self.body.addLayout(bar)
-
-        split = QSplitter()
-        left = QWidget()
-        ll = QVBoxLayout(left)
-        ll.setContentsMargins(0, 0, 0, 0)
-        self.results = QListWidget()
-        self.results.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
-        self.results.currentItemChanged.connect(lambda cur, _: self._select(cur))
-        ll.addWidget(self.results, 1)
-        self.status = label("", "muted", size=8.5)
-        ll.addWidget(self.status)
-        left.setMinimumWidth(380)
-        split.addWidget(left)
-
-        right = QWidget()
-        rl = QVBoxLayout(right)
-        rl.setContentsMargins(14, 0, 0, 0)
-        rl.setSpacing(8)
-        head = QHBoxLayout()
-        head.setSpacing(12)
-        self.d_logo = QLabel()
-        self.d_logo.setFixedSize(64, 64)
-        self.d_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        head.addWidget(self.d_logo, 0, Qt.AlignmentFlag.AlignTop)
-        hcol = QVBoxLayout()
-        hcol.setSpacing(2)
-        self.d_title = label("", size=14, bold=True)
-        self.d_title.setWordWrap(True)
-        hcol.addWidget(self.d_title)
-        self.d_meta = label("", "muted", wrap=True, size=8.5)
-        hcol.addWidget(self.d_meta)
-        self.tags = QWidget()
-        self._tag_layout = FlowLayout(self.tags, 4, 4)
-        hcol.addWidget(self.tags)
-        head.addLayout(hcol, 1)
-        rl.addLayout(head)
-        vrow = QHBoxLayout()
-        vrow.setSpacing(8)
-        self.release = QComboBox()
-        self.release.setMinimumWidth(240)
-        self.release.currentIndexChanged.connect(self._release_changed)
-        vrow.addWidget(self.release, 1)
-        self.install = button(T("vs_install", "Install"), "primary", icon_name="download", on_click=self._install)
-        vrow.addWidget(self.install)
-        rl.addLayout(vrow)
-        self.compat = label("", "muted", wrap=True, size=8.5)
-        rl.addWidget(self.compat)
-        links = QHBoxLayout()
-        links.setSpacing(6)
-        self.link_buttons: dict[str, object] = {}
-        for key, text in (("page", T("vs_page", "Mod page")), ("homepageurl", T("vs_home", "Website")),
-                          ("sourcecodeurl", T("vs_source", "Source")), ("issuetrackerurl", T("vs_issues", "Issues")),
-                          ("wikiurl", T("vs_wiki", "Wiki"))):
-            b = button(text, icon_name="external", on_click=lambda _=False, k=key: self._open_link(k))
-            b.hide()
-            links.addWidget(b)
-            self.link_buttons[key] = b
-        links.addStretch()
-        rl.addLayout(links)
-        self.tabs = QTabWidget()
-        self.d_body = QTextBrowser()
-        self.d_body.setOpenExternalLinks(True)
-        self.tabs.addTab(self.d_body, T("vs_tab_about", "About"))
-        self.d_change = QTextBrowser()
-        self.d_change.setOpenExternalLinks(True)
-        self.tabs.addTab(self.d_change, T("vs_tab_changelog", "Changelog"))
-        rl.addWidget(self.tabs, 1)
-        right.setMinimumWidth(420)
-        split.addWidget(right)
-        split.setStretchFactor(0, 2)
-        split.setStretchFactor(1, 3)
-        self.body.addWidget(split, 1)
-        self.add_footer_button(T("vs_done", "Done"), "primary", on_click=self.accept)
-        for w in (self.release, self.install):
-            w.setEnabled(False)
-        QTimer.singleShot(0, self._search)
-
-    # ── search ──
-    def _search(self) -> None:
-        self.status.setText(T("vs_searching", "Searching…"))
-        text, order = self.search.text().strip(), self.order.currentData()
-        version = self.inst.version if self.only.isChecked() else ""
-
-        self._asked = asked = object()
-
-        def done(mods):
-            if self._asked is not asked:
-                return                  # typed on since; a newer answer is coming
-            self.results.clear()
-            self._rows.clear()
-            installed = {v.get("modid") for v in C.mod_index(self.inst).values()}
-            for m in mods:
-                row = ModRow(m, bool(set(m.get("modidstrs") or []) & installed))
-                item = QListWidgetItem()
-                item.setData(ROLE, m)
-                item.setSizeHint(QSize(100, 74))
-                self.results.addItem(item)
-                self.results.setItemWidget(item, row)
-                url = m.get("logo") or ""
-                if url:
-                    self._rows.setdefault(url, []).append(row)
-                    img = self.icons.get(url)
-                    if img is not None:
-                        row.set_logo(img)
-            self.status.setText(T("vs_results_one", "1 mod") if len(mods) == 1
-                                else T("vs_results", "{n} mods", n=len(mods)))
-            if self.results.count():
-                self.results.setCurrentRow(0)
-
-        run_async(C.search_mods, text, version, order, until=self, on_done=done,
-                  on_error=lambda e: self.status.setText(str(e)))
-
-    def _logo_loaded(self, url: str, img: QImage) -> None:
-        for row in self._rows.get(url, []):
-            try:
-                row.set_logo(img)
-            except RuntimeError:
-                pass
-        if self._mod and not img.isNull() and url in (self._mod.get("logo"), self._mod.get("logofile")):
-            self._set_detail_logo(img)
-
-    # ── details ──
-    def _set_detail_logo(self, img: QImage) -> None:
-        self.d_logo.setPixmap(QPixmap.fromImage(img).scaled(64, 64, Qt.AspectRatioMode.KeepAspectRatio,
-                                                            Qt.TransformationMode.SmoothTransformation))
-
-    def _select(self, item) -> None:
-        if item is None:
-            return
-        m = item.data(ROLE)
-        self._mod = m
-        self.d_title.setText(m.get("name", ""))
-        self.d_meta.setText(T("vs_mod_meta", "by {author} · {dl} downloads · {fol} followers · {side}",
-                              author=m.get("author", "?"), dl=f"{int(m.get('downloads', 0)):,}",
-                              fol=m.get("follows", 0), side=m.get("side", "")))
-        self._tag_layout.clear()
-        for tag in (m.get("tags") or [])[:10]:
-            self._tag_layout.addWidget(Chip(tag, checkable=False, parent=self.tags, small=True))
-        img = self.icons.get(m.get("logo") or "")
-        if img is not None and not img.isNull():
-            self._set_detail_logo(img)
-        else:
-            self.d_logo.setPixmap(icons.pixmap("cube", 40, vs_icons.FALLBACK_COLOR))
-        self.d_body.setHtml(f"<p style='color:gray'>{T('vs_loading', 'Loading…')}</p>")
-        self.release.clear()
-        self.compat.setText("")
-        for w in (self.release, self.install):
-            w.setEnabled(False)
-        self.link_buttons["page"].show()
-        mid = m.get("modid")
-
-        def done(detail):
-            if not self._mod or self._mod.get("modid") != mid:
-                return
-            self._mod = {**m, **detail}
-            self.d_body.setHtml(clean_html(detail.get("text") or "") or html.escape(m.get("summary") or ""))
-            for key in ("homepageurl", "sourcecodeurl", "issuetrackerurl", "wikiurl"):
-                self.link_buttons[key].setVisible(bool(detail.get(key)))
-            best = C.compatible_release(detail, self.inst.version)
-            for r in detail.get("releases") or []:
-                tags = r.get("tags") or []
-                ok = self.inst.version in tags
-                date = C.release_date(r)
-                self.release.addItem(f"{r.get('modversion')}   ·   {date}   ·   "
-                                     f"{'✓ ' if ok else ''}{', '.join(tags[:3])}", r)
-            if best is not None:
-                idx = next((i for i in range(self.release.count())
-                            if self.release.itemData(i).get("releaseid") == best.get("releaseid")), 0)
-                self.release.setCurrentIndex(idx)
-            for w in (self.release, self.install):
-                w.setEnabled(self.release.count() > 0)
-            self._release_changed()
-
-        run_async(C.mod_details, mid, until=self, on_done=done,
-                  on_error=lambda e: self.d_body.setPlainText(str(e)))
-
-    def _release_changed(self) -> None:
-        release = self.release.currentData()
-        if not release:
-            self.compat.setText(T("vs_no_release", "This mod has no downloadable release."))
-            self.d_change.clear()
-            return
-        self.d_change.setHtml(clean_html(release.get("changelog") or "")
-                              or f"<p style='color:gray'>{T('vs_no_changelog', 'No changelog for this release.')}</p>")
-        tags = release.get("tags") or []
-        if self.inst.version in tags:
-            self.compat.setText(T("vs_compatible", "Made for Vintage Story {v}.", v=self.inst.version))
-        else:
-            self.compat.setText(T("vs_incompatible", "Marked for {tags} – not for {v}. It may still work.",
-                                  tags=", ".join(tags[:6]) or "?", v=self.inst.version))
-
-    def _install(self) -> None:
-        release = self.release.currentData()
-        if not release or not self._mod:
-            return
-        if self.inst.version not in (release.get("tags") or []) and not confirm(
-                self, T("vs_mismatch", "Different game version"),
-                T("vs_mismatch_text", "This release is marked for {tags}, not {v}. Install anyway?",
-                  tags=", ".join(release.get("tags") or []), v=self.inst.version)):
-            return
-        mod = dict(self._mod)
-        ok, name = run_with_progress(self, T("vs_installing", "Installing…"),
-                                     lambda progress: C.install_mod(self.inst, mod, release, progress))
-        if ok:
-            self.status.setText(T("vs_installed_mod", "Installed {name}", name=name))
-            item = self.results.currentItem()
-            if item is not None:
-                row = ModRow(item.data(ROLE), True)
-                self.results.setItemWidget(item, row)
-                img = self.icons.get(item.data(ROLE).get("logo") or "")
-                if img is not None:
-                    row.set_logo(img)
-
-    def _open_link(self, key: str) -> None:
-        if not self._mod:
-            return
-        url = C.mod_url(self._mod) if key == "page" else self._mod.get(key)
-        if url:
-            QDesktopServices.openUrl(QUrl(url))
 
 
 # ── settings page ────────────────────────────────────────────────────────────

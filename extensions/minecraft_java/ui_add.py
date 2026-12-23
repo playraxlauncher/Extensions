@@ -6,19 +6,20 @@ import functools
 import re
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QListWidget,
-                               QListWidgetItem, QSplitter, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QListWidget,
+                               QListWidgetItem, QStackedWidget, QVBoxLayout, QWidget)
 
 from playrax.api import theme
+from playrax.api.browser import Browser
 from playrax.api.ui import PathField, Segmented
 from playrax.api.ui import Card, PlayraxDialog, SearchField, Spinner, label, section_label
 
 from . import bta, install as I, instances as IM, java as J, loaders as LD, modrinth as MR, net, tasks, \
     versions as V
 from . import icons as mc_icons
-from .ui_browser import ROW_H, IconCache, ResultDelegate
+from .catalogue import ModpackCatalogue
 from .ui_common import NoteDelegate, T, run_with_progress
 
 ROLE = Qt.ItemDataRole.UserRole
@@ -80,11 +81,6 @@ def create_bta_job(name: str, channel: str, version: str, babric: bool, settings
     return inst
 
 
-def _pack_details(pid: str):
-    from . import modpacks
-    return MR.project(pid), modpacks.pack_versions(pid)
-
-
 def _bta_index(channel: str):
     found, default = bta.versions(channel)
     return found, default, sorted(bta.babric_builds())
@@ -93,7 +89,6 @@ def _bta_index(channel: str):
 # ── the dialog ───────────────────────────────────────────────────────────────
 class AddInstanceDialog(PlayraxDialog):
     _open: "AddInstanceDialog | None" = None
-    PAGE = 30
 
     @classmethod
     def open(cls, ctl, parent, section: str = "") -> None:
@@ -110,7 +105,7 @@ class AddInstanceDialog(PlayraxDialog):
             dlg.deleteLater()
 
     def __init__(self, ctl, parent=None, section: str = ""):
-        super().__init__(T("mc_add_title", "New Minecraft instance"), parent, size=(1040, 720),
+        super().__init__(T("mc_add_title", "New Minecraft instance"), parent, size=(1180, 780),
                          subtitle=T("mc_add_subtitle", "A game version with a mod loader, a modpack from "
                                     "Modrinth, or Better than Adventure!"))
         self.ctl = ctl
@@ -120,14 +115,7 @@ class AddInstanceDialog(PlayraxDialog):
         self._supported: set[str] | None = None
         self._supported_token = 0
         self._mrpack: dict | None = None
-        self.queue: dict = {}            # for the shared result painter
-        self.installed: dict = {}
-        self.icons = IconCache(self, lambda _url: self._pack_icon_loaded())
-        self._pack_token = 0
-        self._pack_offset = 0
-        self._pack_total = 0
-        self._pack_loading = False
-        self._pack: dict | None = None
+        self.packs: Browser | None = None
         self._bta_token = 0
         self._bta_babric: set[str] = set()
 
@@ -259,80 +247,23 @@ class AddInstanceDialog(PlayraxDialog):
 
     # ── Modrinth modpacks ──
     def _build_modrinth(self) -> QWidget:
+        """Empty until it is looked at: it starts searching as soon as it is there."""
         page = QWidget()
-        lay = QVBoxLayout(page)
-        lay.setContentsMargins(0, 4, 0, 0)
-        lay.setSpacing(8)
-        bar = QHBoxLayout()
-        bar.setSpacing(8)
-        self.p_search = SearchField(T("mc_pack_search", "Search modpacks on Modrinth…"))
-        self._p_debounce = QTimer(self)
-        self._p_debounce.setSingleShot(True)
-        self._p_debounce.setInterval(350)
-        self._p_debounce.timeout.connect(self._pack_search)
-        self.p_search.textChanged.connect(lambda _: self._p_debounce.start())
-        bar.addWidget(self.p_search, 1)
-        self.p_version = QComboBox()
-        self.p_version.addItem(T("mc_any_version", "Any Minecraft version"), "")
-        self.p_version.setMinimumWidth(160)
-        self.p_version.currentIndexChanged.connect(self._pack_search)
-        bar.addWidget(self.p_version)
-        self.p_loader = QComboBox()
-        self.p_loader.addItem(T("mc_any_loader", "Any loader"), "")
-        for tag in ("fabric", "quilt", "forge", "neoforge"):
-            self.p_loader.addItem(MR.loader_label(tag), tag)
-        self.p_loader.currentIndexChanged.connect(self._pack_search)
-        bar.addWidget(self.p_loader)
-        self.p_category = QComboBox()
-        self.p_category.addItem(T("mc_all_categories", "All categories"), "")
-        self.p_category.currentIndexChanged.connect(self._pack_search)
-        bar.addWidget(self.p_category)
-        self.p_sort = QComboBox()
-        for key, text in MR.SORTS:
-            self.p_sort.addItem(T(f"mc_sort_{key}", text), key)
-        self.p_sort.currentIndexChanged.connect(self._pack_search)
-        bar.addWidget(self.p_sort)
-        lay.addLayout(bar)
-        split = QSplitter()
-        left = QWidget()
-        ll = QVBoxLayout(left)
-        ll.setContentsMargins(0, 0, 0, 0)
-        self.p_results = QListWidget()
-        self.p_results.setItemDelegate(ResultDelegate(self))
-        self.p_results.setMouseTracking(True)
-        self.p_results.setUniformItemSizes(True)
-        self.p_results.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
-        self.p_results.currentItemChanged.connect(lambda cur, _p: self._pack_selected(cur))
-        self.p_results.itemDoubleClicked.connect(lambda _i: self._create())
-        self.p_results.verticalScrollBar().valueChanged.connect(self._pack_more)
-        ll.addWidget(self.p_results, 1)
-        self.p_status = label("", "muted", size=8.5)
-        ll.addWidget(self.p_status)
-        split.addWidget(left)
-        right = QWidget()
-        rl = QVBoxLayout(right)
-        rl.setContentsMargins(12, 0, 0, 0)
-        rl.setSpacing(8)
-        self.p_title = label("", size=13, bold=True)
-        self.p_title.setWordWrap(True)
-        rl.addWidget(self.p_title)
-        vrow = QHBoxLayout()
-        vrow.addWidget(label(T("mc_pack_version", "Version")))
-        self.p_versions = QComboBox()
-        self.p_versions.currentIndexChanged.connect(lambda _: self._validate())
-        vrow.addWidget(self.p_versions, 1)
-        self.p_spinner = Spinner(18)
-        self.p_spinner.hide()
-        vrow.addWidget(self.p_spinner)
-        rl.addLayout(vrow)
-        self.p_body = QTextBrowser()
-        self.p_body.setOpenExternalLinks(True)
-        rl.addWidget(self.p_body, 1)
-        split.addWidget(right)
-        split.setSizes([440, 520])
-        lay.addWidget(split, 1)
-        self._pack_started = False
+        self._packs_at = QVBoxLayout(page)
+        self._packs_at.setContentsMargins(0, 4, 0, 0)
         return page
+
+    def _show_packs(self) -> None:
+        if self.packs is not None:
+            return
+        self.packs = Browser(ModpackCatalogue(), pick=True)
+        self.packs.chosen.connect(self._pack_chosen)
+        self.packs.activated.connect(self._create)
+        self._packs_at.addWidget(self.packs)
+
+    def _pack_chosen(self) -> None:
+        self._update_name()
+        self._validate()
 
     # ── Better than Adventure! ──
     def _build_bta(self) -> QWidget:
@@ -421,11 +352,8 @@ class AddInstanceDialog(PlayraxDialog):
         self._name_edited = bool(self.name.text()) and self._name_edited
         self.create_btn.setText(T("mc_add_do_install", "Install") if mode in ("modrinth",)
                                 else T("mc_add_do_create", "Create"))
-        if mode == "modrinth" and not self._pack_started:
-            self._pack_started = True
-            tasks.run(self, MR.categories, "modpack", on_done=self._fill_pack_categories)
-            tasks.run(self, MR.game_versions, on_done=self._fill_pack_versions)
-            self._pack_search()
+        if mode == "modrinth":
+            self._show_packs()
         if mode == "bta" and not self._bta_versions:
             self._load_bta()
         self._update_name()
@@ -592,119 +520,6 @@ class AddInstanceDialog(PlayraxDialog):
                                        "against the checksum they recorded."))
         self._validate()
 
-    # modpacks
-    def _fill_pack_categories(self, cats) -> None:
-        self.p_category.blockSignals(True)
-        for key, text, group in cats:
-            if group == "categories":
-                self.p_category.addItem(text, key)
-        self.p_category.blockSignals(False)
-
-    def _fill_pack_versions(self, versions) -> None:
-        self.p_version.blockSignals(True)
-        for v in versions:
-            self.p_version.addItem(v, v)
-        self.p_version.blockSignals(False)
-
-    def _pack_search(self) -> None:
-        self._pack_token += 1
-        self._pack_offset = 0
-        self._pack_total = 0
-        self._pack_loading = False
-        self.p_results.clear()
-        self._pack_page()
-
-    def _pack_page(self) -> None:
-        if self._pack_loading:
-            return
-        self._pack_loading = True
-        token = self._pack_token
-        self.p_status.setText(T("mc_searching", "Searching…"))
-        loaders = [self.p_loader.currentData()] if self.p_loader.currentData() else []
-        cats = [self.p_category.currentData()] if self.p_category.currentData() else []
-        tasks.run(self, MR.search, self.p_search.text().strip(), "modpack", mc=self.p_version.currentData() or "",
-                  loaders=loaders, categories=cats, sort=self.p_sort.currentData() or "relevance",
-                  offset=self._pack_offset, limit=self.PAGE,
-                  on_done=lambda data: self._got_packs(token, data),
-                  on_error=lambda exc: self._packs_failed(token, exc))
-
-    def _got_packs(self, token: int, data: dict) -> None:
-        if token != self._pack_token:
-            return
-        self._pack_loading = False
-        hits = data.get("hits", [])
-        self._pack_total = int(data.get("total_hits", 0))
-        self._pack_offset += len(hits)
-        for hit in hits:
-            item = QListWidgetItem()
-            item.setData(ROLE, hit)
-            item.setSizeHint(QSize(200, ROW_H))
-            self.p_results.addItem(item)
-        self.p_status.setText(T("mc_results", "{n} of {total} results", n=self.p_results.count(),
-                                total=self._pack_total) if self._pack_total else T("mc_no_results", "No results"))
-        if self.p_results.currentRow() < 0 and self.p_results.count():
-            self.p_results.setCurrentRow(0)
-
-    def _packs_failed(self, token: int, exc) -> None:
-        if token == self._pack_token:
-            self._pack_loading = False
-            self.p_status.setText(T("mc_search_failed", "Search failed: {error}", error=exc))
-
-    def _pack_more(self, value: int) -> None:
-        bar = self.p_results.verticalScrollBar()
-        if value >= bar.maximum() - 3 * ROW_H and self._pack_offset < self._pack_total:
-            self._pack_page()
-
-    def _pack_icon_loaded(self) -> None:
-        self.p_results.viewport().update()
-
-    def _pack_selected(self, item: QListWidgetItem | None) -> None:
-        if item is None:
-            return
-        hit = item.data(ROLE) or {}
-        pid = hit.get("project_id", "")
-        self._pack = {"id": pid, "title": hit.get("title", ""), "icon_url": hit.get("icon_url", ""),
-                      "slug": hit.get("slug", "")}
-        self.p_title.setText(hit.get("title", ""))
-        self.p_body.setPlainText(hit.get("description", ""))
-        self.p_versions.clear()
-        self.p_spinner.show()
-        self._update_name()
-        self._validate()
-        tasks.run(self, _pack_details, pid, on_done=lambda res: self._got_pack(pid, res),
-                  on_error=lambda exc: self._pack_failed(pid, exc))
-
-    def _got_pack(self, pid: str, result) -> None:
-        if not self._pack or self._pack.get("id") != pid:
-            return
-        proj, versions = result
-        self.p_spinner.hide()
-        self._pack.update({"slug": proj.get("slug", ""), "icon_url": proj.get("icon_url", "")})
-        body = proj.get("body") or proj.get("description") or ""
-        try:
-            import markdown2
-            html = markdown2.markdown(body, extras=["fenced-code-blocks", "tables", "strike"])
-        except Exception:
-            html = "<pre>" + body.replace("<", "&lt;") + "</pre>"
-        html = re.sub(r"<img[^>]*>", "", html)
-        self.p_body.document().setDefaultStyleSheet(f"a {{ color: {theme.current().accent}; }}")
-        self.p_body.setHtml(html)
-        self.p_versions.clear()
-        for v in versions:
-            kind = v.get("version_type", "release")
-            tag = "" if kind == "release" else f"  [{kind}]"
-            games = ", ".join(v.get("game_versions", [])[-2:])
-            loaders = ", ".join(MR.loader_label(x) for x in v.get("loaders", []))
-            self.p_versions.addItem(f"{v.get('version_number', '')}{tag}  ·  {games}  ·  {loaders}", v)
-        stable = next((i for i, v in enumerate(versions) if v.get("version_type") == "release"), 0)
-        self.p_versions.setCurrentIndex(stable)
-        self._validate()
-
-    def _pack_failed(self, pid: str, exc) -> None:
-        if self._pack and self._pack.get("id") == pid:
-            self.p_spinner.hide()
-            self.p_body.setPlainText(str(exc))
-
     # Better than Adventure!
     def _load_bta(self) -> None:
         self._bta_token += 1
@@ -787,7 +602,8 @@ class AddInstanceDialog(PlayraxDialog):
         if mode == "import":
             name = (self._mrpack or {}).get("name", "")
         elif mode == "modrinth":
-            name = (self._pack or {}).get("title", "")
+            entry = self.packs.entry if self.packs is not None else None
+            name = entry.title if entry is not None else ""
         elif mode == "bta":
             v = self._bta_version()
             name = f"Better than Adventure! {v}" if v else ""
@@ -824,7 +640,7 @@ class AddInstanceDialog(PlayraxDialog):
         if mode == "create":
             ok = ok and bool(self._mc()) and (self._loader() == "none" or self.loader_version.count() > 0)
         elif mode == "modrinth":
-            ok = ok and self._pack is not None and self.p_versions.currentData() is not None
+            ok = ok and self.packs is not None and self.packs.choice() is not None
         elif mode == "bta":
             ok = ok and bool(self._bta_version())
         else:
@@ -842,8 +658,9 @@ class AddInstanceDialog(PlayraxDialog):
                                     self.loader_version.currentData() or "", settings,
                                     self.generation.currentData() or 2)
         elif mode == "modrinth":
-            job = functools.partial(_modrinth_job, name, dict(self._pack or {}), self.p_versions.currentData(),
-                                    settings)
+            entry, release = self.packs.choice()
+            job = functools.partial(_modrinth_job, name, {"id": entry.id, "title": entry.title, "icon_url": entry.icon,
+                                                          "slug": entry.data.get("slug", "")}, release.data, settings)
         elif mode == "bta":
             job = functools.partial(create_bta_job, name, self.b_channel.value() or "release", self._bta_version(),
                                     self.b_babric.isChecked() and self.b_babric.isEnabled(), settings)

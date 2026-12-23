@@ -276,7 +276,7 @@
     {
       "id": "minecraft_java",
       "name": "Minecraft: Java Edition",
-      "version": "3.7.0",
+      "version": "3.8.0",
       "kind": "game",
       "summary": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure!; Modrinth mods and modpacks.",
       "description": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure!; Modrinth mods and modpacks.",
@@ -291,10 +291,10 @@
       ],
       "icon": "extensions/minecraft_java/assets/icon.png",
       "banner": "extensions/minecraft_java/assets/hero.png",
-      "playrax": ">=2.5",
-      "download": "dist/minecraft_java-3.7.0.zip",
-      "sha256": "5b4d6ed65afcc5ca26af3b9ff4970542789bf5bf7958cc7f3c37580a7cae65e1",
-      "size": 2586261
+      "playrax": ">=2.6",
+      "download": "dist/minecraft_java-3.8.0.zip",
+      "sha256": "28710648d42001e7b498b91e0fbdad59f1255fcf4f89d399b98f4472ec3e2beb",
+      "size": 2579277
     },
     {
       "id": "neverness_to_everness",
@@ -349,7 +349,7 @@
     {
       "id": "vintage_story",
       "name": "Vintage Story",
-      "version": "3.2.0",
+      "version": "3.3.0",
       "kind": "game",
       "summary": "Vintage Story with shared game versions, isolated instances (worlds, mods, settings), automatic .NET and the official mod database.",
       "description": "Vintage Story with shared game versions, isolated instances (worlds, mods, settings), automatic .NET and the official mod database.",
@@ -364,10 +364,10 @@
       ],
       "icon": "extensions/vintage_story/assets/icon.png",
       "banner": "extensions/vintage_story/assets/hero.png",
-      "playrax": ">=2.5",
-      "download": "dist/vintage_story-3.2.0.zip",
-      "sha256": "998126d6923999c8e38b17e5c200e9281d8174618241660376eef0fec72d24de",
-      "size": 1937063
+      "playrax": ">=2.6",
+      "download": "dist/vintage_story-3.3.0.zip",
+      "sha256": "91eb7827bd532b09cf724e051b383360d77e2909eb28c9d943a3f548abceeaf5",
+      "size": 1939085
     },
     {
       "id": "yandere_simulator",

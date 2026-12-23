@@ -306,6 +306,43 @@ other game has — GameMode, MangoHud, Gamescope, arguments, variables. Set
 remembered, so it is where to ask the game's servers. Answer whether there *is*
 something newer, not whether it is time to look.
 
+## Browsing for mods
+
+A game whose mods live on a website gets Playrax's own browser for them: a
+search, a list, a page about each with its pictures, and installing in the
+background. You say where the mods come from and what installing one means.
+
+```python
+from playrax.api.browser import BrowserDialog, Catalogue, Entry, Found, Page, Release
+
+class Mods(Catalogue):
+    prompt = "Search mods…"
+
+    def search(self, query):
+        hits = get_json(URL, q=query.text, skip=query.offset, take=query.limit)
+        return Found([Entry(h["id"], h["name"], h["summary"], icon=h["icon"]) for h in hits["items"]],
+                     hits["total"])
+
+    def open(self, entry, query):
+        mod = get_json(f"{URL}/{entry.id}")
+        return Page(mod["description"], markdown=True,
+                    releases=[Release(r["id"], r["version"], data=r) for r in mod["files"]])
+
+    def installed(self):
+        return {mod_id: release_id for ...}
+
+    def install(self, entry, release, progress):
+        download(release.data["url"], self.folder / release.data["name"], progress)
+
+BrowserDialog("Mods", Mods(), self.api.window).exec()
+```
+
+`search`, `open`, `installed`, `install` and `remove` are called on a worker
+thread, so they can take their time and must not touch a widget. `filters` and
+`sorts` add the menus beside the search box. A `Browser(catalogue, pick=True)`
+is the same thing as a widget that only chooses. The Minecraft and Vintage
+Story extensions are the two to read.
+
 ## Sharing code between extensions
 
 An extension with `"kind": "library"` exists for other extensions. It adds no

@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import shutil
 import tomllib
 import zipfile
 from dataclasses import dataclass, field, replace
@@ -274,6 +275,28 @@ def describe(folder: Path, path: Path) -> ContentFile:
         icon = Path(meta["icon_file"])
     item.icon = icon
     return item
+
+
+def throw_away(folder: Path, path: Path) -> None:
+    """Into the bin, with what is written down about it."""
+    remove_index(folder, path.name)
+    trash(path)
+
+
+def trash(path: Path) -> None:
+    """Into the bin – or, where there is none, gone."""
+    from PySide6.QtCore import QFile
+    try:
+        ok = QFile.moveToTrash(str(path))
+        if isinstance(ok, tuple):
+            ok = ok[0]
+    except Exception:
+        ok = False
+    if not ok:
+        if path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink(missing_ok=True)
 
 
 def set_enabled(path: Path, enabled: bool) -> Path:

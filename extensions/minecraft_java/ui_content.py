@@ -18,29 +18,16 @@ import functools
 
 from playrax.api.run import format_last_played, format_size
 from playrax.api import icons, theme
+from playrax.api.browser import BrowserDialog
 from playrax.api.ui import (IconButton, PlayraxDialog, SearchField, alert, ask_text, button, confirm, label,
                                 make_menu)
 
-from . import content as C, modrinth as MR, nbt, tasks
+from . import content as C, modrinth as MR, nbt, tasks, versions as V
+from .catalogue import ContentCatalogue
 from .instances import Instance
 from .ui_common import T, run_with_progress
 
 ROLE = Qt.ItemDataRole.UserRole
-
-
-def _trash(path: Path) -> None:
-    from PySide6.QtCore import QFile
-    try:
-        ok = QFile.moveToTrash(str(path))
-        if isinstance(ok, tuple):
-            ok = ok[0]
-    except Exception:
-        ok = False
-    if not ok:
-        if path.is_dir():
-            shutil.rmtree(path)
-        else:
-            path.unlink(missing_ok=True)
 
 
 def _open(path: Path) -> None:
@@ -152,6 +139,8 @@ class ContentPage(PageBase):
         self.count.setText(str(exc))
 
     def _populate(self, items: list[C.ContentFile]) -> None:
+        chosen = {it.data(0, ROLE) for it in self._selected()}
+        where = self.tree.verticalScrollBar().value()
         self.tree.blockSignals(True)
         self.tree.setSortingEnabled(False)
         self.tree.clear()
@@ -171,8 +160,6 @@ class ContentPage(PageBase):
                             "{mine}.", other=other_bta, mine=self.inst.loader[1])
                 tip = f"{warning}\n\n{tip}"
                 it.setIcon(1, icons.icon("warning", 14))
-                for col in range(3):
-                    it.setForeground(col, QColor(theme.current().warning))
             built = f.extra.get("wrong_generation")
             if built:
                 warning = T("mc_wrong_generation", "Built for Ornithe mappings generation {built} – this instance "
@@ -180,17 +167,29 @@ class ContentPage(PageBase):
                             "switch the instance under Version.", built=built, gen=3 - built)
                 tip = f"{warning}\n\n{tip}"
                 it.setIcon(1, icons.icon("warning", 14))
-                for col in range(3):
-                    it.setForeground(col, QColor(theme.current().warning))
             it.setToolTip(0, tip)
             it.setToolTip(2, str(f.path))
-            if not f.enabled:
-                for col in range(3):
-                    it.setForeground(col, self.palette().placeholderText())
+            self._paint_row(it, f)
             self.tree.addTopLevelItem(it)
             self._items[str(f.path)] = f
+            if it.data(0, ROLE) in chosen:
+                it.setSelected(True)
         self.tree.setSortingEnabled(True)
+        self.tree.verticalScrollBar().setValue(where)
         self.tree.blockSignals(False)
+        self._say_count()
+        self._filter()
+
+    def _paint_row(self, item: QTreeWidgetItem, f: C.ContentFile) -> None:
+        wrong = f.extra.get("wrong_bta") or f.extra.get("wrong_generation")
+        for col in range(3):
+            if not f.enabled:
+                item.setForeground(col, self.palette().placeholderText())
+            else:
+                item.setForeground(col, QColor(theme.current().warning) if wrong else self.palette().text())
+
+    def _say_count(self) -> None:
+        items = list(self._items.values())
         enabled = sum(1 for f in items if f.enabled)
         text = T("mc_count", "{n} installed · {e} enabled", n=len(items), e=enabled)
         wrong = sum(1 for f in items if f.extra.get("wrong_generation") and f.enabled)
@@ -202,7 +201,6 @@ class ContentPage(PageBase):
                                 n=wrong)
         self.fix_btn.setVisible(bool(wrong))
         self.count.setText(text)
-        self._filter()
 
     def _filter(self) -> None:
         text = self.search.text().strip().lower()
@@ -217,30 +215,43 @@ class ContentPage(PageBase):
     def _item_changed(self, item: QTreeWidgetItem, column: int) -> None:
         if column != 0:
             return
-        path = Path(item.data(0, ROLE))
-        want = item.checkState(0) == Qt.CheckState.Checked
-        try:
-            C.set_enabled(path, want)
-        except OSError as exc:
-            alert(self, T("mc_failed_title", "Something went wrong"), str(exc), kind="error")
-        self.refresh()
+        self._switch([item], item.checkState(0) == Qt.CheckState.Checked)
 
     def _toggle(self, items: list[QTreeWidgetItem]) -> None:
         for it in items:
-            p = Path(it.data(0, ROLE))
-            try:
-                C.set_enabled(p, p.name.endswith(C.DISABLED))
-            except OSError as exc:
-                alert(self, T("mc_failed_title", "Something went wrong"), str(exc), kind="error")
-        self.refresh()
+            self._switch([it], it.data(0, ROLE).endswith(C.DISABLED))
 
     def _set_selected(self, enabled: bool) -> None:
-        for it in self._selected():
+        self._switch(self._selected(), enabled)
+
+    def _switch(self, items: list[QTreeWidgetItem], enabled: bool) -> None:
+        """Turn some on or off, and change only their rows.
+
+        Reading the folder again means opening every jar in it, and a list
+        filled again has lost where somebody was and what they had selected.
+        """
+        problem = ""
+        self.tree.blockSignals(True)
+        for it in items:
+            old = it.data(0, ROLE)
+            f = self._items.get(old)
             try:
-                C.set_enabled(Path(it.data(0, ROLE)), enabled)
-            except OSError:
-                pass
-        self.refresh()
+                path = C.set_enabled(Path(old), enabled)
+            except OSError as exc:
+                problem = str(exc)
+                it.setCheckState(0, Qt.CheckState.Unchecked if enabled else Qt.CheckState.Checked)
+                continue
+            it.setData(0, ROLE, str(path))
+            it.setToolTip(2, str(path))
+            it.setCheckState(0, Qt.CheckState.Checked if enabled else Qt.CheckState.Unchecked)
+            if f is not None:
+                f.path, f.enabled = path, enabled
+                self._items[str(path)] = self._items.pop(old)
+                self._paint_row(it, f)
+        self.tree.blockSignals(False)
+        self._say_count()
+        if problem:
+            alert(self, T("mc_failed_title", "Something went wrong"), problem, kind="error")
 
     def _remove(self) -> None:
         items = self._selected()
@@ -252,8 +263,7 @@ class ContentPage(PageBase):
             return
         for it in items:
             p = Path(it.data(0, ROLE))
-            C.remove_index(self.folder, p.name)
-            _trash(p)
+            C.throw_away(self.folder, p)
         self.refresh()
 
     def _menu(self, pos) -> None:
@@ -307,11 +317,14 @@ class ContentPage(PageBase):
                   T("mc_bta_needs_babric_text", "Better than Adventure! runs mods through BTA Babric. Turn it on "
                     "under Version, then come back here."))
             return
-        from .ui_browser import ModrinthBrowser
-        dlg = ModrinthBrowser(self.ctl, self.inst, self.kind, self.window())
+        loader = V.LOADER_NAMES.get(self.inst.loader[0], self.inst.loader[0])
+        dlg = BrowserDialog(T("mc_browser_title", "{kind} for {name}", kind=self.kind.title, name=self.inst.name),
+                            ContentCatalogue(self.inst, self.kind, int(self.ctl.settings.get("downloadWorkers") or 8)),
+                            self.window(), subtitle=f"Minecraft {self.inst.mc_version} · {loader}")
         dlg.exec()
+        if dlg.changed:
+            self.refresh()
         dlg.deleteLater()
-        self.refresh()
 
     def _fix_generation(self) -> None:
         paths = [f.path for f in self._items.values() if f.extra.get("wrong_generation") and f.path.is_file()]
@@ -521,7 +534,7 @@ class WorldsPage(PageBase):
         if confirm(self, T("mc_delete_world", "Delete world?"),
                    T("mc_delete_world_text", "“{name}” will be moved to the trash.",
                      name=self.tree.currentItem().text(0)), ok_text=T("mc_delete_ok", "Delete"), danger=True):
-            _trash(d)
+            C.trash(d)
             self.refresh()
 
 
@@ -685,7 +698,7 @@ class ScreenshotsPage(PageBase):
                              T("mc_to_trash", "They will be moved to the trash."),
                              ok_text=T("mc_delete_ok", "Delete"), danger=True):
             for it in items:
-                _trash(Path(it.data(ROLE)))
+                C.trash(Path(it.data(ROLE)))
             self.refresh()
 
 

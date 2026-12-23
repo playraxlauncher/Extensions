@@ -69,8 +69,13 @@ class Controller(QObject):
         if inst is None:
             self.open_new()
             return
-        from .ui import ModBrowser
-        ModBrowser(self, inst, parent or self.api.main_window).exec()
+        from playrax.api.browser import BrowserDialog
+        from .catalogue import ModCatalogue
+        from .ui import T
+        dlg = BrowserDialog(T("vs_mods_title", "Mods for {name}", name=inst.name), ModCatalogue(self.folders(), inst),
+                            parent or self.api.main_window, subtitle=f"Vintage Story {inst.version}")
+        dlg.exec()
+        dlg.deleteLater()
         self.changed.emit()
 
     # launching

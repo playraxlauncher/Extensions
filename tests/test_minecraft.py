@@ -1303,3 +1303,129 @@ def test_a_row_with_a_note_is_drawn_with_its_icon_and_both_halves(qapp):
     assert any(with_icon.pixelColor(x, 24) == QColor("#ff0000") for x in range(60)), "the icon went"
     assert drawn("Fabric\nLightweight") != drawn("Fabric\nHeavy") != drawn("Fabric")
     assert drawn("1.21\t2024-06-13") != drawn("1.21\t2025-06-13")
+
+
+# ── browsing Modrinth ────────────────────────────────────────────────────────
+@pytest.fixture
+def shelf(tmp_path, monkeypatch):
+    """The catalogue for a Fabric 1.21.1 instance, with Modrinth played by a dictionary."""
+    from types import SimpleNamespace
+    cat = __import__("playrax_ext_minecraft_java.catalogue", fromlist=["x"])
+    inst = SimpleNamespace(mc_version="1.21.1", loader=("fabric", "0.16"), modrinth_loaders=["fabric"], is_bta=False,
+                           game_dir=tmp_path, describe=lambda: "1.21.1 · Fabric")
+    (tmp_path / "mods").mkdir()
+    return cat, cat.ContentCatalogue(inst, cat.C.KINDS["mod"]), tmp_path / "mods"
+
+
+def _version(number, *, games=("1.21.1",), loaders=("fabric",), date="2026-01-01T00:00:00Z", kind="release"):
+    return {"id": f"v{number}", "version_number": str(number), "game_versions": list(games), "loaders": list(loaders),
+            "version_type": kind, "date_published": date, "files": [{"filename": f"m-{number}.jar", "url": "https://x",
+                                                                     "primary": True}]}
+
+
+def test_the_version_that_fits_the_instance_comes_first(shelf, monkeypatch):
+    from playrax.api.browser import Entry, Query
+    cat, shelf, _mods = shelf
+    versions = [_version(3, games=["1.21.4"], date="2026-03-01T00:00:00Z"),
+                _version(2, loaders=["forge"], date="2026-02-01T00:00:00Z"), _version(1)]
+    monkeypatch.setattr(cat.MR, "project", lambda pid: {"body": "# Hi", "source_url": "https://s", "gallery": [
+        {"url": "b"}, {"url": "a", "featured": True}]})
+    monkeypatch.setattr(cat.MR, "project_versions", lambda pid, **kw: list(versions))
+    page = shelf.open(Entry("p", "P"), Query(filters={"mc": "", "loader": ""}))
+    assert [(r.name, r.fits) for r in page.releases] == [("1", True), ("3", False), ("2", False)]
+    assert page.pictures == ["a", "b"] and page.links[0][1] == "https://s" and not page.warning
+    assert shelf.question(Entry("p", "P"), page.releases[0]) == ""
+    assert "1.21.4" in shelf.question(Entry("p", "P"), page.releases[1])
+    del versions[2]
+    assert shelf.open(Entry("p", "P"), Query(filters={"mc": "", "loader": ""})).warning
+
+
+def test_a_mod_put_there_by_hand_counts_as_installed(shelf, monkeypatch):
+    cat, shelf, mods = shelf
+    (mods / "known.jar").write_bytes(b"1")
+    (mods / "own.jar").write_bytes(b"2")
+    cat.C.write_index(mods, "indexed.jar", name="I", version="1", project_id="pi", version_id="vi")
+    (mods / "indexed.jar").write_bytes(b"3")
+    asked = []
+
+    def identify(paths):
+        asked.append(sorted(p.name for p in paths))
+        return {p: {"project_id": "pk", "id": "vk"} for p in paths if p.name == "known.jar"}
+    monkeypatch.setattr(cat.MR, "identify", identify)
+    assert shelf.installed() == {"pi": "vi", "pk": "vk"}
+    assert shelf.installed() == {"pi": "vi", "pk": "vk"} and asked == [["known.jar", "own.jar"]]    # asked once
+
+
+def test_installing_over_a_mod_put_there_by_hand_replaces_it(shelf, monkeypatch):
+    from playrax.api.browser import Entry
+    from playrax.api.run import Progress
+    cat, shelf, mods = shelf
+    (mods / "m-old.jar").write_bytes(b"1")
+    monkeypatch.setattr(cat.MR, "identify", lambda paths: {p: {"project_id": "p", "id": "v0"} for p in paths})
+    monkeypatch.setattr(cat.MR, "compatible_versions", lambda *a: [_version(1)])
+    monkeypatch.setattr(cat.net, "download", lambda job, *a, **k: job.dest.write_bytes(b"new"))
+    shelf.installed()
+    shelf.install(Entry("p", "P"), None, Progress())
+    assert sorted(p.name for p in mods.iterdir() if p.suffix == ".jar") == ["m-1.jar"]
+    assert shelf.installed() == {"p": "v1"}
+    shelf.remove(Entry("p", "P"))
+    assert shelf.installed() == {}
+
+
+def test_calling_an_install_off_is_heard_as_that(shelf, monkeypatch):
+    from playrax.api.browser import Entry
+    from playrax.api.run import Cancelled, Progress
+    cat, shelf, _mods = shelf
+    monkeypatch.setattr(cat.MR, "compatible_versions", lambda *a: [_version(1)])
+    progress = Progress()
+    progress.cancel.set()
+    with pytest.raises(Cancelled):
+        shelf.install(Entry("p", "P"), None, progress)
+
+
+def test_a_modpack_is_picked_from_the_add_window(qapp, monkeypatch, shelf):
+    import time
+    from types import SimpleNamespace
+    cat, *_ = shelf
+    add = __import__("playrax_ext_minecraft_java.ui_add", fromlist=["x"])
+    hit = {"project_id": "pp", "title": "Big Pack", "slug": "big", "project_type": "modpack"}
+    monkeypatch.setattr(cat.MR, "search", lambda *a, **k: {"hits": [hit], "total_hits": 1})
+    monkeypatch.setattr(cat.MR, "categories", lambda kind: [])
+    monkeypatch.setattr(cat.MR, "game_versions", lambda **k: ["1.21.1"])
+    monkeypatch.setattr(cat.MR, "project", lambda pid: {"body": "A pack"})
+    monkeypatch.setattr(cat.MR, "project_versions", lambda pid, **k: [_version(7)])
+    monkeypatch.setattr(add.V, "list_versions", lambda kinds: [])
+    dialog = add.AddInstanceDialog(SimpleNamespace(settings={}, layout=lambda: [{"id": "default", "name": ""}]))
+    dialog.mode.set_value("modrinth")
+    dialog._mode_changed("modrinth")
+    assert not dialog.create_btn.isEnabled()
+    end = time.time() + 5
+    while not dialog.create_btn.isEnabled() and time.time() < end:
+        qapp.processEvents()
+        time.sleep(0.01)
+    assert dialog.name.text() == "Big Pack" and dialog.packs.choice()[1].data["id"] == "v7"
+
+
+def test_switching_one_mod_off_leaves_the_rest_of_the_list_alone(qapp, shelf, monkeypatch):
+    import time
+    from types import SimpleNamespace
+    from PySide6.QtCore import Qt
+    cat, shelf, mods = shelf
+    content = __import__("playrax_ext_minecraft_java.ui_content", fromlist=["x"])
+    for n in range(4):
+        (mods / f"mod{n}.jar").write_bytes(b"")
+    page = content.ContentPage(SimpleNamespace(settings={}), shelf.inst if hasattr(shelf.inst, "ornithe_generation")
+                               else SimpleNamespace(**vars(shelf.inst), ornithe_generation=0), cat.C.KINDS["mod"])
+    end = time.time() + 5
+    while page.tree.topLevelItemCount() < 4 and time.time() < end:
+        qapp.processEvents()
+        time.sleep(0.01)
+    monkeypatch.setattr(page, "refresh", lambda: pytest.fail("the whole folder was read again"))
+    first, second = page.tree.topLevelItem(0), page.tree.topLevelItem(1)
+    second.setSelected(True)
+    first.setCheckState(0, Qt.CheckState.Unchecked)
+    assert (mods / "mod0.jar.disabled").exists() and "3 enabled" in page.count.text() and second.isSelected()
+    first.setCheckState(0, Qt.CheckState.Checked)
+    assert (mods / "mod0.jar").exists() and "4 enabled" in page.count.text()
+    page._set_selected(False)
+    assert (mods / "mod1.jar.disabled").exists()

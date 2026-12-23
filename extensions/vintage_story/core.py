@@ -8,10 +8,12 @@ import re
 import shutil
 import subprocess
 import tarfile
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import requests
 
@@ -126,9 +128,16 @@ def ensure(f: Folders) -> None:
 
 
 # ── the network ──────────────────────────────────────────────────────────────
+#: Its connections are kept open and shared by every thread: saying hello to
+#: this server takes several times as long as its answers do.
+_session = requests.Session()
+_session.headers.update(UA)
+_session.mount("https://", requests.adapters.HTTPAdapter(pool_connections=4, pool_maxsize=8, max_retries=1))
+
+
 def _get_json(url: str, **params) -> Any:
     try:
-        r = requests.get(url, params=params or None, headers=UA, timeout=30)
+        r = _session.get(url, params=params or None, timeout=30)
         r.raise_for_status()
         return r.json()
     except (requests.RequestException, ValueError) as exc:
@@ -406,25 +415,72 @@ def instance_icon(f: Folders, inst: "Instance") -> Path | None:
 
 
 # ── mod database ─────────────────────────────────────────────────────────────
-_gameversion_tags: dict[str, int] | None = None
+#: How long a list is as good as new. An older one is still used at once, and
+#: the newer one shown when it has come.
+FRESH = 30 * 60
+#: What of each mod the lists are kept for: the rest is three quarters of them.
+_KEPT = ("modid", "assetid", "name", "summary", "author", "logo", "tags", "side", "type", "downloads", "follows",
+         "trendingpoints", "lastreleased", "urlalias", "modidstrs")
+_lists: dict[str, tuple[float, Any]] = {}
+_fetching: set[str] = set()
+_locks: dict[str, threading.Lock] = {}
 
 
-def gameversion_tag(version: str) -> int | None:
-    global _gameversion_tags
-    if _gameversion_tags is None:
-        data = _get_json(f"{MODDB}/api/gameversions")
-        _gameversion_tags = {g["name"]: g["tagid"] for g in data.get("gameversions", [])}
-    return _gameversion_tags.get(version)
+def _kept_list(f: Folders, name: str, fetch: Callable[[], Any], on_newer: Callable[[], None] | None) -> Any:
+    """A list from memory, else from disk, else from the server – and a newer one on its way if it is old."""
+    path = f.cache / f"mods-{name}.json"
+    key = str(path)
+    with _locks.setdefault(key, threading.Lock()):
+        when, data = _lists.get(key, (0.0, None))
+        if data is None:
+            data = read_json(path, None)
+            if data is not None:
+                when = path.stat().st_mtime
+                _lists[key] = (when, data)
+
+        def get_newer() -> Any:
+            newer = fetch()
+            f.cache.mkdir(parents=True, exist_ok=True)
+            write_json(path, newer, indent=None)
+            _lists[key] = (time.time(), newer)
+            return newer
+
+        if data is None:
+            return get_newer()                   # and whoever else wants it waits for this one
+        if time.time() - when > FRESH and key not in _fetching:
+            _fetching.add(key)
+
+            def behind() -> None:
+                try:
+                    changed = get_newer() != data
+                except (StepError, OSError) as exc:
+                    log.info("the mod list stays as old as it is: %s", exc)
+                    changed = False
+                finally:
+                    _fetching.discard(key)
+                if changed and on_newer is not None:
+                    on_newer()
+            threading.Thread(target=behind, name="vs-mod-list", daemon=True).start()
+        return data
 
 
-def search_mods(text: str, version: str = "", order: str = "downloads") -> list[dict]:
-    params: dict[str, Any] = {"orderby": order, "orderdirection": "desc"}
-    if text:
-        params["text"] = text
-    tag = gameversion_tag(version) if version else None
-    if tag is not None:
-        params["gameversion"] = tag
-    return _get_json(f"{MODDB}/api/mods", **params).get("mods", [])[:150]
+def mod_list(f: Folders, on_newer: Callable[[], None] | None = None) -> list[dict]:
+    """Every mod there is. ``on_newer`` is called, on another thread, when a newer list has replaced this one."""
+    return _kept_list(f, "all", lambda: [{k: m[k] for k in _KEPT if m.get(k) is not None}
+                                         for m in _get_json(f"{MODDB}/api/mods").get("mods", [])], on_newer)
+
+
+def mods_for(f: Folders, version: str, on_newer: Callable[[], None] | None = None) -> set[int]:
+    """The ``modid`` of every mod with a release for ``version`` – all of 1.21's, for "1.21"."""
+    def fetch() -> list[int]:
+        tags = {g["name"]: g["tagid"] for g in _get_json(f"{MODDB}/api/gameversions").get("gameversions", [])}
+        wanted = [tag for name, tag in tags.items() if name == version or
+                  (version.count(".") == 1 and name.startswith(version + "."))]
+        if not wanted:
+            return []
+        found = _get_json(f"{MODDB}/api/mods", **{"gameversions[]": wanted})
+        return sorted(m["modid"] for m in found.get("mods", []))
+    return set(_kept_list(f, re.sub(r"[^\w.-]", "_", version), fetch, on_newer))
 
 
 def mod_details(mod_id: int | str) -> dict:
@@ -479,6 +535,107 @@ def install_mod(inst: Instance, mod: dict, release: dict, progress: Progress) ->
                    "assetid": mod.get("assetid"), "releaseid": release.get("releaseid")}
     write_json(inst.mods_dir / ".playrax-mods.json", index)
     return title
+
+
+def installed_by_id(inst: Instance) -> dict[str, dict]:
+    """What is in the Mods folder by the mods' own ids: ``{modid: {path, version, releaseid, needs}}``."""
+    index = mod_index(inst)
+    out: dict[str, dict] = {}
+    for path in installed_mods(inst):
+        meta = read_mod_info(path)
+        known = index.get(path.name.removesuffix(OFF)) or {}
+        modid = str(meta.get("modid") or known.get("modid") or "").lower()
+        if not modid:
+            continue
+        needs = meta.get("dependencies")
+        out[modid] = {"path": path, "name": known.get("name") or meta.get("name") or path.name,
+                      "version": str(known.get("version") or meta.get("version") or ""),
+                      "releaseid": known.get("releaseid"),
+                      "needs": {str(k).lower(): str(v or "") for k, v in needs.items()}
+                      if isinstance(needs, dict) else {}}
+    return out
+
+
+def describe_mods(inst: Instance) -> list[tuple[Path, str, str]]:
+    """``(file, name, version)`` for everything in the Mods folder."""
+    index = mod_index(inst)
+    out = []
+    for path in installed_mods(inst):
+        known = index.get(path.name.removesuffix(OFF)) or read_mod_info(path)
+        out.append((path, str(known.get("name") or path.name.removesuffix(OFF)), str(known.get("version") or "")))
+    return sorted(out, key=lambda m: m[1].lower())
+
+
+#: What the game brings along itself. Every mod names at least the first.
+BUILT_IN = {"game", "survival", "creative"}
+
+
+def install_needed(inst: Instance, progress: Progress) -> tuple[list[str], list[str]]:
+    """Fetch the mods the installed ones say they cannot do without: ``(what came, what could not)``.
+
+    The game does not load a mod whose dependency is missing, and says so only
+    in a log. What the fetched ones need in turn is looked at as well.
+    """
+    came: list[str] = []
+    problems: list[str] = []
+    tried: set[str] = set()
+    while True:
+        there = installed_by_id(inst)
+        missing = {need: mod["name"] for mod in there.values() if not mod["path"].name.endswith(OFF)
+                   for need in mod["needs"] if need not in there and need not in BUILT_IN and need not in tried}
+        if not missing:
+            return came, problems
+        for need, wanted_by in missing.items():
+            tried.add(need)
+            try:
+                mod = mod_details(need)
+                release = compatible_release(mod, inst.version) if mod else None
+                if release is None:
+                    problems.append(f"{wanted_by} needs {mod.get('name') or need}, "
+                                    f"which has no release for {inst.version}.")
+                    continue
+                came.append(install_mod(inst, mod, release, progress))
+            except StepError as exc:
+                problems.append(f"{wanted_by} needs {need}, which could not be fetched: {exc}")
+
+
+def remove_mod(inst: Instance, path: Path) -> None:
+    """Take a mod out: into the bin where there is one."""
+    from PySide6.QtCore import QFile
+    index = mod_index(inst)
+    if index.pop(path.name.removesuffix(OFF), None) is not None:
+        write_json(inst.mods_dir / ".playrax-mods.json", index)
+    done = QFile.moveToTrash(str(path))
+    if done[0] if isinstance(done, tuple) else done:
+        return
+    if path.is_dir():
+        shutil.rmtree(path)
+    else:
+        path.unlink(missing_ok=True)
+
+
+def mod_updates(inst: Instance) -> list[dict]:
+    """The installed mods with a newer release for this instance's version: ``[{name, version, mod, release}]``."""
+    there = {k: m for k, m in installed_by_id(inst).items() if m["version"] and not m["path"].is_dir()}
+    if not there:
+        return []
+    asked = ",".join(f"{modid}@{mod['version']}" for modid, mod in there.items())
+    newer = _get_json(f"{MODDB}/api/updates", mods=asked).get("updates") or {}
+    if not isinstance(newer, dict):              # an empty answer is an empty list
+        return []
+
+    def look(modid: str) -> dict | None:
+        """The newest anywhere is what the server names. What is wanted is the newest that runs here."""
+        mod = mod_details(modid)
+        release = compatible_release(mod, inst.version)
+        have = there[modid]["version"]
+        if release is None or version_key(str(release.get("modversion") or "")) <= version_key(have):
+            return None
+        return {"name": there[modid]["name"], "version": have, "mod": mod, "release": release}
+
+    with ThreadPoolExecutor(6) as pool:
+        found = pool.map(look, [m for m in newer if m in there])
+        return sorted((u for u in found if u), key=lambda u: u["name"].lower())
 
 
 def installed_mods(inst: Instance) -> list[Path]:

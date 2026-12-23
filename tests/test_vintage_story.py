@@ -128,15 +128,10 @@ def windows(manager, place, monkeypatch, qapp):
     published = [{"version": "1.23.0", "channel": "stable", "size": "600 MB", "filename": "x"}]
 
     def now(fn, *args, on_done=None, on_error=None, until=None, **_kw):
-        fake = {"available_versions": published, "dotnet_runtimes": {8: "system"}, "search_mods": [MOD],
-                "mod_details": MOD}
+        fake = {"available_versions": published, "dotnet_runtimes": {8: "system"}}
         on_done(fake[fn.__name__] if fn.__name__ in fake else fn(*args))
     monkeypatch.setattr(ui, "run_async", now)
     return ctl, ui
-
-
-MOD = {"modid": 1, "name": "Carry On", "author": "copygirl", "downloads": 5, "modidstrs": ["carry"],
-       "releases": [{**_release("carry-1.zip", "1"), "tags": ["1.22.3"]}]}
 
 
 def test_the_editor_offers_versions_that_are_not_here_yet(windows, place):
@@ -168,12 +163,119 @@ def test_every_window_opens(windows, place, manager):
     inst = C.create_instance(place, "One", "1.22.3")
     tab = ui.InstancesTab(ctl, None)
     assert "1 instance" in tab.title.text()
-    browser = ui.ModBrowser(ctl, inst)
-    browser._search()
-    assert browser.results.count() == 1 and browser.install.isEnabled()
-    assert "Made for" in browser.compat.text()
     new = ui.NewInstanceDialog(ctl)
     assert new.version.currentData() == "1.23.0"
     page = ui.SettingsPage(ctl)
     assert "1.21.0" in page.versions.text() and page.tidy.isEnabled()
     assert [p.name for p in page._spare()] == ["1.21.0"]
+
+
+# ── the mod database ─────────────────────────────────────────────────────────
+def _mod(number, name, *, ids=(), downloads=0, **more):
+    return {"modid": number, "name": name, "modidstrs": list(ids) or [name.lower().replace(" ", "")], "type": "mod",
+            "downloads": downloads, "assetid": number, **more}
+
+
+@pytest.fixture
+def database(place, monkeypatch, manager):
+    """The mod site: what it has, and what it has been asked."""
+    ctl = manager.extensions["vintage_story"].instance.controller
+    catalogue = __import__(type(ctl).__module__ + ".catalogue", fromlist=["x"])
+    mods = [_mod(1, "Carry On", downloads=9, tags=["Utility"], side="both"),
+            _mod(2, "Salty Carry", downloads=50, side="client"),
+            _mod(3, "Primitive Survival", downloads=30, summary="carry water", side="both"),
+            _mod(4, "Old Thing", downloads=99), {**_mod(5, "A Tool"), "type": "externaltool"}]
+    asked = []
+
+    def answer(url, **params):
+        asked.append((url.rsplit("/", 1)[1], params))
+        if url.endswith("/gameversions"):
+            return {"gameversions": [{"name": v, "tagid": i} for i, v in enumerate(("1.21.6", "1.22.0", "1.22.3"))]}
+        if "gameversions[]" in params:
+            return {"mods": [m for m in mods if m["modid"] != 4]}
+        return {"mods": mods}
+
+    monkeypatch.setattr(catalogue.C, "_get_json", answer)
+    catalogue.C._lists.clear()
+    inst = catalogue.C.create_instance(place, "One", "1.22.3")
+    return catalogue, catalogue.ModCatalogue(place, inst), inst, asked, mods
+
+
+def _names(shelf, text="", **filters):
+    from playrax.api.browser import Query
+    filters = {"version": "1.22", **filters}
+    return [e.title for e in shelf.search(Query(text, "downloads", filters)).entries]
+
+
+def test_the_whole_database_is_fetched_once_and_searched_here(database):
+    _m, shelf, _inst, asked, _mods = database
+    assert _names(shelf) == ["Salty Carry", "Primitive Survival", "Carry On"]      # and no tools
+    assert _names(shelf, version="")[0] == "Old Thing"
+    for text in ("c", "ca", "car", "carry"):
+        _names(shelf, text)
+    assert [what for what, _ in asked].count("mods") == 2                          # everything, and what fits
+    assert [p["gameversions[]"] for _w, p in asked if p] == [[1, 2]]               # every 1.22, and no 1.21
+
+
+def test_the_name_somebody_typed_comes_before_what_only_mentions_it(database):
+    _m, shelf, *_ = database
+    assert _names(shelf, "carry on") == ["Carry On"]
+    assert _names(shelf, "carry") == ["Carry On", "Salty Carry", "Primitive Survival"]
+    assert _names(shelf, "carry", side="client") == ["Salty Carry"]
+
+
+def test_an_old_list_is_used_at_once_and_replaced_behind(database, place):
+    import os
+    import time
+    m, shelf, _inst, asked, mods = database
+    _names(shelf)
+    for path in place.cache.glob("mods-*.json"):
+        os.utime(path, (1, 1))
+    m.C._lists.clear()                                                             # as after a restart
+    mods.append(_mod(6, "Brand New", downloads=1000))
+    told = []
+    shelf.updated = lambda: told.append(1)
+    assert "Brand New" not in _names(shelf)
+    end = time.time() + 5
+    while not told and time.time() < end:
+        time.sleep(0.01)
+    time.sleep(0.05)
+    assert "Brand New" in _names(shelf)
+
+
+def test_what_a_mod_needs_comes_along(place, monkeypatch):
+    """The game leaves out a mod whose dependency is missing, and says so only in its log."""
+    import json
+    import zipfile
+    inst = C.create_instance(place, "One", "1.22.3")
+    shop = {"food": {"cooking": "1.0"}, "cooking": {"game": "1.22.0", "shelves": "*"}, "shelves": {}, "odd": {"gone": ""}}
+
+    def fetch(url, dest, *_a, **_k):
+        with zipfile.ZipFile(dest, "w") as zf:
+            zf.writestr("modinfo.json", json.dumps({"modid": url, "name": url.title(), "version": "1",
+                                                    "dependencies": shop[url]}))
+    monkeypatch.setattr(C, "download", fetch)
+    monkeypatch.setattr(C, "mod_details", lambda modid: {"name": modid.title(), "modid": modid, "releases": [
+        {**_release(f"{modid}.zip", "1"), "modidstr": modid, "mainfile": modid, "tags": ["1.22.3"]}]}
+        if modid in shop else {})
+    for name in ("food", "odd"):
+        mod = C.mod_details(name)
+        C.install_mod(inst, mod, mod["releases"][0], Progress())
+    came, problems = C.install_needed(inst, Progress())
+    assert came == ["Cooking", "Shelves"]
+    assert len(problems) == 1 and "gone" in problems[0]
+    assert sorted(C.installed_by_id(inst)) == ["cooking", "food", "odd", "shelves"]
+    C.remove_mod(inst, inst.mods_dir / "food.zip")
+    assert "food.zip" not in C.mod_index(inst) and not (inst.mods_dir / "food.zip").exists()
+
+
+def test_only_updates_that_run_here_are_offered(place, monkeypatch):
+    inst = C.create_instance(place, "One", "1.22.3")
+    monkeypatch.setattr(C, "download", lambda url, dest, *a, **k: dest.write_text("x"))
+    for name in ("a", "b"):
+        C.install_mod(inst, {"name": name.upper()}, {**_release(f"{name}.zip", "1.0"), "modidstr": name}, Progress())
+    monkeypatch.setattr(C, "_get_json", lambda url, **p: {"updates": {"a": {}, "b": {}}})
+    newer = {"a": ["1.23.0"], "b": ["1.22.3"]}
+    monkeypatch.setattr(C, "mod_details", lambda modid: {"name": modid, "releases": [
+        {**_release("n.zip", "2.0"), "tags": newer[modid]}, {**_release("o.zip", "1.0"), "tags": ["1.22.3"]}]})
+    assert [(u["name"], u["release"]["modversion"]) for u in C.mod_updates(inst)] == [("B", "2.0")]
