@@ -399,7 +399,11 @@ class InstanceDialog(PlayraxDialog):
         row = QHBoxLayout()
         self.mod_count = label("", "muted", size=8.5)
         row.addWidget(self.mod_count, 1)
-        row.addWidget(button(T("vs_remove", "Remove"), "danger", icon_name="trash", on_click=self._remove_mods))
+        self.remove_btn = button(T("vs_remove", "Remove"), "danger", icon_name="trash", on_click=self._remove_mods)
+        self.remove_btn.setEnabled(False)
+        self.mods.itemSelectionChanged.connect(
+            lambda: self.remove_btn.setEnabled(bool(self.mods.selectedItems())))
+        row.addWidget(self.remove_btn)
         lay.addLayout(row)
         self._fill_mods()
         return page
@@ -419,6 +423,7 @@ class InstanceDialog(PlayraxDialog):
             it.setCheckState(0, Qt.CheckState.Unchecked if p.name.endswith(C.OFF) else Qt.CheckState.Checked)
             self.mods.addTopLevelItem(it)
         self.mods.blockSignals(False)
+        self.remove_btn.setEnabled(False)
         self.mod_count.setText(T("vs_mod_count", "{n} mods", n=len(files)))
 
     def _mod_toggled(self, item: QTreeWidgetItem, col: int) -> None:

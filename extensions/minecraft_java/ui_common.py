@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QProgressBar, QWidget
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import (QHBoxLayout, QProgressBar, QStyle, QStyledItemDelegate,
+                               QStyleOptionViewItem, QWidget)
 
-from playrax.api import tr
+from playrax.api import theme, tr
 from playrax.api.ui import PlayraxDialog, alert, label
 
 from . import net, tasks
@@ -35,6 +37,50 @@ def format_played(seconds: float | None) -> str:
     if seconds < 60:
         return T("mc_time_seconds", "{n} sec", n=seconds)
     return format_playtime(seconds / 60)
+
+
+class NoteDelegate(QStyledItemDelegate):
+    """A list row with a quieter half: ``name\\tnote`` at the two ends, ``name\\nnote`` one over the other."""
+
+    EDGE = 10
+
+    def paint(self, painter, option, index):
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        # From the item, not from the option: that has had its line breaks
+        # changed for ones of Qt's own, and its icon goes when it is cleared.
+        text = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
+        icon = QIcon(index.data(Qt.ItemDataRole.DecorationRole) or QIcon())
+        under = "\n" in text
+        name, _, note = text.partition("\n" if under else "\t")
+        opt.text, opt.icon = "", QIcon()
+        style = opt.widget.style() if opt.widget is not None else None
+        if style is not None:
+            style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
+        t = theme.current()
+        box = option.rect.adjusted(self.EDGE, 0, -self.EDGE, 0)
+        if not icon.isNull():
+            size = option.decorationSize if option.decorationSize.isValid() else QSize(28, 28)
+            icon.paint(painter, box.left() - 2, box.top(), max(28, size.width()), box.height())
+            box.setLeft(box.left() + max(28, size.width()) + 8)
+        middle, left = Qt.AlignmentFlag.AlignVCenter, Qt.AlignmentFlag.AlignLeft
+        painter.save()
+        painter.setFont(theme.font(10))
+        painter.setPen(t.c("text"))
+        if under:
+            half = box.height() // 2
+            painter.drawText(box.adjusted(0, 3, 0, -half), middle | left, name)
+            painter.setFont(theme.font(8.5))
+            painter.setPen(t.c("text_muted"))
+            low = box.adjusted(0, half, 0, -4)
+            painter.drawText(low, middle | left,
+                             painter.fontMetrics().elidedText(note, Qt.TextElideMode.ElideRight, low.width()))
+        else:
+            painter.drawText(box, middle | left, name)
+            painter.setFont(theme.font(8.5))
+            painter.setPen(t.c("text_muted"))
+            painter.drawText(box, middle | Qt.AlignmentFlag.AlignRight, note)
+        painter.restore()
 
 
 class ProgressView(QWidget):

@@ -1,6 +1,6 @@
 # Writing a Playrax extension
 
-An extension is a folder. Playrax looks in `~/Games/Playrax/extensions/`, and
+An extension is a folder. Playrax looks in `~/.local/share/playrax/extensions/`, and
 anything there with a `manifest.json` is an extension.
 
 ```
@@ -220,7 +220,7 @@ api.events.on("game_stopped", self.refresh)      # a bound method says so itself
 from playrax.api.run import Step, download, unpack
 
 def fetch(progress):
-    archive = download(URL, dest, progress, text="Getting it", sha256=DIGEST)
+    archive = download(URL, dest, progress, text="Getting it", checksum=DIGEST)
     unpack(archive, folder, progress)
     progress.line("done")           # to the job log
 
@@ -298,6 +298,14 @@ through a download. `FlatpakGameController` covers a game from Flathub and
 `WindowsInstallerGameController` a Windows game with its own installer under
 Proton — both need only a few lines.
 
+Two pages come with it in Properties: **Setup**, and **Launch** with what every
+other game has — GameMode, MangoHud, Gamescope, arguments, variables. Set
+`launch_options = False` if they would mean nothing to your game.
+
+`update_waiting` is asked off the interface thread and its answer is
+remembered, so it is where to ask the game's servers. Answer whether there *is*
+something newer, not whether it is time to look.
+
 ## Sharing code between extensions
 
 An extension with `"kind": "library"` exists for other extensions. It adds no
@@ -320,7 +328,9 @@ Requirements load first, only one copy of a library is ever loaded however
 many extensions ask for it, a version can be required
 (`{"id": "migoto_mods", "version": ">=3.0"}`), and Playrax refuses to remove
 one that something still needs. `migoto_mods` in this repository is a real
-one, shared by five games.
+one, shared by five games. A class deriving from `Extension` in a library is a
+base for others to build on – `anime_games` has one – and is not started
+unless the library's `entry` names it.
 
 ## Looking like the rest of the app
 
@@ -360,11 +370,11 @@ takes a menu, a page or the app down with it. One that keeps raising is shut
 out for the rest of the session and the person is told. Your errors are yours;
 everybody else keeps working.
 
-`~/Games/Playrax/logs/playrax.log` has the traceback, and a job's whole output
-is kept in `logs/job-<game>.log`.
+`~/.local/state/playrax/logs/playrax.log` has the traceback, and a job's whole
+output is kept beside it in `job-<game>.log`.
 
 ## Publishing
 
 Put it in a repository with an `index.json` — see
-[source-format.md](docs/source-format.md) — and anyone can follow your source
+[source-format.md](source-format.md) — and anyone can follow your source
 from **Settings → Extensions → Sources**. Or open a pull request here.

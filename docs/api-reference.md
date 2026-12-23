@@ -114,9 +114,11 @@ ordinary case.
 | `game_page(title, factory, *, predicate, icon, id, order)` | A page in a game's Properties. |
 | `settings_page(title, factory, *, icon, id, order)` | A page in Settings. |
 | `sidebar_item(title, factory, *, icon, id, order, badge)` | A whole screen, reached from the main window. |
+| `region(slot, factory, *, id, order, predicate, replace)` | Something of yours in a named place of Playrax's own window. `playrax.api.SLOTS` lists the places. |
 
 Factories are `(parent) -> QWidget`, or `(game, parent) -> QWidget` where a
-game is in play, and are called the first time the page is opened.
+game is in play, and are called the first time the page is opened – a tab
+nobody opens is never built, so it may do its looking-up in its constructor.
 
 ### Talking to the person
 
@@ -210,11 +212,14 @@ A `LaunchPlan` has `cmd`, `env`, `cwd`, `in_terminal`, `track_playtime`, and
 | `start(game, title, steps, *, on_success, on_error)` | Progress replaces the game's Play button. `False` if it is already busy. |
 | `start_task(key, title, steps, …)` | The same, for work that is not about a game. |
 | `state(game)` / `running(game)` / `cancel(game)` / `output(game)` | |
-| `run_async(fn, *args, on_done=, on_error=)` | Off the interface thread; callbacks come back on it. |
+| `run_async(fn, *args, on_done=, on_error=, until=)` | Off the interface thread; callbacks come back on it. With `until=self` in a page, an answer that comes after the page was closed is dropped. |
 
 A `Step(title, run)` gets a `Progress`: `progress.text(what, done, total)`,
 `progress.line(text)` for the log, and it raises if the person cancels — so
 you do not have to check.
+
+Code of yours that is already off the interface thread, and has something to
+show, hands it over with `playrax.api.on_gui(fn, *args)`.
 
 ---
 
@@ -222,11 +227,11 @@ you do not have to check.
 
 | | |
 |---|---|
-| `launch(game, cmd, env=, cwd=, in_terminal=, track_playtime=, output_filter=)` | Run a command *as* this game. |
+| `launch(game, cmd, env=, cwd=, in_terminal=, track_playtime=, output_filter=, runner=, wineprefix=)` | Run a command *as* this game. `runner` and `wineprefix` are for a Windows game a helper of yours starts, so that Stop knows what to end. |
 | `play(game)` | Do whatever the big button would do — Play, Install, Update, or the gate. For an extension with its own list of things to start. |
 | `is_running(game)` · `running()` · `stop(game)` | |
 | `busy(game)` | Running, getting ready, or installing — anything under way. |
-| `preparing(game, text)` · `preparing_text(game)` | The line under a busy Play button. |
+| `preparing(game, text, cancel=)` · `preparing_text(game)` | The line under a busy Play button. With `cancel` the button says Stop, and pressing it calls that. |
 | `failed(game, message)` | Report a launch that could not start. |
 | `run_detached(cmd, env)` | Something Playrax does not track at all. |
 
@@ -260,7 +265,7 @@ them. `api.settings` is Playrax's own.
 
 | | |
 |---|---|
-| `api.net` | `download(url, dest, progress, sha256=)` · `get_json(url)` · `unpack(archive, dest, progress)` · `run(cmd, progress)` |
+| `api.net` | `download(url, dest, progress, checksum=)` · `get_json(url)` · `unpack(archive, dest, progress)` · `run(cmd, progress)` |
 | `api.themes` | `add(ThemeDef(...))` · `add_folder(path)` · `apply(key)` |
 | `api.metadata` | `provide(fn)` — `fn(game)` returns a dict or `None` |
 | `api.artwork` | `provide(fn, kinds=(...))` — `fn(game, kind)` returns a URL, a path or `None` |
@@ -279,7 +284,7 @@ the title.
 ## The modules
 
 ```python
-from playrax.api import Extension, require, tr, paths, run_async, read_json, write_json
+from playrax.api import Extension, require, tr, paths, run_async, on_gui, read_json, write_json
 from playrax.api.types import GameProvider, ToolbarButton, ThemeDef, LibraryFilter, …
 from playrax.api.run import Step, Progress, download, unpack, run, GameSpec, InstalledGame, …
 from playrax.api.ui import Card, ToggleRow, button, label, PlayraxDialog, EnvTable, …
@@ -287,6 +292,19 @@ from playrax.api import theme          # theme.current(), theme.font(), theme.on
 from playrax.api import icons          # icons.icon(), icons.pixmap(), icons.names()
 from playrax.api.game import GameController, FlatpakGameController, WindowsInstallerGameController
 ```
+
+A few in `playrax.api.run` worth knowing are there, because most games end up
+needing one of them:
+
+| | |
+|---|---|
+| `download(url, dest, progress, text=, checksum=)` | Carries on from where it was stopped, checks there is room, and takes whichever checksum the publisher gives – MD5, SHA-1, SHA-256 or SHA-512, told apart by length. |
+| `unpack(archive, dest, progress)` · `untar(…)` | zip, tar in any compression, 7z, rar. Can be stopped half-way through. |
+| `run(cmd, progress, on_line=)` | Output to the job's log; `on_line(text)` sees each line first and returns `True` for one it has dealt with. |
+| `ensure_build(family, progress, update=)` | A Proton by family – `"proton-ge"`, `"cachyos"`, `"dwproton"` – shared with every other game that wants it. `installed_build(family)` and `build_update_waiting(family)` go with it. |
+| `Tally(progress, total, label)` | One bar for a game that arrives as many files at once. |
+| `discrete_gpu_env()` | The variables that put a game on the faster of two graphics cards. |
+| `version_key(text)` | Sorts versions the way people mean them: 1.9 before 1.10, a beta before its release. |
 
 `theme` and `icons` are what a widget that paints itself needs:
 

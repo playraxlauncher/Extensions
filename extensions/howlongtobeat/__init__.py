@@ -281,7 +281,7 @@ class HowLongToBeat(Extension):
 
     # ── its settings page ──
     def settings_page(self, parent):
-        from PySide6.QtWidgets import QVBoxLayout, QWidget
+        from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
         from playrax.api.ui import Card, ToggleRow, button, label
 
         widget = QWidget(parent)
@@ -311,8 +311,10 @@ class HowLongToBeat(Extension):
         missed = sum(1 for v in records if v and not v.get("times"))
         card.add(label(f"{known} games have times. {missed} were looked up and not found.",
                        "muted", wrap=True))
-        card.add(button("Look everything up again", "ghost", icon_name="refresh",
-                        on_click=self._refresh_all))
+        row = QHBoxLayout()
+        row.addWidget(button("Look everything up again", icon_name="refresh", on_click=self._refresh_all))
+        row.addStretch()
+        card.body.addLayout(row)
         lay.addWidget(card)
         lay.addStretch()
         return widget

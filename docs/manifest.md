@@ -58,7 +58,7 @@ still loads on an earlier one.
 | `description` | Its first sentence is the store card's summary; the whole thing is its page. |
 | `author`, `license`, `homepage`, `repository` | Shown in the store and in Settings. |
 | `tags`, `keywords` | What the store filters and searches on. |
-| `icon`, `banner` | Paths inside the extension. Ship them; do not link to somebody's server. |
+| `icon`, `banner` | Paths inside the extension. Ship them; do not link to somebody's server. The icon is square; the banner is about three times as wide as it is tall, with nothing that matters in its lower half, where the name goes. |
 | `platforms` | Refused elsewhere. Only `linux` means anything today. |
 | `playrax` | Which Playrax it needs: `">=2.1"`, `">=2.1,<3"`, `"~=2.1"`, `"2.*"`. Refused politely, with the reason, on anything older. |
 | `python` | The same, for the interpreter. |

@@ -319,18 +319,24 @@ class AccountPicker(QWidget):
         self.on_change = on_change
         self.with_default = with_default
         self.offline_name = offline_name or (lambda: str(ctl.settings.get("username") or "Player"))
-        row = QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(6)
+        # The buttons go under the choice: beside it they needed more room than
+        # a page of settings has, and pushed its edge out of sight.
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(6)
         self.combo = QComboBox()
         self.combo.setMinimumWidth(240)
-        row.addWidget(self.combo, 1)
+        column.addWidget(self.combo)
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        column.addLayout(row)
         self.add_btn = button(T("mc_account_add", "Add Microsoft account…"), icon_name="plus", on_click=self._add)
         row.addWidget(self.add_btn)
         self.out_btn = button(T("mc_account_sign_out", "Sign out"), on_click=self._sign_out)
         row.addWidget(self.out_btn)
         self.skins_btn = button(T("mc_skins", "Skins…"), on_click=self._skins)
         row.addWidget(self.skins_btn)
+        row.addStretch()
         self._fill(value)
         self.combo.currentIndexChanged.connect(self._picked)
         ctl.accounts_changed.connect(self._refill)

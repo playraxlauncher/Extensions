@@ -19,7 +19,7 @@ from . import bta, install as I, instances as IM, java as J, loaders as LD, modr
     versions as V
 from . import icons as mc_icons
 from .ui_browser import ROW_H, IconCache, ResultDelegate
-from .ui_common import T, run_with_progress
+from .ui_common import NoteDelegate, T, run_with_progress
 
 ROLE = Qt.ItemDataRole.UserRole
 _KIND_LABEL = {"release": "", "snapshot": "Snapshot", "experimental": "Experimental", "beta": "Beta",
@@ -199,6 +199,7 @@ class AddInstanceDialog(PlayraxDialog):
         filters.addStretch()
         left.addLayout(filters)
         self.version_list = QListWidget()
+        self.version_list.setItemDelegate(NoteDelegate(self.version_list))
         self.version_list.currentItemChanged.connect(lambda *_: self._loader_changed())
         left.addWidget(self.version_list, 1)
         self.version_hint = label("", "muted", size=8.5)
@@ -229,8 +230,7 @@ class AddInstanceDialog(PlayraxDialog):
             item.setToolTip(hints[key])
             item.setSizeHint(QSize(100, 46))
             self.loader_list.addItem(item)
-        self.loader_list.setWordWrap(True)
-        self.loader_list.setTextElideMode(Qt.TextElideMode.ElideNone)
+        self.loader_list.setItemDelegate(NoteDelegate(self.loader_list))
         self.loader_list.setCurrentRow(0)
         self.loader_list.setMinimumHeight(6 * 46 + 6)
         self.loader_list.currentItemChanged.connect(lambda *_: self._loader_selected())
@@ -522,7 +522,7 @@ class AddInstanceDialog(PlayraxDialog):
             extra = [x for x in (_KIND_LABEL.get(kind, ""), (v.get("releaseTime") or "")[:10]) if x]
             if v["id"] in installed:
                 extra.append(T("mc_add_installed", "installed"))
-            item = QListWidgetItem(f"{v['id']}    " + ("  ·  ".join(extra)))
+            item = QListWidgetItem(f"{v['id']}\t" + "  ·  ".join(extra))
             item.setData(ROLE, v["id"])
             self.version_list.addItem(item)
             if v["id"] == current or (current is None and select_row < 0):
@@ -732,6 +732,8 @@ class AddInstanceDialog(PlayraxDialog):
     def _fill_bta(self) -> None:
         channel = self.b_channel.value() or "release"
         self.b_list.blockSignals(True)
+        if not isinstance(self.b_list.itemDelegate(), NoteDelegate):
+            self.b_list.setItemDelegate(NoteDelegate(self.b_list))
         self.b_list.clear()
         for v in self._bta_versions:
             legacy = bta.is_legacy(channel, v)
@@ -744,7 +746,7 @@ class AddInstanceDialog(PlayraxDialog):
                 notes.append(T("mc_bta_has_babric", "mods"))
             if legacy:
                 notes.append(T("mc_bta_legacy_short", "old"))
-            item = QListWidgetItem(v + (f"    {'  ·  '.join(notes)}" if notes else ""))
+            item = QListWidgetItem(f"{v}\t" + "  ·  ".join(notes))
             item.setData(ROLE, v)
             self.b_list.addItem(item)
         self.b_list.blockSignals(False)

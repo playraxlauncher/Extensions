@@ -17,7 +17,7 @@ from playrax.api.ui import EnvTable
 from playrax.api.ui import (Card, FormRow, IconButton, NavList, NavPanel, PlayraxDialog, Spinner, ToggleRow,
                                 alert, button, confirm, label, section_label)
 
-from . import content as C, install as I, java as J, loaders as LD, tasks, versions as V
+from . import content as C, install as I, java as J, loaders as LD, net, tasks, versions as V
 from .instances import GLOBAL_DEFAULTS, Instance
 from . import icons as mc_icons
 from .ui_common import T, format_played, run_with_progress
@@ -406,7 +406,12 @@ class VersionPage(PageBase):
 
 
 def _java_text(version: str, custom: str, auto: bool):
-    merged = V.resolve(version)
+    try:
+        merged = V.resolve(version)
+    except (FileNotFoundError, net.DownloadError):
+        # The loader's own files come with the first start. Which Java it will
+        # want is the game's business, and that is known already.
+        merged = V.resolve(V.base_version(version))
     major = V.java_major(merged)
     chosen = J.probe(custom) if custom else J.pick(major, exact_only=auto)
     return major, custom, chosen

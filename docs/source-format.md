@@ -56,8 +56,9 @@ in. Nothing outside that folder is written, and `..` inside the archive is
 ignored.
 
 `tools/build_index.py` in this repository builds both the index and the
-archives, deterministically, so a rebuild of an unchanged extension produces
-an identical file and its checksum does not churn. Copy it.
+archives. An archive whose contents have not changed is left as it is, so its
+checksum does not churn, and `--check` says whether anything is out of date
+without touching a file. Copy it.
 
 ## Serving it
 

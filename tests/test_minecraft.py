@@ -1268,3 +1268,38 @@ def test_a_crash_is_kept_on_the_instance_not_announced(tmp_path, monkeypatch):
     ctl._sessions["g"] = (inst.id, L.LaunchSpec([], {}, str(inst.dir), None, "1.0"), time.time())
     ctl.on_game_stopped(_Game(), 0, 600)
     assert "lastCrash" not in IM.get(inst.id).config                   # a good session clears it
+
+
+def test_the_java_line_answers_before_the_loader_has_been_downloaded(monkeypatch):
+    """It said "fabric-loader-… does not exist in Mojang's version list"."""
+    E = __import__("playrax_ext_minecraft_java.ui_editor", fromlist=["x"])
+
+    def resolve(version):
+        if version != "1.21.1":
+            raise E.net.DownloadError("does not exist in Mojang's version list")
+        return {"javaVersion": {"majorVersion": 21}}
+    monkeypatch.setattr(E.V, "resolve", resolve)
+    monkeypatch.setattr(E.J, "pick", lambda major, exact_only: None)
+    assert E._java_text("fabric-loader-0.16.5-1.21.1", "", True)[0] == 21
+
+
+def test_a_row_with_a_note_is_drawn_with_its_icon_and_both_halves(qapp):
+    from PySide6.QtCore import QSize
+    from PySide6.QtGui import QColor, QIcon, QPixmap
+    from PySide6.QtWidgets import QListWidget, QListWidgetItem
+    U = __import__("playrax_ext_minecraft_java.ui_common", fromlist=["x"])
+    red = QPixmap(28, 28)
+    red.fill(QColor("#ff0000"))
+
+    def drawn(text, icon=None):
+        view = QListWidget()
+        view.resize(300, 60)
+        view.setItemDelegate(U.NoteDelegate(view))
+        item = QListWidgetItem(icon, text) if icon else QListWidgetItem(text)
+        item.setSizeHint(QSize(100, 46))
+        view.addItem(item)
+        return view.grab().toImage()
+    with_icon = drawn("Fabric\nLightweight", QIcon(red))
+    assert any(with_icon.pixelColor(x, 24) == QColor("#ff0000") for x in range(60)), "the icon went"
+    assert drawn("Fabric\nLightweight") != drawn("Fabric\nHeavy") != drawn("Fabric")
+    assert drawn("1.21\t2024-06-13") != drawn("1.21\t2025-06-13")

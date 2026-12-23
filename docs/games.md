@@ -22,8 +22,15 @@ it has been dealt with. Everything else about a game lives in its
 | **Boom Beach** | The official Supercell launcher under Proton, with the fix below |
 | **Genshin Impact**, **Honkai Impact 3rd**, **Honkai: Star Rail**, **Zenless Zone Zero** | Playrax's own helper, built from the an-anime-team launcher SDK: it downloads, updates, repairs and starts the game, picks the Wine build itself, and loads the 3dmigoto mods itself |
 | **Minecraft: Bedrock** | BedrockOnLinux's engine, driven from Playrax – see below |
-| **Neverness to Everness** | umu + dwProton, then the game's own installer |
+| **Minecraft: Java Edition** | Mojang's own files, checked against their checksums, with the mod loader and the Java each instance needs |
+| **Neverness to Everness** | The launcher, file by file from its own update manifest, under dwProton; the launcher then downloads the game |
 | **Roblox** | Sober, the Vinegar team's Android runtime, from Flathub |
+| **Vintage Story** | The official Linux build, with Microsoft's .NET when the system has none that fits |
+| **Yandere Simulator** | The developer's own build, under Proton |
+
+Games that want a particular Proton – dwProton, GE – ask Playrax for it by
+name. One copy serves all of them, in Playrax's own runners folder, and is kept
+current from there.
 
 ## The HoYoverse games
 
@@ -93,18 +100,17 @@ likewise not an update waiting on the game.
 
 Mods live in a `Mods` folder next to whichever copy of `d3dx.ini` is in use,
 which is where 3dmigoto reads them from, and nothing Playrax does ever deletes
-it – mods left in the game's folder by an older Playrax are moved across rather
-than abandoned. The Mods tab stays closed until the game itself is installed.
+it, removing the mod loader included – mods left in the game's folder by an
+older Playrax are moved across rather than abandoned. A mod can be added as a
+folder or as a zip, 7z, rar or tar of one. The Mods tab stays closed until the game itself is installed.
 
 Game descriptions come from each publisher's own site or store listing, quoted
 as written; the source is noted next to the text in the extension.
 
-The helper's source lives in each extension under `launcher/main.rs`; the four
-are stamped out of one template with:
-
-```bash
-python3 tools/gen_anime_extensions.py
-```
+Everything the four share – driving the helper, the set-up page, updates,
+telemetry – is the `anime_games` library, which comes along by itself. What is
+left in each game's extension is its name, its art and its helper's source,
+under `launcher/`.
 
 ## Minecraft: Bedrock
 
@@ -152,7 +158,7 @@ Playrax, and none could be. Minecraft itself is downloaded from the Store
 with your own account, which has to own the game; neither BedrockOnLinux nor
 Playrax ships any Minecraft files.
 
-Everything lands in `~/Games/Playrax/games/minecraft_bedrock` — the engine,
+Everything lands in `~/.local/share/playrax/games/minecraft_bedrock` — the engine,
 the prefix, the builds and your worlds — rather than in `~/.local/share`.
 
 ## Boom Beach

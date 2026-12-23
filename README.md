@@ -30,8 +30,10 @@ Playrax treats yours exactly the same as this one.
 | 🎮 | **Neverness to Everness** | Installed into a Proton prefix. |
 | 🎮 | **Roblox** | Through Sober, the Vinegar team's Flatpak. |
 | 🎮 | **Vintage Story** | Instances and mods. |
+| 🎮 | **Yandere Simulator** | The developer's own build, kept up to date, under Proton. |
 | 🔧 | **Achievements** | Steam-style achievements for games that are not on Steam – Windows or native Linux – read from Goldberg, GSE, CODEX, RUNE, TENOKE or Online-Fix. |
 | 🔧 | **Game Roulette** | A dice in the toolbar that picks something to play. |
+| 🔧 | **HowLongToBeat** | How long each game takes, over its artwork. |
 | 📚 | **3dmigoto Mods** | The mod loader and Mods tab the five HoYoverse-style games share. |
 | 📚 | **Anime Games** | What the four HoYoverse games share: their launcher helper, set-up page and updates. |
 | 📖 | **Demonstration Extension** | Every extension point, once, commented. Copy it to start your own. |
@@ -109,7 +111,7 @@ extensions/<id>/     one extension, everything it needs inside it
 themes/<id>/         one theme, to copy into ~/.config/playrax/themes
 index.json           the source Playrax reads      (generated)
 dist/<id>-<ver>.zip  what Playrax downloads        (generated)
-tools/               the build script and helpers
+tools/               build_index.py, check_extensions.py, and the two that make the art
 tests/               tests for the extensions here
 ```
 
