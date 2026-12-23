@@ -207,7 +207,7 @@
     {
       "id": "hytale",
       "name": "Hytale",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "game",
       "summary": "Hypixel Studios' sandbox adventure, through its own Linux launcher.",
       "description": "Hypixel Studios' sandbox adventure, through its own Linux launcher. The launcher is fetched from hytale.com and checked, and downloads the game once you have signed in. Needs an account that owns the game.",
@@ -224,9 +224,9 @@
       "banner": "extensions/hytale/assets/hero.jpg",
       "playrax": ">=2.6",
       "install_size": "4 GB",
-      "download": "dist/hytale-1.0.0.zip",
-      "sha256": "43b9c7c3f9b1744229cf9f3983bb34d0be58ba1d17adf162b41f2db2e0d47438",
-      "size": 797537
+      "download": "dist/hytale-1.0.1.zip",
+      "sha256": "9cb467e593e447ee986eed913cdb3301104e7462d16103dd5733a29d9c75c935",
+      "size": 1547450
     },
     {
       "id": "luanti",
@@ -375,7 +375,7 @@
     {
       "id": "osu",
       "name": "osu!",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "game",
       "summary": "The free rhythm game, in its current version (lazer). Installed from its own releases, unpacked so that it needs no FUSE, and kept up to date from Playrax.",
       "description": "The free rhythm game, in its current version (lazer). Installed from its own releases, unpacked so that it needs no FUSE, and kept up to date from Playrax.",
@@ -392,9 +392,9 @@
       "banner": "extensions/osu/assets/hero.jpg",
       "playrax": ">=2.6",
       "install_size": "320 MB",
-      "download": "dist/osu-1.0.0.zip",
-      "sha256": "dd24405c2ec1ef91f92e16cd5190b2f631d59f0cba10f2358560bfc4ba1a0b7c",
-      "size": 333896
+      "download": "dist/osu-1.0.1.zip",
+      "sha256": "2c16fe5c299d7a9e56c0aab57399ffb84d640e55524504a9cfe6068eff80b66d",
+      "size": 568639
     },
     {
       "id": "roblox_sober",

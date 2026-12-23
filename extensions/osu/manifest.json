@@ -1,7 +1,7 @@
 {
   "id": "osu",
   "name": "osu!",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": 3,
   "kind": "game",
   "description": "The free rhythm game, in its current version (lazer). Installed from its own releases, unpacked so that it needs no FUSE, and kept up to date from Playrax.",

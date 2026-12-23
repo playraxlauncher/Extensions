@@ -9,6 +9,10 @@ refreshes their art.
     python3 tools/fetch_art.py                        # every game
     python3 tools/fetch_art.py genshin_impact roblox_sober
 
+Where a publisher has no upright cover, somebody on SteamGridDB has often made
+one out of the game's own art, and that is used. Luanti's pictures are not
+fetched at all: ``draw_luanti.py`` makes them.
+
 Each extension gets a CREDITS.md saying where its art came from; the art stays
 the property of the game's publisher.
 """
@@ -42,12 +46,8 @@ def fetch(url: str, timeout: float = 60, referer: str = "") -> bytes:
     return r.content
 
 
-def shape(img: Image.Image, name: str, across: float | None) -> Image.Image:
-    """A tall cover cut out of a wide picture, ``across`` of the way along it, or a logo set on a square."""
-    if across is not None:
-        width = img.height * 2 // 3
-        left = int((img.width - width) * across)
-        return img.crop((left, 0, left + width, img.height))
+def shape(img: Image.Image, name: str) -> Image.Image:
+    """A logo that is to be an icon, set on a square."""
     if name == "icon.png" and img.width != img.height:
         side = max(img.size)
         square = Image.new("RGBA", (side, side))
@@ -56,11 +56,10 @@ def shape(img: Image.Image, name: str, across: float | None) -> Image.Image:
     return img
 
 
-def save(data: bytes, dest: Path, *, max_size: tuple[int, int] | None = None, jpeg: bool = False,
-         across: float | None = None) -> None:
+def save(data: bytes, dest: Path, *, max_size: tuple[int, int] | None = None, jpeg: bool = False) -> None:
     img = Image.open(io.BytesIO(data))
     img.load()
-    img = shape(img, dest.name, across)
+    img = shape(img, dest.name)
     if max_size:
         img.thumbnail(max_size, Image.LANCZOS)
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -73,7 +72,7 @@ def save(data: bytes, dest: Path, *, max_size: tuple[int, int] | None = None, jp
 
 def credits(ext_id: str, lines: list[str]) -> None:
     (EXTENSIONS / ext_id / "assets" / "CREDITS.md").write_text(
-        "# Artwork\n\nThe pictures in this folder come from the game's own publisher.\n\n"
+        "# Artwork\n\nThe pictures in this folder, and where they come from.\n\n"
         + "\n".join(f"- {line}" for line in lines)
         + "\n\nThey are used to show the game inside Playrax and stay the property of "
           "their owners. Playrax claims no rights to them.\n")
@@ -111,19 +110,20 @@ def hoyo(ids: list[str]) -> None:
 OSU = "https://raw.githubusercontent.com/ppy/"
 MINDUSTRY = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1127400/"
 HYTALE = "https://cdn.hytale.com/"
-MINECLONIA = "https://cdn.content.luanti.org/uploads/864a6133e4.png"
+COVERS = "https://cdn2.steamgriddb.com/grid/"
 
-#: ``name: address``, or ``name: (address, 0.5)`` for a cover cut out of the middle of a wide picture.
+#: ``name: address``
 SIMPLE: dict[str, dict] = {
     "osu": {
         "source": "osu!'s own repositories",
         "images": {"hero.jpg": OSU + "osu-resources/master/osu.Game.Resources/Textures/Menu/menu-background-1.jpg",
-                   "cover.jpg": (OSU + "osu-resources/master/osu.Game.Resources/Textures/Menu/menu-background-1.jpg",
-                                 0.5),
+                   "cover.jpg": COVERS + "5b0f30fe907f5a8755ec3120097b00fc.jpg",
                    "icon.png": OSU + "osu/master/assets/lazer.png",
                    "logo.png": OSU + "osu-resources/master/osu.Game.Resources/Textures/Menu/logo.png"},
         "credits": ["The logo and the menu's background from osu! itself (github.com/ppy/osu-resources, CC BY-NC 4.0); "
-                    "they belong to ppy Pty Ltd."],
+                    "they belong to ppy Pty Ltd.",
+                    "The cover was made out of the same art by LittleLilyBun, on SteamGridDB "
+                    "(steamgriddb.com/grid/520349)."],
     },
     "mindustry": {
         "source": "Steam (the developer's own store page) and the game",
@@ -135,18 +135,11 @@ SIMPLE: dict[str, dict] = {
     "hytale": {
         "source": "hytale.com",
         "images": {"hero.jpg": HYTALE + "5e7a961e5e334000189a2a7a_1__1_.jpg",
-                   "cover.jpg": (HYTALE + "5e7a961e5e334000189a2a7b_2.jpg", 0.72),
+                   "cover.png": COVERS + "24d5d9de8fd0f989a622c597d4bb036b.png",
                    "logo.png": "https://hytale.com/images/logo.webp", "icon.png": "https://hytale.com/images/logo.webp"},
-        "credits": ["Wallpapers and logo from Hytale's own site (hytale.com/media); they belong to Hypixel Studios."],
-    },
-    "luanti": {
-        "source": "ContentDB and Flathub",
-        "images": {"hero.jpg": MINECLONIA, "cover.jpg": (MINECLONIA, 0.62),
-                   "icon.png": "https://dl.flathub.org/media/org/luanti/luanti/8f1bccd1f9458ad6cf82531e417a3ede/"
-                               "icons/128x128/org.luanti.luanti.png"},
-        "credits": ["The icon is Luanti's own (CC BY-SA 3.0).",
-                    "The picture is a screenshot of Mineclonia, a game for Luanti, from its page on ContentDB "
-                    "(content.luanti.org/packages/ryvnf/mineclonia); it belongs to its authors."],
+        "credits": ["Wallpapers and logo from Hytale's own site (hytale.com/media); they belong to Hypixel Studios.",
+                    "The cover was made out of Hytale's own art by Excentrian, on SteamGridDB "
+                    "(steamgriddb.com/grid/677662)."],
     },
     "minecraft_bedrock": {
         "source": "minecraft.net",
@@ -195,12 +188,10 @@ def simple(ids: list[str]) -> None:
         assets = EXTENSIONS / ext_id / "assets"
         for name, url in cfg["images"].items():
             jpeg = name.endswith(".jpg")
-            size = {"hero.jpg": (1920, 1080), "cover.jpg": (600, 900), "logo.png": (1200, 600),
-                    "icon.png": (256, 256)}.get(name)
+            size = {"hero.jpg": (1920, 1080), "cover.jpg": (600, 900), "cover.png": (600, 900),
+                    "logo.png": (1200, 600), "icon.png": (256, 256)}.get(name)
             try:
-                url, across = url if isinstance(url, tuple) else (url, None)
-                save(fetch(url, referer=cfg.get("referer", "")), assets / name, max_size=size, jpeg=jpeg,
-                     across=across)
+                save(fetch(url, referer=cfg.get("referer", "")), assets / name, max_size=size, jpeg=jpeg)
             except Exception as exc:                        # noqa: BLE001 – reported and skipped
                 print(f"    ! {name}: {exc}")
         credits(ext_id, cfg["credits"])
