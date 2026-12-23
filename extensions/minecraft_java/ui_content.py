@@ -41,8 +41,9 @@ class PageBase(QWidget):
         self.lay.setContentsMargins(22, 14, 22, 18)
         self.lay.setSpacing(10)
         self.lay.addWidget(label(title, "title"))
-        if subtitle:
-            self.lay.addWidget(label(subtitle, "muted", wrap=True, size=8.5))
+        self.subtitle = label(subtitle, "muted", wrap=True, size=8.5)
+        self.subtitle.setVisible(bool(subtitle))
+        self.lay.addWidget(self.subtitle)
 
     def toolbar(self) -> QHBoxLayout:
         row = QHBoxLayout()

@@ -208,9 +208,12 @@ class InstancesTab(QWidget):
             self.ctl.move_instance(new_id, section, at)
 
     def _repair(self, inst: Instance) -> None:
-        workers = int(self.ctl.settings.get("downloadWorkers") or 8)
-        ok, _ = run_with_progress(self.window(), T("mc_repairing", "Verifying {name}…", name=inst.name),
-                                  functools.partial(_repair_job, inst.version, workers))
+        if inst.is_horizon:
+            from . import ui_horizon as UH
+            job = functools.partial(UH._again_job, inst)
+        else:
+            job = functools.partial(_repair_job, inst.version, int(self.ctl.settings.get("downloadWorkers") or 8))
+        ok, _ = run_with_progress(self.window(), T("mc_repairing", "Verifying {name}…", name=inst.name), job)
         if ok:
             self.ctl.api.ui.toast(T("mc_repaired", "{name}: all game files are OK.", name=inst.name), "success")
 

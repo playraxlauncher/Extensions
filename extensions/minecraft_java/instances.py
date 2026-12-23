@@ -121,12 +121,19 @@ class Instance:
     def loader(self) -> tuple[str, str]:
         if self.is_bta:
             return "bta", str((self.config.get("bta") or {}).get("version", ""))
+        if self.is_horizon:
+            return "horizon", str((self.config.get("horizon") or {}).get("build", ""))
         return V.loader_of(self.version) if self.version else ("none", "")
 
     @property
     def is_bta(self) -> bool:
         """A Better than Adventure! instance – a game of its own, see :mod:`bta`."""
         return self.config.get("type") == "bta"
+
+    @property
+    def is_horizon(self) -> bool:
+        """Horizon, which is Minecraft in Rust and a game of its own too – see :mod:`horizon`."""
+        return self.config.get("type") == "horizon"
 
     @property
     def has_babric(self) -> bool:
@@ -137,6 +144,8 @@ class Instance:
         """The Modrinth loader tags this instance's mods must carry."""
         if self.is_bta:
             return ["bta-babric"]
+        if self.is_horizon:
+            return []
         loader = self.loader[0]
         return {"quilt": ["quilt", "fabric"], "none": []}.get(loader, [loader])
 
@@ -156,6 +165,9 @@ class Instance:
         if self.is_bta:
             from . import bta
             return bta.describe(self.config)
+        if self.is_horizon:
+            from . import horizon
+            return horizon.describe(self.config)
         loader, lv = self.loader
         mc = self.mc_version or "?"
         if loader == "none":

@@ -1,7 +1,7 @@
 """Instance and mod-loader icons.
 
 The set ships with Playrax in ``assets/icons``: the loader logos (Fabric,
-Quilt, Forge, NeoForge, Ornithe, Babric, Better than Adventure!) and the instance icons from Prism
+Quilt, Forge, NeoForge, Ornithe, Babric, Better than Adventure!, Horizon) and the instance icons from Prism
 Launcher – see ``assets/icons/CREDITS.md``. An instance can also use any
 image of your own, kept next to it as ``icon.png``.
 """
@@ -18,7 +18,7 @@ ICON_DIR = Path(__file__).parent / "assets" / "icons"
 
 # Which bundled icon a loader uses when an instance has none of its own.
 LOADER_ICON = {"none": "grass", "fabric": "fabricmc", "quilt": "quiltmc", "forge": "forge",
-               "neoforge": "neoforged", "ornithe": "ornithe", "babric": "babric", "bta": "bta",
+               "neoforge": "neoforged", "ornithe": "ornithe", "babric": "babric", "bta": "bta", "horizon": "horizon",
                "liteloader": "liteloader", "rift": "rift", "modloader": "modloader"}
 BUILTIN_PREFIX = "builtin:"
 

@@ -18,7 +18,9 @@ Modrinth uses for Babric. **Rift** (`rift.png`) and **ModLoader**
 (`modloader.png`) have no logos of their own and were drawn for Playrax. **Better than Adventure!** (`bta.png`) is
 that project's own icon, from its
 [download repository](https://github.com/Better-than-Adventure/bta-download-repo),
-used to identify it.
+used to identify it. **Horizon** (`horizon.png`) is that project's own icon,
+from [its repository](https://github.com/horizon-rust/horizon)
+(`docs/media/icon-256.png`, LGPL-3.0-or-later), used to identify it.
 
 Playrax is not affiliated with Mojang, Microsoft, Prism Launcher, FabricMC,
-QuiltMC, MinecraftForge, NeoForged, OrnitheMC, Babric or Better than Adventure!.
+QuiltMC, MinecraftForge, NeoForged, OrnitheMC, Babric, Better than Adventure! or Horizon.

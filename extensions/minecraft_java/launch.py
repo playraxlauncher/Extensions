@@ -31,10 +31,12 @@ class LaunchSpec:
     cmd: list[str]
     env: dict[str, str | None]
     cwd: str
-    java: J.JavaInstall
+    java: J.JavaInstall | None
     version_id: str
     post_exit: str = ""
     variables: dict[str, str] = field(default_factory=dict)
+    #: Files made for this start alone, to be gone once it is over.
+    leftovers: list[Path] = field(default_factory=list)
 
 
 def offline_uuid(name: str) -> str:
@@ -460,8 +462,6 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
     if s("useZink"):
         env["MESA_LOADER_DRIVER_OVERRIDE"] = "zink"
         env["GALLIUM_DRIVER"] = "zink"
-    if s("useDiscreteGpu"):
-        env.update(discrete_gpu_env())
     if inst.config.get("forceGLVersion") and inst.config.get("glVersionString"):
         env["MESA_GL_VERSION_OVERRIDE"] = str(inst.config["glVersionString"]).split()[0]
     if inst.config.get("useCpuRenderer"):
@@ -473,6 +473,15 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
         standin = xrandr_path(gsettings.get("_screen"))
         if standin:
             env["PATH"] = standin + os.pathsep + os.environ.get("PATH", "")
+    return _finished(inst, gsettings, cmd, env, java, " ".join(shlex.quote(a) for a in jvm), progress)
+
+
+def _finished(inst: Instance, gsettings: dict, cmd: list[str], env: dict[str, str | None], java, jvm: str,
+              progress: net.Progress) -> LaunchSpec:
+    """What every kind of instance has around its command: wrappers, variables and hooks."""
+    s = lambda key: inst.setting(key, gsettings)           # noqa: E731
+    if s("useDiscreteGpu"):
+        env.update(discrete_gpu_env())
     for k, v in (gsettings.get("envVars") or {}).items():
         env[str(k)] = str(v)
     for k, v in (inst.config.get("envVars") or {}).items():
@@ -482,31 +491,65 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
     if s("enableGameMode") and shutil.which("gamemoderun"):
         wrappers.append("gamemoderun")
     if s("enableMangoHud") and shutil.which("mangohud"):
-        wrappers += ["mangohud", "--dlsym"]
+        # Horizon draws with Vulkan, where MangoHud is a layer and needs no preloading.
+        wrappers += ["mangohud"] if inst.is_horizon else ["mangohud", "--dlsym"]
     wrapper_cmd = s("wrapperCommand") if inst.config.get("overrideCommands") else ""
     if wrapper_cmd and wrapper_cmd.strip():
         wrappers += split_command(wrapper_cmd)
     cmd = wrappers + cmd
 
     variables = {"INST_NAME": inst.name, "INST_ID": inst.id, "INST_DIR": str(inst.dir),
-                 "INST_MC_DIR": str(game_dir), "INST_JAVA": java.path,
-                 "INST_JAVA_ARGS": " ".join(shlex.quote(a) for a in jvm)}
+                 "INST_MC_DIR": str(inst.game_dir), "INST_JAVA": java.path if java is not None else "",
+                 "INST_JAVA_ARGS": jvm}
     env.update(variables)
     if inst.config.get("overrideCommands"):
         pre = inst.config.get("preLaunchCommand") or ""
         if pre.strip():
             progress.stage("Running the pre-launch command")
-            _run_hook(pre, variables, game_dir)
+            _run_hook(pre, variables, inst.game_dir)
     post = inst.config.get("postExitCommand", "") if inst.config.get("overrideCommands") else ""
-    return LaunchSpec(cmd, env, str(game_dir), java, inst.version, post, variables)
+    return LaunchSpec(cmd, env, str(inst.game_dir), java, inst.version, post, variables)
+
+
+def prepare_horizon(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSpec:
+    """Have a build, the player's own game and what Horizon makes of it, and build the command."""
+    from . import accounts as A, horizon as H
+    if A.choice(inst.config, gsettings) == A.OFFLINE:
+        # Before anything is fetched: this is Horizon's own rule for whoever starts it.
+        raise RuntimeError("Horizon is made out of your own copy of Minecraft: Java Edition, so it only starts for a "
+                           "Microsoft account that owns it. Sign in under Settings → Minecraft → Account, and choose "
+                           "that account for this instance.")
+    build = H.settle(inst, progress)
+    workers = int(gsettings.get("downloadWorkers") or 8)
+    auth = sign_in(inst, gsettings, progress)
+    merged = I.install_version(H.minecraft_of(build), progress, workers=workers)
+    if not H.is_prepared(build):
+        java = J.ensure(V.java_major(merged), V.java_component(merged), progress,
+                        allow_download=bool(gsettings.get("autoDownloadJava", True)))
+        H.prepare(build, Path(java.path).resolve().parents[1], progress)
+    inst.game_dir.mkdir(parents=True, exist_ok=True)
+    s = lambda key: inst.setting(key, gsettings)           # noqa: E731
+    progress.check()
+    session = H.session_file(auth)
+    cmd = H.command(build, inst.game_dir, session, width=int(s("windowWidth") or 0), height=int(s("windowHeight") or 0),
+                    fullscreen=bool(s("launchMaximised")))
+    try:
+        spec = _finished(inst, gsettings, cmd, {}, None, "", progress)
+    except BaseException:
+        session.unlink(missing_ok=True)
+        raise
+    spec.leftovers.append(session)
+    return spec
 
 
 def prepare_job(progress: net.Progress, inst: Instance, gsettings: dict) -> LaunchSpec:
     """:func:`prepare` in the shape background jobs are called in."""
-    return prepare(inst, gsettings, progress)
+    return (prepare_horizon if inst.is_horizon else prepare)(inst, gsettings, progress)
 
 
 def run_post_exit(spec: LaunchSpec) -> None:
+    for path in spec.leftovers:
+        path.unlink(missing_ok=True)
     if spec.post_exit.strip():
         env = dict(os.environ)
         env.update(spec.variables)

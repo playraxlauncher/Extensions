@@ -288,7 +288,7 @@ def expand_args(items: list, features: dict) -> list[str]:
 LOADER_NAMES = {"none": "Vanilla", "fabric": "Fabric", "quilt": "Quilt", "forge": "Forge",
                 "neoforge": "NeoForge", "ornithe": "Ornithe", "babric": "Babric",
                 "liteloader": "LiteLoader", "rift": "Rift", "modloader": "ModLoader",
-                "bta": "Better than Adventure!"}
+                "bta": "Better than Adventure!", "horizon": "Horizon"}
 
 _loader_cache: dict[str, tuple[float, tuple[str, str]]] = {}
 

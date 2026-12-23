@@ -20,6 +20,7 @@ from . import bta, install as I, instances as IM, java as J, loaders as LD, modr
     versions as V
 from . import icons as mc_icons
 from .catalogue import ModpackCatalogue
+from .ui_horizon import NewHorizon, create_job as create_horizon_job
 from .ui_common import NoteDelegate, T, run_with_progress
 
 ROLE = Qt.ItemDataRole.UserRole
@@ -107,7 +108,7 @@ class AddInstanceDialog(PlayraxDialog):
     def __init__(self, ctl, parent=None, section: str = ""):
         super().__init__(T("mc_add_title", "New Minecraft instance"), parent, size=(1180, 780),
                          subtitle=T("mc_add_subtitle", "A game version with a mod loader, a modpack from "
-                                    "Modrinth, or Better than Adventure!"))
+                                    "Modrinth, Better than Adventure!, or Horizon"))
         self.ctl = ctl
         self._versions: list[dict] = []
         self._name_edited = False
@@ -124,6 +125,7 @@ class AddInstanceDialog(PlayraxDialog):
         self.mode = Segmented([("create", T("mc_add_create", "Version & loader").replace("&", "&&")),
                                ("modrinth", T("mc_add_modpacks", "Modpacks")),
                                ("bta", T("mc_add_bta", "Better than Adventure!")),
+                               ("horizon", "Horizon"),
                                ("import", T("mc_add_import", "Import .mrpack"))])
         self.mode.set_value("create")
         self.mode.changed.connect(self._mode_changed)
@@ -138,7 +140,8 @@ class AddInstanceDialog(PlayraxDialog):
         self.name.textEdited.connect(self._on_name_edited)
         name_row.addWidget(self.name, 1)
         name_row.addSpacing(12)
-        name_row.addWidget(label(T("mc_add_section", "Section")))
+        section_word = label(T("mc_add_section", "Section"))
+        name_row.addWidget(section_word)
         self.section = QComboBox()
         self.section.setMinimumWidth(180)
         for s in ctl.sections.all():
@@ -146,6 +149,7 @@ class AddInstanceDialog(PlayraxDialog):
         idx = self.section.findData(section)
         self.section.setCurrentIndex(idx if idx >= 0 else 0)
         self.section.setVisible(self.section.count() > 1)
+        section_word.setVisible(self.section.count() > 1)
         name_row.addWidget(self.section)
         self.body.addLayout(name_row)
 
@@ -154,6 +158,8 @@ class AddInstanceDialog(PlayraxDialog):
         self.pages.addWidget(self._build_modrinth())
         self.pages.addWidget(self._build_bta())
         self.pages.addWidget(self._build_import())
+        self.horizon = NewHorizon(self._pack_chosen)
+        self.pages.addWidget(self.horizon)
         self.body.addWidget(self.pages, 1)
 
         self.status = label("", "muted", wrap=True, size=8.5)
@@ -348,7 +354,7 @@ class AddInstanceDialog(PlayraxDialog):
 
     # ── behaviour ──
     def _mode_changed(self, mode: str) -> None:
-        self.pages.setCurrentIndex({"create": 0, "modrinth": 1, "bta": 2, "import": 3}[mode])
+        self.pages.setCurrentIndex({"create": 0, "modrinth": 1, "bta": 2, "import": 3, "horizon": 4}[mode])
         self._name_edited = bool(self.name.text()) and self._name_edited
         self.create_btn.setText(T("mc_add_do_install", "Install") if mode in ("modrinth",)
                                 else T("mc_add_do_create", "Create"))
@@ -356,6 +362,8 @@ class AddInstanceDialog(PlayraxDialog):
             self._show_packs()
         if mode == "bta" and not self._bta_versions:
             self._load_bta()
+        if mode == "horizon":
+            self.horizon.look()
         self._update_name()
         self._validate()
 
@@ -607,6 +615,8 @@ class AddInstanceDialog(PlayraxDialog):
         elif mode == "bta":
             v = self._bta_version()
             name = f"Better than Adventure! {v}" if v else ""
+        elif mode == "horizon":
+            name = "Horizon"
         else:
             mc, loader = self._mc(), self._loader()
             name = mc if loader == "none" else f"{mc} {V.LOADER_NAMES[loader]}" if mc else ""
@@ -643,6 +653,8 @@ class AddInstanceDialog(PlayraxDialog):
             ok = ok and self.packs is not None and self.packs.choice() is not None
         elif mode == "bta":
             ok = ok and bool(self._bta_version())
+        elif mode == "horizon":
+            ok = ok and self.horizon.found is not None
         else:
             ok = ok and self._mrpack is not None
         self.create_btn.setEnabled(ok)
@@ -664,6 +676,8 @@ class AddInstanceDialog(PlayraxDialog):
         elif mode == "bta":
             job = functools.partial(create_bta_job, name, self.b_channel.value() or "release", self._bta_version(),
                                     self.b_babric.isChecked() and self.b_babric.isEnabled(), settings)
+        elif mode == "horizon":
+            job = functools.partial(create_horizon_job, name)
         else:
             job = functools.partial(_file_job, name, Path(self.pack_path.text()), settings)
         if mode == "create":

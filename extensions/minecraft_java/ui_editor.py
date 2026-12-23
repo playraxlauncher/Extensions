@@ -79,8 +79,10 @@ class InstanceEditor(PlayraxDialog):
         self.stack = QStackedWidget()
         self._built: dict[int, bool] = {}
         self.pages = [p for p in PAGES if p[0] != "modpack" or inst.modpack]
+        if inst.is_horizon:                      # which has no loader: that word is for the others
+            self.pages[0] = ("version", "cube", "")
         for key, icon, title in self.pages:
-            self.nav.add_page(key, T(f"mc_page_{key}", title), icon)
+            self.nav.add_page(key, T(f"mc_page_{key}", title) if title else T("mc_hz_page", "Version"), icon)
             self.stack.addWidget(QWidget())
         self.nav.currentRowChanged.connect(self._show)
         row.addWidget(NavPanel(self.nav, 210))
@@ -110,6 +112,12 @@ class InstanceEditor(PlayraxDialog):
                 "logs": lambda: LogsPage(self.inst, self._log_file),
                 "settings": lambda: _scroll(SettingsPage(self.ctl, self.inst)),
             }
+            if self.inst.is_horizon:
+                from . import horizon_mods as HM, ui_horizon as UH
+                factories["version"] = lambda: _scroll(UH.HorizonVersionPage(self))
+                factories.update({name: lambda k=kind: UH.HorizonContentPage(self.ctl, self.inst, HM.KINDS[k])
+                                  for name, kind in (("mods", "mod"), ("resourcepacks", "resourcepack"),
+                                                     ("shaderpacks", "shader"))})
             try:
                 page = factories[key]()
             except Exception as exc:
@@ -862,10 +870,12 @@ class SettingsPage(PageBase):
                 inst.set("javaExecutable", path)
         browse.clicked.connect(pick_java)
         box.addWidget(browse, 0, Qt.AlignmentFlag.AlignRight)
+        self._only_for_java(card)
 
         # memory
         total = _total_ram_mib()
         card, box = self._override(T("mc_memory", "Memory"), "overrideMemory")
+        self._only_for_java(card)
         row = QWidget()
         rl = QHBoxLayout(row)
         rl.setContentsMargins(0, 0, 0, 0)
@@ -886,6 +896,7 @@ class SettingsPage(PageBase):
 
         # arguments
         card, box = self._override(T("mc_arguments", "Arguments"), "overrideJvmArgs")
+        self._only_for_java(card)
         jvm = QLineEdit(inst.config.get("jvmArgs", ""))
         jvm.setPlaceholderText("-XX:+UseZGC -XX:+ZGenerational")
         jvm.editingFinished.connect(lambda: inst.set("jvmArgs", jvm.text().strip() or None))
@@ -923,8 +934,9 @@ class SettingsPage(PageBase):
                        "gamemode is not installed on this system."))
         self._toggle(box, T("mc_mangohud", "MangoHud overlay"), "enableMangoHud",
                      T("mc_mangohud_hint", "FPS and frame-time overlay (needs mangohud)."))
-        self._toggle(box, T("mc_zink", "Zink (OpenGL on Vulkan)"), "useZink",
-                     T("mc_zink_hint", "Can help on some AMD/Intel setups; usually slower on NVIDIA."))
+        if not inst.is_horizon:
+            self._toggle(box, T("mc_zink", "Zink (OpenGL on Vulkan)"), "useZink",
+                         T("mc_zink_hint", "Can help on some AMD/Intel setups; usually slower on NVIDIA."))
         self._toggle(box, T("mc_dgpu", "Use the dedicated GPU"), "useDiscreteGpu",
                      T("mc_dgpu_hint", "For laptops with hybrid graphics (PRIME)."))
 
@@ -950,6 +962,7 @@ class SettingsPage(PageBase):
 
         # workarounds
         card = self._section(T("mc_workarounds", "Workarounds"))
+        self._only_for_java(card)
         display = QComboBox()
         for value, text in (("", T("mc_display_default", "As in Settings → Minecraft")),
                             ("auto", T("mc_display_auto", "Automatic")),
@@ -1031,10 +1044,17 @@ class SettingsPage(PageBase):
 
     # helpers
     def _section(self, title: str) -> Card:
-        self.lay.addWidget(section_label(title))
         card = Card()
+        card.heading = section_label(title)
+        self.lay.addWidget(card.heading)
         self.lay.addWidget(card)
         return card
+
+    def _only_for_java(self, card: Card) -> None:
+        """Horizon runs on no Java, and draws in ways of its own: what is about those is not for it."""
+        if self.inst.is_horizon:
+            card.hide()
+            card.heading.hide()
 
     def _override(self, title: str, flag: str) -> tuple[Card, QVBoxLayout]:
         card = self._section(title)

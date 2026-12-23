@@ -69,8 +69,15 @@ def get_text(url: str, *, timeout: float = 30) -> str:
         raise DownloadError(f"{url}: {exc}") from exc
 
 
+def sha256_file(path: Path) -> str:
+    return _hashed(path, hashlib.sha256())
+
+
 def sha1_file(path: Path) -> str:
-    h = hashlib.sha1()
+    return _hashed(path, hashlib.sha1())
+
+
+def _hashed(path: Path, h) -> str:
     with open(path, "rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             h.update(chunk)

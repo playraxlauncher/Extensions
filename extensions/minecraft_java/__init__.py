@@ -1,8 +1,8 @@
 """Minecraft: Java Edition for Playrax.
 
 Instances (vanilla, Fabric, Quilt, Forge, NeoForge, Ornithe, Babric,
-LiteLoader, Rift, Risugami's ModLoader, and Better than Adventure!
-as a game of its own), Modrinth mods, resource packs,
+LiteLoader, Rift, Risugami's ModLoader, and Better than Adventure! and
+Horizon as games of their own), Modrinth mods, resource packs,
 shaders and modpacks with update tracking, automatic Java selection and
 Microsoft or offline accounts. Instances live in ``<data root>/games/mc`` – the same place
 and format as the old standalone mc-launcher, so existing instances just work.
@@ -367,8 +367,8 @@ class Controller(QObject):
                              "grandest of castles. Minecraft: Java Edition is the original version of the "
                              "best-selling game of all time, with unmatched modding support.\n\nManage "
                              "instances with Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, "
-                             "or ModLoader, play Better than Adventure!, and install mods, resource packs, shaders and modpacks straight "
-                             "from Modrinth."),
+                             "or ModLoader, play Better than Adventure! or Horizon – Minecraft written again in Rust – and "
+                             "install mods, resource packs, shaders and modpacks straight from Modrinth."),
             "genres": ["Sandbox", "Survival", "Adventure"], "developers": ["Mojang Studios"],
             "publishers": ["Microsoft"], "player_perspectives": ["First person", "Third person"],
             "game_modes": ["Single player", "Multiplayer"], "themes": ["Open world", "Fantasy"],
