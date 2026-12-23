@@ -1,7 +1,7 @@
 {
   "id": "mindustry",
   "name": "Mindustry",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "api": 3,
   "kind": "game",
   "description": "The free factory and tower defence game, from its own releases, with the Java it runs on if you have none. Its thousand mods can be browsed and installed from its page.",
@@ -22,7 +22,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.6",
+  "playrax": ">=2.7",
   "capabilities": [
     "network",
     "filesystem",

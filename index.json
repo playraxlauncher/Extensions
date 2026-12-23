@@ -6,7 +6,7 @@
     {
       "id": "achievements",
       "name": "Achievements",
-      "version": "2.8.1",
+      "version": "2.9.0",
       "kind": "tool",
       "summary": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux.",
       "description": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux. Reads what a Steam emulator writes – Goldberg, GSE, CODEX, RUNE, TENOKE or Online-Fix – finding which one a game uses from its own folder, and for real Steam games reads Steam's own cached files, so a list appears with Steam closed and nothing asked for. Names, icons and how rare each one is come from Steam when a game needs them. Can unlock and re-lock achievements by hand, for Steam games and emulated ones alike.",
@@ -20,10 +20,10 @@
       ],
       "icon": "extensions/achievements/assets/icon.png",
       "banner": "extensions/achievements/assets/banner.png",
-      "playrax": ">=2.5",
-      "download": "dist/achievements-2.8.1.zip",
-      "sha256": "2457a321046d54262e06a37939608d55c986352e784ad8eed077f41997558d66",
-      "size": 126837
+      "playrax": ">=2.7",
+      "download": "dist/achievements-2.9.0.zip",
+      "sha256": "c166bb8fddc01e33bb19084d343f5dce360a4b486c3dd70ba9bdb74d814349e9",
+      "size": 135948
     },
     {
       "id": "anime_games",
@@ -231,7 +231,7 @@
     {
       "id": "luanti",
       "name": "Luanti",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "kind": "game",
       "summary": "The open source voxel engine that used to be called Minetest, from Flathub. Browse and install the games, mods and texture packs on ContentDB from its page, with what they need.",
       "description": "The open source voxel engine that used to be called Minetest, from Flathub. Browse and install the games, mods and texture packs on ContentDB from its page, with what they need.",
@@ -247,11 +247,11 @@
       ],
       "icon": "extensions/luanti/assets/icon.png",
       "banner": "extensions/luanti/assets/hero.jpg",
-      "playrax": ">=2.6",
+      "playrax": ">=2.7",
       "install_size": "30 MB",
-      "download": "dist/luanti-1.0.0.zip",
-      "sha256": "7928313726b7bec75c9093ed8ccb9103f831d07a83552ae2f7ccd802861c7791",
-      "size": 576727
+      "download": "dist/luanti-1.1.0.zip",
+      "sha256": "71025ca520915ff73f56e50c0c544389e7b65ef92ad13c85fc16936ddc979cb8",
+      "size": 577078
     },
     {
       "id": "migoto_mods",
@@ -278,7 +278,7 @@
     {
       "id": "mindustry",
       "name": "Mindustry",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "kind": "game",
       "summary": "The free factory and tower defence game, from its own releases, with the Java it runs on if you have none. Its thousand mods can be browsed and installed from its page.",
       "description": "The free factory and tower defence game, from its own releases, with the Java it runs on if you have none. Its thousand mods can be browsed and installed from its page.",
@@ -294,11 +294,11 @@
       ],
       "icon": "extensions/mindustry/assets/icon.png",
       "banner": "extensions/mindustry/assets/hero.jpg",
-      "playrax": ">=2.6",
+      "playrax": ">=2.7",
       "install_size": "90 MB",
-      "download": "dist/mindustry-1.0.0.zip",
-      "sha256": "f90ac3c2873734e9072613aec669e8bd707d0a00451ec16bf6b6cbc3beb4990b",
-      "size": 477414
+      "download": "dist/mindustry-1.1.0.zip",
+      "sha256": "a3bdf7b50cba9b96a28f32e7ae35681b4c02a8014bb5a812973bb94fbeff6a03",
+      "size": 478197
     },
     {
       "id": "minecraft_bedrock",
@@ -326,7 +326,7 @@
     {
       "id": "minecraft_java",
       "name": "Minecraft: Java Edition",
-      "version": "3.8.0",
+      "version": "3.9.0",
       "kind": "game",
       "summary": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure!; Modrinth mods and modpacks.",
       "description": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure!; Modrinth mods and modpacks.",
@@ -341,10 +341,10 @@
       ],
       "icon": "extensions/minecraft_java/assets/icon.png",
       "banner": "extensions/minecraft_java/assets/hero.png",
-      "playrax": ">=2.6",
-      "download": "dist/minecraft_java-3.8.0.zip",
-      "sha256": "28710648d42001e7b498b91e0fbdad59f1255fcf4f89d399b98f4472ec3e2beb",
-      "size": 2579277
+      "playrax": ">=2.7",
+      "download": "dist/minecraft_java-3.9.0.zip",
+      "sha256": "050a82779b7485147e8b1cf5e47158981dce83ab37a1f8763c5328c0d160869a",
+      "size": 2572059
     },
     {
       "id": "neverness_to_everness",
@@ -423,7 +423,7 @@
     {
       "id": "vintage_story",
       "name": "Vintage Story",
-      "version": "3.3.0",
+      "version": "3.4.0",
       "kind": "game",
       "summary": "Vintage Story with shared game versions, isolated instances (worlds, mods, settings), automatic .NET and the official mod database.",
       "description": "Vintage Story with shared game versions, isolated instances (worlds, mods, settings), automatic .NET and the official mod database.",
@@ -438,10 +438,10 @@
       ],
       "icon": "extensions/vintage_story/assets/icon.png",
       "banner": "extensions/vintage_story/assets/hero.png",
-      "playrax": ">=2.6",
-      "download": "dist/vintage_story-3.3.0.zip",
-      "sha256": "91eb7827bd532b09cf724e051b383360d77e2909eb28c9d943a3f548abceeaf5",
-      "size": 1939085
+      "playrax": ">=2.7",
+      "download": "dist/vintage_story-3.4.0.zip",
+      "sha256": "ffc68d4449fc7883c7c6042b0dba337758504951c581014d88d29b039eeb1c33",
+      "size": 1940941
     },
     {
       "id": "yandere_simulator",

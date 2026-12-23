@@ -374,40 +374,25 @@ class _FakeApi:
 
 
 def test_sections_and_manual_order(qapp):
+    """What is done with them is Playrax's, and tested there. That it is kept, and starts out right, is ours."""
     for name in ("Alpha", "Beta", "Gamma", "Delta"):
         IM.create(name, "1.0")
     ctl = mc.Controller(_FakeApi())
-    first = ctl.layout()
+    first = ctl.sections.all()
     assert [s["id"] for s in first] == ["default"]
     ids = [i for i in first[0]["items"] if i in ("Alpha", "Beta", "Gamma", "Delta")]
     assert ids == ["Alpha", "Beta", "Gamma", "Delta"]           # newest last, not by last played
 
-    old = ctl.add_section("Old versions")
+    moved = []
+    ctl.layout_changed.connect(lambda: moved.append(1))
+    old = ctl.sections.add("Old versions")
     ctl.move_instance("Gamma", old, 0)
-    ctl.move_instance("Alpha", old, 0)
     ctl.move_instance("Delta", "default", 0)
-    lay = {s["id"]: s for s in ctl.layout()}
-    assert lay[old]["items"] == ["Alpha", "Gamma"]
-    assert [i for i in lay["default"]["items"] if i in ids] == ["Delta", "Beta"]
-
-    # Moving within a section accounts for the gap it leaves.
-    ctl.move_instance("Alpha", old, 2)
-    assert {s["id"]: s for s in ctl.layout()}[old]["items"] == ["Gamma", "Alpha"]
-
-    # A section can be moved, collapsed, renamed and removed; its instances survive.
-    ctl.move_section(old, 0)
-    assert ctl.layout()[0]["id"] == old
-    ctl.set_collapsed(old, True)
-    ctl.rename_section(old, "Retro")
-    s = ctl.layout()[0]
-    assert s["collapsed"] and s["name"] == "Retro"
-    ctl.delete_section(old)
-    assert [s["id"] for s in ctl.layout()] == ["default"]
-    assert {"Alpha", "Gamma"} <= set(ctl.layout()[0]["items"])
+    assert len(moved) == 3 and ctl.sections.of("Gamma") == old
 
     # The order survives a restart, and selecting refreshes the status line at once.
     again = mc.Controller(ctl.api)
-    assert again.layout()[0]["items"] == ctl.layout()[0]["items"]
+    assert again.sections.all() == ctl.sections.all()
     again.select(IM.get("Beta"))
     assert ctl.api.updated == ["main-game"]
 
@@ -763,11 +748,9 @@ def test_nilloader_instances_move_off_it(tmp_path):
     assert inst.version == "1.20.1" and "nilloader" not in inst.config
 
 
-def test_drops_anywhere_on_the_tab_reach_the_nearest_section(qapp):
+def test_the_instances_tab_says_what_each_instance_is(qapp):
     UI = __import__("playrax_ext_minecraft_java.ui_instances", fromlist=["x"])
-    from PySide6.QtCore import QByteArray, QMimeData, QPointF, Qt
-    from PySide6.QtGui import QDropEvent
-    for name in ("Drop A", "Drop B", "Drop C"):
+    for name in ("Tab A", "Tab B"):
         IM.create(name, "1.0")
     api = _FakeApi()
 
@@ -776,49 +759,16 @@ def test_drops_anywhere_on_the_tab_reach_the_nearest_section(qapp):
             pass
     api.events = _Events()
     ctl = mc.Controller(api)
+    ctl.update_for = lambda inst: {"version_number": "2"} if inst.id == "Tab B" else None
     tab = UI.InstancesTab(ctl, None)
-    tab.resize(1000, 600)
-    tab.show()
-    _pump(qapp, lambda: False, 0.3)
-    view = tab.sections.views[0]
-    ids = [t.inst_id for t in view.tiles]
-    first, last = view.tiles[0], view.tiles[-1]
-    y = first.parentWidget().mapTo(tab, first.geometry().center()).y()
-    mime = QMimeData()
-    mime.setData(UI.MIME_INSTANCE, QByteArray(last.inst_id.encode()))
-    # In the tab's left margin, beside the first tile: nothing there but the tab itself.
-    event = QDropEvent(QPointF(4, y), Qt.DropAction.MoveAction, mime, Qt.MouseButton.LeftButton,
-                       Qt.KeyboardModifier.NoModifier)
-    tab.dropEvent(event)
-    _pump(qapp, lambda: False, 0.3)
-    order = next(s for s in ctl.layout() if s["id"] == view.section_id)["items"]
-    assert order[0] == last.inst_id and order.index(ids[0]) == 1
-
-
-def test_section_marker_shows_at_every_place_including_the_end(qapp):
-    UI = __import__("playrax_ext_minecraft_java.ui_instances", fromlist=["x"])
-    for name in ("Mark A", "Mark B"):
-        IM.create(name, "1.0")
-    api = _FakeApi()
-
-    class _Events:
-        def on(self, *a, **k):
-            pass
-    api.events = _Events()
-    ctl = mc.Controller(api)
-    ctl.add_section("Second")
-    tab = UI.InstancesTab(ctl, None)
-    tab.resize(1000, 800)
-    tab.show()
-    _pump(qapp, lambda: False, 0.3)
-    host = tab.sections
-    assert len(host.views) == 2
-    for y in (0, host.views[0].geometry().center().y() + 1, host.height() - 1):
-        _i, marker = host._index_at(y)
-        # The whole 3px marker has to be inside the widget, or Qt clips it away.
-        assert 0 <= marker and marker + 3 <= host.height(), (y, marker, host.height())
-    index, _m = host._index_at(host.height() - 1)
-    assert index == len(host.views)
+    cards = {card.id: card for card in tab._cards()}
+    assert "1.0" in cards["Tab A"].detail and "Never played" in cards["Tab A"].stats
+    assert cards["Tab B"].waiting and not cards["Tab A"].waiting
+    assert "1 update" in tab._in_words(list(cards.values()))
+    IM.create("Tab C", "1.0")
+    ctl.changed()
+    _pump(qapp, lambda: "Tab C" in tab.board._tiles, 2)
+    assert "Tab C" in tab.board._tiles
 
 
 def test_quiet_crashes_are_found_in_the_log(tmp_path):
@@ -1174,34 +1124,6 @@ def test_alpha_builds_that_ignore_the_name_get_it_through_the_applet(tmp_path):
     assert not L.ignores_player_name(other)
 
 
-def test_tiles_fill_every_row_to_the_edge(qapp):
-    UI = __import__("playrax_ext_minecraft_java.ui_instances", fromlist=["x"])
-    for n in range(7):
-        IM.create(f"Grid {n}", "1.0")
-    api = _FakeApi()
-
-    class _Events:
-        def on(self, *a, **k):
-            pass
-    api.events = _Events()
-    ctl = mc.Controller(api)
-    tab = UI.InstancesTab(ctl, None)
-    tab.resize(600, 800)
-    tab.show()
-    _pump(qapp, lambda: False, 0.2)
-    for width in (380, 640, 1000, 1400):
-        tab.resize(width, 800)
-        tab.show()
-        _pump(qapp, lambda: False, 0.2)
-        # Narrow, the bar drops its labels so the tab can be this small; wide, it has room for them.
-        assert tab.minimumSizeHint().width() <= (380 if width < UI.COMPACT_BELOW else width)
-        view = tab.sections.views[0]
-        tiles = view.visible_tiles()
-        right = max(t.geometry().right() for t in tiles)
-        assert right == view.body.width() - 1, (width, right, view.body.width())
-        assert len({t.width() for t in tiles}) <= 2           # equal, give or take a pixel
-
-
 def test_what_a_microsoft_account_wears_shows_up_in_the_library(skin_store, qapp, monkeypatch, tmp_path):
     import time
     US = __import__("playrax_ext_minecraft_java.ui_skins", fromlist=["x"])
@@ -1364,8 +1286,9 @@ def test_installing_over_a_mod_put_there_by_hand_replaces_it(shelf, monkeypatch)
     monkeypatch.setattr(cat.MR, "identify", lambda paths: {p: {"project_id": "p", "id": "v0"} for p in paths})
     monkeypatch.setattr(cat.MR, "compatible_versions", lambda *a: [_version(1)])
     monkeypatch.setattr(cat.net, "download", lambda job, *a, **k: job.dest.write_bytes(b"new"))
-    shelf.installed()
-    shelf.install(Entry("p", "P"), None, Progress())
+    plan = shelf.plan([(Entry("p", "P"), None)], Progress())
+    assert plan.items[0].replaces and sorted(p.name for p in mods.glob("*.jar")) == ["m-old.jar"], "not yet"
+    shelf.install_all(plan.items, Progress())
     assert sorted(p.name for p in mods.iterdir() if p.suffix == ".jar") == ["m-1.jar"]
     assert shelf.installed() == {"p": "v1"}
     shelf.remove(Entry("p", "P"))
@@ -1380,7 +1303,120 @@ def test_calling_an_install_off_is_heard_as_that(shelf, monkeypatch):
     progress = Progress()
     progress.cancel.set()
     with pytest.raises(Cancelled):
-        shelf.install(Entry("p", "P"), None, progress)
+        shelf.plan([(Entry("p", "P"), None)], progress)
+
+
+@pytest.fixture
+def modrinth(shelf, monkeypatch):
+    """What Modrinth knows: ``{project: version}``, and what its projects need of each other."""
+    cat, shelf, mods = shelf
+    known = {}
+
+    def add(pid, *deps, **kw):
+        version = {**_version(1, **kw), "id": f"{pid}1", "project_id": pid, "dependencies": [
+            {"project_id": other, "dependency_type": kind} for kind, other in deps]}
+        version["files"] = [{"filename": f"{pid}.jar", "url": f"https://x/{pid}", "primary": True, "size": 100}]
+        known[pid] = version
+        return version
+    monkeypatch.setattr(cat.MR, "project_versions", lambda pid, **kw: [known[pid]] if pid in known else [])
+    monkeypatch.setattr(cat.MR, "versions_by_id", lambda ids: {v["id"]: v for v in known.values() if v["id"] in ids})
+    monkeypatch.setattr(cat.MR, "projects", lambda ids: {i: {"id": i, "title": i.title(), "project_type": "mod"}
+                                                         for i in ids})
+    monkeypatch.setattr(cat.MR, "identify", lambda paths: {
+        p: known[p.name.split(".")[0].removeprefix("own-")] for p in paths if p.name.startswith("own-")})
+    fetched = []
+
+    def download(job, *a, **k):
+        fetched.append(job.url)
+        job.dest.parent.mkdir(parents=True, exist_ok=True)
+        job.dest.write_bytes(b"x" * 100)
+    monkeypatch.setattr(cat.net, "download", download)
+    return cat, shelf, mods, add, fetched
+
+
+def _plan(shelf, *ids):
+    from playrax.api.browser import Entry
+    from playrax.api.run import Progress
+    return shelf.plan([(Entry(i, i.title()), None) for i in ids], Progress())
+
+
+def test_a_queue_is_worked_out_as_one(modrinth):
+    from playrax.api.run import Progress
+    _cat, shelf, mods, add, fetched = modrinth
+    add("api")
+    add("one", ("required", "api"))
+    add("two", ("required", "api"), ("required", "three"), ("optional", "nothing"))
+    add("three", ("required", "api"))
+    plan = _plan(shelf, "one", "two")
+    assert [(i.entry.id, i.needed_by) for i in plan.items] == [
+        ("one", []), ("two", []), ("api", ["one", "two", "three"]), ("three", ["two"])]
+    assert fetched == [] and not plan.problems
+    shelf.install_all([i for i in plan.items if i.entry.id != "two" and i.entry.id != "three"], Progress())
+    assert sorted(p.name for p in mods.glob("*.jar")) == ["api.jar", "one.jar"]
+
+
+def test_what_was_put_in_by_hand_does_not_come_twice(modrinth):
+    """Two copies of Fabric API and the game does not start."""
+    _cat, shelf, mods, add, _f = modrinth
+    add("api")
+    add("one", ("required", "api"))
+    (mods / "own-api.jar").write_bytes(b"1")
+    plan = _plan(shelf, "one")
+    assert [i.entry.id for i in plan.items] == ["one"] and plan.already == ["Api"]
+
+
+def test_a_needed_mod_that_is_switched_off_is_switched_on(modrinth):
+    from playrax.api.run import Progress
+    _cat, shelf, mods, add, _f = modrinth
+    add("api")
+    add("one", ("required", "api"))
+    add("other")
+    (mods / "own-api.jar.disabled").write_bytes(b"1")
+    plan = _plan(shelf, "one", "other")
+    assert len(plan.already) == 1 and "Api" in plan.already[0]
+    shelf.install_all([i for i in plan.items if i.entry.id == "other"], Progress())
+    assert (mods / "own-api.jar.disabled").exists(), "nothing that came needs it"
+    shelf.install_all([i for i in _plan(shelf, "one").items], Progress())
+    assert (mods / "own-api.jar").exists() and not (mods / "own-api.jar.disabled").exists()
+
+
+def test_two_that_do_not_go_together_are_said_whichever_says_so(modrinth):
+    cat, shelf, mods, add, _f = modrinth
+    add("one")
+    add("two", ("incompatible", "one"))
+    assert _plan(shelf, "one", "two").problems == _plan(shelf, "two", "one").problems == [
+        "One does not work together with Two"]
+    (mods / "two.jar").write_bytes(b"1")
+    cat.C.write_index(mods, "two.jar", name="Two", version="1", project_id="two", version_id="two1")
+    assert _plan(shelf, "one").problems == ["One does not work together with Two"], "the one that is there says so"
+    assert not _plan(shelf, "two").problems
+
+
+def test_a_download_that_fails_leaves_the_folder_alone(modrinth, monkeypatch):
+    from playrax.api.run import Progress
+    cat, shelf, mods, add, _f = modrinth
+    add("api")
+    add("one", ("required", "api"))
+    real = cat.net.download
+
+    def broken(job, *a, **k):
+        if "api" in job.url:
+            raise cat.net.DownloadError("gone")
+        real(job, *a, **k)
+    monkeypatch.setattr(cat.net, "download", broken)
+    with pytest.raises(cat.net.DownloadError):
+        shelf.install_all(_plan(shelf, "one").items, Progress())
+    assert list(mods.glob("*.jar")) == []
+
+
+def test_quilt_gets_its_own_fabric_api_when_there_is_one(modrinth):
+    _cat, shelf, _mods, add, _f = modrinth
+    shelf.inst.loader, shelf.inst.modrinth_loaders = ("quilt", "1"), ["quilt", "fabric"]
+    add("P7dR8mSH")
+    add("one", ("required", "P7dR8mSH"))
+    assert [i.entry.id for i in _plan(shelf, "one").items] == ["one", "P7dR8mSH"]
+    add("qvIfYCYJ", loaders=("quilt",))
+    assert [i.entry.id for i in _plan(shelf, "one").items] == ["one", "qvIfYCYJ"]
 
 
 def test_a_modpack_is_picked_from_the_add_window(qapp, monkeypatch, shelf):
@@ -1395,7 +1431,7 @@ def test_a_modpack_is_picked_from_the_add_window(qapp, monkeypatch, shelf):
     monkeypatch.setattr(cat.MR, "project", lambda pid: {"body": "A pack"})
     monkeypatch.setattr(cat.MR, "project_versions", lambda pid, **k: [_version(7)])
     monkeypatch.setattr(add.V, "list_versions", lambda kinds: [])
-    dialog = add.AddInstanceDialog(SimpleNamespace(settings={}, layout=lambda: [{"id": "default", "name": ""}]))
+    dialog = add.AddInstanceDialog(SimpleNamespace(settings={}, sections=SimpleNamespace(all=lambda: [{"id": "default", "name": ""}])))
     dialog.mode.set_value("modrinth")
     dialog._mode_changed("modrinth")
     assert not dialog.create_btn.isEnabled()

@@ -136,6 +136,21 @@ def test_a_mindustry_mod_goes_where_the_game_would_put_it(shelf, monkeypatch):
     assert list(M.mods_folder().iterdir()) == []
 
 
+def test_a_mindustry_mod_brings_what_it_asks_for(shelf, monkeypatch):
+    M, shelf = shelf
+    files = {"a/Java/HEAD/mod.hjson": "name: java\ndependencies: [\n  script\n  \"nobody\"\n]\n",
+             "b/Script/HEAD/mod.json": '{"name": "script", "dependencies": []}'}
+    monkeypatch.setattr(M.requests, "get", lambda url, **_k: type("R", (), {
+        "ok": url.split("com/")[1] in files, "text": files.get(url.split("com/")[1], "")})())
+    mods = shelf._mods()
+    for mod in mods:
+        mod["internalName"] = mod["name"].lower()
+    monkeypatch.setattr(shelf, "_mods", lambda: mods)
+    plan = shelf.plan([(shelf._entry(mods[0]), None)], Progress())
+    assert [(i.entry.id, i.needed_by) for i in plan.items] == [("a/Java", []), ("b/Script", ["a/Java"])]
+    assert plan.problems == ["Java needs nobody, which is not in the list of mods."]
+
+
 def test_the_java_that_comes_along_is_used_first(game, monkeypatch):
     mindustry, M = game("mindustry"), _module("mindustry")
     monkeypatch.setattr(M.shutil, "which", lambda name: "/usr/bin/java")
@@ -183,14 +198,18 @@ def test_a_luanti_mod_brings_what_it_needs_unless_a_game_has_it(content):
     L, shelf, mods, user = content
     (user / "games" / "mine" / "mods" / "default").mkdir(parents=True)
     (user / "games" / "mine" / "mods" / "default" / "init.lua").touch()
-    notes = shelf.install(Entry("x/animals", "Animals", data=mods[0]), None, Progress())
-    assert sorted(p.name for p in (user / "mods").iterdir()) == ["animals", "mobs", "paths"], "the mod, not a fork"
-    assert "Mobs, Paths" in notes[0] and "farming" in notes[1] and "default" not in notes[1]
+    plan = shelf.plan([(Entry("x/animals", "Animals", data=mods[0]), None)], Progress())
+    assert [(i.entry.id, i.needed_by) for i in plan.items] == [
+        ("x/animals", []), ("x/mobs", ["x/animals"]), ("x/paths", ["x/mobs"])], "the mod, not a fork"
+    assert len(plan.problems) == 1 and "farming" in plan.problems[0]
+    assert not (user / "mods").exists()
+    assert not shelf.install_all(plan.items, Progress()).failed
+    assert sorted(p.name for p in (user / "mods").iterdir()) == ["animals", "mobs", "paths"]
 
 
 def test_what_is_installed_is_marked_the_way_luanti_marks_it(content):
     L, shelf, mods, user = content
-    shelf.install(Entry("x/mobs", "Mobs", data=mods[1]), None, Progress())
+    shelf.install_all(shelf.plan([(Entry("x/mobs", "Mobs", data=mods[1]), None)], Progress()).items, Progress())
     conf = L.read_conf(user / "mods" / "mobs" / "mod.conf")
     assert conf == {"name": "mobs", "description": "About it", "title": "Mobs", "author": "x", "release": "7"}
     assert shelf.installed()["x/mobs"] == "7"
@@ -202,9 +221,9 @@ def test_what_is_installed_is_marked_the_way_luanti_marks_it(content):
 
 def test_an_archive_that_is_broken_leaves_the_old_one(content, monkeypatch):
     L, shelf, mods, user = content
-    shelf.install(Entry("x/paths", "Paths", data=mods[3]), None, Progress())
+    plan = shelf.plan([(Entry("x/paths", "Paths", data=mods[3]), None)], Progress())
+    shelf.install_all(plan.items, Progress())
     monkeypatch.setattr(L, "download", lambda url, dest, *a, **k: dest.write_text("not a zip"))
-    with pytest.raises(Exception):
-        shelf.install(Entry("x/paths", "Paths", data=mods[3]), None, Progress())
+    assert "x/paths" in shelf.install_all(plan.items, Progress()).failed
     assert sorted(p.name for p in (user / "mods").iterdir()) == ["paths"]
     assert (user / "mods" / "paths" / "init.lua").is_file()

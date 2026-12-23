@@ -364,7 +364,7 @@ class MarqueeShell(QWidget):
         game = self.host.selected()
         mode, _extra = self.host.action_for(game)
         self.play.setText(self.host.action_text(game))
-        self.play.setEnabled(mode not in ("disabled", "busy"))
+        self.play.setEnabled(mode not in ("disabled", "busy", "stopping"))
         self.play.setToolTip("Press to stop it" if mode == "progress" else "")
         self.state.setText("Nothing selected" if game is None else self.host.status_text(game))
 

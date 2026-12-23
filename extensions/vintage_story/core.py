@@ -11,7 +11,7 @@ import tarfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
@@ -518,14 +518,21 @@ def install_mod(inst: Instance, mod: dict, release: dict, progress: Progress) ->
     One that was switched off stays off.
     """
     inst.mods_dir.mkdir(parents=True, exist_ok=True)
+    fresh = inst.mods_dir / f".{Path(release['filename']).name}.new"
+    download(release["mainfile"], fresh, progress, f"Downloading {mod.get('name') or release.get('modidstr')}")
+    return _put_in_place(inst, mod, release, fresh)
+
+
+def _put_in_place(inst: Instance, mod: dict, release: dict, fresh: Path) -> str:
+    """Have ``fresh`` be the mod's file, instead of whichever was."""
     name = Path(release["filename"]).name
     modid = release.get("modidstr") or str(mod.get("modid"))
     title = mod.get("name") or modid
-    fresh = inst.mods_dir / f".{name}.new"
-    download(release["mainfile"], fresh, progress, f"Downloading {title}")
     index = mod_index(inst)
     off = False
-    for old in [name, *(f for f, info in index.items() if info.get("modid") == modid)]:
+    there = installed_by_id(inst).get(str(modid).lower())        # one that was put in by hand, too
+    for old in dict.fromkeys([name, *(f for f, info in index.items() if info.get("modid") == modid),
+                              *([there["path"].name.removesuffix(OFF)] if there and there["path"].is_file() else [])]):
         off = off or (inst.mods_dir / (old + OFF)).exists()
         for path in (inst.mods_dir / old, inst.mods_dir / (old + OFF)):
             path.unlink(missing_ok=True)
@@ -597,6 +604,177 @@ def install_needed(inst: Instance, progress: Progress) -> tuple[list[str], list[
                 came.append(install_mod(inst, mod, release, progress))
             except StepError as exc:
                 problems.append(f"{wanted_by} needs {need}, which could not be fetched: {exc}")
+
+
+# ── a whole queue at once ────────────────────────────────────────────────────
+# The database does not say what a mod needs: only the mod itself does, in the
+# file. So working a queue out means fetching it. That is done to one side,
+# and what was fetched is what is put in place once somebody has agreed.
+@dataclass
+class Wanted:
+    """One mod a queue comes to, fetched and waiting."""
+
+    mod: dict
+    release: dict
+    file: Path
+    #: The numbers of the mods it is there for. Empty for one that was picked.
+    needed_by: list[str] = field(default_factory=list)
+    replaces: str = ""
+
+    @property
+    def number(self) -> str:
+        return str(self.mod.get("modid"))
+
+    @property
+    def title(self) -> str:
+        return self.mod.get("name") or str(self.release.get("modidstr"))
+
+
+@dataclass
+class ModPlan:
+    mods: list[Wanted] = field(default_factory=list)
+    problems: list[str] = field(default_factory=list)
+    already: list[str] = field(default_factory=list)
+    #: Needed, there, and switched off: ``(name, file, numbers of what needs it)``.
+    switch_on: list[tuple[str, Path, list[str]]] = field(default_factory=list)
+
+
+def _older(have: str, wanted: str) -> bool:
+    """Whether ``have`` is less than ``wanted``. No version, or ``*``, is any at all."""
+    return bool(wanted.strip("* ")) and bool(have) and version_key(have) < version_key(wanted)
+
+
+def _staged(f: Folders, release: dict) -> Path:
+    return f.cache / "queue" / f"{release.get('releaseid') or 0}-{Path(release['filename']).name}"
+
+
+def _release_for(mod: dict, inst: Instance, at_least: str) -> dict | None:
+    """The best release for the instance, and one that is new enough if there is such a one."""
+    best = compatible_release(mod, inst.version)
+    if best is None or not _older(str(best.get("modversion") or ""), at_least):
+        return best
+    enough = [r for r in mod.get("releases") or [] if not _older(str(r.get("modversion") or ""), at_least)]
+    return compatible_release({"releases": enough}, inst.version) or best
+
+
+def plan_mods(f: Folders, inst: Instance, chosen: list[tuple[dict, dict | None]], progress: Progress,
+              workers: int = 4) -> ModPlan:
+    """Fetch ``chosen`` and everything they need, and say what that is. Nothing is installed yet.
+
+    ``chosen`` is ``(mod, release)``; without a release it is the best one for
+    the instance.
+    """
+    plan = ModPlan()
+    there = installed_by_id(inst)
+    planned: dict[str, Wanted] = {}                  # by the mods' own ids, which is what they name each other by
+    off: dict[str, tuple[str, Path, list[str]]] = {}
+    titles: dict[str, str] = {}
+    waiting: list[tuple[dict, dict | None, str]] = [(mod, release, "") for mod, release in chosen]
+    seen: set[str] = set()
+
+    def details(mod: dict) -> dict:
+        return mod if mod.get("releases") else mod_details(mod.get("modid") or "") or mod
+
+    while waiting:
+        progress.check()
+        ready: list[Wanted] = []
+        for mod, release, asking in waiting:
+            if release is None:
+                progress.text(f"Looking at {mod.get('name') or mod.get('modid')}")
+                mod = details(mod)
+                release = compatible_release(mod, inst.version)
+            if release is None:
+                plan.problems.append(f"{mod.get('name') or mod.get('modid')} has no release for {inst.version}.")
+                continue
+            ready.append(Wanted(mod, release, _staged(f, release), [asking] if asking else []))
+
+        def get(item: Wanted) -> None:
+            if not item.file.is_file():
+                item.file.parent.mkdir(parents=True, exist_ok=True)
+                # Under a name of its own until it is whole.
+                part = item.file.with_name(item.file.name + ".new")
+                download(item.release["mainfile"], part, Progress(cancel=progress.cancel), "")
+                part.rename(item.file)
+
+        with ThreadPoolExecutor(workers) as pool:
+            for item, answer in [(item, pool.submit(get, item)) for item in ready]:
+                progress.text(f"Seeing what {item.title} needs")
+                answer.result()
+        waiting = []
+        for item in ready:
+            about = read_mod_info(item.file)
+            modid = str(about.get("modid") or item.release.get("modidstr") or item.number).lower()
+            titles[item.number] = item.title
+            if modid in planned:
+                planned[modid].needed_by += [n for n in item.needed_by if planned[modid].needed_by
+                                             and n not in planned[modid].needed_by]
+                continue
+            old = there.get(modid)
+            if old is not None:
+                item.replaces = old["version"] or "?"
+            planned[modid] = item
+            plan.mods.append(item)
+        for modid, item in list(planned.items()):
+            if modid in seen:
+                continue
+            seen.add(modid)
+            needs = read_mod_info(item.file).get("dependencies")
+            for need, at_least in (needs.items() if isinstance(needs, dict) else ()):
+                need, at_least = str(need).lower(), str(at_least or "")
+                if need in BUILT_IN:
+                    if need == "game" and _older(inst.version, at_least):
+                        plan.problems.append(f"{item.title} is made for Vintage Story {at_least} or newer, and this "
+                                             f"instance is {inst.version}.")
+                    continue
+                if need in planned:
+                    if planned[need].needed_by and item.number not in planned[need].needed_by:
+                        planned[need].needed_by.append(item.number)
+                    continue
+                have = there.get(need)
+                if have is not None and not _older(have["version"], at_least):
+                    if have["path"].name.endswith(OFF):
+                        off.setdefault(need, (have["name"], have["path"], []))[2].append(item.number)
+                    elif have["name"] not in plan.already:
+                        plan.already.append(have["name"])
+                    continue
+                progress.text(f"Looking for what {item.title} needs")
+                try:
+                    mod = mod_details(need)
+                except StepError as exc:
+                    plan.problems.append(f"{item.title} needs {need}, which could not be looked up: {exc}")
+                    continue
+                release = _release_for(mod, inst, at_least) if mod else None
+                name = (mod or {}).get("name") or need
+                if release is None:
+                    plan.problems.append(f"{item.title} needs {name}, which has no release for {inst.version}.")
+                    continue
+                if _older(str(release.get("modversion") or ""), at_least):
+                    plan.problems.append(f"{item.title} needs {name} {at_least} or newer. The newest for "
+                                         f"{inst.version} is {release.get('modversion')}.")
+                    if have is not None:
+                        continue
+                waiting.append((mod, release, item.number))
+    plan.switch_on = [found for modid, found in off.items() if modid not in planned]
+    return plan
+
+
+def install_planned(f: Folders, inst: Instance, mods: list[Wanted], switch_on, progress: Progress) -> None:
+    """Put what :func:`plan_mods` fetched in the Mods folder. All of it is here already, so this is quick."""
+    inst.mods_dir.mkdir(parents=True, exist_ok=True)
+    missing = [item for item in mods if not item.file.is_file()]
+    for item in missing:                             # somebody has cleaned up in the meantime
+        item.file.parent.mkdir(parents=True, exist_ok=True)
+        download(item.release["mainfile"], item.file, progress, f"Downloading {item.title}")
+    progress.check()
+    for n, item in enumerate(mods, start=1):
+        fresh = inst.mods_dir / f".{Path(item.release['filename']).name}.new"
+        shutil.move(str(item.file), str(fresh))
+        _put_in_place(inst, item.mod, item.release, fresh)
+        progress.text(f"Installing {item.title}", n, len(mods))
+    for _name, path, _asking in switch_on:
+        if path.exists():
+            set_mod_enabled(path, True)
+    shutil.rmtree(f.cache / "queue", ignore_errors=True)
 
 
 def remove_mod(inst: Instance, path: Path) -> None:

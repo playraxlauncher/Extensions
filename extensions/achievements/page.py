@@ -15,6 +15,7 @@ appears if you happen to be on the right page is not a notification.
 from __future__ import annotations
 
 import time
+from dataclasses import dataclass
 
 from PySide6.QtCore import (QEasingCurve, QPoint, QPropertyAnimation, QRect, QRectF, Qt,
                             QTimer, QVariantAnimation)
@@ -22,6 +23,7 @@ from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, Q
 from PySide6.QtWidgets import (QButtonGroup, QGraphicsOpacityEffect, QHBoxLayout, QProgressBar,
                                QScrollArea, QVBoxLayout, QWidget)
 
+from playrax.api import icons
 from playrax.api.ui import Chip, EmptyState, SearchField, label, section_label, theme
 
 ICON_SIZE = 44
@@ -77,6 +79,46 @@ def groups_for(order: str, schema, states, keys, earned) -> list[tuple[str, list
     unlocked = sorted(got, key=lambda k: (getattr(states.get(k), "earned_at", 0) or 0),
                       reverse=True)
     return [("locked", by_rarity(locked)), ("unlocked", unlocked)]
+
+
+@dataclass
+class Section:
+    """A part of the list: a heading, and what goes under it."""
+
+    title: str
+    keys: list[str]
+    #: The set it is, when the game's achievements come in sets.
+    group: object = None
+    done: int = 0
+
+
+BASE_SET = "Base game"
+
+
+def sections_for(order: str, schema, states, keys, earned) -> list[Section]:
+    """The whole list in the order it is drawn.
+
+    A game with one set of achievements is drawn as :func:`groups_for` says.
+    One whose developer has divided them by DLC gets a section for each, the
+    game's own first, with the chosen order inside every one of them – the way
+    Steam shows it, so that a DLC nobody bought does not hang over the game.
+    """
+    sets = schema.sets()
+    if len(sets) < 2:
+        return [Section(title, group) for title, group in groups_for(order, schema, states, keys, earned)]
+    showing, got = set(keys), set(earned)
+    listed = {key for _group, members in sets for key in members}
+    out = []
+    for i, (group, members) in enumerate(sets):
+        members = [key for key in members if key in showing]
+        if i == 0:                      # and whatever is in the save file but on nobody's list
+            members += [key for key in keys if key not in listed]
+        if not members:
+            continue
+        mine = [key for key in members if key in got]
+        ordered = [key for _title, part in groups_for(order, schema, states, members, mine) for key in part]
+        out.append(Section(group.name or BASE_SET, ordered, group, len(mine)))
+    return out
 
 
 def _rounded(pixmap: QPixmap, size: int, radius: int = 8) -> QPixmap:
@@ -367,6 +409,66 @@ class AchievementRow(QWidget):
                          t.c("accent", 0.85 * fade))
 
 
+class SetHeading(QWidget):
+    """The name of one set, how far through it you are, and a click to fold it away."""
+
+    HEIGHT = 46
+
+    def __init__(self, title: str, done: int, total: int, folded: bool, on_click, parent=None):
+        super().__init__(parent)
+        self.title, self.done, self.total, self.is_folded = title, done, total, folded
+        self._on_click = on_click
+        self.setFixedHeight(self.HEIGHT)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setAccessibleName(f"{title}, {done} of {total}")
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            event.accept()
+            self._on_click()
+            return
+        super().mousePressEvent(event)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self._on_click()
+            return
+        super().keyPressEvent(event)
+
+    def paintEvent(self, _):
+        t = theme()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        lit = self.underMouse() or self.hasFocus()
+        line = QRectF(4, 10, self.width() - 8, 22)
+        mark = icons.pixmap("chevron_right" if self.is_folded else "chevron_down", 14,
+                            t.c("text") if lit else t.c("text_muted"))
+        painter.drawPixmap(int(line.left()), int(line.center().y() - 7), mark)
+        font = painter.font()
+        font.setPointSizeF(10.5)
+        font.setWeight(QFont.Weight.DemiBold)
+        painter.setFont(font)
+        count = f"{self.done} of {self.total}"
+        metrics = painter.fontMetrics()
+        room = metrics.horizontalAdvance(count) + 16
+        painter.setPen(t.c("text"))
+        painter.drawText(line.adjusted(22, 0, -room, 0),
+                         int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft),
+                         metrics.elidedText(self.title, Qt.TextElideMode.ElideRight, int(line.width()) - 22 - room))
+        painter.setPen(t.c("text") if self.done == self.total else t.c("text_muted"))
+        painter.drawText(line, int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), count)
+        track = QRectF(4, self.HEIGHT - 9, self.width() - 8, 3)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(t.c("text", 0.09))
+        painter.drawRoundedRect(track, 1.5, 1.5)
+        if self.done and self.total:
+            track.setWidth(max(3.0, track.width() * self.done / self.total))
+            painter.setBrush(t.c("accent"))
+            painter.drawRoundedRect(track, 1.5, 1.5)
+
+
 class _IconLabel(QWidget):
     """The picture, drawn dimmed and grey while the achievement is locked.
 
@@ -464,6 +566,8 @@ class AchievementsPage(QWidget):
 
     #: How many new rows are made before the window gets a turn.
     AT_ONCE = 60
+    #: How often an open page asks whether the files behind it have changed.
+    LOOK_EVERY = 2500
 
     def __init__(self, extension, game, parent=None):
         super().__init__(parent)
@@ -475,6 +579,10 @@ class AchievementsPage(QWidget):
         self._cheating = False
         self._appid = ""
         self._schema = None
+        self._sections: list[tuple[QWidget | None, list[AchievementRow]]] = []
+        self._folded: dict[int, bool] = {}             # as they are drawn now
+        self._searching = False
+        self._stamp = None
         # Pictures arrive after the list is drawn — there are hundreds of them
         # and they come one request at a time — so the page is told when some
         # have landed and puts them into the rows that are already there.
@@ -533,13 +641,37 @@ class AchievementsPage(QWidget):
         self.empty = EmptyState("trophy", "", "")
         outer.addWidget(self.empty, 1)
 
+        # The list changes while the page is open – a game played beside it, or
+        # one Steam has just caught up on – and while it is not, when nobody
+        # is told. So it looks for itself, but only while it is being looked at.
+        self._looking = QTimer(self)
+        self._looking.setInterval(self.LOOK_EVERY)
+        self._looking.timeout.connect(self._look)
         self.reload()
+        self.ext.opened(self.game)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._look()
+        self._looking.start()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        self._looking.stop()
+
+    def _look(self) -> None:
+        """Draw it again if any of the files it came from has been written to."""
+        stamp = self.ext.stamp(self.game)
+        if stamp != self._stamp:
+            self.reload()
 
     # ── drawing ──
     def reload(self) -> None:
         """Read what is on disk and draw it."""
         data = self.ext.state_for(self.game)
+        self._stamp = self.ext.stamp(self.game)
         if data is None:
+            self._appid = self.ext.appid_of(self.game)      # so that its list arriving is noticed
             self._nothing(
                 "No achievement data yet",
                 "Nothing has written an achievement file for this game. That file appears the "
@@ -547,7 +679,7 @@ class AchievementsPage(QWidget):
                 "come back.")
             return
         schema, states, where = data
-        appid = schema.appid
+        self._appid = appid = schema.appid
         if not states and not len(schema):
             self._nothing(
                 "No achievements found",
@@ -557,6 +689,9 @@ class AchievementsPage(QWidget):
 
         keys = sorted(set(schema.entries) | set(states))
         earned = [k for k in keys if states.get(k) is not None and states[k].earned]
+        # One that can no longer be earned is only of interest to whoever has it.
+        got = set(earned)
+        keys = [k for k in keys if k in got or not self._archived(schema, k)]
         total = len(keys)
         percent = (100.0 * len(earned) / total) if total else 0.0
         self.summary.setText(f"{len(earned)} of {total} unlocked  ·  {percent:.0f}%")
@@ -569,6 +704,12 @@ class AchievementsPage(QWidget):
         for chip in self.sort_chips.values():
             chip.show()
         self.summary.show()
+
+    @staticmethod
+    def _archived(schema, key: str) -> bool:
+        definition = schema.get(key)
+        group = schema.groups.get(definition.group)
+        return definition.archived or bool(group is not None and group.archived)
 
     def _toggle(self, key: str, unlocked: bool) -> None:
         """A switch was flipped: change it, then redraw from what is now true.
@@ -622,16 +763,43 @@ class AchievementsPage(QWidget):
         self._keep, self._cheating = old, cheating
         scrolled = self.scroll.verticalScrollBar().value()
 
+        holder = self.list.parentWidget()
+        holder.setUpdatesEnabled(False)
+        # As tall as it was until all of it is back, or the page jumps to the
+        # top while a long one is being laid.
+        holder.setMinimumHeight(holder.height() if old else 0)
         while self.list.count():
             item = self.list.takeAt(0)
             widget = item.widget()
-            if widget is not None and not isinstance(widget, AchievementRow):
+            if isinstance(widget, AchievementRow):
+                # Out of sight until it has its new place: left where it was,
+                # it was drawn over whatever came to be there.
+                widget.hide()
+            elif widget is not None:
                 widget.setParent(None)
                 widget.deleteLater()
-        self._rows = []
-        self._laying = self._lay_rows(self._groups(schema, states, keys, earned), schema, states,
-                                      appid, asked, scrolled)
+        self._rows, self._sections = [], []
+        sections = self._groups(schema, states, keys, earned)
+        self._folded = self._folds(sections, appid)
+        self._laying = self._lay_rows(sections, schema, states, appid, asked, scrolled)
         self._lay_some()
+
+    def _folds(self, sections, appid: str) -> dict[int, bool]:
+        """Which sets start folded away: a DLC that is not here and has nothing earned in it.
+
+        Unless somebody has said otherwise about it, which is remembered.
+        """
+        sets = [section for section in sections if section.group is not None]
+        if not sets:
+            return {}
+        chosen, installed = self.ext.folded(appid), self.ext.installed_dlc(self.game)
+        return {s.group.id: chosen.get(str(s.group.id), bool(
+            installed is not None and s.group.dlc and s.group.dlc not in installed and not s.done))
+            for s in sets}
+
+    def _fold(self, number: int) -> None:
+        self.ext.set_folded(self._appid, number, not self._folded.get(number, False))
+        self.reload()
 
     def _lay_some(self) -> None:
         """Lay rows until a screenful of new ones is made; the rest follow at once.
@@ -648,21 +816,32 @@ class AchievementsPage(QWidget):
                 next(self._laying)
         except StopIteration:
             self._laying = None
+            holder.setMinimumHeight(0)
+        self.list.activate()                    # placed before it is drawn, not after
         holder.setUpdatesEnabled(True)
         if self._laying is not None:
             QTimer.singleShot(0, self, self._lay_some)
 
-    def _lay_rows(self, groups, schema, states, appid, asked, scrolled):
+    def _lay_rows(self, sections, schema, states, appid, asked, scrolled):
         """Every row in order, stopping after each that had to be made."""
         needle = self.search.text().strip().lower()
-        for title, group in groups:
-            if not group:
+        for section in sections:
+            if not section.keys:
                 continue
-            if title:
-                heading = section_label(f"{title} — {len(group)}")
+            heading, rows, folded = None, [], False
+            if section.group is not None:
+                number = section.group.id
+                # What is being searched for may be in one that is folded away.
+                folded = self._folded.get(number, False) and not needle
+                heading = SetHeading(section.title, section.done, len(section.keys), folded,
+                                     lambda n=number: self._fold(n))
+                self.list.addWidget(heading)
+            elif section.title:
+                heading = section_label(f"{section.title} — {len(section.keys)}")
                 heading.setContentsMargins(2, 10, 2, 2)
                 self.list.addWidget(heading)
-            for key in group:
+            self._sections.append((heading, rows))
+            for key in section.keys if not folded else ():
                 definition, state = schema.get(key), states.get(key)
                 row = self._keep.get(key)
                 kept = row is not None and row.matches(definition, state)
@@ -675,10 +854,10 @@ class AchievementsPage(QWidget):
                                          on_toggle=self._toggle if self._cheating else None)
                     if key in asked:
                         row.reveal()        # somebody had already asked to see this hidden one
-                    if needle and needle not in row.haystack:
-                        row.hide()
                 self.list.addWidget(row)
+                row.setVisible(not needle or needle in row.haystack)
                 self._rows.append(row)
+                rows.append(row)
                 if not kept:
                     yield
         for row in self._keep.values():
@@ -695,8 +874,8 @@ class AchievementsPage(QWidget):
         except RuntimeError:                    # the page went in the meantime
             pass
 
-    def _groups(self, schema, states, keys, earned) -> list[tuple[str, list[str]]]:
-        return groups_for(self.ext.sort_order(), schema, states, keys, earned)
+    def _groups(self, schema, states, keys, earned) -> list[Section]:
+        return sections_for(self.ext.sort_order(), schema, states, keys, earned)
 
     def _sort_changed(self, order: str) -> None:
         self.ext.set_sort_order(order)
@@ -704,6 +883,7 @@ class AchievementsPage(QWidget):
             self.reload()
 
     def _nothing(self, title: str, text: str) -> None:
+        self._laying = None
         self.summary.hide()
         self.search.hide()
         for chip in self.sort_chips.values():
@@ -714,8 +894,16 @@ class AchievementsPage(QWidget):
 
     def _filter(self, text: str) -> None:
         needle = text.strip().lower()
-        for row in self._rows:
-            row.setVisible(not needle or needle in row.haystack)
+        searching, self._searching = self._searching, bool(needle)
+        if searching != self._searching and any(self._folded.values()) and self._schema is not None:
+            self.reload()               # the folded ones open for the search, and close after it
+            return
+        for heading, rows in self._sections:
+            for row in rows:
+                row.setVisible(not needle or needle in row.haystack)
+            if heading is not None:
+                # A heading over nothing says there is something under it.
+                heading.setVisible(not needle or any(needle in row.haystack for row in rows))
 
 
 # ── the pop-up ───────────────────────────────────────────────────────────────

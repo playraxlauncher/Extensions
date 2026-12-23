@@ -152,6 +152,7 @@ the screen, instead of at the size that suits Playrax's own pages.
 self.api.ui.toolbar_button("dice", "Pick a game", self.roll)
 self.api.ui.game_action("Do something", self.do, predicate=lambda g: g.is_steam)
 self.api.ui.game_tab("Mods", self.mods_tab, predicate=self.knows)   # on ANY game
+self.api.ui.tabs_changed()                                          # knows() answers differently now
 self.api.ui.game_page("My Game", self.page)                         # in Properties
 self.api.ui.settings_page("My Extension", self.settings)
 self.api.ui.sidebar_item("Browser", self.screen, icon="grid")       # a whole screen
@@ -309,8 +310,9 @@ something newer, not whether it is time to look.
 ## Browsing for mods
 
 A game whose mods live on a website gets Playrax's own browser for them: a
-search, a list, a page about each with its pictures, and installing in the
-background. You say where the mods come from and what installing one means.
+search, a list, a page about each with its pictures, a queue for what somebody
+wants, and a look at what it all comes to before anything is installed. You say
+where the mods come from and what installing one means.
 
 ```python
 from playrax.api.browser import BrowserDialog, Catalogue, Entry, Found, Page, Release
@@ -337,11 +339,45 @@ class Mods(Catalogue):
 BrowserDialog("Mods", Mods(), self.api.window).exec()
 ```
 
-`search`, `open`, `installed`, `install` and `remove` are called on a worker
-thread, so they can take their time and must not touch a widget. `filters` and
+Where mods need each other, write `plan` too. It is given the whole queue at
+once and answers with a `Plan`: an `Item` for each thing to install, with
+`needed_by` for the ones that come along, and `problems` for what will not
+work. A catalogue that would rather have everything fetched before it changes
+anything writes `install_all` instead of `install`:
+
+```python
+    def plan(self, chosen, progress):
+        plan = Plan([Item(entry, release or self.newest(entry)) for entry, release in chosen])
+        for item in list(plan.items):
+            for need in self.needs(item.release):
+                plan.items.append(Item(need.entry, need.release, needed_by=[item.entry.id]))
+        return plan
+```
+
+`search`, `open`, `installed`, `plan`, `install`, `install_all` and `remove` are
+called on a worker thread, so they can take their time and must not touch a widget. `filters` and
 `sorts` add the menus beside the search box. A `Browser(catalogue, pick=True)`
 is the same thing as a widget that only chooses. The Minecraft and Vintage
 Story extensions are the two to read.
+
+## Instances
+
+A game that is really several – instances, profiles, servers – gets tiles in
+sections the player makes and drags about. Say what the tiles are and where
+the order is kept:
+
+```python
+from playrax.api.board import Board, Card, Sections
+
+self.order = Sections(lambda: self.config.get("layout"), lambda found: self.config.set("layout", found),
+                      lambda: [i.id for i in self.instances()])
+board = Board(self.order, lambda: [Card(i.id, i.name, i.version) for i in self.instances()], parent,
+              new_text="New instance", state=lambda: (self.selected().id, self.running()))
+board.play_clicked.connect(self.play)
+```
+
+Call `board.refresh()` when something has changed. A tile nobody has put
+anywhere is loose, and there is a section for those only while there are any.
 
 ## Sharing code between extensions
 

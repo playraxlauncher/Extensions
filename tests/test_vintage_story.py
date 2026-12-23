@@ -162,7 +162,16 @@ def test_every_window_opens(windows, place, manager):
     _version(place, "1.21.0")
     inst = C.create_instance(place, "One", "1.22.3")
     tab = ui.InstancesTab(ctl, None)
-    assert "1 instance" in tab.title.text()
+    assert "1 instance" in tab.board._title_text
+    assert "1.22.3" in tab.board._tiles[inst.id].card.detail
+    section = ctl.sections.add("Modded")
+    second = C.create_instance(place, "Two", "1.22.3")
+    ctl.sections.put(second.id, section)
+    tab.board.rebuild()
+    assert [view.items for view in tab.board.sections.views] == [[inst.id], [second.id]]
+    ctl.sections.put(inst.id, section)
+    tab.board.rebuild()
+    assert [view.isHidden() for view in tab.board.sections.views] == [True, False], "nothing is ungrouped"
     new = ui.NewInstanceDialog(ctl)
     assert new.version.currentData() == "1.23.0"
     page = ui.SettingsPage(ctl)
@@ -267,6 +276,85 @@ def test_what_a_mod_needs_comes_along(place, monkeypatch):
     assert sorted(C.installed_by_id(inst)) == ["cooking", "food", "odd", "shelves"]
     C.remove_mod(inst, inst.mods_dir / "food.zip")
     assert "food.zip" not in C.mod_index(inst) and not (inst.mods_dir / "food.zip").exists()
+
+
+@pytest.fixture
+def shop(database, monkeypatch):
+    """Mods that need each other, and what was downloaded of them."""
+    import json
+    import zipfile
+    catalogue, shelf, inst, _asked, mods = database
+    core, known, fetched = catalogue.C, {}, []
+
+    def add(number, name, version="1.0", tags=("1.22.3",), **needs):
+        mod = known.setdefault(name, {"modid": number, "name": name.title(), "releases": []})
+        mod["releases"].insert(0, {"modversion": version, "filename": f"{name}-{version}.zip", "tags": list(tags),
+                                   "mainfile": f"{name} {version}", "modidstr": name, "releaseid": number * 100
+                                   + len(mod["releases"]), "needs": needs})
+        if all(m["modid"] != number for m in mods):
+            mods.append(_mod(number, name.title(), ids=[name]))
+
+    def download(url, dest, *_a, **_k):
+        fetched.append(url)
+        name, version = url.split(" ")
+        release = next(r for r in known[name]["releases"] if r["modversion"] == version)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(dest, "w") as zf:
+            zf.writestr("modinfo.json", json.dumps({"modid": name, "name": name.title(), "version": version,
+                                                    "dependencies": release["needs"]}))
+        return dest
+    monkeypatch.setattr(core, "download", download)
+    monkeypatch.setattr(core, "mod_details", lambda modid: next(
+        (m for name, m in known.items() if str(modid) in (name, str(m["modid"]))), {}))
+    return core, shelf, inst, add, fetched
+
+
+def _queue(shelf, *numbers):
+    from playrax.api.browser import Entry
+    return shelf.plan([(Entry(str(n), str(n)), None) for n in numbers], Progress())
+
+
+def test_a_queue_of_mods_is_worked_out_as_one_before_anything_is_installed(shop):
+    core, shelf, inst, add, fetched = shop
+    add(10, "food", cooking="1.0")
+    add(11, "cooking", game="1.22.0", shelves="*")
+    add(12, "shelves")
+    add(13, "decor", shelves="1.0")
+    plan = _queue(shelf, 10, 13)
+    assert [(i.entry.title, i.needed_by) for i in plan.items] == [
+        ("Food", []), ("Decor", []), ("Cooking", ["10"]), ("Shelves", ["13", "11"])]
+    assert not plan.problems and core.installed_mods(inst) == []
+    before = len(fetched)
+    shelf.install_all(plan.items, Progress())
+    assert len(fetched) == before, "they were here already"
+    assert sorted(core.installed_by_id(inst)) == ["cooking", "decor", "food", "shelves"]
+    assert not (shelf.folders.cache / "queue").exists()
+
+
+def test_a_needed_mod_that_is_too_old_or_off_is_seen_to(shop):
+    core, shelf, inst, add, _fetched = shop
+    add(10, "food", cooking="2.0", shelves="")
+    add(11, "cooking", "1.0")
+    add(12, "shelves")
+    shelf.install_all(_queue(shelf, 11, 12).items, Progress())
+    core.set_mod_enabled(core.installed_by_id(inst)["shelves"]["path"], False)
+    assert "Cooking 2.0" in _queue(shelf, 10).problems[0], "there is no newer one"
+    add(11, "cooking", "2.1")
+    plan = _queue(shelf, 10)
+    assert [(i.entry.title, i.replaces) for i in plan.items] == [("Food", ""), ("Cooking", "1.0")]
+    assert "Shelves" in plan.already[0] and not plan.problems
+    shelf.install_all(plan.items, Progress())
+    there = core.installed_by_id(inst)
+    assert there["cooking"]["version"] == "2.1" and not there["shelves"]["path"].name.endswith(core.OFF)
+    assert len(core.installed_mods(inst)) == 3
+
+
+def test_what_cannot_work_is_said_before_it_is_installed(shop):
+    _core, shelf, _inst, add, _fetched = shop
+    add(10, "food", gone="1.0", game="1.22.9")
+    add(11, "ancient", tags=("1.18.0",))
+    said = " ".join(_queue(shelf, 10, 11).problems)
+    assert "needs gone" in said and "1.22.9 or newer" in said and "Ancient has no release" in said
 
 
 def test_only_updates_that_run_here_are_offered(place, monkeypatch):

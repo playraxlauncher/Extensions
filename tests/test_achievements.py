@@ -331,14 +331,194 @@ def test_the_app_id_from_the_folder_beats_the_one_in_the_library(ach, manager, t
     assert extension.appid_of(game) == "1229490"
 
 
-def test_it_offers_a_tab_for_a_steam_game_with_an_app_id(ach, manager, monkeypatch):
+@pytest.fixture
+def steam_game(ach, manager, monkeypatch, tmp_path):
+    """The extension and a Steam game nothing is known about, with nobody to ask."""
     extension = _instance()
     game = _game("Spacewar", appid="480", steam=True)
     monkeypatch.setattr(extension.api.library, "prefix", lambda g: None)
     monkeypatch.setattr(extension.api.library, "prefixes", list)
     monkeypatch.setattr(extension, "steam_stats", lambda: (None, ""))
+    monkeypatch.setattr(type(extension.api.storage), "dir", property(lambda self: tmp_path))
+    monkeypatch.setattr(extension, "run_async", lambda *a, **k: None)
+    monkeypatch.setattr(ach.schema, "fetch", lambda appid: (_ for _ in ()).throw(ach.schema.SchemaError("no network")))
+    for held in (extension._schemas, extension._asked, extension._icon_failed, extension._told_steam):
+        held.clear()
+    extension._fetching.clear()
     extension.forget()
-    assert extension.handles(game) is True
+    yield extension, game
+    extension._schemas.clear()
+    extension.forget()
+
+
+def test_a_steam_game_has_a_tab_once_it_is_known_to_have_achievements(ach, steam_game, monkeypatch):
+    """Every Steam game had the button, whether or not there was anything behind it."""
+    extension, game = steam_game
+    assert extension.handles(game) is False, "nobody knows of any yet"
+    changed = []
+    monkeypatch.setattr(extension.api.ui, "tabs_changed", lambda: changed.append(1), raising=False)
+    monkeypatch.setattr(ach.schema, "fetch", lambda appid: ach.schema.parse(appid, STEAM_ANSWER))
+    (tmp := extension.api.storage.dir / "schema-480.miss").unlink(missing_ok=True)
+    assert not tmp.exists()
+    extension._fetching.clear()             # the question run_async was never put to
+    extension._looked(game, extension._look(game))
+    assert extension.handles(game) is True and changed == [1]
+    schema, states, where = extension.state_for(game)
+    assert len(schema) == 2 and states == {} and where == "Steam", "all of it still to do"
+
+
+def test_a_game_steam_says_has_none_gets_no_tab(ach, steam_game, monkeypatch):
+    extension, game = steam_game
+
+    def none(appid):
+        raise ach.schema.NoAchievements("none")
+    monkeypatch.setattr(ach.schema, "fetch", none)
+    extension._looked(game, extension._look(game))
+    assert extension._index[game.id]["total"] == 0 and extension.handles(game) is False
+    assert ach.schema.recently_missed(extension.api.storage.dir, "480")
+
+
+def test_not_being_able_to_ask_is_not_the_same_as_there_being_none(ach, steam_game):
+    extension, game = steam_game
+    extension._looked(game, extension._look(game))
+    assert extension._index[game.id]["total"] is None, "it is asked about again"
+    miss = extension.api.storage.dir / "schema-480.miss"
+    import os
+    import time
+    then = time.time() - ach.schema.RETRY_AGE - 5
+    os.utime(miss, (then, then))
+    assert not ach.schema.recently_missed(extension.api.storage.dir, "480")
+    ach.schema.remember_miss(extension.api.storage.dir, "480")
+    os.utime(miss, (then, then))
+    assert ach.schema.recently_missed(extension.api.storage.dir, "480")
+
+
+def test_what_was_read_is_kept_until_a_file_behind_it_changes(ach, manager, tmp_path, monkeypatch):
+    prefix = tmp_path / "Kept" / "pfx"
+    save = prefix / "drive_c" / "users" / "steamuser" / "AppData" / "Roaming" / "GSE Saves" / "501301"
+    save.mkdir(parents=True)
+    file = save / "achievements.json"
+    file.write_text(json.dumps({"One": {"earned": True, "earned_time": 1780934178}}))
+    extension = _instance()
+    game = _game("Kept Game")
+    monkeypatch.setattr(extension.api.library, "prefix", lambda g: prefix)
+    monkeypatch.setattr(extension, "run_async", lambda *a, **k: None)
+    extension.forget()
+    first = extension.state_for(game)
+    assert extension.state_for(game) is first
+    stamp = extension.stamp(game)
+    file.write_text(json.dumps({"One": {"earned": True}, "Two": {"earned": True}}))
+    assert extension.stamp(game) != stamp
+    again = extension.state_for(game)
+    assert again is not first and set(again[1]) == {"One", "Two"}
+
+
+def test_a_picture_that_could_not_be_fetched_is_tried_again(ach, steam_game, monkeypatch):
+    """One bad moment and it stayed blank until Playrax was restarted."""
+    extension, _game_ = steam_game
+    monkeypatch.setattr(extension, "_icon_timer", type("T", (), {"isActive": lambda s: True})())
+    monkeypatch.setattr(ach.schema, "cached_icon", lambda *a, **k: None)
+    key = ("480", "win.jpg")
+    for attempt in range(extension.TRIES):
+        extension._want_icon(*key)
+        assert extension._icon_queue == [key], attempt
+        extension._icon_queue.clear()
+        extension._fetch_icons([key])
+    extension._want_icon(*key)
+    assert extension._icon_queue == [], "enough for now"
+    extension._appids[_game_.id] = "480"
+    extension.opened(_game_)
+    extension._want_icon(*key)
+    assert extension._icon_queue == [key], "opening the page is another chance"
+    extension._icon_queue.clear()
+    extension._icon_wanted.clear()
+
+
+def test_steam_taking_its_time_does_not_put_the_switch_back(ach, steam_game):
+    import time
+    extension, game = steam_game
+    extension._schemas["480"] = ach.schema.parse("480", STEAM_ANSWER)
+    extension._schemas["480"].fetched_at = time.time()
+    extension._told_steam[game.id, "ACH_WIN"] = (True, time.monotonic() + 20)
+    assert extension.state_for(game)[1]["ACH_WIN"].earned
+    extension._told_steam[game.id, "ACH_WIN"] = (True, time.monotonic() - 1)
+    assert "ACH_WIN" not in extension.state_for(game)[1], "after that its own file is what counts"
+
+
+# ── achievements in sets ─────────────────────────────────────────────────────
+DIVIDED = {"response": {
+    "groups": [{"groupid": 0, "localized_name": "", "dlcappid": 0, "ispublic": True},
+               {"groupid": 2, "localized_name": "Second Pack", "dlcappid": 902, "order": 2, "ispublic": True},
+               {"groupid": 1, "localized_name": "First Pack", "dlcappid": 901, "order": 1, "ispublic": True},
+               {"groupid": 3, "localized_name": "Unfinished", "dlcappid": 903, "order": 0, "ispublic": True,
+                "developeronly": True},
+               {"groupid": 4, "localized_name": "Last Summer", "order": 0, "ispublic": True, "archived": True}],
+    "achievements": [
+        {"internal_name": key, "localized_name": key.title(), "groupid": group, "player_percent_unlocked": "10"}
+        for key, group in (("base_a", 0), ("base_b", 0), ("second", 2), ("first", 1), ("early", 3), ("summer", 4))]}}
+
+
+def test_achievements_come_in_the_sets_steam_puts_them_in(ach, tmp_path):
+    schema = ach.schema.parse("1", DIVIDED)
+    ach.schema.save_cached(tmp_path, schema)
+    for found in (schema, ach.schema.load_cached(tmp_path, "1")):
+        assert [(group.name, sorted(keys)) for group, keys in found.sets()] == [
+            ("", ["base_a", "base_b", "early"]), ("First Pack", ["first"]), ("Second Pack", ["second"]),
+            ("Last Summer", ["summer"])]
+        assert found.groups[1].dlc == "901"
+    assert schema.same_as(ach.schema.load_cached(tmp_path, "1"))
+
+
+def test_a_list_kept_from_before_there_were_sets_is_asked_for_again(ach, tmp_path):
+    ach.schema.save_cached(tmp_path, ach.schema.parse("480", STEAM_ANSWER))
+    path = tmp_path / "schema-480.json"
+    old = json.loads(path.read_text())
+    del old["format"], old["groups"]
+    path.write_text(json.dumps(old))
+    found = ach.schema.load_cached(tmp_path, "480")
+    assert len(found) == 2 and found.stale
+
+
+def test_every_set_is_a_section_with_its_own_count(ach):
+    schema = ach.schema.parse("1", DIVIDED)
+    keys = sorted(schema.entries) + ["unlisted"]
+    states = {k: ach.sources.Unlocked(key=k, earned=True) for k in ("base_b", "first")}
+    found = ach.page.sections_for("progress", schema, states, keys, ["base_b", "first"])
+    assert [(s.title, s.done, len(s.keys)) for s in found] == [
+        ("Base game", 1, 4), ("First Pack", 1, 1), ("Second Pack", 0, 1), ("Last Summer", 0, 1)]
+    assert found[0].keys[-1] == "base_b", "what is left to do still comes first"
+    plain = ach.schema.parse("480", STEAM_ANSWER)
+    assert [s.title for s in ach.page.sections_for("progress", plain, {}, list(plain.entries), [])] == [
+        "locked", "unlocked"], "a game with one set looks as it did"
+
+
+def test_steams_own_file_says_which_set_and_when(ach, tmp_path):
+    def text(value):
+        return value.encode() + b"\0"
+
+    def string(key, value):
+        return b"\x01" + text(key) + text(value)
+
+    def number(key, value):
+        import struct
+        return b"\x02" + text(key) + struct.pack("<i", value)
+
+    def block(key, *inside):
+        return b"\x00" + text(key) + b"".join(inside) + b"\x08"
+
+    schema = block("77", block("stats", block("1", string("type", "ACHIEVEMENTS"), block(
+        "bits", block("0", string("name", "BASE")), block("1", string("name", "MORE"), number("groupid", 1))))),
+        block("groups", block("1", block("name", string("english", "A Pack")), number("dlcappid", 88),
+                              number("order", 3)))) + b"\x08"
+    stats = block("cache", number("crc", 1), block("1", number("data", 2), block(
+        "AchievementTimes", number("1", 1767590466)))) + b"\x08"
+    (tmp_path / "UserGameStatsSchema_77.bin").write_bytes(schema)
+    (tmp_path / "UserGameStats_5_77.bin").write_bytes(stats)
+    base, more = ach.steamlocal.read(tmp_path, "77", "5")
+    assert (base.group, base.unlocked, base.unlocked_at) == (0, False, 0)
+    assert (more.group, more.unlocked, more.unlocked_at) == (1, True, 1767590466)
+    group = ach.steamlocal.read_groups(tmp_path, "77")[1]
+    assert (group.name, group.dlc, group.order) == ("A Pack", "88", 3)
 
 
 def _game(name, *, appid="", steam=False):
@@ -1134,6 +1314,10 @@ def test_a_native_game_with_goldberg_is_watched_where_linux_goldberg_saves(
     extension.forget()
     expected = extension.expected_save(game)
     assert expected.path == tmp_path / "share/GSE Saves/1243850/achievements.json"
+    monkeypatch.setattr(extension, "run_async", lambda *a, **k: None)
+    assert not extension.handles(game), "nobody has said what there is to earn"
+    monkeypatch.setitem(extension._schemas, "1243850", ach.schema.parse("1243850", STEAM_ANSWER))
+    extension.forget()
     assert extension.handles(game), "an installed emulator is a game with achievements"
     expected.path.parent.mkdir(parents=True)
     expected.path.write_text('{"A": {"earned": true, "earned_time": 1}}')
@@ -1183,6 +1367,85 @@ def test_steamhunters_is_keyed_by_the_internal_name(ach, monkeypatch):
     assert win.icon == "https://x/win.jpg" and win.hidden
 
 
+# ── the page ─────────────────────────────────────────────────────────────────
+def _stub_ext(answer):
+    from PySide6.QtCore import QObject, Signal
+
+    class Ext(QObject):
+        icons_ready, schema_ready, state_changed = Signal(), Signal(str), Signal(str)
+        order, cheats, here, now, times = "name", False, None, 1, 0
+        folds: dict = {}
+        icon_for = staticmethod(lambda *a: None)
+        appid_of = staticmethod(lambda game: "1")
+        opened = staticmethod(lambda game: None)
+
+        def state_for(self, game):
+            self.times += 1
+            return tuple(answer) if answer else None
+
+        def sort_order(self):
+            return self.order
+
+        def stamp(self, game):
+            return self.now
+
+        def can_cheat(self, game):
+            return self.cheats
+
+        def installed_dlc(self, game):
+            return self.here
+
+        def folded(self, appid):
+            return dict(self.folds)
+
+        def set_folded(self, appid, number, folded):
+            self.folds = {**self.folds, str(number): folded}
+    return Ext()
+
+
+def _laid(page, qapp):
+    for _ in range(50):
+        qapp.processEvents()
+        if page._laying is None:
+            break
+    return [row.key for row in page._rows]
+
+
+def test_a_dlc_that_is_not_here_is_folded_away_and_can_be_opened(ach, qapp):
+    schema = ach.schema.parse("1", DIVIDED)
+    ext = _stub_ext([schema, {}, "Steam"])
+    ext.here = {"901"}
+    page = ach.page.AchievementsPage(ext, object())
+    assert "first" in _laid(page, qapp) and "second" not in _laid(page, qapp)
+    assert "summer" not in _laid(page, qapp), "nobody can earn that one any more"
+    assert page.summary.text().startswith("0 of 5"), "which is not to say it does not count"
+    page.search.setText("second")
+    assert "second" in _laid(page, qapp), "a search looks everywhere"
+    visible = [heading.title for heading, rows in page._sections if not heading.isHidden()]
+    assert visible == ["Second Pack"]
+    page.search.setText("")
+    assert "second" not in _laid(page, qapp)
+    page._fold(2)
+    assert "second" in _laid(page, qapp) and ext.folds == {"2": False}
+
+
+def test_an_open_page_notices_what_changed_behind_it(ach, qapp):
+    schema = ach.schema.parse("480", STEAM_ANSWER)
+    answer = []
+    ext = _stub_ext(answer)
+    page = ach.page.AchievementsPage(ext, object())
+    assert page.scroll.isHidden() and not page.empty.isHidden()
+    answer += [schema, {}, "Steam"]
+    ext.schema_ready.emit("1")
+    assert not page.scroll.isHidden(), "Steam's list came after the page had been opened"
+    drawn = ext.times
+    page._look()
+    assert ext.times == drawn, "nothing has changed"
+    ext.now = 2
+    page._look()
+    assert ext.times == drawn + 1
+
+
 # ── a long list ──────────────────────────────────────────────────────────────
 def test_five_hundred_achievements_do_not_stop_the_window(ach, qapp):
     """They were all laid out before the window got a turn, for the best part of half a second."""
@@ -1190,25 +1453,11 @@ def test_five_hundred_achievements_do_not_stop_the_window(ach, qapp):
         f"A{i}": ach.schema.Definition(key=f"A{i}", name=f"Name {i:03}", hidden=i == 7) for i in range(250)})
     answer = [schema, {"A1": ach.sources.Unlocked(key="A1", earned=True)}, "Steam"]
 
-    from PySide6.QtCore import QObject, Signal
-
-    class Ext(QObject):
-        icons_ready, schema_ready, state_changed = Signal(), Signal(str), Signal(str)
-        state_for = staticmethod(lambda game: tuple(answer))
-        sort_order = staticmethod(lambda: "name")
-        icon_for = staticmethod(lambda *a: None)
-        cheats = False
-
-        def can_cheat(self, game):
-            return self.cheats
-    ext = Ext()
+    ext = _stub_ext(answer)
     page = ach.page.AchievementsPage(ext, object())
 
     def finish():
-        for _ in range(50):
-            qapp.processEvents()
-            if page._laying is None:
-                break
+        _laid(page, qapp)
     assert len(page._rows) == page.AT_ONCE
     page.reload()                                       # and again before it had finished
     finish()

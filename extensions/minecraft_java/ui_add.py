@@ -141,7 +141,7 @@ class AddInstanceDialog(PlayraxDialog):
         name_row.addWidget(label(T("mc_add_section", "Section")))
         self.section = QComboBox()
         self.section.setMinimumWidth(180)
-        for s in ctl.layout():
+        for s in ctl.sections.all():
             self.section.addItem(s.get("name") or T("mc_section_ungrouped", "Ungrouped"), s["id"])
         idx = self.section.findData(section)
         self.section.setCurrentIndex(idx if idx >= 0 else 0)

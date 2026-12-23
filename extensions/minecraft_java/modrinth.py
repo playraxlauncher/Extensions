@@ -246,8 +246,10 @@ class PlanItem:
     version: dict
     file: dict
     icon_url: str = ""
-    reason: str = ""                     # "" for something picked, else "needed by <title>"
+    reason: str = ""                     # "" for something picked, else the title of what needs it
     replaces: Path | None = None         # the copy already installed, removed once this one is in
+    #: The ids of the projects it is there for. Empty for something picked.
+    needed_by: list[str] = field(default_factory=list)
 
     @property
     def size(self) -> int:
@@ -259,6 +261,8 @@ class Plan:
     items: list[PlanItem] = field(default_factory=list)
     already: list[str] = field(default_factory=list)       # dependencies already installed
     problems: list[str] = field(default_factory=list)      # missing dependencies, conflicts
+    #: Dependencies that are installed and switched off: ``(title, file, ids of what needs it)``.
+    switch_on: list[tuple[str, Path, list[str]]] = field(default_factory=list)
 
     @property
     def total_bytes(self) -> int:
@@ -271,46 +275,77 @@ class Plan:
         return [i for i in self.items if i.reason]
 
 
+#: What to take in a mod's place on Quilt, where there is a build of it: Quilt's
+#: own version of Fabric API and of the Kotlin library. The two do not go together.
+ON_QUILT = {"P7dR8mSH": "qvIfYCYJ", "Ha28R6CL": "lwVhp9o5"}
+
+
+def runs_in(version: dict, kind: C.Kind, inst: Instance) -> bool:
+    """Whether a version is made for this instance's Minecraft and loader."""
+    own = inst.modrinth_loaders
+    return inst.mc_version in (version.get("game_versions") or []) \
+        and (not kind.uses_loader or not own or bool(set(own) & set(version.get("loaders") or []))) \
+        and not (inst.is_bta and bta_mismatch(version, inst))
+
+
 def plan(inst: Instance, requests: list[tuple[C.Kind, dict, dict | None]], progress: net.Progress | None = None,
-         *, with_dependencies: bool = True) -> Plan:
+         *, with_dependencies: bool = True, installed: dict[str, Path] | None = None) -> Plan:
     """Everything that has to be downloaded to install ``requests``.
 
     Each request is ``(kind, project, version)``; a ``None`` version means
-    "the newest one that works with this instance".
+    "the newest one that works with this instance". ``installed`` is what is
+    known to be there besides what was installed from here – jars somebody put
+    in by hand – so that none of it comes a second time.
     """
     result = Plan()
-    installed: dict[str, Path] = {}
+    installed = dict(installed or {})
     for kind in C.KINDS.values():
         installed.update(installed_projects(inst, kind))
     planned: dict[str, PlanItem] = {}
-    queue: list[tuple[C.Kind, dict, dict | None, str]] = [(k, p, v, "") for k, p, v in requests]
+    waiting: list[tuple[C.Kind, dict, dict | None, str]] = [(k, p, v, "") for k, p, v in requests]
     infos: dict[str, dict] = {p.get("id") or p.get("project_id", ""): p for _k, p, _v in requests}
-    while queue:
+    switched_off: dict[str, tuple[str, Path, list[str]]] = {}
+    clashes: list[tuple[str, str]] = []             # (id of what says so, id of what it cannot be with)
+
+    def titled(pid: str) -> str:
+        return (infos.get(pid) or {}).get("title") or pid
+
+    def because(asking: str) -> str:
+        return f" (needed by {titled(asking)})" if asking else ""
+
+    while waiting:
         if progress is not None:
             progress.check()
-        kind, proj, version, reason = queue.pop(0)
+        kind, proj, version, asking = waiting.pop(0)
         pid = proj.get("id") or proj.get("project_id") or (version or {}).get("project_id", "")
         title = proj.get("title") or pid
-        if not pid or pid in planned:
+        if not pid:
+            continue
+        if pid in planned:                          # asked for by two things in the same round
+            if asking and planned[pid].needed_by and asking not in planned[pid].needed_by:
+                planned[pid].needed_by.append(asking)
             continue
         if progress is not None:
             progress.set_text(f"Working out what {title} needs")
+        if version is not None and asking and not runs_in(version, kind, inst):
+            version = None                          # named for another Minecraft; there may be one for this
         if version is None:
             options = compatible_versions(pid, kind, inst)
             if not options:
-                result.problems.append(f"{title}: no version works with {inst.describe()}"
-                                       + (f" (needed by {reason})" if reason else ""))
+                result.problems.append(f"{title}: no version works with {inst.describe()}{because(asking)}")
                 continue
             version = options[0]
             if kind.key == "mod" and inst.loader[0] == "ornithe":
                 version = _ornithe_match(inst, options, progress) or version
         file = primary_file(version)
         if file is None:
-            result.problems.append(f"{title}: Modrinth has no file for {version.get('version_number', '?')}")
+            result.problems.append(f"{title}: Modrinth has no file for {version.get('version_number', '?')}"
+                                   f"{because(asking)}")
             continue
         old = installed.get(pid)
-        item = PlanItem(kind, pid, title, version, file, proj.get("icon_url") or "", reason,
-                        old if old is not None and C.base_name(old.name) != file.get("filename") else None)
+        item = PlanItem(kind, pid, title, version, file, proj.get("icon_url") or "", titled(asking) if asking else "",
+                        old if old is not None and C.base_name(old.name) != file.get("filename") else None,
+                        [asking] if asking else [])
         planned[pid] = item
         result.items.append(item)
         if not with_dependencies:
@@ -321,6 +356,8 @@ def plan(inst: Instance, requests: list[tuple[C.Kind, dict, dict | None]], progr
         dep_versions = versions_by_id(wanted_versions) if wanted_versions else {}
         dep_pids = list({d.get("project_id") or dep_versions.get(d.get("version_id") or "", {}).get("project_id", "")
                          for d in deps} - {""} - set(infos))
+        if inst.loader[0] == "quilt":
+            dep_pids += [ON_QUILT[d] for d in dep_pids if d in ON_QUILT]
         if dep_pids:
             try:
                 infos.update(projects(dep_pids))
@@ -332,24 +369,63 @@ def plan(inst: Instance, requests: list[tuple[C.Kind, dict, dict | None]], progr
             dpid = dep.get("project_id") or (dver or {}).get("project_id", "")
             if not dpid:
                 continue
-            dinfo = infos.get(dpid, {"id": dpid, "title": dpid})
-            dtitle = dinfo.get("title") or dpid
             if dtype == "incompatible":
-                if dpid in installed or dpid in planned:
-                    result.problems.append(f"{title} does not work together with {dtitle}")
+                clashes.append((pid, dpid))
                 continue
             if dtype != "required":
                 continue
-            if dpid in installed:
-                if dtitle not in result.already:
-                    result.already.append(dtitle)
-                continue
+            instead = ON_QUILT.get(dpid) if inst.loader[0] == "quilt" and dpid not in installed else None
+            if instead and dpid not in planned and (instead in installed or instead in planned
+                                                    or compatible_versions(instead, kind, inst)):
+                dpid, dver = instead, None
+            dinfo = infos.setdefault(dpid, {"id": dpid, "title": dpid})
+            dtitle = titled(dpid)
             if dpid in planned:
-                continue
-            dkind = C.KINDS.get(dinfo.get("project_type", "mod"), kind)
-            queue.append((dkind, dinfo, dver, title))
-    # Something already installed that declared itself incompatible with something new.
+                if planned[dpid].needed_by and pid not in planned[dpid].needed_by:
+                    planned[dpid].needed_by.append(pid)
+            elif dpid in installed:
+                if installed[dpid].name.endswith(C.DISABLED):
+                    switched_off.setdefault(dpid, (dtitle, installed[dpid], []))[2].append(pid)
+                elif dtitle not in result.already:
+                    result.already.append(dtitle)
+            else:
+                waiting.append((C.KINDS.get(dinfo.get("project_type", "mod"), kind), dinfo, dver, pid))
+    result.switch_on = [found for pid, found in switched_off.items() if pid not in planned]
+    result.problems += _clashing(inst, planned, installed, clashes, infos)
     return result
+
+
+def _clashing(inst: Instance, planned: dict[str, PlanItem], installed: dict[str, Path],
+              clashes: list[tuple[str, str]], infos: dict[str, dict]) -> list[str]:
+    """What will not work together: new things with each other, and with what is there – whoever of them says so."""
+    there = {pid: path for pid, path in installed.items() if not path.name.endswith(C.DISABLED)}
+    known = {}
+    for pid, path in there.items():
+        about = C.read_index(path.parent, C.base_name(path.name).rsplit(".", 1)[0])
+        version = ((about.get("update") or {}).get("modrinth") or {}).get("version")
+        if version and pid not in planned:
+            known[version] = pid
+    try:
+        for version in versions_by_id(list(known)).values():
+            clashes = clashes + [(known[version["id"]], dep["project_id"]) for dep in version.get("dependencies") or []
+                                 if dep.get("dependency_type") == "incompatible" and dep.get("project_id") in planned]
+    except net.DownloadError as exc:
+        log.info("could not ask what the installed ones do not go with: %s", exc)
+    pairs = []
+    for one, other in clashes:
+        if (one in planned or one in there) and (other in planned or other in there) and {one, other} not in pairs:
+            pairs.append({one, other})
+    nameless = [pid for pair in pairs for pid in pair if not (infos.get(pid) or {}).get("title")]
+    if nameless:
+        try:
+            infos.update(projects(nameless))
+        except net.DownloadError:
+            pass
+    out = []
+    for pair in pairs:
+        names = sorted((infos.get(pid) or {}).get("title") or pid for pid in pair)
+        out.append(f"{names[0]} does not work together with {names[1]}")
+    return out
 
 
 def _staged(inst: Instance, file: dict) -> net.Job:
@@ -409,6 +485,7 @@ def _ornithe_match(inst: Instance, options: list[dict], progress: net.Progress |
 def execute(inst: Instance, the_plan: Plan, progress: net.Progress, workers: int = 6) -> list[str]:
     """Download everything in ``the_plan`` into the instance. Returns the titles installed."""
     if not the_plan.items:
+        _switch_on(the_plan)
         return []
     staging = inst.game_dir / ".playrax" / "downloads"
     staging.mkdir(parents=True, exist_ok=True)
@@ -451,7 +528,14 @@ def execute(inst: Instance, the_plan: Plan, progress: net.Progress, workers: int
         done.append(item.title)
         progress.step()
     shutil.rmtree(staging, ignore_errors=True)
+    _switch_on(the_plan)
     return done
+
+
+def _switch_on(the_plan: Plan) -> None:
+    for _title, path, _asking in the_plan.switch_on:
+        if path.exists():
+            C.set_enabled(path, True)
 
 
 def _remove_content(folder: Path, path: Path) -> None:

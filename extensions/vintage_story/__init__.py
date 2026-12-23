@@ -12,6 +12,7 @@ from PySide6.QtCore import QObject, Signal
 
 from playrax.api import Extension
 from playrax.api import run as gamekit
+from playrax.api.board import Sections
 from playrax.api.run import LaunchError, Step
 
 from . import core as C
@@ -29,6 +30,8 @@ class Controller(QObject):
         self.api = api
         self.settings: dict = {"autoDownloadDotnet": True, **(api.load_json("settings.json", {}) or {})}
         self._session: tuple[str, str] | None = None     # (game id, instance id)
+        self.sections = Sections(lambda: self.settings.get("layout"), lambda found: self.set_setting("layout", found),
+                                 self._instance_ids)
 
     def set_setting(self, key, value) -> None:
         self.settings[key] = value
@@ -39,6 +42,10 @@ class Controller(QObject):
 
     def instances(self) -> list[C.Instance]:
         return C.list_instances(self.folders())
+
+    def _instance_ids(self) -> list[str]:
+        """Oldest first, which is the order new ones join the end of."""
+        return [i.id for i in sorted(self.instances(), key=lambda i: float(i.config.get("created") or 0))]
 
     def selected(self) -> C.Instance | None:
         items = self.instances()
@@ -56,9 +63,9 @@ class Controller(QObject):
         return None
 
     # windows
-    def open_new(self) -> bool:
+    def open_new(self, section: str = "") -> bool:
         from .ui import NewInstanceDialog
-        return bool(NewInstanceDialog(self, self.api.main_window).exec())
+        return bool(NewInstanceDialog(self, self.api.main_window, section).exec())
 
     def open_editor(self, inst: C.Instance) -> None:
         from .ui import InstanceDialog

@@ -30,11 +30,13 @@ Steam said nothing about is not asked again for a while (:data:`MISS_AGE`).
 from __future__ import annotations
 
 import json
+import os
 import re
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from html import unescape
 from pathlib import Path
 
@@ -66,7 +68,15 @@ TIMEOUT = 20.0
 #: and fetched again behind the page – the rarity figures drift, slowly.
 MAX_AGE = 3 * 24 * 60 * 60
 #: How long a game Steam had nothing about is left alone before asking again.
-MISS_AGE = 12 * 60 * 60
+MISS_AGE = 7 * 24 * 60 * 60
+#: How long after not being able to ask at all. The network comes back.
+RETRY_AGE = 30 * 60
+#: How old a list may be when somebody opens it before Steam is asked whether
+#: there is anything new on it. The page shows what it has meanwhile.
+OPEN_AGE = 60 * 60
+#: What a cached list has to hold. One written before Steam divided the
+#: achievements by DLC is used, and asked for again straight away.
+FORMAT = 2
 
 #: SteamHunters keeps Steam's own list with the internal names *and* how many
 #: players have each, which is what the community page lacks. Sentinel's
@@ -87,6 +97,10 @@ class Definition:
     #: What fraction of players have it, 0–100. ``None`` when Steam did not say.
     percent: float | None = None
     target: int = 0
+    #: Which of the game's sets it is in – see :class:`Group`. 0 is the game itself.
+    group: int = 0
+    #: One that cannot be earned any more, by the developer's own word.
+    archived: bool = False
 
     @property
     def label(self) -> str:
@@ -117,19 +131,55 @@ class Definition:
 
 
 @dataclass
+class Group:
+    """One set of a game's achievements: the game's own, or what a DLC added.
+
+    Steam has let developers divide them up since the autumn of 2026. A game
+    whose developer has not has one set, number 0, with no name.
+    """
+
+    id: int
+    name: str = ""
+    dlc: str = ""                   # the DLC's own app id, if it is one
+    order: int = 0
+    archived: bool = False
+
+
+@dataclass
 class Schema:
     """Every achievement a game has."""
 
     appid: str
     entries: dict[str, Definition] = field(default_factory=dict)
+    groups: dict[int, Group] = field(default_factory=dict)
     #: When it was fetched, as a unix time. 0 for one that was never fetched.
     fetched_at: float = 0.0
 
     @property
     def stale(self) -> bool:
         """Whether it is old enough to be fetched again behind the page."""
+        return self.older_than(MAX_AGE)
+
+    def older_than(self, seconds: float) -> bool:
         import time
-        return time.time() - self.fetched_at > MAX_AGE
+        return time.time() - self.fetched_at > seconds
+
+    def same_as(self, other: "Schema | None") -> bool:
+        """Whether this says what ``other`` did, whenever either was fetched."""
+        return other is not None and self.entries == other.entries and self.groups == other.groups
+
+    def sets(self) -> list[tuple[Group, list[str]]]:
+        """``(set, keys)`` in the order Steam puts them: the game's own first.
+
+        The sets nothing can be earned in any more come last. Only the ones
+        with something in them, so a game nobody has divided up has one.
+        """
+        members: dict[int, list[str]] = {}
+        for key, definition in self.entries.items():
+            members.setdefault(definition.group if definition.group in self.groups else 0, []).append(key)
+        found = [(self.groups.get(number) or Group(id=number), keys) for number, keys in members.items()]
+        found.sort(key=lambda pair: (pair[0].id != 0, pair[0].archived, pair[0].order, pair[0].id))
+        return found
 
     def get(self, key: str) -> Definition:
         """The definition for ``key``, or a bare one standing in for it.
@@ -178,6 +228,10 @@ def icon_address(appid: str, name: str) -> str:
 
 class SchemaError(Exception):
     """Steam would not say what this game's achievements are."""
+
+
+class NoAchievements(SchemaError):
+    """Steam answered, and there are none. Not the same as not being able to ask."""
 
 
 def fetch(appid: str, *, language: str = "english") -> Schema:
@@ -321,9 +375,13 @@ def _plain(html: str) -> str:
 
 def parse(appid: str, payload: dict) -> Schema:
     """Turn Steam's answer into a :class:`Schema`."""
-    raw = ((payload or {}).get("response") or {}).get("achievements")
+    response = (payload or {}).get("response")
+    if not isinstance(response, dict):
+        raise SchemaError("Steam's answer was not one")
+    raw = response.get("achievements")
     if not isinstance(raw, list):
-        raise SchemaError("Steam listed no achievements for this game")
+        raise NoAchievements("Steam listed no achievements for this game")
+    groups = _groups(response.get("groups"))
     entries: dict[str, Definition] = {}
     for item in raw:
         if not isinstance(item, dict):
@@ -339,10 +397,28 @@ def parse(appid: str, payload: dict) -> Schema:
             icon_locked=str(item.get("icon_gray") or "").strip(),
             hidden=bool(item.get("hidden")),
             percent=_percent(item.get("player_percent_unlocked")),
-            target=_as_int(item.get("max_progress_int")))
+            target=_as_int(item.get("max_progress_int")),
+            group=_as_int(item.get("groupid")), archived=bool(item.get("archived")))
     if not entries:
-        raise SchemaError("Steam listed no achievements for this game")
-    return Schema(appid=str(appid), entries=entries)
+        raise NoAchievements("Steam listed no achievements for this game")
+    return Schema(appid=str(appid), entries=entries, groups=groups)
+
+
+def _groups(raw) -> dict[int, Group]:
+    """The sets in Steam's answer that have a name and that players may see.
+
+    One still being worked on is left out, and what is in it counts as the
+    game's own – as Steam's page has it.
+    """
+    out: dict[int, Group] = {}
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict) or item.get("developeronly") or not item.get("ispublic", True):
+            continue
+        number, name = _as_int(item.get("groupid")), str(item.get("localized_name") or "").strip()
+        if number and name:
+            out[number] = Group(id=number, name=name, dlc=str(_as_int(item.get("dlcappid")) or ""),
+                                order=_as_int(item.get("order")), archived=bool(item.get("archived")))
+    return out
 
 
 def _as_int(value) -> int:
@@ -378,10 +454,17 @@ def load_cached(folder: Path, appid: str, *, max_age: float | None = None) -> Sc
             entries[key] = Definition(key=key, **{
                 k: v for k, v in value.items()
                 if k in ("name", "description", "icon", "icon_locked", "hidden",
-                         "percent", "target")})
+                         "percent", "target", "group", "archived")})
+    groups = {}
+    for value in data.get("groups") or []:
+        if isinstance(value, dict) and _as_int(value.get("id")):
+            group = Group(**{k: v for k, v in value.items() if k in ("id", "name", "dlc", "order", "archived")})
+            groups[group.id] = group
     fetched = data.get("fetched_at")
     fetched = float(fetched) if isinstance(fetched, (int, float)) else stat.st_mtime
-    return Schema(appid=str(appid), entries=entries, fetched_at=fetched) if entries else None
+    if data.get("format") != FORMAT:
+        fetched = 0.0
+    return Schema(appid=str(appid), entries=entries, groups=groups, fetched_at=fetched) if entries else None
 
 
 def save_cached(folder: Path, schema: Schema) -> None:
@@ -390,27 +473,45 @@ def save_cached(folder: Path, schema: Schema) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     schema.fetched_at = schema.fetched_at or time.time()
     (folder / f"schema-{schema.appid}.miss").unlink(missing_ok=True)
-    payload = {"appid": schema.appid, "fetched_at": schema.fetched_at, "entries": {
+    payload = {"format": FORMAT, "appid": schema.appid, "fetched_at": schema.fetched_at,
+               "groups": [asdict(group) for group in schema.groups.values()], "entries": {
         key: {"name": d.name, "description": d.description, "icon": d.icon,
               "icon_locked": d.icon_locked, "hidden": d.hidden, "percent": d.percent,
-              "target": d.target}
+              "target": d.target, "group": d.group, "archived": d.archived}
         for key, d in schema.entries.items()}}
-    (folder / f"schema-{schema.appid}.json").write_text(
-        json.dumps(payload, indent=1), encoding="utf-8")
+    path = folder / f"schema-{schema.appid}.json"
+    # Beside it and then over it: a page may be reading the one that is there.
+    part = path.with_suffix(f".{os.getpid()}-{threading.get_ident()}.part")
+    part.write_text(json.dumps(payload, indent=1), encoding="utf-8")
+    part.replace(path)
 
 
-def remember_miss(folder: Path, appid: str) -> None:
-    """Note that Steam had nothing about this game, so it is not asked every time."""
+def remember_miss(folder: Path, appid: str, *, certain: bool = True) -> None:
+    """Note that Steam had nothing about this game, so it is not asked every time.
+
+    ``certain`` when it said so itself, rather than when it could not be asked.
+    """
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"schema-{appid}.miss").write_text("", encoding="utf-8")
+    (folder / f"schema-{appid}.miss").write_text("none" if certain else "unreachable", encoding="utf-8")
 
 
-def recently_missed(folder: Path, appid: str, *, max_age: float = MISS_AGE) -> bool:
+def recently_missed(folder: Path, appid: str, *, max_age: float | None = None) -> bool:
     """Whether Steam was asked about this game lately and had nothing."""
     import time
+    path = Path(folder) / f"schema-{appid}.miss"
     try:
-        return time.time() - (Path(folder) / f"schema-{appid}.miss").stat().st_mtime < max_age
+        if max_age is None:
+            max_age = MISS_AGE if path.read_text(encoding="utf-8", errors="replace") == "none" else RETRY_AGE
+        return time.time() - path.stat().st_mtime < max_age
+    except OSError:
+        return False
+
+
+def known_to_have_none(folder: Path, appid: str) -> bool:
+    """Whether Steam's own answer, the last time it gave one, was that there are none."""
+    try:
+        return (Path(folder) / f"schema-{appid}.miss").read_text(encoding="utf-8", errors="replace") == "none"
     except OSError:
         return False
 

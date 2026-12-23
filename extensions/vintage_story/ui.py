@@ -8,18 +8,17 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
-import shiboken6
-from PySide6.QtCore import QObject, QPoint, QRectF, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QPainter, QPen,
-                           QPixmap)
+from PySide6.QtCore import QObject, QPoint, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QHBoxLayout,
                                QHeaderView, QLabel, QLineEdit, QProgressBar, QTabWidget, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from playrax.api import icons, run_async, theme, tr
+from playrax.api import icons, run_async, tr
+from playrax.api.board import ICON, Board, Card as TileCard
 from playrax.api.run import (Cancelled, Progress, dir_size, download, format_last_played,
                              format_playtime, format_size, version_key)
-from playrax.api.ui import (Card, EmptyState, EnvTable, FlowLayout, FormRow,
+from playrax.api.ui import (Card, EmptyState, EnvTable, FormRow,
                             IconButton, PlayraxDialog, Spinner, ToggleRow, alert,
                             ask_text, button, confirm, label, make_menu, section_label)
 
@@ -113,144 +112,83 @@ def run_with_progress(parent, title: str, job: Callable[[Progress], Any]) -> tup
 
 
 # ── instances tab ────────────────────────────────────────────────────────────
-class InstanceCard(QWidget):
-    clicked = Signal(object)
-    activated = Signal(object)
-    menu = Signal(object, QPoint)
-
-    def __init__(self, inst: C.Instance, icon: QPixmap, parent=None):
-        super().__init__(parent)
-        self.inst = inst
-        self.icon = icon
-        self.selected = self.running = self._hover = False
-        self.setFixedSize(232, 112)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        mods = len(C.installed_mods(inst))
-        self._line2 = (T("vs_card_line_one", "Version {v} · 1 mod", v=inst.version) if mods == 1
-                       else T("vs_card_line", "Version {v} · {n} mods", v=inst.version, n=mods))
-        parts = [format_playtime(inst.total_seconds / 60)] if inst.total_seconds >= 60 else []
-        parts.append(format_last_played(inst.last_played) if inst.last_played else T("vs_never", "Never played"))
-        self._line3 = "  ·  ".join(parts)
-
-    def enterEvent(self, e):
-        self._hover = True
-        self.update()
-
-    def leaveEvent(self, e):
-        self._hover = False
-        self.update()
-
-    def mousePressEvent(self, e):
-        self.clicked.emit(self.inst)
-        if e.button() == Qt.MouseButton.RightButton:
-            self.menu.emit(self.inst, e.globalPosition().toPoint())
-
-    def mouseDoubleClickEvent(self, e):
-        if e.button() == Qt.MouseButton.LeftButton:
-            self.activated.emit(self.inst)
-
-    def paintEvent(self, _):
-        t = theme.current()
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        bg = t.c("raised")
-        if self._hover:
-            bg = bg.lighter(112) if t.dark else bg.darker(104)
-        p.setBrush(bg)
-        p.setPen(QPen(t.c("accent") if self.selected else t.c("border"), 2 if self.selected else 1))
-        p.drawRoundedRect(r, 11, 11)
-        pix = self.icon if not self.icon.isNull() else icons.pixmap("cube", 32, vs_icons.FALLBACK_COLOR)
-        size = pix.size() / pix.devicePixelRatio()
-        p.drawPixmap(QRectF(16 + (32 - size.width()) / 2, 16 + (32 - size.height()) / 2,
-                            size.width(), size.height()), pix, QRectF(pix.rect()))
-        f = theme.font(10.5, QFont.Weight.DemiBold)
-        p.setFont(f)
-        p.setPen(t.c("text"))
-        w = self.width() - 70
-        p.drawText(QRectF(58, 14, w, 22), Qt.AlignmentFlag.AlignVCenter,
-                   QFontMetrics(f).elidedText(self.inst.name, Qt.TextElideMode.ElideRight, w))
-        f2 = theme.font(8.5)
-        p.setFont(f2)
-        p.setPen(t.c("text_muted"))
-        p.drawText(QRectF(58, 36, w, 18), Qt.AlignmentFlag.AlignVCenter, self._line2)
-        p.setPen(QColor(t.success) if self.running else t.c("text_faint"))
-        text = T("vs_running", "Running") if self.running else self._line3
-        p.drawText(QRectF(16, self.height() - 34, self.width() - 32, 18), Qt.AlignmentFlag.AlignVCenter,
-                   QFontMetrics(f2).elidedText(text, Qt.TextElideMode.ElideRight, self.width() - 32))
-        if self.selected:
-            p.setFont(theme.font(7.5, QFont.Weight.Bold))
-            p.setPen(t.c("accent"))
-            p.drawText(QRectF(16, self.height() - 20, 200, 16), Qt.AlignmentFlag.AlignVCenter,
-                       T("vs_default_play", "Default for Play").upper())
+def card_for(folders: C.Folders, inst: C.Instance) -> TileCard:
+    """What the tile of an instance says."""
+    mods = len(C.installed_mods(inst))
+    detail = (T("vs_card_line_one", "Version {v} · 1 mod", v=inst.version) if mods == 1
+              else T("vs_card_line", "Version {v} · {n} mods", v=inst.version, n=mods))
+    when = format_last_played(inst.last_played) if inst.last_played else T("vs_never", "Never played")
+    stats = f"{format_playtime(inst.total_seconds / 60)}  ·  {when}" if inst.total_seconds >= 60 else when
+    return TileCard(inst.id, inst.name, detail, stats, vs_icons.instance_pixmap(folders, inst, ICON),
+                "\n".join((inst.name, detail, stats)))
 
 
 class InstancesTab(QWidget):
+    """The instances in sections, as Playrax's own board has them – see :mod:`playrax.api.board`."""
+
     def __init__(self, ctl, game, parent=None):
         super().__init__(parent)
         self.ctl, self.game = ctl, game
-        self._cards: list[InstanceCard] = []
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(28, 22, 28, 28)
-        lay.setSpacing(14)
-        bar = QHBoxLayout()
-        self.title = label("", size=12.5, bold=True)
-        bar.addWidget(self.title)
-        bar.addStretch()
-        bar.addWidget(button(T("vs_new", "New instance"), "primary", icon_name="plus", on_click=ctl.open_new))
-        bar.addWidget(button(T("vs_browse_mods", "Browse mods"), icon_name="download",
-                             on_click=lambda: ctl.open_mods(ctl.selected())))
+        lay.setContentsMargins(0, 0, 0, 0)
+        empty = EmptyState("cube", T("vs_empty", "No instances yet"),
+                           T("vs_empty_text", "Each instance is a separate Vintage Story setup with its own "
+                             "version, mods, worlds and settings. Versions are shared, so they're only "
+                             "downloaded once."),
+                           button(T("vs_create_first", "Create an instance"), "primary", icon_name="plus",
+                                  on_click=lambda: ctl.open_new()))
+        self.board = Board(ctl.sections, self._cards, self, new_text=T("vs_new", "New instance"),
+                           search_text=T("vs_search_instances", "Search instances…"), empty=empty,
+                           title=self._in_words, state=self._state)
+        lay.addWidget(self.board)
+        self.title = self.board.title
+        browse = IconButton("puzzle", T("vs_browse_mods", "Browse mods"), 34)
+        browse.clicked.connect(lambda: ctl.open_mods(ctl.selected()))
+        self.board.bar.addWidget(browse)
         folder = IconButton("folder", T("vs_open_folder", "Open folder"), 34)
         folder.clicked.connect(lambda: open_path(ctl.folders().root))
-        bar.addWidget(folder)
-        lay.addLayout(bar)
-        self.host = QWidget()
-        self.grid = FlowLayout(self.host, 14, 14)
-        lay.addWidget(self.host)
-        self.empty = EmptyState("cube", T("vs_empty", "No instances yet"),
-                                T("vs_empty_text", "Each instance is a separate Vintage Story setup with its own "
-                                  "version, mods, worlds and settings. Versions are shared, so they're only "
-                                  "downloaded once."),
-                                button(T("vs_create_first", "Create an instance"), "primary", icon_name="plus",
-                                       on_click=ctl.open_new))
-        lay.addWidget(self.empty)
-        lay.addStretch()
-        ctl.changed.connect(self.rebuild)
+        self.board.bar.addWidget(folder)
+        self.board.clicked.connect(self._with(self._select))
+        self.board.activated.connect(self._with(self._play))
+        self.board.play_clicked.connect(self._with(self._play_or_stop))
+        self.board.menu_requested.connect(lambda key, pos: self._with(lambda inst: self._menu(inst, pos))(key))
+        self.board.new_requested.connect(lambda section: ctl.open_new(section))
+        ctl.changed.connect(self.board.refresh)
         # Through the API, not the launcher's process manager. `until=self`
         # because an event handler, unlike a Qt connection, would otherwise
-        # outlive this widget and keep calling into cards that are gone.
-        ctl.api.events.on("game_started", lambda *_: self._refresh(), until=self)
-        ctl.api.events.on("game_stopped", lambda *_: QTimer.singleShot(0, self._refresh),
-                          until=self)
-        self.rebuild()
+        # outlive this widget and keep calling into tiles that are gone.
+        for event in ("game_started", "game_stopped"):
+            ctl.api.events.on(event, lambda *_: QTimer.singleShot(0, self.board, self.board.refresh_state), until=self)
 
-    def rebuild(self) -> None:
-        self.grid.clear()
-        self._cards = []
-        f = self.ctl.folders()
-        items = sorted(self.ctl.instances(), key=lambda i: -i.last_played)
-        for inst in items:
-            card = InstanceCard(inst, vs_icons.instance_pixmap(f, inst, 32), self.host)
-            card.clicked.connect(self.ctl.select)
-            card.activated.connect(self._play)
-            card.menu.connect(self._menu)
-            self.grid.addWidget(card)
-            self._cards.append(card)
-        self.title.setText(T("vs_count_one", "1 instance") if len(items) == 1
-                           else T("vs_count", "{n} instances", n=len(items)))
-        self.empty.setVisible(not items)
-        self.host.setVisible(bool(items))
-        self._refresh()
+    def _cards(self) -> list[TileCard]:
+        folders = self.ctl.folders()
+        return [card_for(folders, inst) for inst in self.ctl.instances()]
 
-    def _refresh(self) -> None:
-        # A card the grid has already replaced is still in this list until the
-        # next rebuild, and a deleted Qt object raises rather than ignoring you.
-        self._cards = [c for c in self._cards if shiboken6.isValid(c)]
-        sel = self.ctl.selected()
-        for c in self._cards:
-            c.selected = sel is not None and sel.id == c.inst.id
-            c.running = self.ctl.running_instance() == c.inst.id
-            c.update()
+    @staticmethod
+    def _in_words(cards: list[TileCard]) -> str:
+        return T("vs_count_one", "1 instance") if len(cards) == 1 else T("vs_count", "{n} instances", n=len(cards))
+
+    def _state(self) -> tuple[str, set[str]]:
+        chosen, running = self.ctl.selected(), self.ctl.running_instance()
+        return chosen.id if chosen is not None else "", {running} if running else set()
+
+    def _with(self, act):
+        """``act`` with the instance itself, for a tile that only knows its id."""
+        def do(key: str) -> None:
+            inst = next((i for i in self.ctl.instances() if i.id == key), None)
+            if inst is not None:
+                act(inst)
+        return do
+
+    def _select(self, inst: C.Instance) -> None:
+        self.ctl.select(inst)
+        self.board.refresh_state()
+
+    def _play_or_stop(self, inst: C.Instance) -> None:
+        if self.ctl.running_instance() == inst.id:
+            self.ctl.api.process.stop(self.game)
+        else:
+            self._play(inst)
 
     def _play(self, inst: C.Instance) -> None:
         self.ctl.select(inst)
@@ -261,7 +199,7 @@ class InstancesTab(QWidget):
         m = make_menu(self)
         m.addAction(icons.icon("play", 14), T("vs_play", "Play")).triggered.connect(lambda: self._play(inst))
         m.addAction(icons.icon("sliders", 14), T("vs_edit", "Edit…")).triggered.connect(lambda: self.ctl.open_editor(inst))
-        m.addAction(icons.icon("download", 14), T("vs_browse_mods", "Browse mods")).triggered.connect(
+        m.addAction(icons.icon("puzzle", 14), T("vs_browse_mods", "Browse mods")).triggered.connect(
             lambda: self.ctl.open_mods(inst))
         m.addAction(icons.icon("folder", 14), T("vs_open_data", "Open data folder")).triggered.connect(
             lambda: open_path(inst.data_path))
@@ -269,6 +207,8 @@ class InstancesTab(QWidget):
         m.addAction(icons.icon("pencil", 14), T("vs_rename", "Rename…")).triggered.connect(lambda: self._rename(inst))
         m.addAction(icons.icon("image", 14), T("vs_change_icon", "Change icon…")).triggered.connect(
             lambda: change_icon(self, inst) and self.ctl.changed.emit())
+        self.board.add_move_menu(m, inst.id)
+        m.addSeparator()
         act = m.addAction(icons.icon("trash", 14), T("vs_delete", "Delete…"))
         act.setEnabled(self.ctl.running_instance() != inst.id)
         act.triggered.connect(lambda: self._delete(inst))
@@ -296,9 +236,9 @@ class InstancesTab(QWidget):
 
 # ── new instance ─────────────────────────────────────────────────────────────
 class NewInstanceDialog(PlayraxDialog):
-    def __init__(self, ctl, parent=None):
+    def __init__(self, ctl, parent=None, section: str = ""):
         super().__init__(T("vs_new_title", "New Vintage Story instance"), parent, size=(560, 360))
-        self.ctl = ctl
+        self.ctl, self.section = ctl, section
         self.name = QLineEdit()
         self.name.setPlaceholderText(T("vs_name_ph", "My instance"))
         self.body.addWidget(FormRow(T("vs_name", "Name"), self.name, control_stretch=1))
@@ -357,6 +297,8 @@ class NewInstanceDialog(PlayraxDialog):
 
         ok, inst = run_with_progress(self, T("vs_creating", "Setting up {name}…", name=name), job)
         if ok and inst is not None:
+            if self.section:
+                self.ctl.sections.put(inst.id, self.section)
             self.ctl.select(inst)
             self.ctl.changed.emit()
             self.accept()

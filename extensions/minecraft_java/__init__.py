@@ -12,12 +12,12 @@ from __future__ import annotations
 
 import logging
 import time
-import uuid
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from playrax.api import Extension
+from playrax.api.board import Sections
 from playrax.api.run import LaunchError
 
 from . import instances as IM, net, tasks, versions as V
@@ -30,7 +30,6 @@ log = logging.getLogger("playrax.ext.minecraft_java")
 ASSETS = Path(__file__).parent / "assets"
 MAIN_KEY = "minecraft_java"
 GAME_NAME = "Minecraft: Java Edition"
-DEFAULT_SECTION = "default"
 UPDATE_EVERY_MS = 6 * 3600 * 1000
 
 
@@ -60,6 +59,7 @@ class Controller(QObject):
         self._sessions: dict[str, tuple[str, object, float]] = {}   # game id → (instance id, spec, start)
         self._instances: list[Instance] | None = None
         self.updates: dict[str, dict] = dict(api.load_json("updates.json", {}) or {})
+        self.sections = Sections(lambda: self.settings.get("layout"), self._save_layout, self._instance_ids)
         self._update_job = 0
         self._update_timer = QTimer(self)
         self._update_timer.setInterval(UPDATE_EVERY_MS)
@@ -127,7 +127,7 @@ class Controller(QObject):
         found = next((i for i in items if i.id == sel), None)
         if found:
             return found
-        ordered = self.ordered_ids()
+        ordered = self.sections.order()
         return next((i for iid in ordered for i in items if i.id == iid), None) or (items[0] if items else None)
 
     def select(self, inst: Instance) -> None:
@@ -146,98 +146,16 @@ class Controller(QObject):
                 log.debug("status refresh failed", exc_info=True)
 
     # ── sections and order (the Instances tab's layout) ──
-    def layout(self) -> list[dict]:
-        """``[{id, name, collapsed, items: [instance ids]}]`` – every instance in exactly one section.
+    def _instance_ids(self) -> list[str]:
+        """Oldest first, which is the order new ones join the end of."""
+        return [i.id for i in sorted(self.instances(), key=lambda i: float(i.config.get("created", 0) or 0))]
 
-        Instances nobody has placed yet join the first section, newest last;
-        ones that no longer exist drop out.
-        """
-        stored = self.settings.get("layout") or []
-        sections = [{"id": str(s.get("id") or uuid.uuid4().hex[:8]), "name": str(s.get("name") or ""),
-                     "collapsed": bool(s.get("collapsed")), "items": [str(i) for i in s.get("items") or []]}
-                    for s in stored if isinstance(s, dict)]
-        if not any(s["id"] == DEFAULT_SECTION for s in sections):
-            sections.insert(0, {"id": DEFAULT_SECTION, "name": "", "collapsed": False, "items": []})
-        existing = {i.id: i for i in self.instances()}
-        placed: set[str] = set()
-        for s in sections:
-            s["items"] = [i for i in s["items"] if i in existing and not (i in placed or placed.add(i))]
-        loose = [i for i in existing.values() if i.id not in placed]
-        if loose:
-            loose.sort(key=lambda i: float(i.config.get("created", 0) or 0))
-            target = next(s for s in sections if s["id"] == DEFAULT_SECTION)
-            target["items"] += [i.id for i in loose]
-        return sections
-
-    def save_layout(self, sections: list[dict]) -> None:
-        self.set_setting("layout", [{"id": s["id"], "name": s.get("name", ""), "collapsed": bool(s.get("collapsed")),
-                                     "items": list(s.get("items", []))} for s in sections])
+    def _save_layout(self, sections: list[dict]) -> None:
+        self.set_setting("layout", sections)
         self.layout_changed.emit()
 
-    def ordered_ids(self) -> list[str]:
-        return [iid for s in self.layout() for iid in s["items"]]
-
     def move_instance(self, instance_id: str, section_id: str, index: int) -> None:
-        sections = self.layout()
-        for s in sections:
-            if instance_id in s["items"]:
-                old = s["items"].index(instance_id)
-                s["items"].remove(instance_id)
-                if s["id"] == section_id and old < index:
-                    index -= 1
-        target = next((s for s in sections if s["id"] == section_id), sections[0])
-        target["items"].insert(max(0, min(index, len(target["items"]))), instance_id)
-        target["collapsed"] = False
-        self.save_layout(sections)
-
-    def add_section(self, name: str, *, after: str | None = None) -> str:
-        sections = self.layout()
-        new = {"id": uuid.uuid4().hex[:8], "name": name.strip() or T("mc_new_section", "New section"),
-               "collapsed": False, "items": []}
-        at = next((i + 1 for i, s in enumerate(sections) if s["id"] == after), len(sections))
-        sections.insert(at, new)
-        self.save_layout(sections)
-        return new["id"]
-
-    def rename_section(self, section_id: str, name: str) -> None:
-        sections = self.layout()
-        for s in sections:
-            if s["id"] == section_id:
-                s["name"] = name.strip()
-        self.save_layout(sections)
-
-    def delete_section(self, section_id: str) -> None:
-        """Remove a section; its instances go back to the first one, not anywhere else."""
-        if section_id == DEFAULT_SECTION:
-            return
-        sections = self.layout()
-        gone = next((s for s in sections if s["id"] == section_id), None)
-        if gone is None:
-            return
-        sections.remove(gone)
-        sections[0]["items"] += gone["items"]
-        self.save_layout(sections)
-
-    def set_collapsed(self, section_id: str, collapsed: bool) -> None:
-        sections = self.layout()
-        for s in sections:
-            if s["id"] == section_id:
-                s["collapsed"] = collapsed
-        self.save_layout(sections)
-
-    def move_section(self, section_id: str, index: int) -> None:
-        sections = self.layout()
-        cur = next((i for i, s in enumerate(sections) if s["id"] == section_id), None)
-        if cur is None:
-            return
-        moved = sections.pop(cur)
-        if cur < index:
-            index -= 1
-        sections.insert(max(0, min(index, len(sections))), moved)
-        self.save_layout(sections)
-
-    def section_of(self, instance_id: str) -> str:
-        return next((s["id"] for s in self.layout() if instance_id in s["items"]), DEFAULT_SECTION)
+        self.sections.put(instance_id, section_id, index)
 
     # ── modpack updates ──
     def check_updates(self, *, manual: bool = False) -> None:

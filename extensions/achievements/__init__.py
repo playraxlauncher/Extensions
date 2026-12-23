@@ -28,8 +28,10 @@ paths, the file formats and the order to ask Steam's sources in.
 
 from __future__ import annotations
 
+import re
 import time
-from dataclasses import replace
+from collections import deque
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
@@ -69,6 +71,10 @@ SETTINGS = [
     {"key": "fetch_details", "type": "bool", "default": True,
      "title": "Get names and pictures from Steam",
      "hint": "Off shows the raw achievement keys and no icons, and asks Steam nothing."},
+    {"key": "fetch_ahead", "type": "bool", "default": True,
+     "title": "Have every game's achievements ready",
+     "hint": "Fetches the list and the pictures for the whole library after Playrax has started, "
+             "so that a game's page is there the moment you open it."},
     {"key": "cheat_mode", "type": "bool", "default": False,
      "title": "Let me unlock and re-lock Steam achievements",
      "hint": "Adds a switch to each achievement of a Steam game. This changes your real "
@@ -86,6 +92,28 @@ SETTINGS = [
      "title": "How often to look while a game is running",
      "hint": "Seconds. The file is only looked at while something is actually playing."},
 ]
+
+
+@dataclass
+class Snapshot:
+    """What was read for one game, and what it was read from."""
+
+    data: tuple | None
+    places: tuple[Path, ...]
+    stamp: tuple
+    schema: object                      # Steam's list as it was then
+
+
+def _stamp(places) -> tuple:
+    """What some files look like now. A different answer means one was written to."""
+    out = []
+    for path in places:
+        try:
+            stat = path.stat()
+            out.append((stat.st_mtime_ns, stat.st_size))
+        except OSError:
+            out.append(None)
+    return tuple(out)
 
 
 class _Bridge(QObject):
@@ -113,18 +141,35 @@ class Achievements(Extension):
         self._seen: dict[str, tuple] = {}
         self._mtimes: dict[str, float] = {}
         self._started_at: dict[str, float] = {}
-        self._handles: dict[str, bool] = {}
         self._appids: dict[str, str] = {}
         self._folders: dict = {}
-        #: App ids being fetched now, and ones already asked about this session.
+        #: App ids being fetched now, and when others were last asked about.
         self._fetching: set[str] = set()
-        self._asked: set[str] = set()
+        self._asked: dict[str, float] = {}
+        #: What was last read for each game, so opening its page is instant.
+        self._snapshots: dict[str, Snapshot] = {}
+        #: ``{game id: {"appid", "total"}}`` from the last time, so that a game
+        #: has its tab – or does not – from the first moment.
+        self._index: dict[str, dict] = {str(k): v for k, v in (
+            self.api.storage.load("index.json", {}) or {}).items() if isinstance(v, dict)}
+        self._index_timer = QTimer()
+        self._index_timer.setSingleShot(True)
+        self._index_timer.setInterval(800)
+        self._index_timer.timeout.connect(self._save_index)
+        #: Changes Steam has agreed to and not written to its own file yet.
+        self._told_steam: dict[tuple[str, str], tuple[bool, float]] = {}
+        self._to_look: deque[str] = deque()             # games waiting to be looked at
+        self._to_picture: deque[str] = deque()          # and to have their pictures fetched
+        self._looking = ""
+        self._said_so = False
+        self._closing = False
         self._icons: dict[tuple[str, str], QPixmap] = {}
         self._stack: ToastStack | None = None
         self._watching: set[str] = set()
         self._bridge = _Bridge()
         self._icon_queue: list[tuple[str, str]] = []
         self._icon_wanted: set[tuple[str, str]] = set()
+        self._icon_failed: dict[tuple[str, str], int] = {}
         self._icon_running = 0
         # A moment's wait, so the whole list is queued before anything is
         # fetched rather than the first row starting a fetch of its own.
@@ -150,6 +195,17 @@ class Achievements(Extension):
         self.on("game_stopped", self._stopped)
         self._timer = QTimer()
         self._timer.timeout.connect(self._poll)
+
+        # After the window is up and the library is in it. When this is
+        # switched on later than that, there is no such event left to wait for.
+        self.on("app_started", lambda *_: self._begin())
+        self.on("app_quit", lambda *_: self._stop_working())
+        self.on("game_added", lambda game: self.look_at(game))
+        self.on("game_removed", self._game_gone)
+        self.on("game_updated", self._game_updated)
+        self.config.on_change(self._settings_changed)
+        if self.api.window is not None:
+            self._begin()
 
     @property
     def icons_ready(self):
@@ -177,6 +233,10 @@ class Achievements(Extension):
         self.config.set("sort", order)
 
     def deactivate(self) -> None:
+        self._stop_working()
+        if self._index_timer.isActive():
+            self._index_timer.stop()
+            self._save_index()
         self._timer.stop()
         self._icon_timer.stop()
         self._watching.clear()
@@ -394,39 +454,280 @@ class Achievements(Extension):
         return cached
 
     def handles(self, game) -> bool:
-        """Whether to offer the tab.
+        """Whether to offer the tab: only for a game that has achievements.
 
-        Cached, because this is a predicate asked for every game on every
-        redraw and answering it walks a folder.
+        Answered from what was found out last time, because this is asked
+        every time a game is selected. A game not looked at before is asked
+        what this machine alone knows about it, and Steam in the background;
+        the tab comes when there turns out to be something to put in it.
         """
-        game_id = getattr(game, "id", "")
-        cache = self._handles
-        if game_id not in cache:
-            cache[game_id] = self._would_show(game)
-        return cache[game_id]
+        known = self._index.get(getattr(game, "id", ""))
+        if known is None:
+            total = self._count(game)
+            if total:
+                self._note(game, total)
+            self.look_at(game, first=True)
+            return bool(total)
+        if known.get("total") is None:
+            self.look_at(game, first=True)
+        return bool(known.get("total"))
 
-    def _would_show(self, game) -> bool:
-        if self.save_file(game) is not None:
-            return True
-        info = self.folder_info(game)
-        if info is not None and info.emulated and self.expected_save(game) is not None:
-            return True
-        appid = self.appid_of(game)
-        if not appid:
-            return False
-        folder, account = self.steam_stats()
-        if folder is not None and account:
-            if steamlocal.read_schema(folder, appid):
-                return True
-        return bool(getattr(game, "is_steam", False))
+    def _count(self, game) -> int:
+        """How many achievements there are to show for a game."""
+        data = self.state_for(game)
+        return len(set(data[0].entries) | set(data[1])) if data is not None else 0
 
     def forget(self, game=None) -> None:
         """Look again — after a game is played, or the library is rebuilt."""
-        for cache in (self._handles, self._appids, self._folders):
+        for cache in (self._appids, self._folders, self._snapshots):
             if game is None:
                 cache.clear()
             else:
                 cache.pop(getattr(game, "id", ""), None)
+        if game is None:
+            self._index.clear()
+
+    # ── having it all ready ──
+    #
+    # Once the window is up, every game in the library is looked at, one after
+    # the other and never on the interface thread: which app id it goes by,
+    # what Steam says there is to earn, and what has been earned. After that
+    # its page opens from memory. Steam is only asked about a list that is not
+    # on the disk or has grown old, so this is a few seconds the first time
+    # and nothing much after it. The pictures come last, when every game has
+    # its list, because those are what takes the time.
+
+    #: How long after the start, so as not to be in the way of it.
+    BEGIN_AFTER = 1500
+    #: What is being looked at while it is pictures and not a game.
+    PICTURES = "*"
+
+    def _begin(self) -> None:
+        QTimer.singleShot(self.BEGIN_AFTER, self._timer, self.survey)
+
+    def _stop_working(self) -> None:
+        self._closing = True
+        self._to_look.clear()
+        self._to_picture.clear()
+
+    def survey(self) -> None:
+        """Look at every game there is."""
+        if self._closing or not self.config.get("fetch_ahead"):
+            return
+        chosen = self.api.library.selected()
+        games = self.api.library.all()
+        if chosen is not None:
+            games = [chosen] + [g for g in games if g.id != chosen.id]
+        here = {game.id for game in games}
+        for gone in [game_id for game_id in self._index if game_id not in here]:
+            del self._index[gone]
+        for game in games:
+            self.look_at(game)
+
+    def look_at(self, game, *, first: bool = False) -> None:
+        """Find out about one game in the background; ``first`` before any others waiting."""
+        game_id = getattr(game, "id", "")
+        if self._closing or not game_id or game_id == self._looking:
+            return
+        if game_id in self._to_look:
+            if not first or self._to_look[0] == game_id:
+                return
+            self._to_look.remove(game_id)
+        if first:
+            self._to_look.appendleft(game_id)
+        else:
+            self._to_look.append(game_id)
+        if not self._looking:
+            self._next_look()
+
+    def _next_look(self) -> None:
+        self._looking = ""
+        while self._to_look and not self._closing:
+            game = self.api.library.get(self._to_look.popleft())
+            if game is None:
+                continue
+            self._looking = game.id
+            self.run_async(self._look, game,
+                           on_done=lambda found, g=game: self._looked(g, found),
+                           on_error=lambda exc, g=game: self._look_failed(g, exc))
+            return
+        if self._said_so:
+            self._said_so = False
+            self.api.ui.status("")
+        self._next_pictures()
+
+    def _look(self, game) -> tuple[int | None, str]:
+        """``(how many there are, app id)``. ``None`` when Steam could not be asked."""
+        if not self._could_have(game):
+            return 0, self.appid_of(game)
+        appid = self.appid_of(game)
+        reached = self._bring_in(game, appid)
+        total = self._count(game)
+        return (total if total or reached else None), appid
+
+    def _could_have(self, game) -> bool:
+        """Whether anything records this game's achievements, before asking Steam what they are."""
+        if getattr(game, "is_steam", False) or self.save_file(game) is not None \
+                or self.expected_save(game) is not None:
+            return True
+        folder, _account = self.steam_stats()
+        appid = self.appid_of(game)
+        return bool(folder is not None and appid and steamlocal.schema_path(folder, appid).is_file())
+
+    def _bring_in(self, game, appid: str) -> bool:
+        """Have Steam's list for ``appid`` on the disk and no older than it should be.
+
+        Waits for the answer, so never on the interface thread. ``False`` when
+        there was no answer to be had.
+        """
+        if not appid or not self.config.get("fetch_details"):
+            return True
+        folder = self.api.storage.dir
+        known = self._schemas.get(appid)
+        if known is None or not len(known):
+            known = schema_mod.load_cached(folder, appid)
+            if known is not None:
+                self._schemas[appid] = known
+        if known is not None and not known.stale:
+            return True
+        if appid in self._fetching:
+            return known is not None
+        if schema_mod.recently_missed(folder, appid):
+            return known is not None or schema_mod.known_to_have_none(folder, appid)
+        self._fetching.add(appid)
+        self._asked[appid] = time.monotonic()
+        if self._to_look:
+            self._said_so = True
+            self.api.ui.status(f"Fetching achievements — {game.name}")
+        try:
+            found = schema_mod.fetch(appid)
+            schema_mod.save_cached(folder, found)
+        except schema_mod.SchemaError as exc:
+            certain = isinstance(exc, schema_mod.NoAchievements)
+            schema_mod.remember_miss(folder, appid, certain=certain)
+            self.log.info("Steam had nothing about app %s: %s", appid, exc)
+            return certain or known is not None
+        finally:
+            self._fetching.discard(appid)
+        self._schemas[appid] = found
+        if not found.same_as(known):
+            self._bridge.schema.emit(appid)
+        return True
+
+    def _looked(self, game, found) -> None:
+        total, appid = found
+        self._note(game, total, appid)
+        if total and self.config.get("fetch_details") and self.config.get("fetch_ahead"):
+            self._to_picture.append(game.id)
+        self._next_look()
+
+    def _look_failed(self, game, exc: BaseException) -> None:
+        self.log.warning("could not look for the achievements of %s: %s", game.name, exc)
+        self._next_look()
+
+    def _note(self, game, total: int | None, appid: str = "") -> None:
+        """Remember how many a game has, and give or take its tab if that changed."""
+        before = self._index.get(game.id)
+        now = {"appid": appid or self.appid_of(game), "total": total}
+        if now == before:
+            return
+        self._index[game.id] = now
+        self._index_timer.start()
+        if before is not None and bool(before.get("total")) != bool(total) or before is None and total:
+            self.api.ui.tabs_changed()
+
+    def _save_index(self) -> None:
+        self.api.storage.save("index.json", self._index)
+
+    def _next_pictures(self) -> None:
+        """Fetch one game's missing pictures, then the next one's."""
+        while self._to_picture and not self._to_look and not self._looking and not self._closing:
+            game = self.api.library.get(self._to_picture.popleft())
+            snapshot = self._snapshots.get(game.id) if game is not None else None
+            if snapshot is None or snapshot.data is None:
+                continue
+            schema = snapshot.data[0]
+            names = [d.icon for d in schema.entries.values()
+                     if d.icon and schema_mod.cached_icon(self.api.storage.dir, schema.appid, d.icon) is None]
+            if not names:
+                continue
+            self._looking = self.PICTURES
+
+            def done(finished, game_id=game.id):
+                if not finished:
+                    self._to_picture.append(game_id)
+                self._next_look()
+
+            self.run_async(self._fetch_pictures, schema.appid, names, on_done=done,
+                           on_error=lambda _exc: self._next_look())
+            return
+
+    def _fetch_pictures(self, appid: str, names) -> bool:
+        """Fetch them one by one. ``False`` when something more pressing came along."""
+        missed = 0
+        for name in names:
+            # A game somebody has just added is not kept waiting behind a few
+            # thousand pictures.
+            if self._closing or self._to_look:
+                return False
+            if schema_mod.cached_icon(self.api.storage.dir, appid, name, fetch=fetch) is None:
+                missed += 1
+                if missed >= 5:                 # the network has gone, more likely than not
+                    break
+        return True
+
+    def _game_gone(self, game) -> None:
+        self.forget(game)
+        if self._index.pop(getattr(game, "id", ""), None) is not None:
+            self._index_timer.start()
+
+    def _game_updated(self, game, what="") -> None:
+        """Playrax found out which Steam game this is, or somebody corrected it."""
+        known = self._index.get(getattr(game, "id", ""))
+        if what != "metadata" or known is None or known.get("total"):
+            return
+        if self.api.metadata.steam_appid(game) not in ("", known.get("appid")):
+            self.forget(game)
+            self.look_at(game, first=True)
+
+    def _settings_changed(self, _values, changed) -> None:
+        if {"fetch_details", "fetch_ahead"} & set(changed):
+            self.survey()
+
+    def opened(self, game) -> None:
+        """A game's page was opened: see whether Steam has anything new for it."""
+        appid = self.appid_of(game)
+        for key in [k for k in self._icon_failed if k[0] == appid]:
+            del self._icon_failed[key]
+        known = self.schema_for(appid) if appid else None
+        if known is not None and known.older_than(schema_mod.OPEN_AGE):
+            self._fetch_schema(appid)
+
+    def stamp(self, game):
+        """What the files behind a game's page look like now. It is asked often, so it is quick."""
+        kept = self._snapshots.get(getattr(game, "id", ""))
+        return _stamp(kept.places) if kept is not None else None
+
+    def installed_dlc(self, game) -> set[str] | None:
+        """The app ids of the DLC that is installed, or ``None`` when there is no telling."""
+        if not getattr(game, "is_steam", False):
+            return None
+        path = self.api.steam.manifest_path(str(game.appid))
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace") if path is not None else ""
+        except OSError:
+            text = ""
+        return set(re.findall(r'"dlcappid"\s+"(\d+)"', text)) if text else None
+
+    def folded(self, appid: str) -> dict[str, bool]:
+        """``{set: folded}`` for a game whose achievements come in sets, as somebody left them."""
+        kept = (self.api.storage.load("folded.json", {}) or {}).get(str(appid))
+        return dict(kept) if isinstance(kept, dict) else {}
+
+    def set_folded(self, appid: str, number: int, folded: bool) -> None:
+        everything = self.api.storage.load("folded.json", {}) or {}
+        everything.setdefault(str(appid), {})[str(number)] = bool(folded)
+        self.api.storage.save("folded.json", everything)
 
     # ── reading ──
     def state_for(self, game):
@@ -436,12 +737,40 @@ class Achievements(Extension):
         separately — an emulator that records two unlocks still has twenty
         more achievements to show, and a game whose state file is empty should
         say "0 of 22", not "nothing here".
+
+        Kept, with what the files it came from looked like: the same files
+        and the same list from Steam give the same answer, and finding them
+        means walking a prefix.
         """
+        waiting = self._waiting_on_steam(game)
+        kept = self._snapshots.get(game.id)
+        if kept is not None and not waiting \
+                and kept.schema is self._schemas.get(self.appid_of(game)) \
+                and kept.stamp == _stamp(kept.places):
+            return kept.data
+        places: list[Path] = []
+        data = self._read_state(game, places)
+        self._snapshots[game.id] = Snapshot(data, tuple(places), _stamp(places),
+                                            self._schemas.get(self.appid_of(game)))
+        return data
+
+    def _waiting_on_steam(self, game) -> bool:
+        now = time.monotonic()
+        for key in [k for k, (_on, until) in self._told_steam.items() if until < now]:
+            del self._told_steam[key]
+            self._snapshots.pop(key[0], None)
+        return any(game_id == game.id for game_id, _key in self._told_steam)
+
+    def _read_state(self, game, places: list[Path]):
         appid = self.appid_of(game)
         found = self.save_file(game)
         expected = None if found is not None else self.expected_save(game)
         states: dict = {}
         where = ""
+        folder, account = self.steam_stats()
+        places.extend(save.path for save in (found, expected) if save is not None)
+        if folder is not None and appid:
+            places += [steamlocal.schema_path(folder, appid), steamlocal.stats_path(folder, appid, account)]
         if found is not None:
             where = found.emulator
             states = sources.read_state(found)
@@ -452,11 +781,10 @@ class Achievements(Extension):
         if built is None:
             known = self.schema_for(appid) if appid else None
             built = schema_mod.Schema(appid=appid, entries={
-                key: replace(definition) for key, definition in known.entries.items()}) \
-                if known is not None else schema_mod.Schema(appid=appid)
+                key: replace(definition) for key, definition in known.entries.items()},
+                groups=dict(known.groups)) if known is not None else schema_mod.Schema(appid=appid)
 
         if found is None:
-            folder, account = self.steam_stats()
             # An emulator installed in the game records this copy's progress,
             # and the Steam account's – for a game also owned on Steam – is a
             # different copy's. Online-Fix is the exception: it runs the game
@@ -467,7 +795,12 @@ class Achievements(Extension):
             if entries:
                 # A real Steam game, or a native one run against the real Steam
                 # library: the state is in Steam's files beside the schema.
-                states = {e.key: sources.Unlocked(key=e.key, earned=e.unlocked) for e in entries}
+                states = {e.key: sources.Unlocked(key=e.key, earned=e.unlocked, earned_at=e.unlocked_at)
+                          for e in entries}
+                where = "Steam"
+            elif getattr(game, "is_steam", False) and not emulated and len(built):
+                # One Steam has not kept anything about on this machine, which
+                # is a game nobody has started here. All of it is still to do.
                 where = "Steam"
             elif expected is not None and len(built):
                 # The emulator is there and has not recorded anything yet.
@@ -476,6 +809,9 @@ class Achievements(Extension):
                 return None
         elif not len(built) and not states:
             return None
+        for (game_id, key), (unlocked, _until) in list(self._told_steam.items()):
+            if game_id == game.id:
+                states[key] = sources.Unlocked(key=key, earned=unlocked)
         return built, _match_keys(states, built), where
 
     def _emulator_schema(self, game, save, appid: str):
@@ -509,14 +845,15 @@ class Achievements(Extension):
         entries = steamlocal.read_schema(folder, appid)
         if not entries:
             return None
-        built = schema_mod.Schema(appid=appid, entries={})
+        built = schema_mod.Schema(appid=appid, entries={}, groups=steamlocal.read_groups(folder, appid))
         for group in entries.values():
             for achievement in group.values():
                 built.entries[achievement.key] = schema_mod.Definition(
                     key=achievement.key, name=achievement.name,
                     description=achievement.description, icon=achievement.icon,
-                    icon_locked=achievement.icon_locked, hidden=achievement.hidden)
-        self._merge_percentages(appid, built)
+                    icon_locked=achievement.icon_locked, hidden=achievement.hidden,
+                    group=achievement.group)
+        self._add_from_steam(appid, built, new_ones=True)
         return built
 
     def _schema_from_emulator(self, appid: str, own: dict) -> schema_mod.Schema:
@@ -527,11 +864,11 @@ class Achievements(Extension):
                 description=item.get("description", ""), icon=item.get("icon", ""),
                 icon_locked=item.get("icon_locked", ""), hidden=bool(item.get("hidden")))
             for key, item in own.items()})
-        self._merge_percentages(appid, built)
+        self._add_from_steam(appid, built)
         return built
 
-    def _merge_percentages(self, appid: str, built) -> None:
-        """Put Steam's global unlock percentages onto a schema from elsewhere.
+    def _add_from_steam(self, appid: str, built, *, new_ones: bool = False) -> None:
+        """Put what only Steam's own list has onto one from elsewhere: rarity, and the sets.
 
         Rarity is the one thing no local file has, and the one that makes an
         achievement feel like something. It comes from the cached copy of
@@ -540,18 +877,33 @@ class Achievements(Extension):
         Joined on the key, case-insensitively, because emulators disagree with
         Steam about capitalisation; then on the name, for a list that came
         from somewhere with no keys in it.
+
+        ``new_ones`` puts in what the list here has not got yet as well. The
+        file Steam keeps on this machine is only as new as the last time it
+        had a reason to fetch it. Not for an emulator's: that is the list for
+        the version it was made for, and the rest cannot be earned in it.
         """
-        if not appid:
-            return
-        known = self.schema_for(appid)
-        if not len(known):
+        known = self.schema_for(appid) if appid else None
+        if known is None or not len(known):
             return
         by_key = {k.lower(): v for k, v in known.entries.items()}
         by_name = {v.label.lower(): v for v in known.entries.values() if v.name}
         for key, definition in built.entries.items():
             other = by_key.get(key.lower()) or by_name.get(definition.label.lower())
-            if other is not None and other.percent is not None:
+            if other is None:
+                continue
+            if other.percent is not None:
                 definition.percent = other.percent
+            definition.archived = other.archived
+            if known.groups:
+                definition.group = other.group
+        if known.groups:
+            built.groups = dict(known.groups)
+        if new_ones:
+            have = {key.lower() for key in built.entries} | {d.label.lower() for d in built.entries.values()}
+            for key, definition in known.entries.items():
+                if key.lower() not in have and definition.label.lower() not in have:
+                    built.entries[key] = replace(definition)
 
     def schema_for(self, appid: str) -> schema_mod.Schema:
         """Steam's description of a game's achievements, cached hard.
@@ -575,10 +927,11 @@ class Achievements(Extension):
         """Ask Steam, unless it was asked this session or said nothing lately."""
         if not appid or not self.config.get("fetch_details") or appid in self._fetching:
             return
-        if not force and (appid in self._asked
+        asked = self._asked.get(appid)
+        if not force and (asked is not None and time.monotonic() - asked < schema_mod.OPEN_AGE
                           or schema_mod.recently_missed(self.api.storage.dir, appid)):
             return
-        self._asked.add(appid)
+        self._asked[appid] = time.monotonic()
         self._fetching.add(appid)
 
         def work():
@@ -592,13 +945,23 @@ class Achievements(Extension):
 
     def _schema_ready(self, appid: str, found) -> None:
         self._fetching.discard(appid)
-        self._schemas[appid] = found
+        before, self._schemas[appid] = self._schemas.get(appid), found
         self.log.info("Steam described %d achievements for app %s", len(found), appid)
-        self._bridge.schema.emit(appid)
+        if not found.same_as(before):
+            self._bridge.schema.emit(appid)
+            self._count_again(appid)
+
+    def _count_again(self, appid: str) -> None:
+        """Steam's list for a game changed: so may have whether there is anything to show."""
+        for game_id, known in list(self._index.items()):
+            game = self.api.library.get(game_id) if known.get("appid") == appid else None
+            if game is not None:
+                self._note(game, self._count(game), appid)
 
     def _schema_failed(self, appid: str, exc: BaseException) -> None:
         self._fetching.discard(appid)
-        schema_mod.remember_miss(self.api.storage.dir, appid)
+        schema_mod.remember_miss(self.api.storage.dir, appid,
+                                 certain=isinstance(exc, schema_mod.NoAchievements))
         # Not an error worth telling anybody about: a game Steam does not
         # know is a normal thing to be watching, and the keys still show.
         self.log.info("Steam had nothing about app %s: %s", appid, exc)
@@ -655,12 +1018,15 @@ class Achievements(Extension):
     #: How many workers share the queue. The lane has four threads; using all
     #: of them to hammer one CDN is neither faster nor polite.
     WORKERS = 3
+    #: How often one is tried before it is left alone until the page is opened
+    #: again. One that failed used to be left alone for good.
+    TRIES = 3
 
     def _want_icon(self, appid: str, name: str) -> None:
         if not name:
             return
         key = (appid, name)
-        if key in self._icon_wanted:
+        if key in self._icon_wanted or self._icon_failed.get(key, 0) >= self.TRIES:
             return
         self._icon_wanted.add(key)
         self._icon_queue.append(key)
@@ -684,12 +1050,19 @@ class Achievements(Extension):
         """Fetch a share of the queue, saying so every so often."""
         folder = self.api.storage.dir
         got = 0
-        for index, (appid, name) in enumerate(wanted, start=1):
+        for index, key in enumerate(wanted, start=1):
+            if self._closing:
+                break
+            path = None
             try:
-                if schema_mod.cached_icon(folder, appid, name, fetch=fetch) is not None:
-                    got += 1
+                path = schema_mod.cached_icon(folder, *key, fetch=fetch)
             except Exception:                   # noqa: BLE001 – one picture of hundreds
-                self.log.debug("could not fetch the icon %s for %s", name, appid)
+                self.log.debug("could not fetch the icon %s for %s", key[1], key[0])
+            if path is not None:
+                got += 1
+            else:
+                self._icon_failed[key] = self._icon_failed.get(key, 0) + 1
+            self._icon_wanted.discard(key)
             if got and index % self.REPORT_EVERY == 0:
                 self._bridge.icons.emit()
         return got
@@ -733,13 +1106,19 @@ class Achievements(Extension):
         QTimer.singleShot(1500, lambda: self._finish(game))
 
     def _finish(self, game) -> None:
-        had_tab = self._handles.get(game.id)
         self._check(game)
-        self.forget(game)
         # A game played for the first time may only now have a file, and so
-        # only now a tab. The library is redrawn for that, and only for that.
-        if not had_tab and self.handles(game):
-            self.api.games.changed()
+        # only now a tab.
+        self._read_again(game)
+        # Steam writes its own a little after the game has gone.
+        QTimer.singleShot(6000, self._timer, lambda: self._read_again(game))
+
+    def _read_again(self, game) -> None:
+        self.forget(game)
+        total = self._count(game)
+        if total:
+            self._note(game, total)
+        self._bridge.state.emit(game.id)
 
     def _remember(self, game) -> None:
         found = self.save_file(game)
@@ -920,6 +1299,9 @@ class Achievements(Extension):
             if not result.ok:
                 self.api.ui.alert("Steam would not change it", result.error, kind="error")
             else:
+                # Steam writes it down when it gets round to it; until then its
+                # file still says what was true before.
+                self._told_steam[game.id, key] = (unlocked, time.monotonic() + 20)
                 self.forget(game)
             if callable(on_done):
                 on_done(result.ok)
@@ -963,10 +1345,11 @@ class Achievements(Extension):
             self.toast("Pick a game with achievements first.", "info")
             return
         self.forget(game)
-        if not self.handles(game):
-            self.toast("Pick a game with achievements first.", "info")
-            return
         appid = self.appid_of(game)
+        if not self.handles(game):
+            self._fetch_schema(appid, force=True)
+            self.toast(f"{game.name} has no achievements that Playrax knows of.", "info")
+            return
         self._mtimes.pop(game.id, None)
         self._fetch_schema(appid, force=True)
         self._check(game)

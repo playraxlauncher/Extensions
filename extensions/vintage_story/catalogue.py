@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 from concurrent.futures import ThreadPoolExecutor
 
-from playrax.api.browser import Catalogue, Entry, Filter, Found, Page, Query, Release
+from playrax.api.browser import Catalogue, Entry, Filter, Found, Item, Outcome, Page, Plan, Query, Release
 from playrax.api.run import Progress
 
 from . import core as C
@@ -60,6 +60,7 @@ class ModCatalogue(Catalogue):
     def __init__(self, folders: C.Folders, inst: C.Instance):
         super().__init__()
         self.folders, self.inst = folders, inst
+        self._switch_on: list = []
         self.prompt = _text("vs_search", "Search mods…")
 
     def sorts(self) -> list[tuple[str, str]]:
@@ -152,20 +153,28 @@ class ModCatalogue(Catalogue):
         return {numbers[modid]: str(info.get("releaseid") or "")
                 for modid, info in C.installed_by_id(self.inst).items() if modid in numbers}
 
-    def install(self, entry: Entry, release: Release | None, progress: Progress) -> list[str]:
-        if release is not None:
-            mod, chosen = release.data
-        else:
-            mod = C.mod_details(entry.id)
-            chosen = C.compatible_release(mod, self.inst.version)
-            if chosen is None:
-                raise C.StepError(_text("vs_none_for", "nothing here is made for {v}", v=self.inst.version))
-        C.install_mod(self.inst, mod, chosen, progress)
-        along, problems = C.install_needed(self.inst, progress)
-        notes = []
-        if along:
-            notes.append(_text("vs_came_along", "It needs {names}, so that came along.", names=", ".join(along)))
-        return notes + problems
+    # ── installing what is in the queue ──
+    def plan(self, chosen: list[tuple[Entry, Release | None]], progress: Progress) -> Plan:
+        wanted = [release.data if release is not None else ({"modid": entry.id, "name": entry.title}, None)
+                  for entry, release in chosen]
+        found = C.plan_mods(self.folders, self.inst, wanted, progress)
+        self._switch_on = found.switch_on
+        known = {str(m["modid"]): m for m in self._mods()} if found.mods else {}
+        plan = Plan(problems=found.problems, already=found.already + [
+            _text("vs_switched_on", "{name} (is off, and will be switched on)", name=name)
+            for name, _path, _asking in found.switch_on])
+        for mod in found.mods:
+            entry = _entry(known[mod.number]) if mod.number in known else Entry(mod.number, mod.title)
+            version = str(mod.release.get("modversion") or "?")
+            plan.items.append(Item(entry, Release(str(mod.release.get("releaseid")), version), list(mod.needed_by),
+                                   mod.replaces, mod.file.stat().st_size if mod.file.is_file() else 0, mod))
+        return plan
+
+    def install_all(self, items: list[Item], progress: Progress) -> Outcome:
+        coming = {item.entry.id for item in items}
+        C.install_planned(self.folders, self.inst, [item.data for item in items],
+                          [found for found in self._switch_on if coming & set(found[2])], progress)
+        return Outcome()
 
     def remove(self, entry: Entry) -> None:
         there = C.installed_by_id(self.inst)

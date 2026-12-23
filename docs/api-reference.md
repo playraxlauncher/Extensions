@@ -111,6 +111,7 @@ ordinary case.
 | `toolbar_button(icon, tooltip, cb, *, id, order, menu)` | Beside the search box. |
 | `game_action(label, cb, *, predicate, icon, id, order)` | In a game's right-click menu. |
 | `game_tab(title, factory, *, predicate, id, order)` | A tab on a game's page — **any** game. |
+| `tabs_changed()` | A tab's `predicate` answers differently now: ask again. |
 | `game_page(title, factory, *, predicate, icon, id, order)` | A page in a game's Properties. |
 | `settings_page(title, factory, *, icon, id, order)` | A page in Settings. |
 | `sidebar_item(title, factory, *, icon, id, order, badge)` | A whole screen, reached from the main window. |

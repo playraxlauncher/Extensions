@@ -10,7 +10,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from playrax.api.browser import Catalogue, Entry, Filter, Found, Page, Query, Release
+from playrax.api.browser import Catalogue, Entry, Filter, Found, Item, Outcome, Page, Plan, Query, Release
 from playrax.api.run import Cancelled, Progress
 
 from . import content as C, modrinth as MR, net, versions as V
@@ -86,6 +86,7 @@ class ContentCatalogue(_Modrinth):
         self.prompt = T("mc_browse_prompt", "Search {kind} on Modrinth…", kind=kind.title.lower())
         self._known: dict[tuple, tuple[str, str]] = {}        # files looked up by their contents
         self._files: dict[str, Path] = {}
+        self._switch_on: list[tuple[str, Path, list[str]]] = []
 
     # ── narrowing it down ──
     def filters(self) -> list[Filter]:
@@ -195,25 +196,43 @@ class ContentCatalogue(_Modrinth):
                 self._files.setdefault(project, path)
         return found
 
-    def install(self, entry: Entry, release: Release | None, progress: Progress) -> list[str]:
-        project = {"id": entry.id, "title": entry.title, "icon_url": entry.icon, "project_type": self.kind}
-        before = self._files.get(entry.id)
+    # ── installing what is in the queue ──
+    def plan(self, chosen: list[tuple[Entry, Release | None]], progress: Progress) -> Plan:
+        self.installed()                         # what was put in by hand counts as there, too
+        there = dict(self._files)
+        requests = [(self.content, {"id": entry.id, "title": entry.title, "icon_url": entry.icon,
+                                    "project_type": self.kind}, release.data if release is not None else None)
+                    for entry, release in chosen]
         try:
-            passing = _passing_on(progress)
-            plan = MR.plan(self.inst, [(self.content, project, release.data if release is not None else None)], passing)
-            if not any(item.project_id == entry.id for item in plan.items):
-                raise net.DownloadError("\n".join(plan.problems) or T("mc_nothing_to_install", "nothing fits"))
-            for item in plan.items:
-                if item.project_id == entry.id and item.replaces is None and before is not None \
-                        and C.base_name(before.name) != item.file.get("filename"):
-                    item.replaces = before          # one that was put there by hand
-            MR.execute(self.inst, plan, passing, self.workers)
+            found = MR.plan(self.inst, requests, _passing_on(progress), installed=there)
         except net.Cancelled:
             raise Cancelled() from None
-        notes = []
-        if along := [item.title for item in plan.dependencies()]:
-            notes.append(T("mc_came_along", "It needs {names}, so that came along.", names=", ".join(along)))
-        return notes + plan.problems
+        plan = Plan(problems=list(found.problems), already=list(found.already))
+        for item in found.items:
+            version, old = item.version, item.replaces
+            plan.items.append(Item(
+                Entry(item.project_id, item.title, icon=item.icon_url),
+                Release(version.get("id", ""), version.get("version_number") or version.get("name") or "?", data=version),
+                list(item.needed_by), self._version_of(old, item.kind) if old is not None else "", item.size, item))
+        self._switch_on = found.switch_on
+        plan.already += [T("mc_switched_on", "{name} (is off, and will be switched on)", name=title)
+                         for title, _path, _asking in found.switch_on]
+        return plan
+
+    def _version_of(self, path: Path, kind: C.Kind) -> str:
+        about = C.read_index(self.inst.game_dir / kind.folder, C.base_name(path.name).rsplit(".", 1)[0])
+        return str(about.get("version") or "") or T("mc_the_old_one", "the one there")
+
+    def install_all(self, items: list[Item], progress: Progress) -> Outcome:
+        """All of it, or – when anything cannot be fetched – none of it."""
+        coming = {item.entry.id for item in items}
+        plan = MR.Plan([item.data for item in items],
+                       switch_on=[found for found in self._switch_on if coming & set(found[2])])
+        try:
+            MR.execute(self.inst, plan, _passing_on(progress), self.workers)
+        except net.Cancelled:
+            raise Cancelled() from None
+        return Outcome(notes=plan.problems)
 
     def remove(self, entry: Entry) -> None:
         path = self._files.get(entry.id)

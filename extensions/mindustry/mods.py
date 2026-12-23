@@ -7,15 +7,19 @@ import re
 import time
 from pathlib import Path
 
+import requests
+
 from playrax.api import read_json, write_json
-from playrax.api.browser import Catalogue, Entry, Filter, Found, Page, Query, Release
-from playrax.api.run import Progress, StepError, download, fetch, get_json
+from playrax.api.browser import Catalogue, Entry, Filter, Found, Item, Page, Plan, Query, Release
+from playrax.api.run import UA, Progress, StepError, download, fetch, get_json
 
 LIST = "https://raw.githubusercontent.com/Anuken/MindustryMods/master"
 FRESH = 3600
 #: What the game refuses to load: a mod made for less than this, whatever it is played with.
 OLDEST, OLDEST_JAVA = 136, 154
 _COLOUR = re.compile(r"\[(?:#[0-9a-fA-F]{3,8}|[a-zA-Z_]+|)\]")
+#: What a mod cannot do without, in the file about itself. That file is Hjson, where quotes and commas are optional.
+_NEEDS = re.compile(r"^\s*[\"']?dependencies[\"']?\s*:\s*\[(.*?)\]", re.M | re.S)
 _RELATIVE = re.compile(r"(!\[[^\]]*\]\(|<img[^>]*?\ssrc=[\"'])(?!https?:|data:|#)\.?/?", re.I)
 
 
@@ -146,6 +150,50 @@ class ModCatalogue(Catalogue):
             out.append(Entry(mod["repo"], plain(mod.get("name")), str(known.get(mod["repo"]) or ""), data=mod)
                        if mod else Entry(f"file:{path.name}", path.stem, path.suffix[1:]))
         return out
+
+    def plan(self, chosen: list[tuple[Entry, Release | None]], progress: Progress) -> Plan:
+        plan = Plan()
+        by_name = {str(m.get("internalName")).lower(): m for m in self._mods()}
+        here = self.installed()
+        planned: dict[str, Item] = {}
+        waiting = [(entry, "") for entry, _release in chosen]
+        while waiting:
+            entry, asking = waiting.pop(0)
+            if entry.id in planned:
+                if asking and planned[entry.id].needed_by and asking not in planned[entry.id].needed_by:
+                    planned[entry.id].needed_by.append(asking)
+                continue
+            progress.text(f"Looking at {entry.title}")
+            version = plain(entry.data.get("version"))
+            old = here.get(entry.id, "")
+            planned[entry.id] = Item(entry, Release(version, version or "newest"), [asking] if asking else [],
+                                     old if old != version else "")
+            plan.items.append(planned[entry.id])
+            if not runs_on(entry.data, self.build):
+                plan.problems.append(f"{entry.title} is made for build {entry.data.get('minGameVersion') or '?'}, and "
+                                     "will not load.")
+            for name in self._needs(entry.id):
+                mod = by_name.get(name.lower())
+                if mod is None:
+                    plan.problems.append(f"{entry.title} needs {name}, which is not in the list of mods.")
+                elif mod["repo"] in here:
+                    plan.already.append(plain(mod.get("name")))
+                else:
+                    waiting.append((self._entry(mod), entry.id))
+        return plan
+
+    @staticmethod
+    def _needs(repo: str) -> list[str]:
+        """The names of the mods one asks for. Nothing but its own file says so."""
+        for name in ("mod.hjson", "mod.json", "assets/mod.hjson", "assets/mod.json"):
+            try:
+                answer = requests.get(f"https://raw.githubusercontent.com/{repo}/HEAD/{name}", timeout=15, headers=UA)
+            except requests.RequestException:
+                return []
+            if answer.ok:
+                found = _NEEDS.search(answer.text)
+                return [w.strip(" \t\r\"'") for w in re.split(r"[,\n]", found[1]) if w.strip(" \t\r\"'")] if found else []
+        return []
 
     def install(self, entry: Entry, release: Release | None, progress: Progress) -> list[str]:
         folder, mod = mods_folder(), entry.data

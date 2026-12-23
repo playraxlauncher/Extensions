@@ -15,7 +15,7 @@ from pathlib import Path
 
 import requests
 
-from playrax.api.browser import Catalogue, Entry, Filter, Found, Page, Query, Release
+from playrax.api.browser import Catalogue, Entry, Filter, Found, Item, Page, Plan, Query, Release
 from playrax.api.run import UA, Progress, StepError, download, unpack
 
 SITE = "https://content.luanti.org"
@@ -69,6 +69,12 @@ def _id(package: dict) -> str:
     return f"{package['author']}/{package['name']}"
 
 
+def _entry(package: dict) -> Entry:
+    return Entry(_id(package), package["title"], package.get("short_description") or "", package["author"],
+                 package.get("thumbnail") or "", tags=(WHAT[package["type"]],),
+                 link=f"{SITE}/packages/{_id(package)}/", data=package)
+
+
 def there() -> dict[str, dict]:
     """``{author/name: {path, kind, release, title}}``. What did not come from ContentDB has no author: ``/name``."""
     out = {}
@@ -111,9 +117,7 @@ class ContentCatalogue(Catalogue):
                      if word in f"{p['title']} {p['name']} {p['author']} {p.get('short_description')}".lower()]
         if text:
             found = sorted(found, key=lambda p: (p["title"].lower() != text, text not in p["title"].lower()))
-        return Found([Entry(_id(p), p["title"], p.get("short_description") or "", p["author"], p.get("thumbnail") or "",
-                            tags=(WHAT[p["type"]],), link=f"{SITE}/packages/{_id(p)}/", data=p)
-                      for p in found[query.offset:query.offset + query.limit]], len(found))
+        return Found([_entry(p) for p in found[query.offset:query.offset + query.limit]], len(found))
 
     def open(self, entry: Entry, query: Query) -> Page:
         with ThreadPoolExecutor(2) as pool:
@@ -139,45 +143,68 @@ class ContentCatalogue(Catalogue):
     def shelf(self) -> list[Entry]:
         return [Entry(key, found["title"], WHAT[found["kind"]], data=found) for key, found in there().items()]
 
-    def install(self, entry: Entry, release: Release | None, progress: Progress) -> list[str]:
-        if release is not None:
-            chosen = release.data
-        else:
-            chosen = next(iter(ask(f"packages/{entry.id}/releases/")), None)
-            if chosen is None:
-                raise StepError("it has no release")
-        put(entry.data, chosen, progress)
-        return self._fetch_needed(entry, progress) if entry.data["type"] == "mod" else []
+    # ── installing what is in the queue ──
+    def plan(self, chosen: list[tuple[Entry, Release | None]], progress: Progress) -> Plan:
+        """What was picked, the mods those cannot do without, and theirs – unless a game brings them already."""
+        plan = Plan()
+        here = there()
+        have = provided()
+        planned: dict[str, Item] = {}
 
-    def _fetch_needed(self, entry: Entry, progress: Progress) -> list[str]:
-        """The mods this one cannot do without, and theirs – unless a game brings them already."""
-        needed = ask(f"packages/{entry.id}/dependencies/", only_hard=1)
-        have, came, missing = provided(), [], []
-        waiting, seen = [entry.id], set()
+        def newest(package_id: str) -> Release | None:
+            found = next(iter(ask(f"packages/{package_id}/releases/")), None)
+            return Release(str(found["id"]), found.get("title") or str(found["id"]), needs(found),
+                           data=found) if found else None
+
+        def put_down(entry: Entry, release: Release | None, asking: str = "") -> bool:
+            progress.text(f"Looking at {entry.title}")
+            release = release or newest(entry.id)
+            if release is None:
+                return False
+            old = here.get(entry.id, {}).get("release", "")
+            planned[entry.id] = Item(entry, release, [asking] if asking else [],
+                                     f"#{old}" if old and old != release.id else "", data=entry.data)
+            plan.items.append(planned[entry.id])
+            return True
+
+        for entry, release in chosen:
+            if not put_down(entry, release):
+                plan.problems.append(f"{entry.title} has no release.")
+        if not any(item.entry.data["type"] == "mod" for item in plan.items):
+            return plan
+        mods = {_id(p): p for p in packages("mod", "score")}
+        coming = {item.entry.data["name"]: key for key, item in planned.items() if item.entry.data["type"] == "mod"}
+        hard: dict[str, list] = {}
+        missing: dict[str, list[str]] = {}
+        waiting = [key for key, item in planned.items() if item.entry.data["type"] == "mod"]
         while waiting:
-            package = waiting.pop(0)
-            for need in needed.get(package) or []:
+            key = waiting.pop(0)
+            if key not in hard:
+                hard.update(ask(f"packages/{key}/dependencies/", only_hard=1))
+            for need in hard.get(key) or []:
                 name = need["name"]
-                if need.get("is_optional") or name in have or name in seen:
+                if need.get("is_optional") or name in have:
                     continue
-                seen.add(name)
+                if name in coming:
+                    item = planned[coming[name]]
+                    if item.needed_by and key not in item.needed_by:
+                        item.needed_by.append(key)
+                    continue
                 # Most of what is named is whole games that have the mod in them. The mod itself is wanted.
-                mods = {_id(p): p for p in packages("mod", "score")}
-                best = next((mods[p] for p in need.get("packages") or [] if p in mods and mods[p]["name"] == name),
-                            None) or next((mods[p] for p in need.get("packages") or [] if p in mods), None)
-                releases = ask(f"packages/{_id(best)}/releases/") if best else []
-                if not releases:
-                    missing.append(name)
+                offered = [mods[p] for p in need.get("packages") or [] if p in mods]
+                best = next((p for p in offered if p["name"] == name), None) or next(iter(offered), None)
+                if best is None or not put_down(_entry(best), None, key):
+                    missing.setdefault(name, []).append(planned[key].entry.title)
                     continue
-                put(best, releases[0], progress)
-                came.append(best["title"])
-                if _id(best) not in needed:
-                    needed.update(ask(f"packages/{_id(best)}/dependencies/", only_hard=1))
+                coming[name] = _id(best)
                 waiting.append(_id(best))
-        notes = [f"It needs {', '.join(came)}, so that came along."] if came else []
-        if missing:
-            notes.append(f"It also needs {', '.join(missing)}, which comes with some games and not with others.")
-        return notes
+        plan.problems += [f"{', '.join(who)} needs {name}, which comes with some games and not with others."
+                          for name, who in missing.items()]
+        return plan
+
+    def install(self, entry: Entry, release: Release | None, progress: Progress) -> list[str]:
+        put(entry.data, release.data, progress)
+        return []
 
     def remove(self, entry: Entry) -> None:
         found = there().get(entry.id)

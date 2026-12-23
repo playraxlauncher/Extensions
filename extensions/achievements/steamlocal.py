@@ -28,7 +28,8 @@ achieves nothing.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from collections import OrderedDict
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from . import schema
@@ -56,6 +57,10 @@ class LocalAchievement:
     icon_locked: str = ""
     hidden: bool = False
     unlocked: bool = False
+    #: When, as a unix time. 0 when Steam's file does not say.
+    unlocked_at: int = 0
+    #: Which of the game's sets it is in; 0 is the game's own.
+    group: int = 0
 
     def icon_url(self, appid: str, *, locked: bool = False) -> str:
         name = (self.icon_locked or self.icon) if locked else self.icon
@@ -124,18 +129,80 @@ def _language(block: dict, language: str) -> str:
     return ""
 
 
+#: Schemas read lately, by the file and what it looked like. Every name in one
+#: is there in thirty languages, and a game with five hundred of them takes a
+#: noticeable moment to read.
+_READ: "OrderedDict[tuple, tuple[dict, dict]]" = OrderedDict()
+_READ_MAX = 24
+
+
+def schema_path(folder: Path, appid: str) -> Path:
+    return Path(folder) / f"UserGameStatsSchema_{appid}.bin"
+
+
+def stats_path(folder: Path, appid: str, account: str) -> Path:
+    return Path(folder) / f"UserGameStats_{account}_{appid}.bin"
+
+
 def read_schema(folder: Path, appid: str, *, language: str = "english") -> dict[str, dict]:
     """``{group: {position: achievement}}`` from a game's schema file.
 
     The grouping is kept because it is what the unlock masks are indexed by —
-    an achievement's position only means anything inside its own group.
+    an achievement's position only means anything inside its own group. It has
+    nothing to do with the sets a DLC's achievements are put in, which are in
+    :func:`read_groups`.
     """
-    data = load_quietly(Path(folder) / f"UserGameStatsSchema_{appid}.bin")
-    if not data:
-        return {}
-    root = data.get(str(appid))
-    if not isinstance(root, dict):
-        root = next((v for v in data.values() if isinstance(v, dict)), {})
+    return {group: {position: replace(item) for position, item in entries.items()}
+            for group, entries in _read(folder, appid, language)[0].items()}
+
+
+def read_groups(folder: Path, appid: str, *, language: str = "english") -> dict[int, schema.Group]:
+    """The sets the game's achievements are divided into, when Steam's file has them."""
+    return dict(_read(folder, appid, language)[1])
+
+
+def _read(folder: Path, appid: str, language: str) -> tuple[dict, dict]:
+    path = schema_path(folder, appid)
+    try:
+        stat = path.stat()
+    except OSError:
+        return {}, {}
+    seen = (str(path), stat.st_mtime_ns, stat.st_size, language)
+    known = _READ.get(seen)
+    if known is None:
+        data = load_quietly(path) or {}
+        root = data.get(str(appid))
+        if not isinstance(root, dict):
+            root = next((v for v in data.values() if isinstance(v, dict)), {})
+        known = _entries(root, language), _sets(root, language)
+        _READ[seen] = known
+        while len(_READ) > _READ_MAX:
+            _READ.popitem(last=False)
+    return known
+
+
+def _number(value) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _sets(root: dict, language: str) -> dict[int, schema.Group]:
+    out: dict[int, schema.Group] = {}
+    raw = root.get("groups")
+    for number, item in (raw if isinstance(raw, dict) else {}).items():
+        if not isinstance(item, dict) or not _number(number):
+            continue
+        name = _language(item.get("name") or {}, language)
+        if name:
+            out[_number(number)] = schema.Group(
+                id=_number(number), name=name, dlc=str(_number(item.get("dlcappid")) or ""),
+                order=_number(item.get("order")), archived=bool(_number(item.get("archived"))))
+    return out
+
+
+def _entries(root: dict, language: str) -> dict[str, dict]:
     out: dict[str, dict] = {}
     for group, section in (root.get("stats") or {}).items():
         if not isinstance(section, dict):
@@ -159,29 +226,37 @@ def read_schema(folder: Path, appid: str, *, language: str = "english") -> dict[
                 description=_language(display.get("desc"), language),
                 icon=str(display.get("icon") or ""),
                 icon_locked=str(display.get("icon_gray") or ""),
-                hidden=str(display.get("hidden") or "0") not in ("0", "", "false"))
+                hidden=str(display.get("hidden") or "0") not in ("0", "", "false"),
+                group=_number(item.get("groupid")))
         if entries:
             out[str(group)] = entries
     return out
 
 
-def read_unlocks(folder: Path, appid: str, account: str) -> dict[str, int]:
-    """``{group: mask}`` — which bits this account has set, per stat group."""
-    data = load_quietly(Path(folder) / f"UserGameStats_{account}_{appid}.bin")
+def _sections(folder: Path, appid: str, account: str) -> dict[str, dict]:
+    """The stat groups in an account's own file, leaving out the plain numbers beside them."""
+    data = load_quietly(stats_path(folder, appid, account))
     if not data:
         return {}
     cache = data.get("cache")
     if not isinstance(cache, dict):
         cache = next((v for v in data.values() if isinstance(v, dict) and "cache" not in data), {})
-    out: dict[str, int] = {}
-    for group, section in (cache or {}).items():
-        if not isinstance(section, dict):
-            continue                        # crc and PendingChanges are plain ints
-        value = section.get("data", 0)
-        try:
-            out[str(group)] = int(value)
-        except (TypeError, ValueError):
-            out[str(group)] = 0
+    return {str(group): section for group, section in (cache or {}).items() if isinstance(section, dict)}
+
+
+def read_unlocks(folder: Path, appid: str, account: str) -> dict[str, int]:
+    """``{group: mask}`` — which bits this account has set, per stat group."""
+    return {group: _number(section.get("data", 0))
+            for group, section in _sections(folder, appid, account).items()}
+
+
+def read_times(folder: Path, appid: str, account: str) -> dict[str, dict[str, int]]:
+    """``{group: {position: unix time}}`` — when each was unlocked."""
+    out: dict[str, dict[str, int]] = {}
+    for group, section in _sections(folder, appid, account).items():
+        times = section.get("AchievementTimes")
+        if isinstance(times, dict):
+            out[group] = {str(position): _number(when) for position, when in times.items()}
     return out
 
 
@@ -196,6 +271,7 @@ def read(folder: Path, appid: str, account: str, *,
     if not schema:
         return []
     masks = read_unlocks(folder, appid, account)
+    times = read_times(folder, appid, account)
     out: list[LocalAchievement] = []
     for group, entries in schema.items():
         mask = masks.get(group, 0)
@@ -205,5 +281,7 @@ def read(folder: Path, appid: str, account: str, *,
             except ValueError:
                 continue
             achievement.unlocked = bool(bit < 32 and (mask >> bit) & 1)
+            if achievement.unlocked:
+                achievement.unlocked_at = times.get(group, {}).get(position, 0)
             out.append(achievement)
     return out
