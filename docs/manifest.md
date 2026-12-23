@@ -67,6 +67,7 @@ still loads on an earlier one.
 | `capabilities` | What it will do: `network`, `process`, `filesystem`, `ui`, `library`, `settings`, `shell`. Shown before installing. **Advisory, not enforced** — an extension is Python inside Playrax and can do anything Playrax can. This is honest labelling, not a sandbox. |
 | `install_size` | Roughly how much space the thing it installs ends up taking. Written the way you would say it — `"45 GB"`, `"1.5 GB"`, `"900 MB"` — and shown in the store beside the download size and on the game's page before it is fetched. A 400 KB download that pulls down 45 GB has to say so. |
 | `default_enabled` | Whether it runs as soon as it is installed. Game extensions usually say `false`, so installing one does not silently add a game. |
+| `theming` | How its pages look. Leave it out and they follow the theme the person chose, which is what everything should do that has no reason not to. `false` keeps them in Playrax's own look whatever theme is on. An object is a theme of its own for its pages and nothing else: `{"extends": "obsidian", "accent": "#ff66aa", "metrics": {"radius": 2}}`, in the [format themes use](https://github.com/playraxlauncher/Themes/blob/main/docs/writing-themes.md). |
 | `settings` | The settings page Playrax builds for you. Same shape as `api.config.declare`. |
 
 ## Version constraints

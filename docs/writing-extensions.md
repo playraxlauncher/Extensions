@@ -412,23 +412,38 @@ from playrax.api.ui import Card, ToggleRow, button, label
 from playrax.api import theme, icons
 ```
 
-Use these and your pages follow whatever theme the person picked, including
-one another extension provides.
+Use these and your pages follow whatever theme the person picked, down to the
+shape of the buttons and what a chosen row looks like.
 
 A widget that paints itself reads the colours **inside `paintEvent`**:
 
 ```python
 def paintEvent(self, event):
     t = theme.current()
-    painter.fillRect(self.rect(), t.c("raised"))
+    r = t.round(9)                            # square, in a theme that squares everything
+    painter.setBrush(t.c("raised"))
+    painter.drawRoundedRect(self.rect(), r, r)
     painter.setPen(t.c("text_muted"))
     painter.setFont(theme.font(9))
+    painter.drawText(12, 20, t.head("Playtime"))   # in capitals, if the theme has them
 ```
+
+A list that paints its own rows gets the theme's from
+`theme.paint_row(painter, t, box, selected=…, hovered=…, current=…)`, which
+returns the colour to write in. A widget that needs a stylesheet of its own gets
+it from `theme.styled(widget, lambda t: f"color: {t.warning};")`, which writes it
+again whenever the theme changes.
 
 Never copy a hex value into a stylesheet of your own, and never keep the
 result of `theme.current()` — then your page is the one thing that does not
 change when the person changes theme. `theme.on_change(callback)` is for
 anything that has to be rebuilt rather than repainted.
+
+An extension that should *not* follow the theme says so in its manifest:
+`"theming": false` for Playrax's own look, or an object with a look of its own.
+`theme.current()` answers with that inside the extension, and Playrax's widgets
+wear it on the extension's pages and dialogs. The rest of the launcher is not
+touched.
 
 ## Translations
 

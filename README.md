@@ -3,9 +3,9 @@
 The official extension source for [Playrax](https://github.com/playraxlauncher/Playrax).
 
 Playrax ships with no extensions. It follows this source out of the box and
-installs nothing from it until you ask — the games, tools, libraries and
-themes here are all optional, and every one of them can be switched off,
-reloaded or removed without touching the launcher.
+installs nothing from it until you ask — the games, tools and libraries
+here are all optional, and every one of them can be switched off, reloaded or
+removed without touching the launcher.
 
 ```
 https://raw.githubusercontent.com/playraxlauncher/Extensions/main/index.json
@@ -84,33 +84,16 @@ you install anything else that runs on your machine.
 
 ## Themes
 
-Themes are not extensions. They have no manifest, no version and no place in
-the store — a theme is a file or a folder you drop in
-`~/.config/playrax/themes`, and Playrax finds it.
-
-```
-themes/marquee/
-    theme.json      colours, metrics, fonts
-    style.qss       its own stylesheet
-    assets/         pictures and fonts it ships
-    layout.py       a whole window, if it goes that far
-```
-
-`themes/marquee` in this repository is the worked example, and it goes as far
-as a theme can: its metrics square every corner in the application, and its
-`layout.py` replaces the window outright — a thin top bar, the selected game
-filling everything below it, and the library as one row of covers along the
-bottom. Copy the folder into your themes directory and pick it in
-**Settings → Appearance**.
-
-Only the theme actually in use has its `layout.py` imported, and it is
-forgotten again when you switch away, so editing one does not need a restart.
+Themes are not extensions, and have a repository and a store of their own:
+[playraxlauncher/Themes](https://github.com/playraxlauncher/Themes). An
+extension follows the chosen theme without doing anything about it. One that
+wants to look like itself says so in its manifest, with
+[`theming`](docs/manifest.md).
 
 ## Layout
 
 ```
 extensions/<id>/     one extension, everything it needs inside it
-themes/<id>/         one theme, to copy into ~/.config/playrax/themes
 index.json           the source Playrax reads      (generated)
 dist/<id>-<ver>.zip  what Playrax downloads        (generated)
 tools/               build_index.py, check_extensions.py, and the two that make the art

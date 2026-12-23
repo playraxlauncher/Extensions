@@ -199,8 +199,8 @@ class ModsPage(QWidget):
                                 else "")
         self.no_matches.setVisible(bool(found) and not shown)
         on = sum(1 for m in found if m["enabled"])
-        self.list_title.setText(tr("mods_installed_count", total=len(found), on=on).upper()
-                                if found else tr("mods_installed").upper())
+        self.list_title.setText(tr("mods_installed_count", total=len(found), on=on)
+                                if found else tr("mods_installed"))
         for btn, enable in ((self.enable_all_btn, True), (self.disable_all_btn, False)):
             btn.setEnabled(any(m["enabled"] != enable for m in found) and not self._busy_with)
         self.add_btn.setText(self._busy_with or tr("mods_add"))

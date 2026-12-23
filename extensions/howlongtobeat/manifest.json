@@ -1,7 +1,7 @@
 {
   "id": "howlongtobeat",
   "name": "HowLongToBeat",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "api": 3,
   "kind": "metadata",
   "description": "How long each game takes, over its artwork and above the Play button: the main story, the main story with the side things, and everything. Every game is looked up once by its title and kept, and the id it matched is in Edit metadata so a wrong match can be corrected.",
@@ -24,7 +24,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.5",
+  "playrax": ">=2.8",
   "capabilities": [
     "network",
     "ui",

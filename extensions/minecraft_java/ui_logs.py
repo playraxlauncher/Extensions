@@ -87,6 +87,15 @@ def _upload(text: str) -> str:
 class _Highlighter(QSyntaxHighlighter):
     def __init__(self, doc: QTextDocument):
         super().__init__(doc)
+        self.take_colours()
+        theme.on_change(self._recolour)
+        self.destroyed.connect(lambda *_, said=self._recolour: theme.stop_watching(said))
+
+    def _recolour(self, _theme) -> None:
+        self.take_colours()
+        self.rehighlight()
+
+    def take_colours(self) -> None:
         t = theme.current()
         self.formats = {}
         for level, colour in (("ERROR", t.danger), ("WARN", t.warning)):

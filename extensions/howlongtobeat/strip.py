@@ -149,7 +149,7 @@ class TimesStrip(QWidget):
         lm, vm = QFontMetricsF(label_font), QFontMetricsF(value_font)
         width = PAD_X * 2
         for index, (caption, value) in enumerate(self._fields):
-            width += lm.horizontalAdvance(caption.upper()) + LABEL_GAP + vm.horizontalAdvance(value)
+            width += lm.horizontalAdvance(theme().head(caption)) + LABEL_GAP + vm.horizontalAdvance(value)
             if index < len(self._fields) - 1:
                 width += GAP
         if self._link:
@@ -172,7 +172,7 @@ class TimesStrip(QWidget):
         pane = self.pane_color()
         floor = self.worst_case()
         box = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        radius = t.m("radius")
+        radius = min(t.m("radius"), box.height() / 2)
         path = QPainterPath()
         path.addRoundedRect(box, radius, radius)
         p.setPen(Qt.PenStyle.NoPen)
@@ -193,7 +193,7 @@ class TimesStrip(QWidget):
         x = PAD_X
 
         for index, (caption, value) in enumerate(self._fields):
-            text = caption.upper()
+            text = t.head(caption)
             p.setFont(label_font)
             p.setPen(label_colour)
             p.drawText(QRectF(x, 0, lm.horizontalAdvance(text), self.height()),

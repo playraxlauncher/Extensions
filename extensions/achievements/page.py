@@ -503,7 +503,7 @@ class _IconLabel(QWidget):
         t = theme()
         if self._concealed or self._pixmap.isNull():
             path = QPainterPath()
-            path.addRoundedRect(0, 0, ICON_SIZE, ICON_SIZE, 8, 8)
+            path.addRoundedRect(0, 0, ICON_SIZE, ICON_SIZE, t.round(8), t.round(8))
             painter.setPen(QPen(t.c("border"), 1))
             painter.setBrush(t.c("text", 0.05))
             painter.drawPath(path)
@@ -546,8 +546,7 @@ class _IconLabel(QWidget):
         tick.lineTo(box.left() + TICK_SIZE * 0.44, box.top() + TICK_SIZE * 0.70)
         tick.lineTo(box.left() + TICK_SIZE * 0.76, box.top() + TICK_SIZE * 0.32)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(t.c("on_accent") if hasattr(t, "on_accent") else QColor("#ffffff"),
-                            2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+        painter.setPen(QPen(QColor(t.on_accent), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
                             Qt.PenJoinStyle.RoundJoin))
         painter.drawPath(tick)
 
@@ -948,12 +947,12 @@ class UnlockToast(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         path = QPainterPath()
-        path.addRoundedRect(0.5, 0.5, self.width() - 1, self.height() - 1, 12, 12)
+        path.addRoundedRect(0.5, 0.5, self.width() - 1, self.height() - 1, t.round(12), t.round(12))
         painter.setBrush(t.c("elevated"))
-        # Rare ones get a gold edge instead of the usual accent. It is the one
+        # Rare ones get the theme's gold for an edge instead of the usual accent. It is the one
         # bit of ceremony the format allows, and it is the moment for it.
         rare = (self._definition.percent is not None and self._definition.percent < 5)
-        painter.setPen(QPen(QColor("#f0b43c") if rare else t.c("accent", 0.55), 1.4))
+        painter.setPen(QPen(t.c("warning") if rare else t.c("accent", 0.55), 1.4))
         painter.drawPath(path)
 
 

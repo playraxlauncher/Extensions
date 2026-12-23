@@ -319,7 +319,7 @@ class AddInstanceDialog(PlayraxDialog):
         self.b_legacy_note = label(T("mc_bta_legacy", "Builds before 7.1 come without a launcher package. They "
                                      "are put together from the client alone and may not start."),
                                    wrap=True, size=8.5)
-        self.b_legacy_note.setStyleSheet(f"color:{theme.current().warning};")
+        theme.styled(self.b_legacy_note, lambda t: f"color:{t.warning};")
         self.b_legacy_note.hide()
         right.addWidget(self.b_legacy_note)
         right.addStretch()

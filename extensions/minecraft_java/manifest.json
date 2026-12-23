@@ -1,7 +1,7 @@
 {
   "id": "minecraft_java",
   "name": "Minecraft: Java Edition",
-  "version": "3.10.0",
+  "version": "3.11.0",
   "api": 3,
   "kind": "game",
   "description": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure! and Horizon, Minecraft in Rust; Modrinth mods and modpacks.",
@@ -19,7 +19,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.7.1",
+  "playrax": ">=2.8",
   "capabilities": [
     "network",
     "filesystem",

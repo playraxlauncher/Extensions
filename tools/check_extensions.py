@@ -62,6 +62,9 @@ def check(folder: Path, known: set[str]) -> list[str]:
     if manifest.get("kind") and manifest["kind"] not in KINDS:
         problems.append(f"{folder.name}: kind {manifest['kind']!r} is not one of {sorted(KINDS)}")
 
+    if not isinstance(manifest.get("theming", True), (bool, dict)):
+        problems.append(f"{folder.name}: theming is true, false or a theme, not {manifest['theming']!r}")
+
     for req in manifest.get("requires") or []:
         req_id = req.get("id") if isinstance(req, dict) else req
         if req_id not in known:

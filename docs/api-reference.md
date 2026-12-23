@@ -318,5 +318,17 @@ def paintEvent(self, event):
     painter.setFont(theme.font(10, QFont.Weight.Bold))
 ```
 
+| `playrax.api.theme` | |
+|---|---|
+| `current()` | The theme this extension is drawn in |
+| `of(widget)` | The same, asked of a widget |
+| `t.c(name, alpha)` · `t.m(metric)` · `t.s(style)` | A colour, a measure, a choice |
+| `t.round(9)` | A corner of nine pixels, as this theme has it |
+| `t.head(text)` | A small caption, in capitals if the theme has them |
+| `font(size, weight, mono=, display=)` | A font in the theme's families |
+| `styled(widget, make)` | A stylesheet written again when the theme changes |
+| `paint_row(p, t, box, selected=, hovered=, current=)` | A row of a list, as the theme draws them |
+| `on_change(cb)` · `stop_watching(cb)` | Be told |
+
 `playrax.api.events()` and `playrax.api.points()` list every event and every
 extension point at runtime, which is the version that cannot go stale.

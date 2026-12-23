@@ -392,7 +392,7 @@ class SkinTile(QWidget):
             bg = bg.lighter(114) if t.dark else bg.darker(105)
         p.setBrush(bg)
         p.setPen(t.c("accent") if self.selected else t.c("border"))
-        p.drawRoundedRect(r, 9, 9)
+        p.drawRoundedRect(r, t.round(9), t.round(9))
         if self.picture is not None:
             p.drawPixmap(QRect(12, 6, self.W - 24, self.H - 40), self.picture)
         else:
