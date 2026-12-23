@@ -238,6 +238,53 @@ def test_only_a_few_big_pictures_are_ever_kept(window, tmp_path, monkeypatch):
     assert max(p.width() for p in kept.values()) < 1920, "and none bigger than it is drawn"
 
 
+def test_one_games_picture_becomes_the_nexts(window, tmp_path, monkeypatch):
+    """It was taken away before there was another, and every game began with a dark flash."""
+    from PySide6.QtGui import QColor, QImage
+    win, app = window
+    hero = win.body.currentWidget().hero
+    for name, colour in (("Red", "#c00000"), ("Blue", "#0000c0")):
+        picture = QImage(800, 400, QImage.Format.Format_RGB32)
+        picture.fill(QColor(colour))
+        picture.save(str(tmp_path / f"{name}.png"))
+    monkeypatch.setattr(hero.host, "picture_path",
+                        lambda game, kind: str(tmp_path / f"{game.name}.png") if kind == "hero" and game.name != "None"
+                        else "")
+    waiting = []
+    monkeypatch.setattr("playrax.core.tasks.run_async", lambda fn, on_done=None, **kw: waiting.append((fn, on_done)))
+    monkeypatch.setattr(type(hero.host), "animations", property(lambda self: True))
+
+    def arrive():
+        for fn, done in waiting:
+            done(fn())
+        waiting.clear()
+
+    def seen():
+        colour = hero.grab().toImage().pixelColor(400, 40)
+        return colour.red(), colour.blue()
+    hero.resize(800, 400)
+    hero.show_game(_add_game(app, "Red"), [])
+    arrive()
+    hero._fade.stop()
+    hero._faded()
+    red = seen()
+    hero.show_game(_add_game(app, "Blue"), [])
+    assert red[0] > 100 and seen() == red, "until there is another"
+    arrive()
+    hero._fade.pause()
+    hero._fade.setCurrentTime(130)
+    assert hero._fade.state() == hero._fade.State.Paused
+    hero._fade.resume()
+    half = seen()
+    assert 40 < half[0] < red[0] and half[1] > 40
+    hero._fade.setCurrentTime(hero._fade.duration())
+    assert seen()[0] == 0 and hero._before.isNull()
+    hero.show_game(_add_game(app, "None"), [])
+    arrive()
+    hero._fade.setCurrentTime(hero._fade.duration())
+    assert hero._before.isNull() and hero._hero.isNull(), "and not the last game's for good"
+
+
 def test_a_theme_uses_only_the_public_api():
     for file in THEME.glob("*.py"):
         assert "playrax.core" not in file.read_text() and "playrax.ui" not in file.read_text(), file.name

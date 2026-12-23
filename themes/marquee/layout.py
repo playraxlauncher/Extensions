@@ -45,7 +45,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QEasingCurve, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPixmap
 from PySide6.QtWidgets import QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
@@ -61,6 +61,8 @@ RAIL_HEIGHT = 226
 #: How many heroes and logos to keep for going back to.
 KEEP = 12
 LOGO = (460, 190)
+#: How long one game's picture takes to become another's.
+FADE_MS = 260
 
 
 class Artwork:
@@ -99,11 +101,20 @@ class Hero(QWidget):
 
     def __init__(self, host, parent=None):
         super().__init__(parent)
-        self.art = Artwork(host, self)
+        self.host, self.art = host, Artwork(host, self)
         self.game = None
         self._hero = QPixmap()
         self._logo = QPixmap()
         self._facts: list[str] = []
+        #: What was up before, for as long as it is on its way out.
+        self._before = QPixmap()
+        self._fade = QVariantAnimation(self)
+        self._fade.setDuration(FADE_MS)
+        self._fade.setStartValue(0.0)
+        self._fade.setEndValue(1.0)
+        self._fade.setEasingCurve(QEasingCurve.Type.InOutQuad)
+        self._fade.valueChanged.connect(lambda _v: self.update())
+        self._fade.finished.connect(self._faded)
         # Resizing a window is a hundred sizes on the way to one.
         self._settled = QTimer(self)
         self._settled.setSingleShot(True)
@@ -112,9 +123,32 @@ class Hero(QWidget):
 
     def show_game(self, game, facts: list[str]) -> None:
         if game is None or self.game is None or game.id != self.game.id:
+            # The picture stays until there is another to go in its place. It
+            # was taken away first, and every game began with a dark flash.
+            self._before = self._showing()
+            self._fade.stop()
             self._hero = self._logo = QPixmap()
         self.game, self._facts = game, facts
         self.load()
+        self.update()
+
+    def _showing(self) -> QPixmap:
+        """The picture as it is now, in the middle of a fade if there is one."""
+        if self._hero.isNull():
+            return self._before
+        if self._before.isNull() or self._fade.state() != QVariantAnimation.State.Running:
+            return self._hero
+        scale = self.devicePixelRatioF()
+        blend = QPixmap(round(self.width() * scale), round(self.height() * scale))
+        blend.setDevicePixelRatio(scale)
+        blend.fill(theme().c("base"))
+        painter = QPainter(blend)
+        self._paint_art(painter)
+        painter.end()
+        return blend
+
+    def _faded(self) -> None:
+        self._before = QPixmap()
         self.update()
 
     def load(self) -> None:
@@ -125,7 +159,12 @@ class Hero(QWidget):
 
         def put(name: str, pixmap: QPixmap) -> None:
             if self.game is game:               # and not one passed on the way
+                first = name == "_hero" and self._hero.isNull()
                 setattr(self, name, pixmap)
+                if first and not self._before.isNull() and getattr(self.host, "animations", True):
+                    self._fade.start()
+                elif first:
+                    self._before = QPixmap()
                 self.update()
         self.art.get(game, "hero", self.width(), self.height(), lambda p: put("_hero", p))
         self.art.get(game, "logo", *LOGO, lambda p: put("_logo", p))
@@ -142,13 +181,7 @@ class Hero(QWidget):
         area = self.rect()
         painter.fillRect(area, t.c("base"))
 
-        if not self._hero.isNull():
-            # Already about this size; what is left to scale is what a window
-            # being dragged needs until the right one has been loaded.
-            size = self._hero.deviceIndependentSize().toSize().scaled(
-                area.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding)
-            painter.drawPixmap((area.width() - size.width()) // 2, (area.height() - size.height()) // 2,
-                               size.width(), size.height(), self._hero)
+        if self._paint_art(painter):
             # Darkened from the bottom, because that is where the text is and
             # key art is bright exactly where it is inconvenient.
             fade = QLinearGradient(0, area.height() * 0.25, 0, area.height())
@@ -177,6 +210,29 @@ class Hero(QWidget):
             painter.setPen(QColor(255, 255, 255, 190))
             painter.setFont(font(9.5))
             painter.drawText(left, bottom - 16, "     ".join(self._facts))
+
+
+    def _paint_art(self, painter: QPainter) -> bool:
+        """The picture, over the one it takes the place of. Whether there was any."""
+        area, drawn = self.rect(), False
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        fading = self._fade.state() == QVariantAnimation.State.Running
+        there = float(self._fade.currentValue()) if fading else 1.0
+        # A game without a picture has nothing to cover the last one with, so that one has to go by itself.
+        leaving = 1.0 - there if fading and self._hero.isNull() else 1.0
+        for pixmap, strength in ((self._before, leaving), (self._hero, there)):
+            if pixmap.isNull():
+                continue
+            # Already about this size; what is left to scale is what a window
+            # being dragged needs until the right one has been loaded.
+            size = pixmap.deviceIndependentSize().toSize().scaled(
+                area.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding)
+            painter.setOpacity(strength)
+            painter.drawPixmap((area.width() - size.width()) // 2, (area.height() - size.height()) // 2,
+                               size.width(), size.height(), pixmap)
+            drawn = True
+        painter.setOpacity(1.0)
+        return drawn
 
 
 class MarqueeShell(QWidget):
