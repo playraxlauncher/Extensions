@@ -33,6 +33,7 @@ Playrax treats yours exactly the same as this one.
 | 🔧 | **Achievements** | Steam-style achievements for games that are not on Steam – Windows or native Linux – read from Goldberg, GSE, CODEX, RUNE, TENOKE or Online-Fix. |
 | 🔧 | **Game Roulette** | A dice in the toolbar that picks something to play. |
 | 📚 | **3dmigoto Mods** | The mod loader and Mods tab the five HoYoverse-style games share. |
+| 📚 | **Anime Games** | What the four HoYoverse games share: their launcher helper, set-up page and updates. |
 | 📖 | **Demonstration Extension** | Every extension point, once, commented. Copy it to start your own. |
 
 ## Writing one
@@ -54,7 +55,7 @@ class Hello(Extension):
 {"id": "hello", "name": "Hello", "version": "1.0.0", "api": 3, "kind": "tool"}
 ```
 
-Drop that folder in `~/Games/Playrax/extensions/` and turn it on in
+Drop that folder in `~/.local/share/playrax/extensions/` and turn it on in
 **Settings → Extensions**. Press **Reload** there after every edit; you do not
 need to restart Playrax.
 
