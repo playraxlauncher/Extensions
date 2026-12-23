@@ -208,3 +208,33 @@ def test_an_archive_that_is_broken_leaves_the_old_one(content, monkeypatch):
         shelf.install(Entry("x/paths", "Paths", data=mods[3]), None, Progress())
     assert sorted(p.name for p in (user / "mods").iterdir()) == ["paths"]
     assert (user / "mods" / "paths" / "init.lua").is_file()
+
+
+# ── Boom Beach ───────────────────────────────────────────────────────────────
+def test_boom_beach_says_why_it_will_not_start(game, monkeypatch, tmp_path):
+    """Its launcher starts the game and closes; the game's protection stops it, and nothing was ever on screen."""
+    boom, B = game("boom_beach"), _module("boom_beach")
+    exe = tmp_path / "launcher.exe"
+    monkeypatch.setattr(B.G, "launcher_path", lambda: exe)
+    asked, answers, played = [], [], []
+    monkeypatch.setattr(B.Ask, "confirm", lambda self, title, text, **k: (asked.append(text), answers.pop(0))[1])
+    monkeypatch.setattr(type(boom), "play", lambda self, g: played.append(g))
+
+    assert boom.gate() is None and boom.play_state() == "missing"
+    answers.append(False)
+    assert boom.install_steps(B.Ask(None)) == [] and "protected process" in asked[0]     # before 600 MB, not after
+
+    exe.touch()
+    label, explain = boom.gate()
+    assert label and "blocked" in boom.status_text()
+    answers.append(False)
+    explain("game")
+    assert played == [] and boom.gate() is not None
+    answers.append(True)
+    explain("game")
+    assert played == ["game"] and boom.gate() is None, "said once; it may start one day"
+
+
+def test_the_pictures_of_boom_beach_are_its_own(manager):
+    images = manager.extensions["boom_beach"].instance.game._games()[0]["images"]
+    assert {"hero", "logo", "cover", "icon"} <= set(images)      # none left to be looked up by name

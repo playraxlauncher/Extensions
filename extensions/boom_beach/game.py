@@ -19,6 +19,21 @@ small fixes make the check pass:
 * ``bin/wmic_fix.c`` – a 20 KB ``wmic.exe`` stand-in placed first on PATH –
   answers "logicaldisk get …" in plain text like Windows does and passes
   everything else to Wine's real wmic.
+
+What cannot be fixed
+--------------------
+With those the launcher installs and updates the game, and starts it – and
+the game stops at "BoomBeach failed to launch the protected process." That is
+Promon SHIELD, the protection Supercell has put around BoomBeach.exe, refusing
+to run under Wine. Tried on 2026-12-23 with version 64.112 and GE-Proton 10-34,
+Proton 10.0, Proton Experimental and two Proton-CachyOS 11 builds, all with the
+same answer. The launcher closes itself as soon as it has started the game, so
+without being told somebody sees nothing happen at all.
+
+It is a protection doing what it was put there for. Getting past it is not
+something this extension does, or should: it is an online game, and an account
+is what that would cost. It is checked again by simply pressing Play after
+Supercell or Proton has changed something.
 """
 
 from __future__ import annotations
@@ -42,6 +57,9 @@ LAUNCHER_DIR_REL = Path("drive_c") / "Program Files" / "Supercell" / "Boom Beach
 LAUNCHER_EXE = "Boom Beach Launcher.exe"
 FIX_BIN_REL = Path("drive_c") / "Playrax" / "bin"           # C:\Playrax\bin
 FIX_BIN_WIN = r"C:\Playrax\bin"
+BLOCKED = ("Supercell protects the PC version against tampering, and that protection refuses to run under Wine and "
+           "Proton. The launcher works and downloads the game, but the game then stops with “failed to launch the "
+           "protected process” and closes.\n\nNothing on this side can change that. An update from Supercell might.")
 OFFICIAL_PAGE = "https://supercell.com/en/games/boombeach/"
 SUPPORT_PAGE = "https://support.supercell.com/boom-beach/en/articles/boom-beach-now-on-windows-pc.html"
 # CurrentControlSet is a link; the real key is ControlSet001.

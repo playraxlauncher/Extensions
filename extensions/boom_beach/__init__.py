@@ -20,6 +20,7 @@ class BoomBeach(GameController):
     folder = HERE
     requires = ("7z",)
     homepage = G.OFFICIAL_PAGE
+    logo_anchor = (0.5, 0.27, 0.25)             # in the sky, and not over anybody's face
     install_note = ("Playrax sets the official launcher up under Proton. You need the installer "
                     "from supercell.com – about 110 MB – and the launcher then downloads the game "
                     "itself (about 450 MB) the first time you play.")
@@ -42,7 +43,26 @@ class BoomBeach(GameController):
         except Exception:                               # noqa: BLE001 – a name, not a launch
             return ""
 
+    # ── the game itself does not start on Linux ──
+    def status_text(self) -> str:
+        return "Installed · blocked on Linux" if self.installed() else super().status_text()
+
+    def gate(self):
+        """Say so once, where Play is. After that Play is Play: it may have been changed since."""
+        if not self.installed() or self.game_folder.state().get("told_blocked"):
+            return None
+        return "Why it won't start", self._explain
+
+    def _explain(self, game) -> None:
+        if Ask(self.window).confirm("Boom Beach does not start on Linux", G.BLOCKED, ok_text="Try it anyway"):
+            self.game_folder.save(told_blocked=True)
+            self.refresh()
+            self.play(game)
+
     def install_steps(self, ask: Ask) -> list[Step]:
+        if not self.installed() and not ask.confirm("Boom Beach does not start on Linux", G.BLOCKED,
+                                                    ok_text="Install anyway"):
+            return []
         setup = G.find_setup()
         if setup is None and not G.is_installed():
             setup = self._ask_for_setup(ask)

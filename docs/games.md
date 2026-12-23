@@ -177,3 +177,8 @@ where Windows writes plain text, so the launcher's parser still found nothing.
 The extension puts a 20 KB `wmic.exe` stand-in first on the prefix's `PATH`
 ([`extensions/boom_beach/bin/wmic_fix.c`](../extensions/boom_beach/bin/wmic_fix.c)) that answers in plain text and passes
 everything else to Wine's own wmic.
+
+The game itself does not start: `BoomBeach.exe` is wrapped in Promon SHIELD,
+which stops with "failed to launch the protected process" under every Wine and
+Proton tried. The extension is marked `broken` and says so before installing
+and in place of Play.

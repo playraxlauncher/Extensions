@@ -111,6 +111,7 @@ def hoyo(ids: list[str]) -> None:
 OSU = "https://raw.githubusercontent.com/ppy/"
 MINDUSTRY = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1127400/"
 HYTALE = "https://cdn.hytale.com/"
+SUPERCELL = "https://supercell.com/images/"
 MINECLONIA = "https://cdn.content.luanti.org/uploads/864a6133e4.png"
 
 #: ``name: address``, or ``name: (address, 0.5)`` for a cover cut out of the middle of a wide picture.
@@ -150,10 +151,13 @@ SIMPLE: dict[str, dict] = {
     },
     "boom_beach": {
         "source": "supercell.com",
-        "images": {"hero.jpg": "https://supercell.com/images/1a060c8c58ec85dac9c3cd758f939958/"
-                               "og_boombeach.efcedcf9.jpg"},
-        "credits": ["Key art from Supercell's own Boom Beach page (supercell.com/en/games/boombeach/); "
-                    "it belongs to Supercell."],
+        # The page's own background, not the picture it is shared with: that one has
+        # the logo painted into it, and Playrax puts the logo on by itself.
+        "images": {"hero.jpg": SUPERCELL + "13530b2bff1f89c695fcc22f83bba464/hero_bg_boombeach.f7ef7c57.jpg",
+                   "cover.jpg": (SUPERCELL + "13530b2bff1f89c695fcc22f83bba464/hero_bg_boombeach.f7ef7c57.jpg", 0.78),
+                   "logo.png": SUPERCELL + "cdff383f3540f99efadcf9b28a6065b1/main_logo_boombeach.b38e7830.webp"},
+        "credits": ["Key art and logo from Supercell's own Boom Beach page (supercell.com/en/games/boombeach/); "
+                    "they belong to Supercell."],
     },
     "minecraft_bedrock": {
         "source": "minecraft.net",

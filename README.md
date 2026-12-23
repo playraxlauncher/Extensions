@@ -20,7 +20,7 @@ Playrax treats yours exactly the same as this one.
 | | Extension | What it is |
 |---|---|---|
 | 🎮 | **Arknights: Endfield** | Installed from the official Gryphline CDN into a Proton prefix, with XXMI mods. |
-| 🎮 | **Boom Beach** | Supercell's PC build under Proton, with the launcher fixed up for Linux. |
+| 🎮 | **Boom Beach** | Supercell's PC build under Proton. The launcher works; the game's own protection currently refuses to start on Linux. |
 | 🎮 | **Genshin Impact** | Through the An Anime Game Launcher helper, with GIMI mods. |
 | 🎮 | **Honkai Impact 3rd** | Same helper, with HIMI mods. |
 | 🎮 | **Honkai: Star Rail** | Same helper, with SRMI mods. |
