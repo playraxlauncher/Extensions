@@ -31,6 +31,13 @@ is safe.
 
 | | Extension | What it is |
 |---|---|---|
+| 🛒 | **Epic Games** | The Epic library: install, update, repair, move and play, with DLC. Through legendary. |
+| 🛒 | **GOG** | The GOG library, Windows and Linux builds, languages and DLC. Through gogdl. |
+| 🛒 | **Amazon Games** | What was claimed with Prime. Through nile. |
+| 🛒 | **Steam Library** | Every game in a Steam account, also those that are not installed. Through Aurelia, which is not made by Valve. |
+| 🛒 | **itch.io** | Bought games, bundles and collections. Through butler. |
+| 🛒 | **Humble Bundle** | The DRM-free games in a Humble library. |
+| 🕹️ | **Emulation** | Games for 62 consoles, handhelds and old computers, from your own folders, with covers and the emulator each one needs. Fetches no games and no BIOS files. |
 | 🎮 | **Arknights: Endfield** | Installed from the official Gryphline CDN into a Proton prefix, with XXMI mods. |
 | 🎮 | **Genshin Impact** | Through the An Anime Game Launcher helper, with GIMI mods. |
 | 🎮 | **Honkai Impact 3rd** | Same helper, with HIMI mods. |
@@ -50,6 +57,7 @@ is safe.
 | 🔧 | **Game Roulette** | A dice in the toolbar that picks something to play. |
 | 🔧 | **HowLongToBeat** | How long each game takes, over its artwork. |
 | 📚 | **3dmigoto Mods** | The mod loader and Mods tab the five HoYoverse-style games share. |
+| 📚 | **Storefronts** | What the stores share: signing in, the library, downloads, and running Windows games under Proton. |
 | 📚 | **Anime Games** | What the four HoYoverse games share: their launcher helper, set-up page and updates. |
 
 ## Writing one
