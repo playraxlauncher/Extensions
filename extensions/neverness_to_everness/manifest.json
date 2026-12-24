@@ -1,7 +1,7 @@
 {
   "id": "neverness_to_everness",
   "name": "Neverness to Everness",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "api": 3,
   "kind": "game",
   "description": "Urban open-world RPG. Playrax builds the game's own launcher from the manifest it updates itself from, so there is no Windows installer to run; the launcher then downloads the game.",

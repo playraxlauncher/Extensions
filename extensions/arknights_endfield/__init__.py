@@ -23,6 +23,7 @@ class Game(GameController):
     folder = HERE
     requires = ("7z",)
     platform = "windows"
+    prefix_folder = G.PREFIX
     legacy_names = ("Arknights: Endfield",)
     homepage = "https://endfield.gryphline.com/"
     install_note = ("Playrax downloads the game from Gryphline's own servers and a dwProton build "

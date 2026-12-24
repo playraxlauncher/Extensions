@@ -378,7 +378,7 @@ class Controller(QObject):
             "key": MAIN_KEY, "name": GAME_NAME, "platform": "linux", "metadata": metadata,
             "images": self._images(), "launch": self.launch,
             "tabs": [(T("mc_tab_instances", "Instances"), lambda game, parent: InstancesTab(self, game, parent))],
-            "default_tab": 1, "status": self._status, "size_path": str(V.ROOT),
+            "default_tab": 1, "status": self._status, "size_path": str(V.ROOT), "movable": True,
             "properties": self._properties(),
             "actions": [(T("mc_action_new", "New Minecraft instance…"), lambda g: self.open_add()),
                         (T("mc_action_updates", "Check modpacks for updates"),

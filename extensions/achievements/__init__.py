@@ -647,10 +647,9 @@ class Achievements(Extension):
             if snapshot is None or snapshot.data is None:
                 continue
             schema = snapshot.data[0]
-            names = [d.icon for d in schema.entries.values()
-                     if d.icon and schema_mod.cached_icon(self.api.storage.dir, schema.appid, d.icon) is None]
+            names = [d.icon for d in schema.entries.values() if d.icon]
             if not names:
-                continue
+                continue                     # which of them are missing is found out over there: that asks the disk for each
             self._looking = self.PICTURES
 
             def done(finished, game_id=game.id):

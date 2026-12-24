@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 class Game(GameController):
     ext_id = "neverness_to_everness"
     platform = "windows"
+    prefix_folder = G.PREFIX
     folder = HERE
     legacy_names = ("Neverness to Everness",)
     homepage = "https://nte.perfectworld.com/"

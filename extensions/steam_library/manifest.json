@@ -1,7 +1,7 @@
 {
   "id": "steam_library",
   "name": "Steam Library",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "api": 3,
   "kind": "source",
   "description": "Every game in your Steam account, also those that are not installed. Playrax installs, updates, repairs, moves and removes them itself, and can start one without Steam if you choose that for it. Uses Aurelia, a Steam client that is not made by Valve. Playrax lists installed Steam games without this.",

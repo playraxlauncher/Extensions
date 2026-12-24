@@ -162,7 +162,7 @@ class Controller(QObject):
             "images": gamekit.images(ASSETS, (0.5, 0.42, 0.40)),
             "launch": self.launch,
             "tabs": [("Instances", lambda game, parent: InstancesTab(self, game, parent))],
-            "default_tab": 1, "status": self.status, "size_path": str(self.folders().root),
+            "default_tab": 1, "status": self.status, "size_path": str(self.folders().root), "movable": True,
             "actions": [("New Vintage Story instance…", lambda g: self.open_new())],
         }]
 

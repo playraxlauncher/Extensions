@@ -48,6 +48,9 @@ that reaches for them is on its own when they change. Everything below is.
   "properties": [(title, factory(game, parent))],
   "actions": [(label, callable(game))],
   "size_path": "/where/it/is",               # for the size shown on its page
+  "movable": True,                           # its folder in paths.INSTALLED_GAMES_DIR may become a link to another drive (2.17)
+  "move_to": lambda game, folder: ...,       # or move it yourself, into this folder (2.17)
+  "uses_prefix": "/its/wine/prefix",         # so that Settings, Storage knows that it is needed (2.17)
   "size": 734003200,                         # or the bytes themselves, for a game that is one file among many
   "art_name": "Tetris (Game Boy)",           # what its pictures are kept under, if its name is not only its own
   "time_name": "Tetris (Game Boy)",          # the same for the hours played

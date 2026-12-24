@@ -415,7 +415,7 @@ class Store(Extension):
             "properties": self._pages(game, record),
         }
         if record:
-            spec.update(size_path=record["path"], install_dir=record["path"])
+            spec.update(size_path=record["path"], install_dir=record["path"], move_to=lambda _game, folder: self.move(key, Path(folder)))
             if platform == "windows":
                 wanted = str(chosen.get("proton_version") or "")
                 if wanted not in self._runners:

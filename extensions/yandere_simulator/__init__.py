@@ -24,6 +24,7 @@ class YandereSimulator(GameController):
     ext_id = "yandere_simulator"
     folder = HERE
     platform = "windows"
+    prefix_folder = G.PREFIX
     homepage = "https://yanderesimulator.com/"
     install_note = ("Playrax downloads the current build from the author's own site and a "
                     "Proton-GE build to run it with. There is no store and no account. The "

@@ -6,7 +6,7 @@
     {
       "id": "achievements",
       "name": "Achievements",
-      "version": "2.10.0",
+      "version": "2.10.1",
       "kind": "tool",
       "summary": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux.",
       "description": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux. Reads what a Steam emulator writes – Goldberg, GSE, CODEX, RUNE, TENOKE or Online-Fix – finding which one a game uses from its own folder, and for real Steam games reads Steam's own cached files, so a list appears with Steam closed and nothing asked for. Names, icons and how rare each one is come from Steam when a game needs them. Can unlock and re-lock achievements by hand, for Steam games and emulated ones alike.",
@@ -21,9 +21,9 @@
       "icon": "extensions/achievements/assets/icon.png",
       "banner": "extensions/achievements/assets/banner.png",
       "playrax": ">=2.8",
-      "download": "dist/achievements-2.10.0.zip",
-      "sha256": "d56fd35abeeff9e4088796e431b242f27ab22bd6e243ef9ebff13692d907d15c",
-      "size": 135946
+      "download": "dist/achievements-2.10.1.zip",
+      "sha256": "8d0a705210abc83a33c34ac2aeb1c371f9a657928c3f1c0a6d77424565a5719b",
+      "size": 135960
     },
     {
       "id": "amazon_games",
@@ -53,7 +53,7 @@
     {
       "id": "anime_games",
       "name": "Anime Game Launcher",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "kind": "library",
       "summary": "What Genshin Impact, Honkai Impact 3rd, Honkai: Star Rail and Zenless Zone Zero have in common: the an-anime-team launcher SDK, driven by Playrax.",
       "description": "What Genshin Impact, Honkai Impact 3rd, Honkai: Star Rail and Zenless Zone Zero have in common: the an-anime-team launcher SDK, driven by Playrax. A library: it adds nothing on its own, and the games that need it bring it along.",
@@ -70,14 +70,14 @@
       "requires": [
         "migoto_mods"
       ],
-      "download": "dist/anime_games-1.0.1.zip",
-      "sha256": "14ab21b3a0f6d6a76d3582c584631c7a073f3f456860790d0bf9993d8520d459",
-      "size": 80551
+      "download": "dist/anime_games-1.0.2.zip",
+      "sha256": "f44044691da65746ea5399eb2500a92a792e4c0b2d8fa06c43c33d1bdf7c5ebf",
+      "size": 80564
     },
     {
       "id": "arknights_endfield",
       "name": "Arknights: Endfield",
-      "version": "4.0.0",
+      "version": "4.0.1",
       "kind": "game",
       "summary": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
       "description": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
@@ -97,9 +97,9 @@
         "migoto_mods"
       ],
       "install_size": "61 GB",
-      "download": "dist/arknights_endfield-4.0.0.zip",
-      "sha256": "4f98bf7da50fa591871ea59086c26d6dfed6ab8559ef5a2b7d92435fd4b4beb1",
-      "size": 5309759
+      "download": "dist/arknights_endfield-4.0.1.zip",
+      "sha256": "025424f96a05eabff2b96b9cf15703cf96db6681ee7e390272e7b2077acd4c17",
+      "size": 5309771
     },
     {
       "id": "emulation",
@@ -330,7 +330,7 @@
     {
       "id": "hytale",
       "name": "Hytale",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "kind": "game",
       "summary": "Hypixel Studios' sandbox adventure, through its own Linux launcher.",
       "description": "Hypixel Studios' sandbox adventure, through its own Linux launcher. The launcher is fetched from hytale.com and checked, and downloads the game once you have signed in. Needs an account that owns the game.",
@@ -347,9 +347,9 @@
       "banner": "extensions/hytale/assets/hero.jpg",
       "playrax": ">=2.6",
       "install_size": "4 GB",
-      "download": "dist/hytale-1.0.2.zip",
-      "sha256": "2e4bd12ce7eea60428139863bc5f89e3c22d0237e17c6d569aa8c1f72ea6c7b4",
-      "size": 1547450
+      "download": "dist/hytale-1.0.3.zip",
+      "sha256": "266201941fa9543abc1dfa6b60a37bd588ba418a5ea130d4c08f3bce68f1f057",
+      "size": 1552590
     },
     {
       "id": "itchio",
@@ -426,7 +426,7 @@
     {
       "id": "mindustry",
       "name": "Mindustry",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "kind": "game",
       "summary": "The free factory and tower defence game, from its own releases, with the Java it runs on if you have none. Its thousand mods can be browsed and installed from its page.",
       "description": "The free factory and tower defence game, from its own releases, with the Java it runs on if you have none. Its thousand mods can be browsed and installed from its page.",
@@ -444,9 +444,9 @@
       "banner": "extensions/mindustry/assets/hero.jpg",
       "playrax": ">=2.7",
       "install_size": "90 MB",
-      "download": "dist/mindustry-1.1.0.zip",
-      "sha256": "a3bdf7b50cba9b96a28f32e7ae35681b4c02a8014bb5a812973bb94fbeff6a03",
-      "size": 478197
+      "download": "dist/mindustry-1.1.1.zip",
+      "sha256": "57c5c4e45c122669fb99ae4fc24067ef5e4fa91cdaca73df23940eb4cf1b3db8",
+      "size": 528361
     },
     {
       "id": "minecraft_bedrock",
@@ -474,7 +474,7 @@
     {
       "id": "minecraft_java",
       "name": "Minecraft: Java Edition",
-      "version": "3.11.1",
+      "version": "3.11.2",
       "kind": "game",
       "summary": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure!",
       "description": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure! and Horizon, Minecraft in Rust; Modrinth mods and modpacks.",
@@ -490,14 +490,14 @@
       "icon": "extensions/minecraft_java/assets/icon.png",
       "banner": "extensions/minecraft_java/assets/hero.png",
       "playrax": ">=2.8",
-      "download": "dist/minecraft_java-3.11.1.zip",
-      "sha256": "46724e6e617bd80ae592c2179bbc13f95d311e03e9dd611ada543af110d191d4",
-      "size": 2612891
+      "download": "dist/minecraft_java-3.11.2.zip",
+      "sha256": "f711e3d734c54e517efe33747a0359b8aad75dec43c150788d2c962cb06d739a",
+      "size": 2612902
     },
     {
       "id": "neverness_to_everness",
       "name": "Neverness to Everness",
-      "version": "5.0.0",
+      "version": "5.0.1",
       "kind": "game",
       "summary": "Urban open-world RPG.",
       "description": "Urban open-world RPG. Playrax builds the game's own launcher from the manifest it updates itself from, so there is no Windows installer to run; the launcher then downloads the game.",
@@ -516,14 +516,14 @@
       "install_size": "95 GB",
       "status": "partial",
       "status_note": "Playrax keeps both the launcher and dwProton current – stock Proton does not run this game. Playing needs an account for the edition you pick.",
-      "download": "dist/neverness_to_everness-5.0.0.zip",
-      "sha256": "21437fdd6e77cbc57134b8e604ecd38b7499a06b475f3cd2478493725e4da865",
-      "size": 5297133
+      "download": "dist/neverness_to_everness-5.0.1.zip",
+      "sha256": "7dcf6ec3ea85bce44f899050ae602391733cfc271ef2f8e40fcb2672318e2d57",
+      "size": 5297142
     },
     {
       "id": "osu",
       "name": "osu!",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "kind": "game",
       "summary": "The free rhythm game, in its current version (lazer). Installed from its own releases, unpacked so that it needs no FUSE, and kept up to date from Playrax.",
       "description": "The free rhythm game, in its current version (lazer). Installed from its own releases, unpacked so that it needs no FUSE, and kept up to date from Playrax.",
@@ -540,9 +540,9 @@
       "banner": "extensions/osu/assets/hero.jpg",
       "playrax": ">=2.6",
       "install_size": "320 MB",
-      "download": "dist/osu-1.0.2.zip",
-      "sha256": "45ee0e2cfab491c031ea7898e5129b28a484a7045a6413573b226d5db89d938a",
-      "size": 548579
+      "download": "dist/osu-1.0.3.zip",
+      "sha256": "e369b44eb29e4b1c81bcb5705b33cd55b98c001df26db92f4e08ef7145be2474",
+      "size": 732867
     },
     {
       "id": "roblox_sober",
@@ -571,7 +571,7 @@
     {
       "id": "steam_library",
       "name": "Steam Library",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "kind": "source",
       "summary": "Every game in your Steam account, also those that are not installed.",
       "description": "Every game in your Steam account, also those that are not installed. Playrax installs, updates, repairs, moves and removes them itself, and can start one without Steam if you choose that for it. Uses Aurelia, a Steam client that is not made by Valve. Playrax lists installed Steam games without this.",
@@ -589,14 +589,14 @@
       "requires": [
         "storefronts"
       ],
-      "download": "dist/steam_library-1.1.0.zip",
-      "sha256": "f6229ffcf190ff9feadf566b683e095a53057e4e95681367ca96eed4c03ce6f3",
-      "size": 91844
+      "download": "dist/steam_library-1.1.1.zip",
+      "sha256": "e7a59fecc2b8dadd264e380607c3481e4b4a6e766c0a8ee09aeef86ccf0b549b",
+      "size": 91882
     },
     {
       "id": "storefronts",
       "name": "Storefronts",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "kind": "library",
       "summary": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton.",
       "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. A library: it adds nothing on its own, and the stores that need it bring it along.",
@@ -611,14 +611,14 @@
       "icon": "extensions/storefronts/assets/icon.png",
       "banner": "extensions/storefronts/assets/banner.png",
       "playrax": ">=2.16",
-      "download": "dist/storefronts-1.2.0.zip",
-      "sha256": "8d6d7c86523f3b95128fde00fc70d172d018aaf156729f0c4331e7767b3fd725",
-      "size": 90836
+      "download": "dist/storefronts-1.2.1.zip",
+      "sha256": "b46aaed82dac945db25963b6f05039fe34c7825d9b11ccfafc868754edb4411f",
+      "size": 90855
     },
     {
       "id": "vintage_story",
       "name": "Vintage Story",
-      "version": "3.4.0",
+      "version": "3.4.1",
       "kind": "game",
       "summary": "Vintage Story with shared game versions, isolated instances (worlds, mods, settings), automatic .NET and the official mod database.",
       "description": "Vintage Story with shared game versions, isolated instances (worlds, mods, settings), automatic .NET and the official mod database.",
@@ -634,14 +634,14 @@
       "icon": "extensions/vintage_story/assets/icon.png",
       "banner": "extensions/vintage_story/assets/hero.png",
       "playrax": ">=2.7",
-      "download": "dist/vintage_story-3.4.0.zip",
-      "sha256": "ffc68d4449fc7883c7c6042b0dba337758504951c581014d88d29b039eeb1c33",
-      "size": 1940941
+      "download": "dist/vintage_story-3.4.1.zip",
+      "sha256": "19b78118e4ad1b555e5fca59dbd4a8c825d49d39be1be903b4aded3cb4dc6f0b",
+      "size": 1940946
     },
     {
       "id": "yandere_simulator",
       "name": "Yandere Simulator",
-      "version": "2.2.0",
+      "version": "2.2.1",
       "kind": "game",
       "summary": "A free stealth game, downloaded from its developer's site and run under Proton.",
       "description": "A free stealth game, downloaded from its developer's site and run under Proton. New versions can take up to 24 hours to arrive. The developer had sexual conversations with a 16-year-old fan: the game's page says what is known, with the sources.",
@@ -658,9 +658,9 @@
       "banner": "extensions/yandere_simulator/assets/hero.png",
       "playrax": ">=2.11",
       "install_size": "6 GB",
-      "download": "dist/yandere_simulator-2.2.0.zip",
-      "sha256": "20795c31b4ec258177d0d2342a84e3306462cebfc7ac1cf7dd346cb2be90fce8",
-      "size": 4785787
+      "download": "dist/yandere_simulator-2.2.1.zip",
+      "sha256": "48c2f9de8771cef9ffa688ee00930188aa176e45b0c7deb06838af5a92d5a42f",
+      "size": 4785803
     },
     {
       "id": "zenless_zone_zero",

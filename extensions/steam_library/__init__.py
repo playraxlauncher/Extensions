@@ -196,7 +196,7 @@ class SteamLibrary(stores.Store):
         spec = super()._spec(game, record, update)
         spec["stands_for"] = f"steam:{game.id}"
         spec["metadata"] = {**spec["metadata"], "steam_appid": game.id}
-        if game.data.get("family"):
+        if game.data.get("family") and not hasattr(self.api.library, "family"):       # Playrax itself says it since 2.17, and from whom
             spec["metadata"]["game_modes"] = [*spec["metadata"].get("game_modes", []), self.tr("steamlib_family")]
         return spec
 

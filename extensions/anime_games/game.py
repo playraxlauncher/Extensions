@@ -244,6 +244,7 @@ class AnimeGame(GameController):
     def _games(self) -> list[dict]:
         specs = super()._games()
         specs[0]["size_path"] = str(self.launcher.game_dir)
+        specs[0]["uses_prefix"] = str(self.launcher.prefix)
         return specs
 
 
