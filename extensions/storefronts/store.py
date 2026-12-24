@@ -55,7 +55,7 @@ class Details:
     download: int = 0                                # without the DLC, which say their own
     disk: int = 0
     languages: list = field(default_factory=list)    # [(code, name)]
-    dlcs: list = field(default_factory=list)         # [(id, title, bytes)]
+    dlcs: list = field(default_factory=list)         # [(id, title, bytes on the disk, bytes to download)]; the last may be left out
     folder: str = ""                                 # what the store calls its folder
     note: str = ""
     data: dict = field(default_factory=dict)
@@ -144,6 +144,10 @@ class Store(Extension):
     def start_of(self, game: StoreGame, record: dict) -> Start:
         """What to run. May take its time; it is asked in the background."""
         raise NotImplementedError
+
+    def places(self) -> list:
+        """The only folders games can go in, as ``[(folder, what to call it)]``. Empty for a store that takes any."""
+        return []
 
     def start_options(self, game: StoreGame, record: dict) -> list:
         """The ways to start a game that has more than one, as ``[(key, name)]``. The first is the usual one.

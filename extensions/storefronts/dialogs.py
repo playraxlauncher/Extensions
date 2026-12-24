@@ -5,7 +5,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QVBoxLayout, QWidget
 
 from playrax.api import tr
@@ -27,6 +27,24 @@ def free_space(folder: str) -> int:
         return 0
 
 
+class _Places(QComboBox):
+    """A choice of folders, for a store whose games only go in certain ones."""
+
+    changed = Signal(str)
+
+    def __init__(self, places: list, parent=None):
+        super().__init__(parent)
+        for folder, name in places:
+            self.addItem(str(name), str(folder))
+        self.currentIndexChanged.connect(lambda _i: self.changed.emit(self.text()))
+
+    def text(self) -> str:
+        return str(self.currentData() or "")
+
+    def setText(self, folder: str) -> None:             # noqa: N802 – as the field it stands in for has it
+        self.setCurrentIndex(max(0, self.findData(folder)))
+
+
 class InstallDialog(PlayraxDialog):
     """Where to, which build, in what language and with which DLC. What it comes to is asked meanwhile."""
 
@@ -38,10 +56,11 @@ class InstallDialog(PlayraxDialog):
         self._asked = 0                              # an answer that was overtaken by the next question is dropped
         self._closed = False
 
-        self.where = PathField(directory=True)
-        self.where.setText(before.folder if before and before.folder else str(store.games_folder()))
+        places = store.places()
+        self.where = _Places(places) if places else PathField(directory=True)
+        self.where.setText(before.folder if before and before.folder else "" if places else str(store.games_folder()))
         self.where.changed.connect(lambda _text: self._say_sizes())
-        self.body.addWidget(field(tr("store_install_where"), self.where))
+        self.body.addWidget(field(tr("store_install_place") if places else tr("store_install_where"), self.where))
 
         self.platform = Segmented([(p, _PLATFORMS.get(p, p)) for p in game.platforms])
         wanted = before.platform if before and before.platform in game.platforms else store.preferred_platform(game)
@@ -146,7 +165,7 @@ class InstallDialog(PlayraxDialog):
             self.dlc_list.removeWidget(box)
             box.deleteLater()
         self.dlcs = {}
-        for key, title, size in dlcs:
+        for key, title, size, *_download in dlcs:
             box = QCheckBox(f"{title}  ·  {format_size(size)}" if size else str(title))
             box.setChecked(self.before is None or key in self.before.dlcs)
             box.toggled.connect(lambda _on: self._say_sizes())
@@ -157,9 +176,9 @@ class InstallDialog(PlayraxDialog):
     def _say_sizes(self) -> None:
         if self.details is None:
             return
-        more = sum(size for key, _title, size in self.details.dlcs if self.dlcs[str(key)].isChecked())
-        download = self.details.download + more if self.details.download else 0
-        disk = max(download, self.details.disk + more if self.details.disk else 0)
+        wanted = [dlc for dlc in self.details.dlcs if self.dlcs[str(dlc[0])].isChecked()]
+        download = self.details.download + sum(dlc[3] if len(dlc) > 3 else dlc[2] for dlc in wanted) if self.details.download else 0
+        disk = max(download, self.details.disk + sum(dlc[2] for dlc in wanted) if self.details.disk else 0)
         free = free_space(self.where.text())
         parts = []
         if download:

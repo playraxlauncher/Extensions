@@ -66,5 +66,6 @@
   "store_prefer_windows": "Preferir la versión de Windows",
   "store_prefer_windows_hint": "Para los juegos que también tienen versión de Linux. La ejecuta Proton.",
   "store_start_option": "Qué inicia Jugar",
-  "store_start_option_hint": "Este juego trae más de una forma de iniciarlo."
+  "store_start_option_hint": "Este juego trae más de una forma de iniciarlo.",
+  "store_install_place": "Dónde"
 }

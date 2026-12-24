@@ -196,8 +196,8 @@ class Gog(stores.Store):
         wanted = self._language(languages)
         dlcs = []
         for dlc in found.get("dlcs") or []:
-            _get, disk = self._size(dlc.get("size") or {}, wanted)
-            dlcs.append((str(dlc["id"]), dlc.get("title") or str(dlc["id"]), disk))
+            get, disk = self._size(dlc.get("size") or {}, wanted)
+            dlcs.append((str(dlc["id"]), dlc.get("title") or str(dlc["id"]), disk, get))
         if "size" in found:
             get, disk = self._size(found["size"], wanted)
         else:

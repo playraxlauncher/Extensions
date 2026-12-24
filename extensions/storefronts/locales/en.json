@@ -66,5 +66,6 @@
   "store_prefer_windows": "Prefer the Windows build",
   "store_prefer_windows_hint": "For games that also come as a Linux build. Proton runs it.",
   "store_start_option": "What Play starts",
-  "store_start_option_hint": "This game comes with more than one way to start it."
+  "store_start_option_hint": "This game comes with more than one way to start it.",
+  "store_install_place": "Where to"
 }

@@ -178,7 +178,7 @@
     {
       "id": "gog",
       "name": "GOG",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "source",
       "summary": "Your GOG library in Playrax.",
       "description": "Your GOG library in Playrax. Sign in on GOG's own page, then install, update, repair, move and play your games, Windows and Linux builds alike, in your language and with their DLC. Games installed by Heroic are taken over where they are. Uses gogdl.",
@@ -196,8 +196,8 @@
       "requires": [
         "storefronts"
       ],
-      "download": "dist/gog-1.0.0.zip",
-      "sha256": "6cd6c4067301e831a3f5172e6467c9ac048a60ca32ea822d1cb19763abb40ea8",
+      "download": "dist/gog-1.0.1.zip",
+      "sha256": "10480c07af86836b6b64b0ab4cf4d63819a2ef371605fe6e5f8eb948f4de9507",
       "size": 80985
     },
     {
@@ -496,9 +496,34 @@
       "size": 2885665
     },
     {
+      "id": "steam_library",
+      "name": "Steam Library",
+      "version": "1.0.0",
+      "kind": "source",
+      "summary": "Every game in your Steam account, also those that are not installed.",
+      "description": "Every game in your Steam account, also those that are not installed. Playrax installs, updates, repairs, moves and removes them itself, and can start one without Steam if you choose that for it. Uses Aurelia, a Steam client that is not made by Valve. Playrax lists installed Steam games without this.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Store",
+        "Library"
+      ],
+      "icon": "extensions/steam_library/assets/icon.png",
+      "banner": "extensions/steam_library/assets/banner.png",
+      "playrax": ">=2.14.1",
+      "requires": [
+        "storefronts"
+      ],
+      "download": "dist/steam_library-1.0.0.zip",
+      "sha256": "eee05435bd3dc2876f9aa7e3603664155b29a2da6c6e71db6d1920611e3fb14c",
+      "size": 87695
+    },
+    {
       "id": "storefronts",
       "name": "Storefronts",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "library",
       "summary": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton.",
       "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. A library: it adds nothing on its own, and the stores that need it bring it along.",
@@ -513,9 +538,9 @@
       "icon": "extensions/storefronts/assets/icon.png",
       "banner": "extensions/storefronts/assets/banner.png",
       "playrax": ">=2.14",
-      "download": "dist/storefronts-1.0.0.zip",
-      "sha256": "e6603fe5b4df8f962601b5fe70dc577a8f1879c137260c580c70c307783da99c",
-      "size": 89733
+      "download": "dist/storefronts-1.0.1.zip",
+      "sha256": "4872c21e2231dd7918af0962e4422d9ed0e9556b8066805db5973cef2fb6f85f",
+      "size": 90091
     },
     {
       "id": "vintage_story",

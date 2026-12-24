@@ -1,0 +1,33 @@
+{
+  "id": "steam_library",
+  "name": "Steam Library",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "source",
+  "description": "Every game in your Steam account, also those that are not installed. Playrax installs, updates, repairs, moves and removes them itself, and can start one without Steam if you choose that for it. Uses Aurelia, a Steam client that is not made by Valve. Playrax lists installed Steam games without this.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Store",
+    "Library"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.14.1",
+  "requires": [
+    "storefronts"
+  ],
+  "default_enabled": true,
+  "capabilities": [
+    "network",
+    "filesystem",
+    "process",
+    "ui",
+    "library"
+  ]
+}

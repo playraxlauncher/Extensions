@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -320,3 +321,53 @@ def test_the_window_for_installing(manager, stores, qapp, monkeypatch):
     choice = window.choice()
     assert (choice.platform, choice.language, choice.dlcs, choice.data) == ("linux", "en-US", [], {"build": "9"})
     window.close()
+
+
+# ── Steam ────────────────────────────────────────────────────────────────────
+def test_steams_code_can_be_scanned(manager):
+    """Against what another program makes of the same address, with the mask this one chose."""
+    qr = sys.modules[type(manager.extensions["steam_library"].instance).__module__ + ".qr"]
+    code = qr.encode("https://s.team/q/1/816834915803168490")
+    assert len(code) == 29 and all(len(row) == 29 for row in code)
+    cv2 = pytest.importorskip("cv2")
+    numpy = pytest.importorskip("numpy")
+    for text in ("https://s.team/q/1/816834915803168490", "x" * 60, "https://example.com/" + "b" * 100):
+        plain = numpy.pad(numpy.where(numpy.array(qr.encode(text)), 0, 255).astype("uint8"), 4, constant_values=255)
+        assert cv2.QRCodeDetector().detectAndDecode(numpy.kron(plain, numpy.ones((8, 8), "uint8")))[0] == text
+    with pytest.raises(ValueError):
+        qr.encode("x" * 400)
+
+
+def test_aurelias_answers(manager, stores, monkeypatch):
+    steam = manager.extensions["steam_library"].instance
+    module = sys.modules[type(steam).__module__]
+    assert module.answers('{"a": 1}\n{"b": 2}\n') == [{"a": 1}, {"b": 2}]
+    assert module.answers('[\n  {"a": 1}\n]') == [[{"a": 1}]] and module.answers("nothing") == []
+    monkeypatch.setattr(steam, "command", lambda *_a: ["sh", "-c", 'echo "{\\"error\\": \\"not logged in — run \\`aurelia login\\` first\\", \\"type\\": \\"auth_required\\"}"; exit 77'])
+    with pytest.raises(StepError) as caught:
+        steam.ask("list")
+    assert caught.value.kind == "auth_required" and "aurelia" not in str(caught.value)
+
+
+def test_a_steam_game_goes_without_steam_only_when_chosen(manager, monkeypatch):
+    from types import SimpleNamespace
+    steam = manager.extensions["steam_library"].instance
+    game = SimpleNamespace(is_steam=True, appid="100", id="steam:100", name="Cave Diver", extension_id="", entry={})
+    asked = []
+    monkeypatch.setattr(steam.api.jobs, "run_async", lambda *a, **_k: asked.append(a))
+    try:
+        assert steam._before_launch(game) is None                       # nobody is signed in
+        steam.set_account("me")
+        assert steam._before_launch(game) is None
+        steam.set_without_steam("100", True)
+        assert steam._before_launch(game) is False and len(asked) == 1
+        steam.set_without_steam("100", False)
+        assert steam._before_launch(game) is None
+    finally:
+        steam.library.set({})
+
+
+def test_how_a_game_is_started_is_told_in_steams_way(manager):
+    line = manager.extensions["steam_library"].instance._options_line
+    assert line({}) == ""
+    assert line({"args": "-windowed", "command_prefix": "env A=1"}) == "env A=1 %command% -windowed"
