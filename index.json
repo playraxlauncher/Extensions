@@ -102,6 +102,29 @@
       "size": 5309759
     },
     {
+      "id": "emulation",
+      "name": "Emulation",
+      "version": "1.0.0",
+      "kind": "runner",
+      "summary": "Your games for 62 consoles, handhelds and old computers, in the library like any other.",
+      "description": "Your games for 62 consoles, handhelds and old computers, in the library like any other. Playrax finds them in your folders, gives them names and box art, installs the emulator they need and starts them with one press. RetroArch with its cores, Dolphin, PCSX2, DuckStation, PPSSPP, RPCS3, Cemu, Azahar and more. It fetches no games and no BIOS files.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Emulation",
+        "Library",
+        "Retro"
+      ],
+      "icon": "extensions/emulation/assets/icon.png",
+      "banner": "extensions/emulation/assets/banner.png",
+      "playrax": ">=2.14.2",
+      "download": "dist/emulation-1.0.0.zip",
+      "sha256": "05773e905919d8000ed094b5e6b3da12dd0987f82b67773c241386850267fdeb",
+      "size": 88537
+    },
+    {
       "id": "epic_games",
       "name": "Epic Games",
       "version": "1.0.0",

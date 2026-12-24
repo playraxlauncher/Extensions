@@ -47,6 +47,9 @@ that reaches for them is on its own when they change. Everything below is.
   "properties": [(title, factory(game, parent))],
   "actions": [(label, callable(game))],
   "size_path": "/where/it/is",               # for the size shown on its page
+  "size": 734003200,                         # or the bytes themselves, for a game that is one file among many
+  "art_name": "Tetris (Game Boy)",           # what its pictures are kept under, if its name is not only its own
+  "time_name": "Tetris (Game Boy)",          # the same for the hours played
   "runner_label": "GE-Proton10-34",          # what it is actually run with
 
   # a game that has to be fetched, updated or agreed to first
@@ -268,8 +271,8 @@ them. `api.settings` is Playrax's own.
 |---|---|
 | `api.net` | `download(url, dest, progress, checksum=)` · `get_json(url)` · `unpack(archive, dest, progress)` · `run(cmd, progress)` |
 | `api.themes` | `add(ThemeDef(...))` · `add_folder(path)` · `apply(key)` |
-| `api.metadata` | `provide(fn)` — `fn(game)` returns a dict or `None` |
-| `api.artwork` | `provide(fn, kinds=(...))` — `fn(game, kind)` returns a URL, a path or `None` |
+| `api.metadata` | `provide(fn)` — `fn(game)` returns a dict or `None` · `search_steam(title)` · `search_igdb(title)` |
+| `api.artwork` | `provide(fn, kinds=(...))` — `fn(game, kind)` returns a URL, a path or `None`. An `ArtworkProvider` with `last=True` is only asked when SteamGridDB has nothing |
 | `api.runners` | `provide(fn)` · `all()` · `default()` · `resolve(id)` |
 | `api.commands` | `add(id, title, cb, *, shortcut=, when=)` · `run(id)` · `all()` |
 | `api.protocol` | `handle(name, cb)` — `playrax://<name>/…` |
