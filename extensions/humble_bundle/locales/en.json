@@ -1,0 +1,16 @@
+{
+  "_lang_code": "en",
+  "_language_name": "English",
+  "humble_no_login": "Humble does not say who is signed in. Try again.",
+  "humble_signed_out": "Humble has signed you out. Sign in again in Settings → Humble Bundle.",
+  "humble_changed": "Humble has changed its website in a way this extension does not know yet. An update of it is needed.",
+  "humble_nothing": "Humble has no download for {platform} of this one.",
+  "humble_file": "Download",
+  "humble_installer": "The game's own installer is open. Follow it, and leave the folder as it is.",
+  "humble_unknown": "Playrax cannot unpack this kind of download: {name}. It is kept in {path}.",
+  "humble_no_program": "Playrax did not find what starts this game. Choose it on the game's page in Properties.",
+  "humble_program": "Program",
+  "humble_program_hint": "What starts the game, when Playrax has picked the wrong one.",
+  "humble_nowhere": "The installer has finished, but no game was found afterwards.",
+  "humble_occupied": "There is something in {path} already. Choose another folder, or empty that one."
+}

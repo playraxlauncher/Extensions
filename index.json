@@ -280,6 +280,31 @@
       "size": 100495
     },
     {
+      "id": "humble_bundle",
+      "name": "Humble Bundle",
+      "version": "1.0.0",
+      "kind": "source",
+      "summary": "The DRM-free games in your Humble library, in Playrax.",
+      "description": "The DRM-free games in your Humble library, in Playrax. Sign in on Humble's own page, then install, update, move and play them, Windows and Linux builds alike. Keys for other stores stay on Humble's site: redeem them in the store they are for.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Store",
+        "Library"
+      ],
+      "icon": "extensions/humble_bundle/assets/icon.png",
+      "banner": "extensions/humble_bundle/assets/banner.png",
+      "playrax": ">=2.14.1",
+      "requires": [
+        "storefronts"
+      ],
+      "download": "dist/humble_bundle-1.0.0.zip",
+      "sha256": "459283e20eca53fb6578b03931e810e75813a6e835d6f67a409c30a17c252c0b",
+      "size": 72588
+    },
+    {
       "id": "hytale",
       "name": "Hytale",
       "version": "1.0.2",
@@ -306,7 +331,7 @@
     {
       "id": "itchio",
       "name": "itch.io",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "source",
       "summary": "Your itch.io games in Playrax: what you bought, what is in your bundles, and free games from your collections.",
       "description": "Your itch.io games in Playrax: what you bought, what is in your bundles, and free games from your collections. Sign in, then install, update, move and play them, Windows and Linux builds alike. Uses butler, itch.io's own tool.",
@@ -324,9 +349,9 @@
       "requires": [
         "storefronts"
       ],
-      "download": "dist/itchio-1.0.0.zip",
-      "sha256": "9452a1f771311fd6cb843d7787056508a4e9cf730d4a3412c6e7bf6123f87df0",
-      "size": 66920
+      "download": "dist/itchio-1.0.1.zip",
+      "sha256": "74693bb44d38c2529247a2526897d7f05d9d9f79b6bc77a1781f1503929f6744",
+      "size": 66928
     },
     {
       "id": "luanti",
@@ -548,7 +573,7 @@
     {
       "id": "storefronts",
       "name": "Storefronts",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "kind": "library",
       "summary": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton.",
       "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. A library: it adds nothing on its own, and the stores that need it bring it along.",
@@ -563,9 +588,9 @@
       "icon": "extensions/storefronts/assets/icon.png",
       "banner": "extensions/storefronts/assets/banner.png",
       "playrax": ">=2.14",
-      "download": "dist/storefronts-1.0.2.zip",
-      "sha256": "7ebcb28b93ad4a80c0a77cf194ece98304c9fda5d868a73372a7724f0572cbad",
-      "size": 90289
+      "download": "dist/storefronts-1.0.3.zip",
+      "sha256": "8d4722b20cfade36a34cebe4711a92b22b2398bc97da6b8f6eec029651baf45b",
+      "size": 90569
     },
     {
       "id": "vintage_story",

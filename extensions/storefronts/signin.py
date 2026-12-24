@@ -48,6 +48,7 @@ class SignInPage:
     keep: Path | None = None              # where the session is kept, for a store that is its website
     paste: str = ""                       # what that looks like, for the way through another browser
     paste_address: str = ""               # the page to open there, where it is another one than here
+    scheme: str = ""                      # ``itch`` when the way back is an ``itch://…`` that no page is at
     can_paste: bool = True
     cookie: Callable[[object], None] | None = None    # told about every cookie, for a store that is its website
 
@@ -171,6 +172,16 @@ class SignIn(PlayraxDialog):
 
     def _make_view(self) -> None:
         self.profile = make_profile(self.page, self)
+        if self.page.scheme:
+            # Qt drops an address nobody has claimed without a word. Claimed,
+            # it is asked about like any other, and that is where it is caught.
+            from PySide6.QtWebEngineCore import QWebEngineUrlRequestJob, QWebEngineUrlSchemeHandler
+
+            class Nothing(QWebEngineUrlSchemeHandler):
+                def requestStarted(self, job):             # noqa: N802 – Qt
+                    job.fail(QWebEngineUrlRequestJob.Error.RequestAborted)
+            self._claimed = Nothing(self.profile)
+            self.profile.installUrlSchemeHandler(self.page.scheme.encode(), self._claimed)
         if self.page.cookie is not None:
             self.profile.cookieStore().cookieAdded.connect(lambda cookie: self.page.cookie(cookie))
         self.view = self._new_view(first=True)
@@ -189,7 +200,10 @@ class SignIn(PlayraxDialog):
                 if main and not dialog._closing and not dialog._done:
                     code = dialog.page.caught(url.toString())
                     if code:
-                        QTimer.singleShot(0, lambda: dialog._caught(code))
+                        # Done from this moment: turned away, the page is about
+                        # to say that it could not be loaded.
+                        dialog._done = True
+                        QTimer.singleShot(0, lambda: None if dialog._closing else dialog._finish(code))
                         return False
                 return True
 

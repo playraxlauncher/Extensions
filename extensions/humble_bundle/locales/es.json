@@ -1,0 +1,16 @@
+{
+  "_lang_code": "es",
+  "_language_name": "Español",
+  "humble_no_login": "Humble no dice quién ha iniciado sesión. Vuelve a intentarlo.",
+  "humble_signed_out": "Humble ha cerrado tu sesión. Vuelve a iniciarla en Ajustes → Humble Bundle.",
+  "humble_changed": "Humble ha cambiado su web de una forma que esta extensión aún no conoce. Hace falta actualizarla.",
+  "humble_nothing": "Humble no tiene descarga para {platform} de este.",
+  "humble_file": "Descarga",
+  "humble_installer": "El instalador del juego está abierto. Síguelo y deja la carpeta como está.",
+  "humble_unknown": "Playrax no puede descomprimir este tipo de descarga: {name}. Se queda en {path}.",
+  "humble_no_program": "Playrax no encontró qué inicia este juego. Elígelo en la página del juego en Propiedades.",
+  "humble_program": "Programa",
+  "humble_program_hint": "Lo que inicia el juego, si Playrax ha elegido mal.",
+  "humble_nowhere": "El instalador terminó, pero después no se encontró ningún juego.",
+  "humble_occupied": "Ya hay algo en {path}. Elige otra carpeta o vacía esa."
+}

@@ -80,7 +80,7 @@ class Itch(stores.Store):
             "client_id": CLIENT, "scope": "itch", "redirect_uri": BACK, "response_type": "code", "state": self._state,
             "code_challenge": challenge, "code_challenge_method": "S256"})
         return stores.SignInPage(store=self.store_name, address=address, caught=self.code_from, finish=self.use_code,
-                                 paste=self.tr("itch_paste"), paste_address=KEYS)
+                                 paste=self.tr("itch_paste"), paste_address=KEYS, scheme="itch")
 
     def code_from(self, address: str) -> str:
         """The code – but only out of the answer to the question that was asked."""

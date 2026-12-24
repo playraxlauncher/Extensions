@@ -441,3 +441,101 @@ for line in f:
         butler.call("Bye")
     butler.stop()
     assert not butler.alive
+
+
+# ── Humble ───────────────────────────────────────────────────────────────────
+def humble_part(manager, name: str):
+    return sys.modules[type(manager.extensions["humble_bundle"].instance).__module__ + name]
+
+
+def test_humbles_pages_are_read(manager):
+    site = humble_part(manager, ".site")
+    text = '7:["$",{"userLibraryItem":{"id":"i","note":"a } in \\"quotes\\"","entitlements":{}},"more":1}]'
+    html = "".join(f"<script>self.__next_f.push([1,{json.dumps(text[i:i + 20])}])</script>" for i in range(0, len(text), 20))
+    assert site.flight(html) == text
+    assert site.json_after(site.flight(html), '"userLibraryItem":') == {"id": "i", "note": 'a } in "quotes"', "entitlements": {}}
+    assert site.json_after("nothing", "x") is None
+    script = 'a=(0,r.createServerReference)("60fdee",r.callServer,void 0,r.findSourceMapURL,"filterUserLibrary")'
+    assert site.action_in(script, "filterUserLibrary") == "60fdee" and site.action_in(script, "other") == ""
+    assert site.scripts_in('src="/_next/static/chunks/0_hbky8li-ij-.js" "/_next/static/chunks/a~1.js"')[0].endswith("/0_hbky8li-ij-.js")
+    assert site.answer_of('0:{"a":"$@1"}\n1:{"ok":true}\n') == {"ok": True} and site.answer_of("0:{}") is None
+
+
+def test_only_humbles_cookies_are_kept(manager, tmp_path):
+    kept = humble_part(manager, ".site").Site(tmp_path, None)
+    kept.keep_cookie("a", "1", ".humblebundle.com", "/")
+    kept.keep_cookie("b", "2", ".example.com", "/")
+    kept.keep_cookie("c", "3", "nothumblebundle.org", "/")
+    assert [c.name for c in kept.session.cookies] == ["a"] and (tmp_path / "session.json").stat().st_mode & 0o77 == 0
+    kept.forget()
+    assert not list(kept.session.cookies)
+
+
+def test_humbles_things_that_are_games(manager):
+    humble = manager.extensions["humble_bundle"].instance
+    files = [{"key": "k", "platform": "linux", "downloadStruct": [{"url": {"web": "g_i386.tar.gz"}}, {"url": {"web": "g.deb"}}, {"url": {"web": "g_x86_64.tar.gz"}, "fileSize": 5}]},
+             {"key": "w", "platform": "windows", "downloadStruct": [{"url": {"web": "g.exe"}}, {"url": {"web": "g.zip"}}]}]
+    game = humble.read_item("c", {"id": "i", "title": "G"}, files)
+    assert game.platforms == ["linux", "windows"] and [f["file"] for f in game.data["files"]["windows"]] == ["g.zip", "g.exe"]
+    if os.uname().machine == "x86_64":
+        assert [f["file"] for f in game.data["files"]["linux"]] == ["g_x86_64.tar.gz", "g.deb", "g_i386.tar.gz"]
+    assert humble.read_item("c", {"id": "i", "title": "B"}, [{"key": "e", "platform": "ebook", "downloadStruct": [{"url": {"web": "b.epub"}}]}]) is None
+
+
+def test_every_kind_of_download_is_unpacked(manager, tmp_path):
+    import io
+    import tarfile
+    import zipfile
+    unpacking = humble_part(manager, ".unpacking")
+
+    def tarred(names: dict, mode: str) -> bytes:
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode=mode) as archive:
+            for name, data in names.items():
+                info = tarfile.TarInfo(name)
+                info.size, info.mode = len(data), 0o755
+                archive.addfile(info, io.BytesIO(data))
+        return out.getvalue()
+
+    def zipped(names: dict) -> bytes:
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as archive:
+            for name, data in names.items():
+                archive.writestr(name, data)
+        return out.getvalue()
+
+    def packed(*parts) -> bytes:
+        out = b"!<arch>\n"
+        for name, data in parts:
+            out += f"{name:<16}{0:<12}{0:<6}{0:<6}{'100644':<8}{len(data):<10}`\n".encode() + data + (b"\n" if len(data) % 2 else b"")
+        return out
+
+    downloads = {
+        "tar": (tarred({"game-1.0/run": b"#!/bin/sh"}, "w:gz"), "run"),
+        "zip": (zipped({"Game/run": b"x", "__MACOSX/x": b"x"}), "run"),
+        "deb": (packed(("debian-binary", b"2.0\n"), ("control.tar.gz", b"odd"), ("data.tar.xz", tarred({"./opt/game/run": b"x", "./usr/share/doc/a": b"x"}, "w:xz"))), "run"),
+        "mojo": (b"\x7fELF\x02\x01\x01" + b"\0" * 9 + b"\x02\x00" + b"s" * 99 + zipped({"data/noarch/run": b"x", "data/x86/old": b"x", "data/x86_64/new": b"x", "meta/m": b"x"}), "run"),
+        "elf": (b"\x7fELF\x02\x01\x01" + b"\0" * 9 + b"\x02\x00" + b"s" * 99, "file"),
+    }
+    for what, (data, wanted) in downloads.items():
+        file, folder = put(tmp_path / what / "file", data), tmp_path / what / "out"
+        folder.mkdir()
+        assert unpacking.kind(file) == what
+        assert unpacking.unpack_linux(file, folder, Progress())
+        assert (folder / wanted).is_file(), what
+        assert not (folder / "meta").exists() and not (folder / "__MACOSX").exists() and not (folder / "usr").exists()
+    if os.uname().machine == "x86_64":
+        assert (tmp_path / "mojo/out/new").is_file() and not (tmp_path / "mojo/out/old").exists()
+    unknown = put(tmp_path / "u/file", b"what is this")
+    assert unpacking.kind(unknown) == "" and not unpacking.unpack_linux(unknown, tmp_path / "u", Progress())
+    assert unpacking.installer_kind(put(tmp_path / "s.exe", b"MZ..Inno Setup..")) == "inno"
+    assert unpacking.installer_kind(put(tmp_path / "n.exe", b"MZ..NullsoftInst..")) == "nsis"
+
+
+def test_an_update_leaves_the_saves(manager, tmp_path):
+    put(tmp_path / "old/save.dat", b"mine")
+    put(tmp_path / "old/data/a", b"1")
+    put(tmp_path / "new/data/a", b"2")
+    put(tmp_path / "new/data/b", b"2")
+    manager.extensions["humble_bundle"].instance._put_over(tmp_path / "new", tmp_path / "old")
+    assert (tmp_path / "old/save.dat").read_bytes() == b"mine" and (tmp_path / "old/data/a").read_bytes() == b"2" and (tmp_path / "old/data/b").is_file()
