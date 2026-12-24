@@ -54,5 +54,6 @@
   "steamlib_soon_ok": "Start it anyway",
   "steamlib_step_steam": "Waiting for Steam",
   "steamlib_how": "How do you want to sign in?",
-  "steamlib_open_in_steam": "Open in Steam"
+  "steamlib_open_in_steam": "Open in Steam",
+  "steamlib_website_too": "Once more, for the shop. Steam keeps it apart from the library."
 }

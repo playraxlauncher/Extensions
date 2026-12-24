@@ -14,7 +14,7 @@ import re
 import shlex
 import shutil
 from pathlib import Path
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from playrax.api import read_json, require, write_json
 from playrax.api.run import Progress, StepError, download
@@ -32,6 +32,7 @@ LEGENDARY = stores.Tool("legendary", "0.21.1", {
 CLIENT = "34a02cf8f4414e29b15921876da36f9a"
 SIGN_IN = "https://www.epicgames.com/id/login?redirectUrl=" + quote(
     f"https://www.epicgames.com/id/api/redirect?clientId={CLIENT}&responseType=code", safe="")
+PASS = "https://www.epicgames.com/id/exchange?"
 #: The code as that page has it, also when another browser has laid it out as a table.
 CODE = re.compile(r"authorizationCode\W+([0-9A-Za-z]{16,})")
 #: The pictures Epic has for a game, by what Playrax calls them. The first there is, is taken.
@@ -95,8 +96,32 @@ class Epic(stores.Store):
 
     # ── the account ──────────────────────────────────────────────────────
     def sign_in_page(self):
+        # Its page looks for robots, and takes everybody for one who is not in a browser they use every day.
         return stores.SignInPage(store=self.store_name, address=SIGN_IN, caught=self.code_from, read=self.code_on_page,
-                                 finish=self.use_code, paste=self.tr("epic_paste"))
+                                 finish=self.use_code, paste=self.tr("epic_paste"), outside=True, note=self.tr("epic_note"))
+
+    # ── the library and the website are one sign-in ──────────────────────
+    web_signs = ("EPIC_SSO", "EPIC_SSO_RM", "EPIC_BEARER_TOKEN", "EPIC_EG1", "REFRESH_EPIC_EG1")
+    web_asks = r"^https://(?:www\.)?epicgames\.com/id/(?:login|register)(?:[/?#]|$)"
+    can_pass = quiet_sign_in = True
+
+    def web_pass(self, address: str) -> str:
+        """The page Epic's own launcher opens its shop through, with a code that is good once and for five minutes."""
+        self.ensure_tools()
+        code = str(self._json("get-token", "--json", timeout=60).get("code") or "")
+        if not re.fullmatch(r"[0-9A-Za-z]{16,128}", code):
+            raise StepError("legendary had no code to give.")
+        host = urlsplit(address).hostname or ""
+        there = address if host == "epicgames.com" or host.endswith(".epicgames.com") else self.shop_home
+        return PASS + urlencode({"exchangeCode": code, "redirectUrl": there})
+
+    def is_pass(self, address: str) -> bool:
+        return address.startswith(PASS)
+
+    def after_sign_in(self, address: str) -> str:
+        there = (parse_qs(urlsplit(address).query).get("redirectUrl") or parse_qs(urlsplit(address).query).get("redirect_uri") or [""])[0]
+        parts = urlsplit(there)
+        return there if parts.scheme == "https" and (parts.hostname or "").endswith(".epicgames.com") and "/id/" not in parts.path else ""
 
     @staticmethod
     def code_from(address: str) -> str:

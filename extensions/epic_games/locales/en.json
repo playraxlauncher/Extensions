@@ -1,11 +1,12 @@
 {
   "_lang_code": "en",
   "_language_name": "English",
-  "epic_paste": "After signing in, the browser shows a page with nothing but a few lines of text, among them \"authorizationCode\". Copy all of it and paste it here.",
+  "epic_paste": "It ends on a page with a few lines of text and a code in them. Copy all of it with Ctrl+A and Ctrl+C, and come back here. Playrax sees it and does the rest.",
   "epic_no_login": "Epic did not accept that. A code is good once and for a few minutes: try again.",
   "epic_managed": "This one is installed through {app}, which Playrax cannot do.",
   "epic_nothing": "Epic has nothing to download for this one.",
   "epic_ubisoft": "It needs Ubisoft Connect, which is installed with it and wants an Ubisoft account.",
   "epic_not_finished": "The download of {name} did not finish. Install it again to go on where it stopped.",
-  "epic_overlay": "Add Epic's overlay"
+  "epic_overlay": "Add Epic's overlay",
+  "epic_note": "In your own browser. Playrax never sees your password."
 }

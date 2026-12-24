@@ -74,6 +74,7 @@ class SteamLibrary(stores.Store):
     shop_schemes = ("steam",)
     shop_signs_in = False                            # the library is Aurelia's, and the shop is a website
     shop_bought = r"steampowered\.com/(?:cart|checkout|account|freelicense)|checkout\.steampowered\.com"
+    web_signs = ("steamLoginSecure",)
     can_import = False                               # what is in a Steam library is in Playrax already
 
     def activate(self) -> None:
@@ -125,18 +126,27 @@ class SteamLibrary(stores.Store):
 
     # ── the account ──────────────────────────────────────────────────────
     def sign_in(self) -> bool:
+        """For the library, and then for the website. Steam keeps the two apart, and neither can sign the other in."""
+        if not super().sign_in():
+            return False
+        if stores.web_available():
+            self.web.when_known(lambda: None if self.web.signed_in else self.sign_in_website())
+        return True
+
+    def sign_in_website(self) -> None:
+        page = stores.SignInPage(store=self.store_name, address="https://store.steampowered.com/login/", finish=str, can_paste=False, until_web=True,
+                                 note=self.tr("steamlib_website_too"))
+        if stores.SignIn(self.api, page, self.api.window, self.web).exec():
+            stores.shops().signed_in(self)
+
+    def ask_account(self) -> str:
         if not self.config.get("understood"):
             if not confirm(self.api.window, self.tr("steamlib_warning_title"), self.tr("steamlib_warning"),
                            ok_text=self.tr("steamlib_understood")):
-                return False
+                return ""
             self.config.set("understood", True)
         dialog = SteamSignIn(self, self.api.window)
-        if not dialog.exec() or not dialog.account:
-            return False
-        self.set_account(dialog.account)
-        self.api.ui.withdraw(f"{self.id}.sign_in")
-        self.refresh()
-        return True
+        return dialog.account if dialog.exec() else ""
 
     def signed_in(self) -> bool:
         return bool(self.ask("login", "--health", timeout=30).get("logged_in"))

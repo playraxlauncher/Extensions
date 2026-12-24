@@ -46,6 +46,7 @@ class Itch(stores.Store):
     shop_search = "https://itch.io/search?q={}"
     shop_schemes = ("itch",)
     shop_bought = r"itch\.io/(?:[^?#]*/)?(?:purchase|download|checkout|claim|bundle|b|s)(?:[/?#]|$)|itch\.io/my-"
+    web_signs = ("itchio",)
 
     def catalogue(self):
         from .shop import ItchShop

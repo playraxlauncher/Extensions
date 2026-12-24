@@ -55,6 +55,7 @@ class Amazon(stores.Store):
     shop_schemes = ("amazon-games",)
     shop_page = r"/claims/([^/?#]+?)-aga/dp/"
     shop_bought = r"amazon\.com/claims/[^?#]*/dp/"
+    web_signs = ("at-main", "sess-at-main")
 
     @property
     def home_dir(self) -> Path:

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from PySide6.QtCore import QTimer, QUrl, Qt
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QStackedWidget, QVBoxLayout, QWidget
 
 from playrax.api import tr
@@ -47,6 +47,9 @@ class SignInPage:
     paste_address: str = ""               # the page to open there, where it is another one than here
     scheme: str = ""                      # ``itch`` when the way back is an ``itch://…`` that no page is at
     can_paste: bool = True
+    outside: bool = False                 # the store turns people away who sign in anywhere but in a browser of their own
+    until_web: bool = False               # it is about the website alone, and done once that is signed in
+    note: str = ""                        # said under the title, where it is not the usual thing
     cookie: Callable[[object], None] | None = None    # told about every cookie, for a store that is its website
 
 
@@ -76,8 +79,8 @@ class SignIn(PlayraxDialog):
     SIZE = (560, 740)
 
     def __init__(self, api, page: SignInPage, parent=None, session=None):
-        super().__init__(tr("store_signin_title", store=page.store), parent, size=self.SIZE,
-                         subtitle=tr("store_signin_sub"))
+        super().__init__(tr("store_signin_title", store=page.store), parent, size=(560, 470) if page.outside else self.SIZE,
+                         subtitle=page.note or tr("store_signin_sub"))
         self.api, self.page = api, page
         self.session = session                   # the store's lasting one, which its shop is open in as well
         self.account = ""
@@ -108,18 +111,32 @@ class SignIn(PlayraxDialog):
         column = QVBoxLayout(other)
         column.setContentsMargins(22, 18, 22, 18)
         column.setSpacing(14)
-        column.addWidget(label(tr("store_signin_elsewhere", store=page.store), "muted", wrap=True))
-        if page.paste:
-            column.addWidget(label(page.paste, "muted", wrap=True))
-        self.open_btn = button(tr("store_signin_open_browser"), icon_name="external", on_click=self._open_elsewhere)
-        column.addWidget(self.open_btn, 0, Qt.AlignmentFlag.AlignLeft)
+        self.open_btn = button(tr("store_signin_open_browser"), "primary" if page.outside else None, icon_name="external", on_click=self._open_elsewhere)
+        if page.outside:
+            column.addWidget(label(tr("store_signin_outside", store=page.store), wrap=True))
+            for number, words, below in ((1, tr("store_signin_step_open", store=page.store), self.open_btn), (2, page.paste, None)):
+                line = QHBoxLayout()
+                line.setSpacing(12)
+                line.addWidget(label(str(number), "muted", size=12, bold=True), 0, Qt.AlignmentFlag.AlignTop)
+                part = QVBoxLayout()
+                part.setSpacing(8)
+                part.addWidget(label(words, wrap=True))
+                if below is not None:
+                    part.addWidget(below, 0, Qt.AlignmentFlag.AlignLeft)
+                line.addLayout(part, 1)
+                column.addLayout(line)
+        else:
+            column.addWidget(label(tr("store_signin_elsewhere", store=page.store), "muted", wrap=True))
+            if page.paste:
+                column.addWidget(label(page.paste, "muted", wrap=True))
+            column.addWidget(self.open_btn, 0, Qt.AlignmentFlag.AlignLeft)
         self.pasted = QLineEdit()
         self.pasted.returnPressed.connect(self._use_pasted)
-        column.addWidget(field(tr("store_signin_paste"), self.pasted))
+        column.addWidget(field(tr("store_signin_or_paste" if page.outside else "store_signin_paste"), self.pasted))
         self.paste_problem = label("", "error", wrap=True)
         self.paste_problem.hide()
         column.addWidget(self.paste_problem)
-        self.paste_btn = button(tr("store_signin"), "primary", on_click=self._use_pasted)
+        self.paste_btn = button(tr("store_signin"), None if page.outside else "primary", on_click=self._use_pasted)
         column.addWidget(self.paste_btn, 0, Qt.AlignmentFlag.AlignLeft)
         column.addStretch()
         self.other = other
@@ -129,8 +146,18 @@ class SignIn(PlayraxDialog):
         self.retry_btn.hide()
         self.other_btn = self.add_footer_button(tr("store_signin_use_browser"), on_click=self.elsewhere, left=True)
         self.other_btn.setVisible(page.can_paste)
-        self.add_footer_button(tr("dlg_close"), on_click=self.reject)
+        self.here_btn = self.add_footer_button(tr("store_signin_here"), "ghost", on_click=self._here, left=True)
+        self.here_btn.setVisible(page.outside and web_available())
+        self.add_footer_button(tr("store_signin_not_now") if page.until_web else tr("dlg_close"), on_click=self.reject)
         self._address = ""
+        self._try_here = False
+        self._opened, self._seen = False, ""     # the browser was opened from here, and what was on the clipboard already
+        QGuiApplication.instance().applicationStateChanged.connect(self._came_back)
+        QGuiApplication.clipboard().dataChanged.connect(self._look_at_clipboard)
+        if page.until_web and session is not None:
+            self._web = QTimer(self)
+            self._web.timeout.connect(lambda: session.signed_in and not self._closing and (setattr(self, "account", page.store), self.accept()))
+            self._web.start(300)
         QTimer.singleShot(0, self.start)
 
     # ── the page ─────────────────────────────────────────────────────────
@@ -148,7 +175,7 @@ class SignIn(PlayraxDialog):
         if self._closing:
             return
         self._address = address
-        if not web_available():
+        if not web_available() or self.page.outside and not self._try_here:
             self.elsewhere()
             return
         try:
@@ -265,8 +292,33 @@ class SignIn(PlayraxDialog):
         self.open_btn.setEnabled(bool(self.page.paste_address or self._address))
         self.stack.setCurrentWidget(self.other)
 
+    def _here(self) -> None:
+        """In this window after all. It may work for somebody."""
+        self._try_here = True
+        self.here_btn.hide()
+        self.resize(*self.SIZE)
+        self.start()
+
     def _open_elsewhere(self) -> None:
+        self._opened, self._seen = True, QGuiApplication.clipboard().text()
         QDesktopServices.openUrl(QUrl(self.page.paste_address or self._address))
+
+    # ── a code that has been copied ──
+    def _came_back(self, state) -> None:
+        if state == Qt.ApplicationState.ApplicationActive and not self._closing:
+            QTimer.singleShot(150, self, self._look_at_clipboard)      # on Wayland it can only be read by who is in front
+
+    def _look_at_clipboard(self) -> None:
+        """Take the code from there, if that is what has been copied since the browser was opened. Anything else is left alone."""
+        if not self._opened or self._closing or self._done or self.stack.currentWidget() is not self.other or QGuiApplication.focusWindow() is None:
+            return
+        text = QGuiApplication.clipboard().text()
+        if not text or text == self._seen or len(text) > 20_000:
+            return
+        self._seen = text
+        code = (self.page.caught(text.strip()) if "://" in text else "") or (self.page.read("", text) if self.page.read is not None else "")
+        if code:
+            self._finish(code)
 
     def code_in(self, text: str) -> str:
         """The code in what was pasted: an address, the text of the page, or the code by itself."""
@@ -332,6 +384,8 @@ class SignIn(PlayraxDialog):
         if self._closing:
             return
         self._closing = True
+        QGuiApplication.instance().applicationStateChanged.disconnect(self._came_back)
+        QGuiApplication.clipboard().dataChanged.disconnect(self._look_at_clipboard)
         views, self._windows = [*self._windows, self.view], []
         self.view = None
         for view in views:
@@ -355,3 +409,84 @@ class SignIn(PlayraxDialog):
             profile.cookieStore().cookieAdded.disconnect(self._cookie)
         if self.session is None:
             profile.deleteLater()
+
+
+class Quiet:
+    """The same without a window, for somebody who is signed in to the website already: the store only has to be asked for the code.
+
+    Nothing is typed and nothing is agreed to here. A store that wants either
+    leaves the page standing, and after a while that is a no.
+    """
+
+    WAITS = 25_000
+
+    def __init__(self, api, page: SignInPage, session, then):
+        from PySide6.QtWebEngineCore import QWebEnginePage
+        self.api, self.page, self._then, self._over = api, page, then, False
+        quiet = self
+
+        class Page(QWebEnginePage):
+            def acceptNavigationRequest(self, url, _kind, main):  # noqa: N802 – Qt
+                code = quiet.page.caught(url.toString()) if main and not quiet._over else ""
+                if code:
+                    QTimer.singleShot(0, lambda: quiet._finish(code))
+                return not code
+
+            def javaScriptConsoleMessage(self, *_args):    # noqa: N802 – Qt
+                pass
+
+        self.web = Page(session.profile(), QGuiApplication.instance())
+        self._forget = session.used_by(self.stop)
+        self.web.loadFinished.connect(self._loaded)
+        self._late = QTimer(self.web)
+        self._late.setSingleShot(True)
+        self._late.timeout.connect(lambda: self._end(""))
+        self._late.start(self.WAITS)
+        if callable(page.address):
+            api.jobs.run_async(page.address, on_done=self._go, on_error=lambda _exc: self._end(""))
+        else:
+            self._go(page.address)
+
+    def _go(self, address: str) -> None:
+        if not self._over:
+            self.web.setUrl(QUrl(address))
+
+    def _loaded(self, ok: bool) -> None:
+        if self._over or not ok or self.page.read is None:
+            return
+        address = self.web.url().toString()
+        self.web.toPlainText(lambda text: None if self._over else self._read(address, text or ""))
+
+    def _read(self, address: str, text: str) -> None:
+        code = self.page.read(address, text)
+        if code:
+            self._finish(code)
+
+    def _finish(self, code: str) -> None:
+        if self._over:
+            return
+        self._over = True
+        self._close()
+
+        def failed(exc) -> None:
+            log.info("%s: the library could not be signed in along with the website: %s", self.page.store, exc)
+            self._then("")
+        self.api.jobs.run_async(self.page.finish, code, on_done=lambda name: self._then(str(name or self.page.store)), on_error=failed)
+
+    def _end(self, account: str) -> None:
+        if not self._over:
+            self._over = True
+            self._close()
+            self._then(account)
+
+    def stop(self) -> None:
+        """The session is going. Nobody is told."""
+        self._over = True
+        self._close()
+
+    def _close(self) -> None:
+        self._forget()
+        web, self.web = self.web, None
+        if web is not None:
+            self._late.stop()
+            web.deleteLater()

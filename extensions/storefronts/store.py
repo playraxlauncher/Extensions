@@ -27,7 +27,7 @@ from playrax.api.ui import alert, confirm
 
 from . import gamesdb, windows
 from .shop import shops
-from .signin import SignIn, SignInPage
+from .signin import Quiet, SignIn, SignInPage
 from .tools import Tool, ToolBox
 from .web import Session
 
@@ -112,6 +112,10 @@ class Store(Extension):
     shop_page = ""                                   # a game's page there: a pattern, with the game's name in the address as its group
     shop_bought = ""                                 # and one for the addresses at which something is bought or claimed
     shop_signs_in = True                             # whoever signs in for the library is signed in at the shop as well
+    web_signs: tuple = ()                            # the names of the cookies only somebody who is signed in to the website has
+    web_asks = ""                                    # a pattern for the address at which the website wants somebody to sign in
+    can_pass = False                                 # the library's sign-in can sign the website in: see ``web_pass``
+    quiet_sign_in = False                            # and the website's the library, without asking anything
     shop_schemes: tuple = ()                         # what the addresses for the store's own launcher begin with, as in ``steam://``
     shop_art = False                                 # its pictures are made for its shop: GOG's database is better
     art_of = 1                                       # raised when the pictures fetched so far are not worth keeping
@@ -151,6 +155,21 @@ class Store(Extension):
         if key:
             self.show_in_library(key)
         return bool(key)
+
+    def web_pass(self, address: str) -> str:
+        """An address that signs the website in with the library's account and goes on to ``address``. Off the interface thread.
+
+        What is in it is as good as a password for as long as it lasts, so it goes to the store's own page and nowhere else.
+        """
+        raise NotImplementedError
+
+    def is_pass(self, address: str) -> bool:
+        """Whether an address is the one :meth:`web_pass` made, or on the way from it."""
+        return False
+
+    def after_sign_in(self, address: str) -> str:
+        """Where the page that asks somebody to sign in would send them afterwards, if it says so."""
+        return ""
 
     #: Told about every cookie of the shop's, for a store that is its website; and the ones its shop begins with.
     web_cookie = None
@@ -237,7 +256,10 @@ class Store(Extension):
         self._runners: dict = {}
         self._cache: tuple = (None, {})
         self._lock = threading.Lock()
-        self.web = Session(self.api, cookie=self.web_cookie, seed=self.web_cookies, download=self._download, schemes=self.shop_schemes)
+        self.web = Session(self.api, cookie=self.web_cookie, seed=self.web_cookies, download=self._download, schemes=self.shop_schemes,
+                           signs=self.web_signs, told=self._website)
+        self._signing = False                              # somebody is being asked to sign in at this moment
+        self._quiet: Quiet | None = None
         self.api.games.provide(GameProvider(games=self._games, id=self.id, refresh=lambda: self.refresh(), source=self.store_name, icon=self.icon))
         # Last: SteamGridDB's are drawn for a library. A store's own are made for its shop window, with prices and
         # borders to go round them, and are what is left where nobody has drawn anything.
@@ -282,14 +304,52 @@ class Store(Extension):
             data["account"] = name
 
     def sign_in(self) -> bool:
-        """Open the store's sign-in page. ``True`` once somebody has signed in."""
-        dialog = SignIn(self.api, self.sign_in_page(), self.api.window, self.web)
-        if not dialog.exec() or not dialog.account:
+        """Sign in, for the library and for the website. ``True`` once somebody has signed in to the library."""
+        if self._signing:
             return False
-        self.set_account(dialog.account)
+        self._signing = True
+        try:
+            account = self.ask_account()
+        finally:
+            self._signing = False
+        if account:
+            self._signed_in(account)
+        return bool(account)
+
+    def ask_account(self) -> str:
+        """Open the store's sign-in page, and return who has signed in."""
+        dialog = SignIn(self.api, self.sign_in_page(), self.api.window, self.web)
+        return dialog.account if dialog.exec() else ""
+
+    def _signed_in(self, account: str) -> None:
+        self.set_account(account)
         self.api.ui.withdraw(f"{self.id}.sign_in")
         self.refresh()
-        return True
+        self._tell_page()
+        if shops() is not None:
+            shops().signed_in(self)
+
+    def _website(self, signed_in: bool) -> None:
+        """Somebody has signed in to the website, or out of it. Whoever is signed in there has a library as well."""
+        if not signed_in or self.account or self._signing or not self.needs_account:
+            return
+        if not self.quiet_sign_in:
+            self._offer_library()
+        elif self._quiet is None:
+            self._quiet = Quiet(self.api, self.sign_in_page(), self.web, self._quietly)
+
+    def _quietly(self, account: str) -> None:
+        self._quiet = None
+        if account and not self.account:
+            self._signed_in(account)
+            if shops() is not None:
+                shops().say(self, tr("shop_library_too", store=self.store_name))
+        elif not self.account:
+            self._offer_library()
+
+    def _offer_library(self) -> None:
+        if shops() is not None:
+            shops().say(self, tr("shop_library_not_yet", store=self.store_name), (tr("store_signin"), self.sign_in))
 
     def sign_out(self) -> None:
         """Forget the account. What is installed stays, and stays in the library."""

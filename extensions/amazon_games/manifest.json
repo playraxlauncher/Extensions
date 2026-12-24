@@ -1,7 +1,7 @@
 {
   "id": "amazon_games",
   "name": "Amazon Games",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "api": 3,
   "kind": "source",
   "description": "Your Amazon Games library in Playrax, with everything claimed through Prime. Sign in on Amazon's own page, then install, update, repair, move and play your games. Games installed by Heroic or nile are taken over where they are. Uses nile.",
@@ -18,7 +18,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.14",
+  "playrax": ">=2.20",
   "requires": [
     "storefronts"
   ],

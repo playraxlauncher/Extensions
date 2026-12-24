@@ -54,5 +54,6 @@
   "steamlib_soon_ok": "Iniciarlo de todos modos",
   "steamlib_step_steam": "Esperando a Steam",
   "steamlib_how": "¿Cómo quieres iniciar sesión?",
-  "steamlib_open_in_steam": "Abrir en Steam"
+  "steamlib_open_in_steam": "Abrir en Steam",
+  "steamlib_website_too": "Una vez más, para la tienda. Steam la mantiene separada de la biblioteca."
 }

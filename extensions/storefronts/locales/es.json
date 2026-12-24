@@ -84,7 +84,7 @@
   "shop_search": "Busca en {store} o escribe una dirección",
   "shop_encrypted": "La conexión con {host} está cifrada.",
   "shop_not_encrypted": "La conexión con {host} no está cifrada. No escribas aquí contraseñas ni números de tarjeta.",
-  "shop_sign_in_hint": "Inicia sesión para tener tus juegos de {store} en Playrax. La tienda la usa también.",
+  "shop_sign_in_hint": "Inicia sesión en {store}, para tu biblioteca y para la tienda.",
   "shop_unreachable": "No se pudo conectar con {host}. Comprueba la red y vuelve a intentarlo.",
   "shop_crashed": "La página de {store} ha dejado de funcionar.",
   "shop_arrived": "{name} ya está en tu biblioteca.",
@@ -94,7 +94,7 @@
   "shop_downloaded": "{name} está en tu carpeta de descargas.",
   "shop_download_failed": "No se pudo descargar {name}.",
   "shop_no_launcher": "Ese enlace es para el lanzador de {store} y no es de ningún juego de tu biblioteca.",
-  "shop_sign_in_library_hint": "Inicia sesión para tener tus juegos de {store} en Playrax. Para comprar algo, inicia sesión también en la página de la tienda.",
+  "shop_sign_in_library_hint": "Inicia sesión en {store}, primero para tu biblioteca y después para la tienda.",
   "shop_no_browser": "Playrax no tiene un navegador para mostrar {store} en este equipo. El tuyo puede abrirla.",
   "shop_search_word": "Buscar",
   "shop_larger": "Más grande",
@@ -116,5 +116,14 @@
   "shop_released": "Publicado",
   "shop_plays_on": "Funciona en",
   "shop_made_by": "De",
-  "shop_in_browser": "en un navegador"
+  "shop_in_browser": "en un navegador",
+  "store_signin_outside": "{store} rechaza a quien inicia sesión dentro de otro programa. En tu propio navegador funciona, y solo hace falta una vez: Playrax inicia sesión con ello en la biblioteca y en la tienda.",
+  "store_signin_step_open": "Abre la página e inicia sesión en {store} allí.",
+  "store_signin_here": "Probar aquí dentro",
+  "store_signin_not_now": "Ahora no",
+  "shop_signing_in": "Iniciando sesión en {store}…",
+  "shop_library_too": "Tu biblioteca de {store} también tiene la sesión iniciada.",
+  "shop_library_not_yet": "Has iniciado sesión en la web de {store}. Tu biblioteca todavía no, y {store} quiere que se le pregunte por ello.",
+  "store_signin_or_paste": "O pégalo aquí",
+  "shop_pass_refused": "La web de {store} no aceptó la sesión de tu biblioteca. Iniciar sesión otra vez suele arreglarlo."
 }

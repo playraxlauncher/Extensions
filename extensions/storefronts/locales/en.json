@@ -84,7 +84,7 @@
   "shop_search": "Search {store}, or type an address",
   "shop_encrypted": "The connection to {host} is encrypted.",
   "shop_not_encrypted": "The connection to {host} is not encrypted. Do not type a password or a card number here.",
-  "shop_sign_in_hint": "Sign in to have your games from {store} in Playrax. The shop is signed in with it.",
+  "shop_sign_in_hint": "Sign in to {store}, for your library and for the shop.",
   "shop_unreachable": "{host} could not be reached. Check the network and try again.",
   "shop_crashed": "The page of {store} has stopped working.",
   "shop_arrived": "{name} is in your library now.",
@@ -94,7 +94,7 @@
   "shop_downloaded": "{name} is in your downloads folder.",
   "shop_download_failed": "{name} could not be downloaded.",
   "shop_no_launcher": "That link is for {store}'s own launcher, and is not about a game in your library.",
-  "shop_sign_in_library_hint": "Sign in to have your games from {store} in Playrax. To buy something, sign in on the shop's page as well.",
+  "shop_sign_in_library_hint": "Sign in to {store}, first for your library and then for the shop.",
   "shop_no_browser": "Playrax has no browser to show {store} in on this machine. Your own can open it.",
   "shop_search_word": "Search",
   "shop_larger": "Larger",
@@ -116,5 +116,14 @@
   "shop_released": "Released",
   "shop_plays_on": "Runs on",
   "shop_made_by": "By",
-  "shop_in_browser": "in a browser"
+  "shop_in_browser": "in a browser",
+  "store_signin_outside": "{store} turns away everybody who signs in inside another program. In your own browser it works, and it is only needed once: Playrax signs in the library and the shop with it.",
+  "store_signin_step_open": "Open the page and sign in to {store} there.",
+  "store_signin_here": "Try it in here",
+  "store_signin_not_now": "Not now",
+  "shop_signing_in": "Signing in to {store}…",
+  "shop_library_too": "Your library from {store} is signed in as well.",
+  "shop_library_not_yet": "You are signed in to {store}'s website. Your library is not yet, and {store} wants to be asked for that.",
+  "store_signin_or_paste": "Or paste it here",
+  "shop_pass_refused": "{store}'s website did not take the sign-in of your library. Signing in again usually settles it."
 }

@@ -18,12 +18,12 @@ import time
 from pathlib import Path
 from urllib.parse import quote_plus
 
-from PySide6.QtCore import QEvent, QObject, QRectF, QStandardPaths, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QKeySequence, QPainter, QShortcut
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtCore import QEvent, QObject, QPoint, QRectF, QStandardPaths, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QKeySequence, QPainter, QShortcut, QWheelEvent
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QLineEdit, QStackedWidget, QVBoxLayout, QWidget
 
 from playrax.api import Extension, theme, tr
-from playrax.api.ui import ElidedLabel, IconButton, button, icon, label, make_menu, popup_below
+from playrax.api.ui import ElidedLabel, IconButton, Spinner, button, icon, label, make_menu, popup_below
 
 from .signin import web_available
 from .web import quiet_page
@@ -36,6 +36,8 @@ PAGES = {"http", "https", "about", "data", "blob", "chrome-error"}
 PATIENCE = 30.0
 #: How long the pages are kept after somebody has left the shop.
 KEPT = 5 * 60 * 1000
+#: How long the website is given to take somebody's sign-in, in milliseconds, and how soon it may be told again, in seconds.
+PASS_TAKES, PASS_AGAIN = 11_000, 90.0
 #: Chromium's number for a load that was called off, which is no failure.
 CALLED_OFF = -3
 
@@ -131,9 +133,26 @@ class Address(QLineEdit):
 
 
 class _ItsKeys(QObject):
-    """Escape closes something on a page, very often. While somebody is in one it is not for the window round it."""
+    """Escape closes something on a page, very often. While somebody is in one it is not for the window round it.
 
-    def eventFilter(self, _watched, event) -> bool:        # noqa: N802 – Qt
+    And a notch of the wheel goes as far as in a browser. Qt has it go sixty
+    pixels, which is half of that.
+    """
+
+    FURTHER = 1.9
+    _mine = False
+
+    def eventFilter(self, watched, event) -> bool:         # noqa: N802 – Qt
+        if event.type() == QEvent.Type.Wheel and not self._mine and event.phase() == Qt.ScrollPhase.NoScrollPhase and not event.modifiers():
+            turned = event.angleDelta()
+            further = QWheelEvent(event.position(), event.globalPosition(), QPoint(), QPoint(round(turned.x() * self.FURTHER), round(turned.y() * self.FURTHER)),
+                                  event.buttons(), event.modifiers(), event.phase(), event.inverted())
+            self._mine = True
+            try:
+                QApplication.sendEvent(watched, further)
+            finally:
+                self._mine = False
+            return True
         if event.type() == QEvent.Type.ShortcutOverride and event.key() == Qt.Key.Key_Escape:
             event.accept()
             return True
@@ -145,6 +164,7 @@ class Place(QStackedWidget):
     """One store's pages: the shop, and on top of it whatever that opens – a payment, a "sign in with"."""
 
     moved = Signal()                                       # the address, or whether something is loading
+    asked = Signal(str)                                    # the website wants somebody to sign in, and where they were going
     said = Signal(str, object)                             # a sentence, and what can be done about it
 
     def __init__(self, store, parent=None):
@@ -170,6 +190,22 @@ class Place(QStackedWidget):
         column.addWidget(self.trouble_text)
         column.addWidget(button(tr("store_try_again"), icon_name="refresh", on_click=self.reload), 0, Qt.AlignmentFlag.AlignHCenter)
         self.addWidget(self.trouble)
+        # While the website is told who somebody is. What it is told with is in the address, which is not for anybody's eyes.
+        self.waiting = QWidget()
+        column = QVBoxLayout(self.waiting)
+        column.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        column.setSpacing(12)
+        column.addWidget(Spinner(22), 0, Qt.AlignmentFlag.AlignHCenter)
+        column.addWidget(label(tr("shop_signing_in", store=store.store_name), "muted"), 0, Qt.AlignmentFlag.AlignHCenter)
+        self.addWidget(self.waiting)
+        self.bound_for = ""                                # the page that comes after that
+        self._been = ""                                    # the last page that was there, and not one that asks to sign in
+        self._told = 0                                     # 1 once the browser was sent there, 2 once it has gone
+        self._passed = -PASS_AGAIN
+        self._patience = QTimer(self)
+        self._patience.setSingleShot(True)
+        self._patience.setInterval(PASS_TAKES)
+        self._patience.timeout.connect(self._arrived)
         gone = store.web.used_by(self.close_pages)
         self.destroyed.connect(lambda *_: gone())
 
@@ -180,6 +216,8 @@ class Place(QStackedWidget):
 
     @property
     def url(self) -> QUrl:
+        if self.bound_for:
+            return QUrl(self.bound_for)
         return self.view.url() if self.view is not None else QUrl()
 
     def open(self, address: str = "") -> None:
@@ -190,8 +228,80 @@ class Place(QStackedWidget):
         if address:
             while len(self.views) > 1:
                 self._close(self.view)
+            if self.store.can_pass and self.store.account:
+                self.bound_for = address                   # nothing is shown until it is known who is looking
+                self.setCurrentWidget(self.waiting)
+                self.store.web.when_known(lambda: self._go(address))
+                return
             self.view.setUrl(QUrl(address))
+        self.setCurrentWidget(self.waiting if self.bound_for else self.view)
+
+    # ── one sign-in for the library and the website ──
+    def _go(self, address: str) -> None:
+        if self.bound_for != address or self.view is None:
+            return                                         # somebody has gone somewhere else meanwhile
+        if self.store.web.signed_in or not self.may_pass:
+            self.bound_for = ""
+            self.view.setUrl(QUrl(address))
+            self.setCurrentWidget(self.view)
+            self.moved.emit()
+        else:
+            self.sign_in_to(address)
+
+    @property
+    def may_pass(self) -> bool:
+        """Whether the website can be told who has signed in to the library. Not over and over, when it does not listen."""
+        return self.store.can_pass and bool(self.store.account) and time.monotonic() - self._passed > PASS_AGAIN
+
+    def sign_in_to(self, address: str) -> None:
+        """Have the website signed in with the library's account, and go on to a page of it."""
+        if self.view is None:
+            self._add()
+        while len(self.views) > 1:
+            self._close(self.view)
+        self._passed, self._told = time.monotonic(), 0
+        self.bound_for = address
+        self.setCurrentWidget(self.waiting)
+        self._patience.start()
+        self.moved.emit()
+
+        def go(there: str) -> None:
+            if self.bound_for == address and self.view is not None:
+                if there:
+                    self._told = 1
+                    self.view.setUrl(QUrl(there))
+                else:
+                    self._arrived()
+
+        def failed(exc) -> None:
+            self.store.log.warning("the website could not be signed in: %s", exc)
+            go("")
+        self.store.api.jobs.run_async(self.store.web_pass, address, on_done=go, on_error=failed, until=self)
+
+    def _arrived(self) -> None:
+        """The website knows, or is not going to."""
+        address, self.bound_for = self.bound_for, ""
+        self._patience.stop()
+        if not address or self.view is None:
+            return
+        here = self.view.url()
+        if self._told < 2 or here.isEmpty() or self.store.is_pass(here.toString()):      # it stands where it was told, and that is no page to look at
+            self.view.setUrl(QUrl(address))
+            self.said.emit(tr("shop_pass_refused", store=self.store.store_name), (tr("store_signin"), self.store.sign_in))
         self.setCurrentWidget(self.view)
+        self.moved.emit()
+
+    def _wants_sign_in(self, address: str, page) -> bool:
+        """The website asks somebody to sign in, which the library's sign-in does for it. ``True`` when it is not to ask."""
+        store = self.store
+        if not store.web_asks or not store.can_pass or self.bound_for or not re.search(store.web_asks, address):
+            return False
+        there = store.after_sign_in(address) or self._been or store.shop_home
+        if store.account and not self.may_pass:
+            return False                                   # it has just been told, and did not take it: then on its own page
+        self.only_a_file(page)
+        QTimer.singleShot(0, self, lambda: self.sign_in_to(there) if store.account else self.asked.emit(there))
+        return True
 
     def _add(self):
         from PySide6.QtWebEngineCore import QWebEnginePage
@@ -213,7 +323,7 @@ class Place(QStackedWidget):
         quiet_page(page, theme.current().c("base"))
         view.setPage(page)
         view.setZoomFactor(self._zoom * self.larger)
-        view.urlChanged.connect(lambda _url: self.moved.emit())
+        view.urlChanged.connect(lambda url, v=view: self._now_at(v, url))
         view.titleChanged.connect(lambda _title: self.moved.emit())
         view.loadProgress.connect(lambda part, v=view: self._progress(v, part / 100))
         page.loadingChanged.connect(lambda info, v=view: self._loading(v, info))
@@ -223,11 +333,24 @@ class Place(QStackedWidget):
         self.views.append(view)
         self.addWidget(view)
         self.setCurrentWidget(view)
-        inside = view.focusProxy()
-        if inside is not None:
-            inside.installEventFilter(self._keys)
+        self._listen(view)
         self.moved.emit()
         return view
+
+    def _listen(self, view) -> None:
+        """What takes the keys and the wheel is a widget inside, which is only made with the first page, and again after a crash."""
+        inside = view.focusProxy()
+        if inside is not None:
+            inside.installEventFilter(self._keys)          # a second time changes nothing
+
+    def _now_at(self, view, url: QUrl) -> None:
+        address = url.toString()
+        if view is self.view and address.startswith("http") and not self.store.is_pass(address) and not (self.store.web_asks and re.search(self.store.web_asks, address)):
+            self._been = address                           # at once: somebody may ask to sign in before a page is all there
+        # Not the address it goes back to because it was not let on to another one: only what comes after it has been told.
+        if self.bound_for and self._told == 2 and view is self.view and url.scheme() in ("http", "https") and not self.store.is_pass(url.toString()):
+            self._arrived()
+        self.moved.emit()
 
     def _close(self, view) -> None:
         """Something the shop opened is done with. The shop itself stays."""
@@ -254,6 +377,8 @@ class Place(QStackedWidget):
 
     def close_pages(self) -> None:
         self._again.stop()
+        self._patience.stop()
+        self.bound_for = ""
         if self._screen is not None:
             self._screen.close()
         views, self.views = self.views, []
@@ -270,6 +395,8 @@ class Place(QStackedWidget):
             # Meant for the store's own launcher, or for a mail program.
             self.only_a_file(page)
             QTimer.singleShot(0, lambda: self._app_link(address))
+            return False
+        if main and self._wants_sign_in(address, page):
             return False
         self.look_at(address, main)
         return True
@@ -309,8 +436,15 @@ class Place(QStackedWidget):
 
     def _loading(self, view, info) -> None:
         kind = type(info)
+        self._listen(view)
+        address = info.url().toString()
+        if self.bound_for and view is self.view and self._told:
+            if info.status() == kind.LoadStatus.LoadStartedStatus:
+                self._told = 2
+            elif info.status() == kind.LoadStatus.LoadSucceededStatus and self._told == 2 and not self.store.is_pass(address):
+                self._arrived()
         if info.status() == kind.LoadStatus.LoadStartedStatus:
-            if view is self.view:
+            if view is self.view and not self.bound_for:
                 self.setCurrentWidget(view)
         elif info.status() == kind.LoadStatus.LoadFailedStatus and view is self.view and info.errorCode() != CALLED_OFF \
                 and info.errorDomain() not in (kind.ErrorDomain.NoErrorDomain, kind.ErrorDomain.HttpStatusCodeDomain):
@@ -319,6 +453,7 @@ class Place(QStackedWidget):
         self.moved.emit()
 
     def _fail(self, text: str) -> None:
+        self.bound_for = ""
         self.trouble_text.setText(text)
         self.setCurrentWidget(self.trouble)
         self.part = 0.0
@@ -439,6 +574,7 @@ class ShopPage(QWidget):
         self.here = False                                  # on the screen
         self._owned = None
         self._said = None
+        self._going = ""                                   # where somebody was on the way to when they were asked to sign in
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
@@ -475,6 +611,7 @@ class ShopPage(QWidget):
         self.place = Place(store)
         self.place.moved.connect(self.refresh)
         self.place.said.connect(self.say)
+        self.place.asked.connect(self._asked)
         column.addWidget(self.place, 1)
 
         self.foot = QWidget()
@@ -597,10 +734,24 @@ class ShopPage(QWidget):
             self.store.show_in_library(self._owned.id)
 
     def _sign_in(self) -> None:
-        if self.store.sign_in():
-            if self.store.shop_signs_in:
-                self.place.reload()                        # it is the same session, and the page can say so now
-            self.refresh()
+        self.store.sign_in()                               # and every page of it hears of that: see ``signed_in``
+
+    def _asked(self, going: str) -> None:
+        """The website wants somebody to sign in who has not anywhere. Once is enough, for both."""
+        self._going = going
+        if not self.store.sign_in():
+            self._going = ""
+
+    def signed_in(self) -> None:
+        """Somebody has signed in to the library."""
+        going, self._going = self._going, ""
+        if self.here and self.store.can_pass and not self.store.web.signed_in:
+            self.place.sign_in_to(going or self.place.url.toString() or self.store.shop_home)
+        elif self.here and going:
+            self.place.open(going)
+        elif self.here and self.store.shop_signs_in and not self.store.can_pass:
+            self.place.reload()                            # it is the same session, and the page can say so now
+        self.refresh()
 
     def _elsewhere(self) -> None:
         address = self.place.url.toString() or self.store.shop_home
@@ -710,6 +861,17 @@ class Shops(Extension):
             if page.store is store and page.here:
                 page.place.open()
                 page.refresh()
+
+    def signed_in(self, store) -> None:
+        for page in self.pages:
+            if page.store is store:
+                page.signed_in()
+
+    def say(self, store, text: str, action=None) -> None:
+        """A sentence under a store's page, for whoever is looking at it."""
+        for page in self.pages:
+            if page.store is store and page.here:
+                page.say(text, action)
 
     def _make_room(self) -> None:
         """A game has begun. Pages nobody is looking at only take memory from it."""

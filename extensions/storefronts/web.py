@@ -13,12 +13,14 @@ import shutil
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QLocale
+from PySide6.QtCore import QLocale, QTimer
 from PySide6.QtWidgets import QApplication
 
 log = logging.getLogger("playrax.ext.storefronts")
 
 
+#: How long the cookies have to be left alone before what they say is believed, in milliseconds.
+SETTLES = 450
 #: Qt adds its own name to what the browser says it is, and some sign-in pages turn away what they do not know.
 _QT_TOKEN = "QtWebEngine"
 
@@ -56,12 +58,21 @@ def claim(profile, scheme: str):
 class Session:
     """``profile()`` is Qt's name for it. It is made when it is first wanted, and there is never a second one."""
 
-    def __init__(self, api, *, cookie=None, seed=None, download=None, schemes=()):
+    def __init__(self, api, *, cookie=None, seed=None, download=None, schemes=(), signs=(), told=None):
         self.api = api
         self.cookie = cookie                               # told about every cookie, for a store that is its website
         self.seed = seed                                   # the cookies a new session begins with
         self.download = download                           # given every file a page offers
         self.schemes = tuple(schemes)                      # the addresses of the store's own launcher
+        self.signs = frozenset(signs)                      # the cookies only somebody who is signed in has
+        self.told = told                                   # told when that has changed, with whether anybody is now
+        self._have: set[tuple] = set()                     # which of them there are, and where. Never what is in them
+        self._was: bool | None = None
+        self._tell = QTimer()                              # one is taken away and given again all the time
+        self._tell.setSingleShot(True)
+        self._tell.setInterval(SETTLES)
+        self._tell.timeout.connect(self._settled)
+        self._ask_then: list = []
         self._claimed: list = []
         self._profile = None
         self._users: list = []                             # what has pages open in it, and has to close them first
@@ -102,6 +113,13 @@ class Session:
             if self.cookie is not None:
                 store.cookieAdded.connect(self._cookie)
             self._claimed = [claim(made, scheme) for scheme in self.schemes]
+            if self.signs:
+                store.cookieAdded.connect(self._came)
+                store.cookieRemoved.connect(self._left)
+                store.loadAllCookies()                     # those of the last time are only told about when asked for
+            self._have.clear()
+            self._was = None
+            self._tell.start()
             if self.download is not None:
                 made.downloadRequested.connect(self._download)
             if new and self.seed is not None:
@@ -112,6 +130,38 @@ class Session:
 
     def _cookie(self, cookie) -> None:
         self.cookie(cookie)
+
+    # ── whether anybody is signed in to the website ──
+    @property
+    def signed_in(self) -> bool:
+        return bool(self._have)
+
+    def when_known(self, then) -> None:
+        """Call ``then`` once the cookies from the last time have been looked through."""
+        self.profile()
+        if self._was is None:
+            self._ask_then.append(then)
+        else:
+            then()
+
+    def _came(self, cookie) -> None:
+        name = bytes(cookie.name()).decode("latin-1")
+        if name in self.signs and bytes(cookie.value()):
+            self._have.add((name, cookie.domain(), cookie.path()))
+            self._tell.start()
+
+    def _left(self, cookie) -> None:
+        self._have.discard((bytes(cookie.name()).decode("latin-1"), cookie.domain(), cookie.path()))
+        self._tell.start()
+
+    def _settled(self) -> None:
+        now, was = self.signed_in, self._was
+        self._was = now
+        then, self._ask_then = self._ask_then, []
+        for one in then:
+            one()
+        if self.told is not None and now != was and (now or was is not None):
+            self.told(now)
 
     def _download(self, wanted) -> None:
         self.download(wanted)

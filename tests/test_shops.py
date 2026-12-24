@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import QEvent, QUrl
+from PySide6.QtCore import QEvent, Qt, QUrl
 
 from playrax.api import require
 
@@ -44,6 +44,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(302)
             self.send_header("Location", "/back?code=abc")
             self.send_header("Set-Cookie", "session=mine; Path=/; Max-Age=9000")
+            self.end_headers()
+            return
+        if path in ("/pass", "/quiet"):
+            self.send_response(302)
+            self.send_header("Location", self.path.partition("?to=")[2] or "/back?code=abc")
+            if path == "/pass":
+                self.send_header("Set-Cookie", "SSO=yes; Path=/; Max-Age=9000")
             self.end_headers()
             return
         body = PAGES.get(path, "").encode()
@@ -103,6 +110,7 @@ def shop(manager, qapp, server, monkeypatch):
     page.hide()
     there.pages.remove(page)
     page.deleteLater()
+    qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)          # now: a browser that is still there when Python ends takes it down
     with gog.library.edit() as data:
         data.clear()
         data.update(was)
@@ -424,3 +432,206 @@ def test_humbles_shop_begins_with_the_session_of_the_library(manager, qapp, tmp_
         humble.web_cookie(cookie)
     humble._write_down()
     assert until(qapp, lambda: {c["value"] for c in site.cookies()} == {"new", "two"}), "renewed in the shop, and nothing else let in"
+
+
+# ── one sign-in for the library and the website ──────────────────────────────
+def cookie_of(session, name: str, value: str = "x", host: str = "127.0.0.1"):
+    from PySide6.QtNetwork import QNetworkCookie
+    made = QNetworkCookie(name.encode(), value.encode())
+    made.setPath("/")
+    session.profile().cookieStore().setCookie(made, QUrl(f"http://{host}/"))
+
+
+@pytest.fixture
+def passing(qapp, shop, monkeypatch):
+    """The same shop, for a store whose library can sign its website in: the pass gives a cookie and goes on."""
+    store, asked = shop.store, []
+    Handler.passes = 0
+
+    def web_pass(address):
+        asked.append(address)
+        return f"{shop.at}/pass?to={address}"
+    for name, value in {"can_pass": True, "web_asks": r"/login", "web_pass": web_pass, "is_pass": lambda a: "/pass" in a, "after_sign_in": lambda a: ""}.items():
+        monkeypatch.setattr(store, name, value, raising=False)
+    store.web.signs = frozenset({"SSO"})
+    shop.page.went()
+    shop.page.close_pages()
+    cookies = store.web.profile().cookieStore()
+    cookies.cookieAdded.connect(store.web._came)
+    cookies.cookieRemoved.connect(store.web._left)
+    store.web._was = None                                  # as it is before the cookies of the last time are looked through
+    store.web._tell.start()
+    shop.place._passed = -1000.0
+    shop.page.here = True
+    yield SimpleNamespace(**vars(shop), asked=asked)
+    vars(store).pop("_who", None)
+    store.web.signs = frozenset()
+    store.web.close()
+    store.web.forget()
+
+
+def test_the_website_is_signed_in_with_the_library(qapp, passing):
+    passing.page.came()
+    assert passing.place.currentWidget() is passing.place.waiting, "nobody sees it as a stranger first"
+    assert until(qapp, lambda: passing.page.title()[0] == "Front" and passing.place.currentWidget() is passing.place.view)
+    assert passing.asked == [passing.at + "/"] and passing.store.web.signed_in and not passing.place.bound_for
+    passing.place.open(passing.at + "/game/meadow")
+    assert until(qapp, lambda: passing.page.title()[0] == "Meadow")
+    assert len(passing.asked) == 1, "it knows already"
+
+
+def test_what_the_website_is_told_is_never_shown(qapp, passing):
+    seen = set()
+    passing.place.moved.connect(lambda: seen.add(passing.page.address.url.toString()))
+    passing.page.came()
+    assert until(qapp, lambda: passing.page.title()[0] == "Front")
+    assert not any("/pass" in address for address in seen)
+
+
+def test_the_websites_own_question_is_answered_by_the_library(qapp, passing, monkeypatch):
+    passing.page.came()
+    assert until(qapp, lambda: passing.page.title()[0] == "Front" and len(passing.asked) == 1)
+    goes_to(qapp, passing, "/game/meadow", "Meadow")
+    passing.place._passed = -1000.0                                              # a long time later it has forgotten who that was
+    passing.place.view.setUrl(QUrl(passing.at + "/login"))
+    assert until(qapp, lambda: len(passing.asked) == 2 and passing.page.title()[0] == "Meadow" and not passing.place.bound_for), "and back to where somebody was"
+    passing.place.view.setUrl(QUrl(passing.at + "/login"))
+    assert until(qapp, lambda: passing.page.title()[0] == "Login"), "told once and asked again: then it is for the person"
+    assert len(passing.asked) == 2
+
+
+def test_signing_in_before_a_page_is_all_there_comes_back_to_that_page(qapp, passing):
+    passing.page.came()
+    assert until(qapp, lambda: passing.page.title()[0] == "Front" and len(passing.asked) == 1 and not passing.place.bound_for)
+    passing.place._passed = -1000.0
+    passing.place._now_at(passing.place.view, QUrl(passing.at + "/game/meadow"))     # it has got there, and is still loading
+    passing.place.view.setUrl(QUrl(passing.at + "/login"))
+    assert until(qapp, lambda: len(passing.asked) == 2) and passing.asked[-1] == passing.at + "/game/meadow"
+    assert until(qapp, lambda: passing.page.title()[0] == "Meadow" and not passing.place.bound_for)
+
+
+def test_nobody_is_signed_in_anywhere_and_the_website_asks(qapp, passing, monkeypatch):
+    monkeypatch.setattr(type(passing.store), "account", property(lambda self: getattr(self, "_who", "")))
+    monkeypatch.setattr(passing.store, "ask_account", lambda: "me")
+    monkeypatch.setattr(passing.store, "set_account", lambda name: setattr(passing.store, "_who", name))
+    passing.page.came()
+    assert until(qapp, lambda: passing.page.title()[0] == "Front") and passing.asked == []
+    goes_to(qapp, passing, "/game/meadow", "Meadow")
+    Handler.seen.clear()
+    passing.place.view.setUrl(QUrl(passing.at + "/login"))
+    assert until(qapp, lambda: passing.asked == [passing.at + "/game/meadow"] and passing.page.title()[0] == "Meadow" and not passing.place.bound_for)
+    assert any(path == "/game/meadow" and "SSO" in cookie for path, cookie, *_ in Handler.seen), "it knows who is looking at it now"
+    assert until(qapp, lambda: passing.store.web.signed_in, 3), "its cookies are told about a moment later"
+
+
+def test_a_pass_that_cannot_be_had_leaves_the_shop(qapp, passing, monkeypatch):
+    def no(_address):
+        raise OSError("no network")
+    monkeypatch.setattr(passing.store, "web_pass", no, raising=False)
+    passing.page.came()
+    assert until(qapp, lambda: passing.page.title()[0] == "Front" and passing.place.currentWidget() is passing.place.view)
+    assert passing.page._said is not None and passing.page.foot.isVisibleTo(passing.page), "and it says so"
+
+
+def test_the_library_is_signed_in_with_the_website(qapp, shop, monkeypatch):
+    stores, store = require("storefronts"), shop.store
+    page = stores.SignInPage(store="GOG", address=shop.at + "/quiet", caught=lambda a: "abc" if "/back?code=abc" in a else "", finish=lambda code: f"by {code}")
+    monkeypatch.setattr(type(store), "account", property(lambda self: getattr(self, "_who", "")))
+    monkeypatch.setattr(store, "set_account", lambda name: setattr(store, "_who", name))
+    monkeypatch.setattr(store, "sign_in_page", lambda: page)
+    monkeypatch.setattr(store, "quiet_sign_in", True, raising=False)
+    store.web.signs = frozenset({"SSO"})
+    store.web.profile().cookieStore().cookieAdded.connect(store.web._came)
+    try:
+        cookie_of(store.web, "OTHER")
+        assert not until(qapp, lambda: store.account, 0.8)
+        cookie_of(store.web, "SSO")
+        assert until(qapp, lambda: store.account == "by abc") and store._quiet is None
+        assert shop.page._said is None and shop.page.foot.isVisibleTo(shop.page), "and it is said"
+        store._who = ""
+        monkeypatch.setattr(store, "quiet_sign_in", False)
+        store._website(True)
+        assert shop.page._said is not None, "a store that wants to be asked is asked by the person"
+    finally:
+        vars(store).pop("_who", None)
+        store.web.signs = frozenset()
+
+
+def test_what_only_somebody_signed_in_has(manager):
+    signs = {ext: manager.extensions[ext].instance.web_signs for ext in ("epic_games", "gog", "itchio", "steam_library", "amazon_games")}
+    for names in signs.values():                         # what each of them gives a stranger, looked up on 2026-12-24
+        assert names and not {"EPIC_DEVICE", "EPIC_SESSION_AP", "sessionid", "browserid", "itchio_token", "galaxy-login-s", "session-id", "session-token"} & set(names)
+
+
+def test_epics_pass(manager, monkeypatch):
+    epic = manager.extensions["epic_games"].instance
+    monkeypatch.setattr(epic, "ensure_tools", lambda *_a: None)
+    monkeypatch.setattr(epic, "_json", lambda *args, **_k: {"code": "0123456789abcdef0123456789abcdef"} if args[0] == "get-token" else 1 / 0)
+    there = epic.web_pass("https://store.epicgames.com/en-US/p/x?a=1&b=2")
+    assert there == "https://www.epicgames.com/id/exchange?exchangeCode=0123456789abcdef0123456789abcdef&redirectUrl=https%3A%2F%2Fstore.epicgames.com%2Fen-US%2Fp%2Fx%3Fa%3D1%26b%3D2"
+    assert epic.is_pass(there) and "evil.test" not in epic.web_pass("https://epicgames.com.evil.test/")
+    asks = re.compile(epic.web_asks)
+    login = "https://www.epicgames.com/id/login?lang=en-US&redirectUrl=https%3A%2F%2Fstore.epicgames.com%2Fen-US%2Ffree-games"
+    assert asks.search(login) and epic.after_sign_in(login) == "https://store.epicgames.com/en-US/free-games"
+    assert epic.after_sign_in("https://www.epicgames.com/id/login?redirectUrl=https%3A%2F%2Fevil.test%2F") == ""
+    assert not asks.search("https://www.epicgames.com/id/exchange?x=1") and not asks.search("https://store.epicgames.com/en-US/p/id/login")
+    monkeypatch.setattr(epic, "_json", lambda *_a, **_k: {"code": "x&redirectUrl=//evil.test"})
+    with pytest.raises(Exception, match="no code"):
+        epic.web_pass("https://store.epicgames.com/")
+
+
+def test_a_copied_code_is_all_it_takes(manager, qapp, monkeypatch):
+    from PySide6.QtGui import QGuiApplication
+    stores, epic, taken = require("storefronts"), manager.extensions["epic_games"].instance, []
+    page = epic.sign_in_page()
+    page.finish = lambda code: taken.append(code) or "me"
+    dialog = stores.SignIn(epic.api, page, None, None)
+    dialog.show()
+    try:
+        assert until(qapp, lambda: dialog.stack.currentWidget() is dialog.other), "its own page here turns everybody away"
+        monkeypatch.setattr(type(dialog).__mro__[0].__init__.__globals__["QDesktopServices"], "openUrl", lambda _url: True)
+        monkeypatch.setattr(QGuiApplication, "focusWindow", staticmethod(lambda: object()))
+        board = QGuiApplication.clipboard()
+        text = '{"redirectUrl":"https://localhost/launcher/authorized","authorizationCode":"%s","exchangeCode":null,"sid":null}'
+        board.setText(text % ("0" * 32))
+        dialog._look_at_clipboard()
+        assert taken == [], "it was there before the browser was opened"
+        dialog._open_elsewhere()
+        board.setText("something private")
+        board.setText('{"authorizationCode":null}')
+        assert not until(qapp, lambda: taken, 0.2)
+        board.setText(text % ("a1" * 16))
+        assert until(qapp, lambda: dialog.account == "me") and taken == ["a1" * 16]
+    finally:
+        dialog.close()
+        dialog.deleteLater()
+
+
+def test_the_wheel_goes_as_far_in_a_shop_as_in_a_browser(qapp, shop):
+    from PySide6.QtCore import QPoint, QPointF
+    from PySide6.QtGui import QKeyEvent, QWheelEvent
+    shop.page.came()
+    assert until(qapp, lambda: shop.page.title()[0] == "Front")
+    view, seen = shop.place.view, []
+    view.setHtml("<title>Long</title><body style='height:9000px'>", QUrl(shop.at + "/long"))
+    assert until(qapp, lambda: shop.page.title()[0] == "Long" and view.focusProxy() is not None)
+    until(qapp, lambda: False, 0.3)
+    inside = view.focusProxy()
+    escape = QKeyEvent(QEvent.Type.ShortcutOverride, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier)
+    escape.ignore()
+    qapp.sendEvent(inside, escape)
+    assert escape.isAccepted(), "Escape is for the page"
+    at = QPointF(inside.rect().center())
+
+    def turned() -> float:
+        """How far down the page is, after another notch of the wheel."""
+        qapp.sendEvent(inside, QWheelEvent(at, inside.mapToGlobal(at), QPoint(), QPoint(0, -120), Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+                                           Qt.ScrollPhase.NoScrollPhase, False))
+        until(qapp, lambda: False, 0.5)
+        seen.clear()
+        view.page().runJavaScript("window.scrollY", 0, seen.append)
+        until(qapp, lambda: seen)
+        return seen[0]
+    assert until(qapp, lambda: turned() > 0), "the first ones are lost while it is not painted yet"
+    was = seen[0]
+    assert 100 <= turned() - was <= 130
