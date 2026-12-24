@@ -155,10 +155,18 @@ class SignIn(PlayraxDialog):
         QGuiApplication.instance().applicationStateChanged.connect(self._came_back)
         QGuiApplication.clipboard().dataChanged.connect(self._look_at_clipboard)
         if page.until_web and session is not None:
+            self._known = 0
             self._web = QTimer(self)
-            self._web.timeout.connect(lambda: session.signed_in and not self._closing and (setattr(self, "account", page.store), self.accept()))
+            self._web.timeout.connect(self._look_at_web)
             self._web.start(300)
         QTimer.singleShot(0, self.start)
+
+    def _look_at_web(self) -> None:
+        """Done once the website is signed in – and a moment later, when it has also told whatever else it belongs with."""
+        self._known = self._known + 1 if self.session.signed_in else 0
+        if self._known >= 4 and not self._closing:
+            self.account = self.page.store
+            self.accept()
 
     # ── the page ─────────────────────────────────────────────────────────
     def start(self) -> None:

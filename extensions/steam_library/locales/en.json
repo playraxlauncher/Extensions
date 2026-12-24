@@ -55,5 +55,9 @@
   "steamlib_step_steam": "Waiting for Steam",
   "steamlib_how": "How do you want to sign in?",
   "steamlib_open_in_steam": "Open in Steam",
-  "steamlib_website_too": "Once more, for the shop. Steam keeps it apart from the library."
+  "steamlib_website_too": "Once more, for the shop. Steam keeps it apart from the library.",
+  "steamlib_guide_two": "Steam keeps your library and its website apart, so each needs its own sign-in. After that Playrax remembers both.",
+  "steamlib_guide_free": "Press the button on the game's page that adds it to your account or library. It then appears in Playrax. Nothing is downloaded yet.",
+  "steamlib_not_yours": "This game is not in your library yet. If its page has a button to add it, press that. Otherwise Steam can add it.",
+  "steamlib_for_steam": "That link is for Steam's own program."
 }

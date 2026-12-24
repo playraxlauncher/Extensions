@@ -127,7 +127,7 @@
     {
       "id": "epic_games",
       "name": "Epic Games",
-      "version": "1.5.1",
+      "version": "1.6.0",
       "kind": "source",
       "summary": "Your Epic Games library in Playrax.",
       "description": "Your Epic Games library in Playrax. Sign in on Epic's own page, then install, update, repair, move and play your games, with their DLC. Games installed by Heroic or legendary are taken over where they are. Uses legendary.",
@@ -145,9 +145,9 @@
       "requires": [
         "storefronts"
       ],
-      "download": "dist/epic_games-1.5.1.zip",
-      "sha256": "7ade15996b0da884e0826359b0faa1c0eb4a5cd129853e7cdf41264b8bdb6426",
-      "size": 85509
+      "download": "dist/epic_games-1.6.0.zip",
+      "sha256": "72c6e5466139ac725d419dffc1ce30a99b5295e73f7228450c48b375ff6d0c76",
+      "size": 86216
     },
     {
       "id": "game_roulette",
@@ -201,7 +201,7 @@
     {
       "id": "gog",
       "name": "GOG",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "kind": "source",
       "summary": "Your GOG library in Playrax.",
       "description": "Your GOG library in Playrax. Sign in on GOG's own page, then install, update, repair, move and play your games, Windows and Linux builds alike, in your language and with their DLC. Games installed by Heroic are taken over where they are. Uses gogdl.",
@@ -219,9 +219,9 @@
       "requires": [
         "storefronts"
       ],
-      "download": "dist/gog-1.3.0.zip",
-      "sha256": "e78f4ad3ac8a66a0e6f49ea34435e95a6226b14b622a8d3017a2928535e29ef2",
-      "size": 82925
+      "download": "dist/gog-1.4.0.zip",
+      "sha256": "1b2675e681af7963d386e774ab2be3d41c6f46b3cec47febc587b203c9b5cab3",
+      "size": 83000
     },
     {
       "id": "honkai_impact_3rd",
@@ -354,7 +354,7 @@
     {
       "id": "itchio",
       "name": "itch.io",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "kind": "source",
       "summary": "Your itch.io games in Playrax: what you bought, what is in your bundles, and free games from your collections.",
       "description": "Your itch.io games in Playrax: what you bought, what is in your bundles, and free games from your collections. Sign in, then install, update, move and play them, Windows and Linux builds alike. Uses butler, itch.io's own tool.",
@@ -372,9 +372,9 @@
       "requires": [
         "storefronts"
       ],
-      "download": "dist/itchio-1.3.0.zip",
-      "sha256": "8466424809719e51c28342d8f6cb53a1f2d4d04a30cdb23b0a5ac2e10fc54431",
-      "size": 68488
+      "download": "dist/itchio-1.4.0.zip",
+      "sha256": "aa4da0694fca35f40b65e80db8d449d211818406613aed641dff0e66caee2016",
+      "size": 69236
     },
     {
       "id": "luanti",
@@ -571,7 +571,7 @@
     {
       "id": "steam_library",
       "name": "Steam Library",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "kind": "source",
       "summary": "Every game in your Steam account, also those that are not installed.",
       "description": "Every game in your Steam account, also those that are not installed. Playrax installs, updates, repairs, moves and removes them itself, and can start one without Steam if you choose that for it. Uses Aurelia, a Steam client that is not made by Valve. Playrax lists installed Steam games without this.",
@@ -589,14 +589,14 @@
       "requires": [
         "storefronts"
       ],
-      "download": "dist/steam_library-1.4.0.zip",
-      "sha256": "6ae01f9fe23cc83fcb378fc337483f2b189ddc0d5dc361b3ec4bc4860e2d6356",
-      "size": 94933
+      "download": "dist/steam_library-1.5.0.zip",
+      "sha256": "b5113df27ab6670736641ff8790aafa763375c7a5ce6f17273baa2e0022c84dc",
+      "size": 96436
     },
     {
       "id": "storefronts",
       "name": "Storefronts",
-      "version": "1.6.1",
+      "version": "1.7.0",
       "kind": "library",
       "summary": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton.",
       "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. Also their shops, as parts of Playrax's store. The stores that need it bring it along.",
@@ -611,9 +611,9 @@
       "icon": "extensions/storefronts/assets/icon.png",
       "banner": "extensions/storefronts/assets/banner.png",
       "playrax": ">=2.20",
-      "download": "dist/storefronts-1.6.1.zip",
-      "sha256": "7188d1761b4d6226f507d1655496f7176a4b325aaf61f0cdb613f55cb7c9bf3b",
-      "size": 114956
+      "download": "dist/storefronts-1.7.0.zip",
+      "sha256": "c47b844d6e6f59588a702435c346431af37af627a1771f7bff5a890a75a4ffe8",
+      "size": 120193
     },
     {
       "id": "vintage_story",

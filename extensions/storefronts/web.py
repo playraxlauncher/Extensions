@@ -9,6 +9,7 @@ the rest of what a website keeps.
 from __future__ import annotations
 
 import logging
+import re
 import shutil
 import time
 from pathlib import Path
@@ -60,16 +61,39 @@ def claim(profile, scheme: str):
     return handler
 
 
+def listen(profile, pattern: str, heard):
+    """Tell ``heard`` of every request that matches, as ``(address, the page it was made on)``.
+
+    A shop puts a game in somebody's library without going to another page.
+    What is looked at is ``POST https://…``: the way it is asked and the
+    address, and nothing of what is in it.
+    """
+    from PySide6.QtWebEngineCore import QWebEngineUrlRequestInterceptor
+    wanted = re.compile(pattern)
+
+    class Ears(QWebEngineUrlRequestInterceptor):
+        def interceptRequest(self, info):                  # noqa: N802 – Qt
+            address = info.requestUrl().toString()
+            if wanted.search(f"{bytes(info.requestMethod()).decode('latin-1')} {address}"):
+                page = info.firstPartyUrl().toString()
+                QTimer.singleShot(0, lambda: heard(address, page))
+    ears = Ears(profile)
+    profile.setUrlRequestInterceptor(ears)
+    return ears
+
+
 class Session:
     """``profile()`` is Qt's name for it. It is made when it is first wanted, and there is never a second one."""
 
-    def __init__(self, api, *, cookie=None, seed=None, download=None, schemes=(), signs=(), told=None):
+    def __init__(self, api, *, cookie=None, seed=None, download=None, schemes=(), signs=(), told=None, host=None, claims="", claimed=None):
         self.api = api
         self.cookie = cookie                               # told about every cookie, for a store that is its website
         self.seed = seed                                   # the cookies a new session begins with
         self.download = download                           # given every file a page offers
         self.schemes = tuple(schemes)                      # the addresses of the store's own launcher
         self.signs = frozenset(signs)                      # the cookies only somebody who is signed in has
+        self.host = host                                   # asked whose website it is: a sign for another of the store's is none here
+        self.claims, self.claimed = claims, claimed        # the requests that put something in somebody's library, and who is told
         self.told = told                                   # told when that has changed, with whether anybody is now
         # Which of them there are, where, and until when (0: until they are taken away). Never what is in them. The
         # browser keeps its cookies from one time to the next and does not say which, so that is noted here.
@@ -86,6 +110,7 @@ class Session:
         self._ask_then: list = []
         self._claimed: list = []
         self._profile = None
+        self._have = self._noted()                         # for whoever asks before the session is opened
         self._users: list = []                             # what has pages open in it, and has to close them first
 
     @property
@@ -130,6 +155,8 @@ class Session:
             self._have = {} if new else self._noted()
             self._was = None
             self._tell.start(0)
+            if self.claims and self.claimed is not None:
+                self._ears = listen(made, self.claims, self.claimed)
             if self.download is not None:
                 made.downloadRequested.connect(self._download)
             if new and self.seed is not None:
@@ -149,7 +176,12 @@ class Session:
     def has(self, names) -> bool:
         """Whether there is one of these, and it still counts."""
         now = time.time()
-        return any(where[0] in names and (not until or until > now) for where, until in self._have.items())
+        return any(where[0] in names and (not until or until > now) and self._ours(where[1]) for where, until in self._have.items())
+
+    def _ours(self, domain: str) -> bool:
+        """Whether the shop itself is given a cookie of this domain. Steam signs in to five websites, one after the other."""
+        host, domain = self.host() if self.host is not None else "", domain.lstrip(".")
+        return not host or host == domain or host.endswith("." + domain)
 
     def when_known(self, then) -> None:
         """Call ``then`` once it has been looked up whether anybody is signed in from the last time."""
@@ -246,4 +278,4 @@ def quiet_page(page, background=None) -> None:
         page.setBackgroundColor(background)
 
 
-__all__ = ["Session", "claim", "languages", "plain_agent", "quiet_page"]
+__all__ = ["Session", "claim", "languages", "listen", "plain_agent", "quiet_page"]

@@ -58,6 +58,8 @@ class Gog(stores.Store):
     shop_page = r"gog\.com/(?:\w\w/)?game/([^/?#]+)"
     shop_bought = r"gog\.com/(?:\w\w/)?(?:checkout|order|cart|redeem|account)|/giveaway/claim"
     web_signs = ("gog-al",)
+    shop_claims = r"^(?:GET|POST) https://www\.gog\.com/giveaway/claim"
+    shop_client = r"gog\.com/(?:\w\w/)?galaxy(?:/|\?|$)|GOG_Galaxy"
     quiet_sign_in = True                             # its sign-in page sends whoever is signed in straight on
 
     def catalogue(self):

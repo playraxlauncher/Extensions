@@ -40,6 +40,35 @@ LANGUAGES = {"en": "english", "es": "spanish", "de": "german", "fr": "french", "
              "pl": "polish", "ru": "russian", "ja": "japanese", "ko": "koreana", "zh": "schinese", "tr": "turkish", "sv": "swedish"}
 
 
+#: Steam's shop is made for browsers beside Steam itself. Asked to start or to install something it wants to know whether
+#: Steam is there, and after paying it shows a page about where to get it. Here the link is followed, for Playrax to
+#: catch, and the page after paying gives way to the game's own. The one for payments that take days is left alone: it
+#: says how to pay.
+SHOP_SCRIPT = """
+(() => {
+  if (!/(^|\\.)steampowered\\.com$/.test(location.hostname)) return;
+  const quiet = document.createElement('style');
+  quiet.textContent = '.header_installsteam_btn { display: none !important; }';
+  const change = () => {
+    if (document.head && !quiet.isConnected) document.head.append(quiet);
+    if (typeof window.ShowGotSteamModal === 'function' && !window.ShowGotSteamModal.playrax) {
+      window.ShowGotSteamModal = address => { location.href = address; };
+      window.ShowGotSteamModal.playrax = true;
+    }
+    const receipt = window.DisplayReceiptPage;
+    if (typeof receipt === 'function' && !receipt.playrax) {
+      window.DisplayReceiptPage = function () {
+        try { receipt.apply(this, arguments); } finally { setTimeout(() => { location.href = 'playrax:bought'; }, 1200); }
+      };
+      window.DisplayReceiptPage.playrax = true;
+    }
+  };
+  document.addEventListener('DOMContentLoaded', change);
+  window.addEventListener('load', change);
+})();
+"""
+
+
 class Refused(StepError):
     """Aurelia said no, and which kind of no."""
 
@@ -75,6 +104,10 @@ class SteamLibrary(stores.Store):
     shop_signs_in = False                            # the library is Aurelia's, and the shop is a website
     shop_bought = r"steampowered\.com/(?:cart|checkout|account|freelicense)|checkout\.steampowered\.com"
     web_signs = ("steamLoginSecure",)
+    web_login = "https://store.steampowered.com/login/"
+    shop_claims = r"^POST https://(?:store|checkout)\.steampowered\.com/(?:(?:freelicense|checkout)/addfreelicense|checkout/finalizetransaction)"
+    shop_client = r"^https://store\.steampowered\.com/about(?:/|\?|$)|/client/installer/|/SteamSetup\.exe|/steam_latest\.deb"
+    shop_script, script_inside = SHOP_SCRIPT, True
     can_import = False                               # what is in a Steam library is in Playrax already
 
     def activate(self) -> None:
@@ -130,14 +163,8 @@ class SteamLibrary(stores.Store):
         if not super().sign_in():
             return False
         if stores.web_available():
-            self.web.when_known(lambda: None if self.web.signed_in else self.sign_in_website())
+            self.web.when_known(lambda: self.sign_in_website() if self.website_waits else None)
         return True
-
-    def sign_in_website(self) -> None:
-        page = stores.SignInPage(store=self.store_name, address="https://store.steampowered.com/login/", finish=str, can_paste=False, until_web=True,
-                                 note=self.tr("steamlib_website_too"))
-        if stores.SignIn(self.api, page, self.api.window, self.web).exec():
-            stores.shops().signed_in(self)
 
     def ask_account(self) -> str:
         if not self.config.get("understood"):
@@ -173,21 +200,37 @@ class SteamLibrary(stores.Store):
         known, there = self.games_known().get(found[1]), self.api.library.get(f"steam:{found[1]}")
         return known or (stores.StoreGame(id=found[1], title=there.name) if there is not None else None)
 
+    def shop_guide(self) -> list:
+        return [(self.tr("guide_two"), self.tr("steamlib_guide_two")), (self.tr("guide_buy"), self.tr("guide_buy_text", store=self.store_name)),
+                (self.tr("guide_free"), self.tr("steamlib_guide_free")), (self.tr("guide_install"), self.tr("guide_install_text", store=self.store_name))]
+
+    def is_game_page(self, address: str) -> bool:
+        return bool(re.match(r"https://store\.steampowered\.com/(?:agecheck/)?app/\d+", address))
+
+    def claimed(self, page: str) -> None:
+        """Steam's list leaves out free games nobody has played yet, so those are remembered and looked for by themselves."""
+        found = re.search(r"/app/(\d+)", page)
+        some = [str(a) for a in self.config.get("claimed") or []]
+        if found and found[1] not in some:
+            self.config.set("claimed", [*some, found[1]][-200:])
+
     def shop_also(self, address: str) -> list:
         if not self.api.steam.available:
             return []
         return [(self.tr("steamlib_open_in_steam"), lambda: self.api.ui.open_url(f"steam://openurl/{address}"))]
 
     def app_link(self, address: str) -> bool:
-        """What is not about a game in the library is for Steam itself, which is the program it is meant for."""
+        """What is about a game in the library shows that. Steam itself is only opened when somebody asks for it: no page does."""
         found = re.match(r"steam://(?:install|run|rungameid|launch)/(\d+)", address)
         if found and self.shop_game(f"https://store.steampowered.com/app/{found[1]}") is not None:
             self.show_in_library(found[1])
             return True
-        if address.startswith("steam://") and self.api.steam.available:
-            self.api.ui.open_url(address)
-            return True
-        return super().app_link(address)
+        if not address.startswith("steam://") or not self.api.steam.available:
+            return super().app_link(address)
+        if stores.shops() is not None:
+            stores.shops().say(self, self.tr("steamlib_not_yours" if found else "steamlib_for_steam"),
+                               (self.tr("steamlib_open_in_steam"), lambda: self.api.ui.open_url(address)))
+        return True
 
     def show_in_library(self, key: str) -> None:
         """One that is installed in Steam is in the library as Steam's, and not as one of these."""
@@ -203,8 +246,25 @@ class SteamLibrary(stores.Store):
             if exc.kind == "auth_required":
                 self.set_account("")
             raise
+        listed = listed if isinstance(listed, list) else []
+        return self.read_games([*listed, *self._never_played(listed)])
+
+    def _never_played(self, listed: list) -> list:
+        """The free games that were added in the shop and that Steam leaves out of its list until they have been played."""
+        there = {str(entry.get("app_id")) for entry in listed}
+        missing = {str(a) for a in self.config.get("claimed") or []} - there
+        if not missing:
+            return []
+        try:
+            found = self.ask("list", "--license", timeout=600)
+        except StepError as exc:                           # the others are worth having by themselves
+            self.log.warning("the free games could not be looked up: %s", exc)
+            return []
+        return [entry for entry in found if str(entry.get("app_id")) in missing] if isinstance(found, list) else []
+
+    def read_games(self, listed: list) -> list:
         games = []
-        for entry in listed if isinstance(listed, list) else []:
+        for entry in listed:
             kind = str(entry.get("type") or "").lower()
             if not entry.get("app_id") or not entry.get("name") or kind in NOT_GAMES:
                 continue

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import re
 import secrets
 import shutil
 import threading
@@ -47,6 +48,9 @@ class Itch(stores.Store):
     shop_schemes = ("itch",)
     shop_bought = r"itch\.io/(?:[^?#]*/)?(?:purchase|download|checkout|claim|bundle|b|s)(?:[/?#]|$)|itch\.io/my-"
     web_signs = ("itchio",)
+    web_login = "https://itch.io/login"
+    #: Adding to a collection happens in a small window over the game's page, which goes nowhere.
+    shop_claims = r"^POST https://(?:[\w-]+\.)?itch\.io/(?:[^?#]*/)?(?:add-to-collection|game/collections/\d+|claim|checkout|download_url)"
 
     def catalogue(self):
         from .shop import ItchShop
@@ -123,6 +127,14 @@ class Itch(stores.Store):
         self.config.set("profile", 0)
 
     # ── its shop ─────────────────────────────────────────────────────────
+    def shop_guide(self) -> list:
+        return [(self.tr("itch_guide_free"), self.tr("itch_guide_free_text")), (self.tr("itch_guide_paid"), self.tr("itch_guide_paid_text")),
+                (self.tr("itch_guide_download"), self.tr("itch_guide_download_text"))]
+
+    def is_game_page(self, address: str) -> bool:
+        parts = urlsplit(address)
+        return bool(re.fullmatch(r"(?!www\.)[\w-]+\.itch\.io", parts.hostname or "")) and len([p for p in parts.path.split("/") if p]) == 1
+
     def shop_game(self, address: str):
         """Every game has an address of its own here, and paying and downloading are below it."""
         there = address.split("?")[0].split("#")[0].rstrip("/") + "/"

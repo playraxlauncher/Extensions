@@ -25,6 +25,8 @@ PAGES = {
     "/pay": "<title>Bank</title>",
     "/launcher": "<title>Launcher</title><script>setTimeout(() => location.href = 'goggalaxy://apps/a%3Ab%3Awillow?action=install', 50)</script>",
     "/login": "<title>Login</title>",
+    "/claims": "<title>Claims</title><script>function go(){fetch('/collections/add', {method: 'POST'})}</script>",
+    "/paid": "<title>Paid</title><script>setTimeout(() => location.href = 'playrax:bought', 50)</script>",
 }
 
 
@@ -60,6 +62,9 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body or b"<title>Nothing</title>")
 
+    def do_POST(self):                                     # noqa: N802 – http.server
+        self.do_GET()
+
     def log_message(self, *_args):
         pass
 
@@ -93,11 +98,14 @@ def shop(manager, qapp, server, monkeypatch):
     there = stores.shops()
     for name, value in {"home": server + "/", "shop_search": server + "/find?q={}", "shop_page": r"/game/([^/?#]+)", "shop_bought": r"/checkout"}.items():
         monkeypatch.setattr(gog, name, value, raising=False)
+    signs, gog.web.signs = gog.web.signs, frozenset()      # as if the website were no matter of its own
+    gog.config.set("shop_explained", True)
+    monkeypatch.setattr(sys.modules[type(there).__module__].ShopPage, "GREETS", 10_000_000)      # it would wait for an answer
     refreshed = []
     monkeypatch.setattr(gog, "refresh", lambda quiet=False: refreshed.append(quiet))
     with gog.library.edit() as data:
         was = dict(data)
-        data.update({"account": "somebody", "games": {"willow": {"id": "willow", "title": "Willow™ Run"}}})
+        data.update({"account": "somebody", "games": {"willow": {"id": "willow", "title": "Willow™ Run"}}, "fetched_at": time.time()})
     Handler.seen.clear()
     section = next(s for s in manager.store_sections() if s.title == "GOG")
     page = section.factory(None)
@@ -112,6 +120,9 @@ def shop(manager, qapp, server, monkeypatch):
     there.pages.remove(page)
     page.deleteLater()
     qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)          # now: a browser that is still there when Python ends takes it down
+    gog.web.signs = signs
+    gog._soon.clear()
+    gog._soon_timer.stop()
     with gog.library.edit() as data:
         data.clear()
         data.update(was)
@@ -410,10 +421,243 @@ def test_steam_gets_the_links_that_are_for_it(manager, monkeypatch):
     game = require("storefronts").StoreGame(id="7", title="Seven")
     monkeypatch.setattr(steam, "games_known", lambda: {"7": game})
     monkeypatch.setattr(steam, "show_in_library", shown.append)
-    monkeypatch.setattr(steam, "api", SimpleNamespace(steam=SimpleNamespace(available=True), library=SimpleNamespace(get=lambda _i: None),
+    monkeypatch.setattr(steam, "api", SimpleNamespace(tr=steam.api.tr, steam=SimpleNamespace(available=True), library=SimpleNamespace(get=lambda _i: None),
                                                       ui=SimpleNamespace(open_url=opened.append)))
     assert steam.app_link("steam://run/7") and shown == ["7"] and opened == [], "a page does not start a game"
-    assert steam.app_link("steam://friends/") and opened == ["steam://friends/"]
+    said = []
+    monkeypatch.setattr(require("storefronts").shops(), "say", lambda _store, _text, action=None: said.append(action))
+    assert steam.app_link("steam://friends/") and steam.app_link("steam://run/8") and opened == [], "nor does it open Steam"
+    said[1][1]()
+    assert opened == ["steam://run/8"], "somebody may"
+
+
+# ── what is said, and what is noticed ────────────────────────────────────────
+class Said:
+    """A dialog that is answered at once."""
+
+    seen: list = []
+    wants_sign_in = False
+
+    def __init__(self, store, _parent=None):
+        self.seen.append(type(self).__name__)
+        self.wants_sign_in = self.answer
+
+    answer = False
+
+    def exec(self):
+        return 1
+
+    def deleteLater(self):                                 # noqa: N802 – Qt
+        pass
+
+
+@pytest.fixture
+def said(shop, monkeypatch):
+    module = sys.modules[type(shop.page).__module__]
+    how, who = type("Guide", (Said,), {}), type("NotSignedIn", (Said,), {})
+    monkeypatch.setattr(Said, "seen", [])
+    monkeypatch.setattr(module, "Guide", how)
+    monkeypatch.setattr(module, "NotSignedIn", who)
+    monkeypatch.setattr(type(shop.page), "GREETS", 10)
+    asked = []
+    monkeypatch.setattr(shop.store, "sign_in", lambda: asked.append("library"))
+    monkeypatch.setattr(shop.store, "sign_in_website", lambda: asked.append("website"))
+    shop.page.went()
+    yield SimpleNamespace(seen=Said.seen, asked=asked, how=how, who=who)
+    shop.store.web.signs = frozenset()
+    shop.store.web._have = {}
+
+
+def test_the_first_time_it_is_explained_and_never_again(qapp, shop, said):
+    shop.store.config.set("shop_explained", False)
+    shop.page.came()
+    assert until(qapp, lambda: said.seen == ["Guide"])
+    shop.page.went()
+    shop.page.came()
+    assert not until(qapp, lambda: len(said.seen) > 1, 0.4), "and somebody who is signed in is told nothing more"
+    shop.page.how_btn.click()
+    assert said.seen == ["Guide", "Guide"], "until they ask for it"
+
+
+def test_whoever_is_not_signed_in_is_told_each_time(qapp, shop, said):
+    store = shop.store
+    store.web._have = {}                                   # another test was signed in
+    store.web.signs = frozenset({"SSO"})                   # the library is signed in, and the website has never heard of anybody
+    for times in (1, 2):
+        shop.page.came()
+        assert until(qapp, lambda n=times: said.seen == ["NotSignedIn"] * n)
+        shop.page.went()
+    shop.page.refresh()
+    assert shop.page.sign_btn.isVisibleTo(shop.page), "there was no button at all for that"
+    said.who.answer = True
+    shop.page.came()
+    assert until(qapp, lambda: said.asked == ["website"])
+    store.web._have = {("SSO", "127.0.0.1", "/"): 0.0}
+    shop.page.went()
+    shop.page.came()
+    shop.page.refresh()
+    assert not until(qapp, lambda: len(said.seen) > 3, 0.4) and not shop.page.sign_btn.isVisibleTo(shop.page)
+
+
+def test_the_guides_say_something_for_every_store(manager, qapp):
+    module = sys.modules[require("storefronts").Shops.__module__]
+    for store in require("storefronts").shops().stores.values():
+        steps = store.shop_guide()
+        assert len(steps) >= 3 and all(title and len(text) > 30 and "{" not in title + text and "guide" not in title for title, text in steps), store.store_name
+        dialog = module.Guide(store)
+        assert not dialog.wants_sign_in
+        dialog.deleteLater()
+        module.NotSignedIn(store).deleteLater()
+
+
+def test_a_game_that_is_added_without_leaving_the_page_is_noticed(qapp, shop, monkeypatch):
+    claimed, module = [], sys.modules[type(shop.store).__mro__[1].__module__]
+    monkeypatch.setattr(module, "SOON", (0.1, 0.2, 0.2))
+    monkeypatch.setattr(shop.store, "claimed", claimed.append)
+    shop.page.close_pages()
+    shop.store.web.close()
+    monkeypatch.setattr(shop.store.web, "claims", r"^POST http://127[^?#]*/collections/")
+    shop.page.came()
+    goes_to(qapp, shop, "/claims", "Claims")
+    assert shop.refreshed == []
+    shop.place.view.page().runJavaScript("go()")
+    assert until(qapp, lambda: len(shop.refreshed) == 3), "a store may take a while to know of it itself"
+    assert claimed == [shop.at + "/claims"] and not until(qapp, lambda: len(shop.refreshed) > 3, 0.5)
+    monkeypatch.undo()
+
+
+def test_after_paying_it_goes_back_to_the_game(qapp, shop):
+    goes_to(qapp, shop, "/game/meadow", "Meadow")
+    shop.place.view.setUrl(QUrl(shop.at + "/paid"))
+    assert until(qapp, lambda: shop.page.title()[0] == "Paid")
+    assert until(qapp, lambda: shop.page.title()[0] == "Meadow")
+    assert shop.store._soon_timer.isActive() and shop.page.foot.isVisibleTo(shop.page)
+
+
+def test_the_way_to_a_launcher_ends_in_a_sentence(qapp, shop, monkeypatch):
+    monkeypatch.setattr(shop.store, "shop_client", r"/find")
+    goes_to(qapp, shop, "/game/meadow", "Meadow")
+    shop.page.foot.hide()
+    shop.place.view.page().runJavaScript("location.href = '/find'")
+    assert until(qapp, lambda: shop.page.foot.isVisibleTo(shop.page)) and shop.page.title()[0] == "Meadow"
+
+
+def test_what_is_the_same_as_before_disturbs_nobody(manager):
+    gog = manager.extensions["gog"].instance
+    stores = require("storefronts")
+    games = [stores.StoreGame(id="a", title="A")]
+    with gog.library.edit() as data:
+        was = dict(data)
+        data.clear()
+    try:
+        assert gog._keep(games, {"a"}) and not gog._keep(games, {"a"}) and not gog._keep(games, None)
+        assert gog._keep(games, set()) and gog._keep([], None)
+    finally:
+        with gog.library.edit() as data:
+            data.clear()
+            data.update(was)
+
+
+def test_the_library_is_looked_at_again_when_it_is_old(shop):
+    shop.store.look_if_old(60)
+    assert shop.refreshed == []
+    with shop.store.library.edit() as data:
+        data["fetched_at"] = time.time() - 700
+    shop.store._tried = -1000.0
+    shop.store.look_if_old(600)
+    shop.store.look_if_old(600)
+    assert shop.refreshed == [True], "and not over and over when it cannot be reached"
+
+
+@pytest.fixture
+def paper(qapp, shop):
+    """A page with words of our own at an address of a store's, in a browser that has the store's script in it."""
+    from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+    module, gone, made = sys.modules[type(shop.page).__module__], [], []
+
+    class Page(QWebEnginePage):
+        def acceptNavigationRequest(self, url, _kind, _main):   # noqa: N802 – Qt
+            gone.append(url.toString())
+            return not url.scheme().startswith(("playrax", "steam"))
+
+    def show(store, address, html):
+        profile = QWebEngineProfile(shop.page)
+        claims = [sys.modules[type(shop.store.web).__module__].claim(profile, s) for s in ("playrax", "steam")]
+        page = Page(profile, shop.page)
+        page.scripts().insert(module.script(store.shop_script, inside=store.script_inside))
+        loaded = []
+        page.loadFinished.connect(loaded.append)
+        page.setHtml(html, QUrl(address))
+        made.append((page, profile, claims))
+        assert until(qapp, lambda: loaded)
+        return page
+    yield SimpleNamespace(show=show, gone=gone)
+    for page, *_rest in made:
+        page.deleteLater()
+    qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+def ask(qapp, page, words):
+    out = []
+    page.runJavaScript(words, 0, out.append)
+    assert until(qapp, lambda: out)
+    return out[0]
+
+
+def test_steams_page_does_not_ask_for_steam(qapp, manager, paper):
+    steam = manager.extensions["steam_library"].instance
+    page = paper.show(steam, "https://store.steampowered.com/app/440/", """<head><script>function ShowGotSteamModal(a){document.title='Got Steam?'}
+        function DisplayReceiptPage(){document.title='Thank you'}</script></head><a class="header_installsteam_btn" href="#">Install Steam</a>""")
+    assert ask(qapp, page, "getComputedStyle(document.querySelector('.header_installsteam_btn')).display") == "none"
+    page.runJavaScript("ShowGotSteamModal('steam://run/440', 'x', 'y')")
+    assert until(qapp, lambda: "steam://run/440" in paper.gone) and ask(qapp, page, "document.title") != "Got Steam?"
+    page.runJavaScript("DisplayReceiptPage()")
+    assert until(qapp, lambda: "playrax:bought" in paper.gone) and ask(qapp, page, "document.title") == "Thank you", "what the page does itself is still done"
+
+
+def test_epics_window_about_its_launcher_is_closed(qapp, manager, paper):
+    epic = manager.extensions["epic_games"].instance
+    page = paper.show(epic, "https://store.epicgames.com/en-US/p/x", "<title>Game</title><div id='root'></div>")
+    page.runJavaScript("""document.getElementById('root').innerHTML = `<div role="dialog" aria-labelledby="launcher-onboard-rewards-intro-title"><button onclick="document.title='wrong'">x</button></div>`""")
+    assert not until(qapp, lambda: "playrax:bought" in paper.gone, 0.4), "the one that says thank you may stay"
+    page.runJavaScript("""document.getElementById('root').innerHTML = `<div role="dialog" aria-labelledby="launcher-onboard-install-prompt-title"><button onclick="document.title='closed'">x</button>
+        <a href="https://launcher-public-service-prod06.ol.epicgames.com/launcher/api/installer/download/EpicGamesLauncherInstaller.exe">Get</a></div>`""")
+    assert until(qapp, lambda: "playrax:bought" in paper.gone) and ask(qapp, page, "document.title") == "closed"
+
+
+@pytest.mark.parametrize("ext, request_, claims", [
+    ("steam_library", "POST https://store.steampowered.com/freelicense/addfreelicense/1234", True), ("steam_library", "POST https://checkout.steampowered.com/checkout/finalizetransaction/", True),
+    ("steam_library", "GET https://store.steampowered.com/freelicense/addfreelicense/1234", False), ("steam_library", "POST https://store.steampowered.com/cart/", False),
+    ("itchio", "POST https://ann.itch.io/oak/add-to-collection?source=game", True), ("itchio", "POST https://itch.io/game/collections/77", True), ("itchio", "GET https://itch.io/game/collections/77", False),
+    ("epic_games", "POST https://payment-website-pci.ol.epicgames.com/purchase/confirm-order?namespace=x", True), ("epic_games", "POST https://store.epicgames.com/graphql", False),
+    ("gog", "GET https://www.gog.com/giveaway/claim", True)])
+def test_the_requests_that_add_a_game(manager, ext, request_, claims):
+    assert bool(re.search(manager.extensions[ext].instance.shop_claims, request_)) is claims
+
+
+@pytest.mark.parametrize("ext, address, client", [
+    ("steam_library", "https://store.steampowered.com/about/?snr=1", True), ("steam_library", "https://store.steampowered.com/app/1/about_a_boy/", False),
+    ("epic_games", "https://store.epicgames.com/en-US/download", True), ("epic_games", "https://store.epicgames.com/en-US/p/download-the-game", False),
+    ("gog", "https://www.gog.com/galaxy", True), ("gog", "https://www.gog.com/en/game/galaxy_trucker", False)])
+def test_the_pages_about_a_launcher(manager, ext, address, client):
+    assert bool(re.search(manager.extensions[ext].instance.shop_client, address)) is client
+
+
+def test_a_free_game_steam_does_not_list_is_found(manager, monkeypatch):
+    steam, asked = manager.extensions["steam_library"].instance, []
+
+    def answer(*args, **_k):
+        asked.append(args)
+        return [{"app_id": 10, "name": "Ten", "type": "game"}] if "--license" not in args else [{"app_id": 440, "name": "TF", "type": "game"}, {"app_id": 9, "name": "Nine", "type": "game"}]
+    monkeypatch.setattr(steam, "ask", answer)
+    assert [g.id for g in steam.fetch_games(None)] == ["10"] and len(asked) == 1
+    try:
+        steam.claimed("https://store.steampowered.com/app/440/Team_Fortress_2/")
+        steam.claimed("https://store.steampowered.com/app/440/")
+        assert steam.config.get("claimed") == ["440"]
+        assert [g.id for g in steam.fetch_games(None)] == ["10", "440"], "and no other that nobody asked for"
+    finally:
+        steam.config.set("claimed", [])
 
 
 def test_humbles_shop_begins_with_the_session_of_the_library(manager, qapp, tmp_path, monkeypatch):
@@ -526,9 +770,11 @@ def test_who_is_signed_in_is_still_known_the_next_time(qapp, passing):
 
 def test_a_sign_that_has_run_out_is_none(passing):
     web = passing.store.web
-    web._have = {("SSO", "x", "/"): time.time() - 5}
+    web._have = {("SSO", "127.0.0.1", "/"): time.time() - 5}
     assert not web.signed_in
-    web._have = {("SSO", "x", "/"): time.time() + 500, ("OLD", "x", "/"): 0.0}
+    web._have = {("SSO", "help.x.test", "/"): time.time() + 500}
+    assert not web.signed_in, "that is another website of theirs"
+    web._have = {("SSO", "127.0.0.1", "/"): time.time() + 500, ("OLD", "127.0.0.1", "/"): 0.0}
     assert web.signed_in and web.has(["OLD"]) and not web.has(["NEW"])
 
 

@@ -33,7 +33,9 @@ class AccountPage(QWidget):
         self.sign_in = button(tr("store_signin"), "primary", on_click=store.sign_in)
         self.look = button(tr("store_look_again"), icon_name="refresh", on_click=lambda: store.refresh())
         self.sign_out = button(tr("store_signout"), on_click=store.sign_out)
+        self.website = button(tr("shop_sign_in_website"), "primary", on_click=store.sign_in_website)
         row.addWidget(self.sign_in)
+        row.addWidget(self.website)
         row.addWidget(self.look)
         row.addWidget(self.sign_out)
         if store.shop_home:
@@ -90,6 +92,7 @@ class AccountPage(QWidget):
         self.problem.setText(store.problem)
         self.problem.setVisible(bool(store.problem))
         self.sign_in.setVisible(store.needs_account and not store.account)
+        self.website.setVisible(bool(store.shop_home) and store.web.begun and store.website_waits)
         self.sign_out.setVisible(store.needs_account and bool(store.account))
         self.look.setVisible(signed_in)
         self.look.setEnabled(not store.refreshing)

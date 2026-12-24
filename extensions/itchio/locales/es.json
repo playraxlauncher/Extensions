@@ -9,5 +9,11 @@
   "itch_collections_hint": "Un juego gratis no está en tu cuenta hasta que lo reclamas. Ponlo en cualquier colección de itch.io y también estará aquí.",
   "itch_upload": "Descarga",
   "itch_gone": "butler se ha detenido. Vuelve a intentarlo.",
-  "itch_needs": "Este juego necesita {program}, que no está instalado."
+  "itch_needs": "Este juego necesita {program}, que no está instalado.",
+  "itch_guide_free": "Juegos gratis: añádelos a una colección",
+  "itch_guide_free_text": "Pulsa «Add to collection» en la página del juego y elige o crea una colección. Así llega un juego gratis a tu biblioteca de Playrax.",
+  "itch_guide_paid": "Juegos de pago: solo cómpralos",
+  "itch_guide_paid_text": "Un juego que pagas queda unido a tu cuenta de itch.io y aparece solo en tu biblioteca. No necesita colección.",
+  "itch_guide_download": "No necesitas los botones de descarga",
+  "itch_guide_download_text": "Un archivo descargado de una página solo va a tu carpeta de descargas. Instala el juego desde tu biblioteca de Playrax y se mantendrá al día."
 }

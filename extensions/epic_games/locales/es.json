@@ -8,5 +8,6 @@
   "epic_ubisoft": "Necesita Ubisoft Connect, que se instala con él y pide una cuenta de Ubisoft.",
   "epic_not_finished": "La descarga de {name} no terminó. Instálalo otra vez para seguir donde se quedó.",
   "epic_overlay": "Añadir la superposición de Epic",
-  "epic_note": "En tu propio navegador. Playrax nunca ve tu contraseña."
+  "epic_note": "En tu propio navegador. Playrax nunca ve tu contraseña.",
+  "epic_guide_free": "Pulsa Obtener y haz el pedido, que no cuesta nada. Después el juego aparece en tu biblioteca. Todavía no se descarga nada."
 }

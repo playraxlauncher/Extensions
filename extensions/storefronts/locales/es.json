@@ -125,5 +125,22 @@
   "shop_library_too": "Tu biblioteca de {store} también tiene la sesión iniciada.",
   "shop_library_not_yet": "Has iniciado sesión en la web de {store}. Tu biblioteca todavía no, y {store} quiere que se le pregunte por ello.",
   "store_signin_or_paste": "O pégalo aquí",
-  "shop_pass_refused": "La web de {store} no aceptó la sesión de tu biblioteca. Iniciar sesión otra vez suele arreglarlo."
+  "shop_pass_refused": "La web de {store} no aceptó la sesión de tu biblioteca. Iniciar sesión otra vez suele arreglarlo.",
+  "guide_title": "Cómo funciona {store} en Playrax",
+  "guide_sub": "Puedes volver a leerlo con la ⓘ junto a la dirección.",
+  "guide_understood": "Entendido",
+  "guide_buy": "Lo que compras va a tu cuenta",
+  "guide_buy_text": "Compras en la propia página de {store}, con tu cuenta de {store}. El juego aparece solo en tu biblioteca de Playrax, normalmente en menos de un minuto.",
+  "guide_free": "Con los juegos gratis es igual",
+  "guide_free_text": "Consíguelos en su página y se añaden a tu cuenta y a tu biblioteca. Todavía no se descarga nada.",
+  "guide_install": "Instala y juega desde tu biblioteca",
+  "guide_install_text": "No necesitas el programa de {store}. Si una página te pide descargarlo, puedes ignorarlo. Playrax cierra esos avisos cuando puede.",
+  "guide_two": "Dos inicios de sesión, una sola vez",
+  "shop_not_signed_in": "No has iniciado sesión en {store}",
+  "shop_not_signed_in_text": "Inicia sesión para comprar o conseguir juegos y verlos en tu biblioteca. Puedes mirar la tienda sin hacerlo.",
+  "shop_not_signed_in_website": "Tu biblioteca tiene la sesión iniciada, pero esta web va aparte. Sin iniciarla puedes mirar, pero no comprar ni conseguir nada.",
+  "shop_website_too": "Inicia sesión también en la web de {store} para comprar y conseguir juegos allí.",
+  "shop_sign_in_website": "Iniciar sesión en la web",
+  "shop_looking_for_new": "Buscando juegos nuevos en tu cuenta…",
+  "shop_no_client": "No necesitas el programa de {store}. Playrax instala e inicia tus juegos."
 }

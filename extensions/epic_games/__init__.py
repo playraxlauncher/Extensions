@@ -44,6 +44,27 @@ UBISOFT = "https://static3.cdn.ubi.com/orbit/launcher_installer/UbisoftConnectIn
 LAUNCHER_KEY = "HKEY_CLASSES_ROOT\\com.epicgames.launcher"
 
 
+#: After an order Epic asks for its launcher to be installed, in a window over the game's page that goes by this name. It is
+#: closed with its own cross as soon as it is there. Whatever else a page opens is left alone.
+SHOP_SCRIPT = """
+(() => {
+  if (location.hostname !== 'store.epicgames.com') return;
+  const closed = new WeakSet();
+  const look = () => {
+    const box = document.querySelector('[aria-labelledby^="launcher-onboard-install"]');
+    if (!box || closed.has(box)) return;
+    const cross = box.querySelector('button');
+    if (!cross) return;
+    closed.add(box);
+    cross.click();
+    location.href = 'playrax:bought';
+  };
+  const begin = () => { new MutationObserver(look).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-labelledby'] }); look(); };
+  document.documentElement ? begin() : document.addEventListener('DOMContentLoaded', begin);
+})();
+"""
+
+
 def same_folder(one, other) -> bool:
     try:
         return bool(one and other) and Path(one).resolve() == Path(other).resolve()
@@ -65,12 +86,19 @@ class Epic(stores.Store):
     shop_schemes = ("com.epicgames.launcher",)
     shop_page = r"store\.epicgames\.com/(?:[\w-]+/)?p/([^/?#]+?)(?:-[0-9a-f]{6})?(?:[/?#]|$)"
     shop_bought = r"epicgames\.com/(?:[\w-]+/)?(?:purchase|cart|order|download|account|redeem)|payment-website"
+    shop_claims = r"^POST https://[\w.-]+\.epicgames\.com/purchase/confirm-order"
+    shop_client = r"epicgames\.com/(?:[\w-]+/)?download(?:/|\?|$)|/launcher/api/installer/|EpicGamesLauncher|EpicInstaller"
+    shop_script = SHOP_SCRIPT
     shop_art = True
     art_of = 2                                       # 1.0 took Epic's shop banners, in shapes that fit nothing here
 
     def catalogue(self):
         from .shop import EpicShop
         return EpicShop(self)
+
+    def shop_guide(self) -> list:
+        return [(self.tr("guide_buy"), self.tr("guide_buy_text", store=self.store_name)), (self.tr("guide_free"), self.tr("epic_guide_free")),
+                (self.tr("guide_install"), self.tr("guide_install_text", store=self.store_name))]
 
     # ── legendary ────────────────────────────────────────────────────────
     @property

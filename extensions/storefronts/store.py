@@ -18,7 +18,9 @@ import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
+
+from PySide6.QtCore import QTimer
 
 from playrax.api import ArtworkProvider, Extension, GameProvider, on_gui, paths, tr
 from playrax.api.run import (Progress, Step, StepError, apply_wrappers, build_windows_plan, format_size, resolve,
@@ -32,7 +34,9 @@ from .tools import Tool, ToolBox
 from .web import Session
 
 #: How long the list of games is believed before the store is asked again.
-LIBRARY_AGE = 12 * 3600
+LIBRARY_AGE = 3600
+#: After something was bought the store is asked again and again, in seconds from one time to the next. It takes some of them a while.
+SOON = (3, 9, 25, 80)
 #: The queue every store's downloads share.
 QUEUE = "downloads"
 
@@ -118,6 +122,11 @@ class Store(Extension):
     can_pass = False                                 # the library's sign-in can sign the website in: see ``web_pass``
     quiet_sign_in = False                            # and the website's the library, without asking anything
     shop_schemes: tuple = ()                         # what the addresses for the store's own launcher begin with, as in ``steam://``
+    shop_claims = ""                                 # a pattern for the requests that put a game in somebody's library, as in ``POST https://…``
+    shop_client = ""                                 # and one for the addresses that are about getting the store's own launcher
+    shop_script = ""                                 # what is run in its pages, to keep them from asking for that launcher
+    script_inside = False                            # it has to be among the page's own scripts, and not beside them
+    web_login = ""                                   # where one signs in to the website alone
     shop_art = False                                 # its pictures are made for its shop: GOG's database is better
     art_of = 1                                       # raised when the pictures fetched so far are not worth keeping
 
@@ -134,6 +143,18 @@ class Store(Extension):
         found = re.search(self.shop_page, address) if self.shop_page else None
         name = plain(unquote(found[1])) if found else ""
         return next((g for g in self.games_known().values() if name and plain(g.title) == name), None)
+
+    def shop_guide(self) -> list[tuple[str, str]]:
+        """What somebody is told the first time they open the shop: ``(in a few words, in a sentence or two)``."""
+        return [(tr("guide_buy"), tr("guide_buy_text", store=self.store_name)), (tr("guide_free"), tr("guide_free_text")),
+                (tr("guide_install"), tr("guide_install_text", store=self.store_name))]
+
+    def is_game_page(self, address: str) -> bool:
+        """Whether an address is the page of a game, to come back to once it has been bought."""
+        return bool(self.shop_page and re.search(self.shop_page, address))
+
+    def claimed(self, page: str) -> None:
+        """Something was put in the library on that page of the shop, this moment. It is asked for by itself."""
 
     def catalogue(self):
         """What console mode shows of the shop, a :class:`~.catalogue.Catalogue`. ``None`` for the shop itself, with a pointer."""
@@ -257,8 +278,13 @@ class Store(Extension):
         self._runners: dict = {}
         self._cache: tuple = (None, {})
         self._lock = threading.Lock()
-        self.web = Session(self.api, cookie=self.web_cookie, seed=self.web_cookies, download=self._download, schemes=self.shop_schemes,
-                           signs=self.web_signs, told=self._website)
+        self.web = Session(self.api, cookie=self.web_cookie, seed=self.web_cookies, download=self._download, schemes=(*self.shop_schemes, "playrax"),
+                           signs=self.web_signs, told=self._website, host=lambda: urlsplit(self.shop_home).hostname or "", claims=self.shop_claims,
+                           claimed=lambda _address, page: self.game_claimed(page))
+        self._soon: list[float] = []                       # how long until the library is asked again for something that was just bought
+        self._soon_timer = QTimer()
+        self._soon_timer.setSingleShot(True)
+        self._soon_timer.timeout.connect(self._look_for_new)
         self._signing = False                              # somebody is being asked to sign in at this moment
         self._quiet: Quiet | None = None
         self.api.games.provide(GameProvider(games=self._games, id=self.id, refresh=lambda: self.refresh(), source=self.store_name, icon=self.icon))
@@ -317,6 +343,36 @@ class Store(Extension):
             self._signed_in(account)
         return bool(account)
 
+    @property
+    def website_waits(self) -> bool:
+        """Whether the library is signed in and the shop is not. They are not always one and the same."""
+        return bool(self.account and self.web.signs and not self.can_pass and not self.web.signed_in)
+
+    @property
+    def sign_in_missing(self) -> bool:
+        return self.needs_account and (not self.account or self.website_waits)
+
+    def sign_in_where_missing(self) -> bool:
+        """For whatever of the two is not signed in yet."""
+        return self.sign_in() if not self.account else self.sign_in_website()
+
+    def sign_in_website(self) -> bool:
+        """For the shop alone, when the library is signed in already."""
+        if not self.web_login:
+            return self.sign_in()                          # it is one sign-in for both, and was made before there was a shop
+        if self._signing:
+            return False
+        page = SignInPage(store=self.store_name, address=self.web_login, finish=str, can_paste=False, until_web=True,
+                          note=tr("shop_website_too", store=self.store_name))
+        self._signing = True
+        try:
+            done = bool(SignIn(self.api, page, self.api.window, self.web).exec())
+        finally:
+            self._signing = False
+        if done and shops() is not None:
+            shops().signed_in(self)
+        return done
+
     def ask_account(self) -> str:
         """Open the store's sign-in page, and return who has signed in."""
         dialog = SignIn(self.api, self.sign_in_page(), self.api.window, self.web)
@@ -332,6 +388,8 @@ class Store(Extension):
 
     def _website(self, signed_in: bool) -> None:
         """Somebody has signed in to the website, or out of it. Whoever is signed in there has a library as well."""
+        if shops() is not None:
+            shops().website_changed(self)
         if not signed_in or self.account or self._signing or not self.needs_account:
             return
         if not self.quiet_sign_in:
@@ -367,6 +425,34 @@ class Store(Extension):
         if shops() is not None:
             shops().signed_out(self)
         self.changed()
+
+    # ── something was bought ─────────────────────────────────────────────
+    def game_claimed(self, page: str = "") -> None:
+        """There is something new in the account. Until it is in the list as well the store is asked again, less and less often."""
+        try:
+            self.claimed(page)
+        except Exception:                                  # noqa: BLE001 – the library is looked through all the same
+            self.log.exception("what was claimed")
+        if self.needs_account and not self.account:
+            return
+        self._soon = list(SOON)
+        self._soon_timer.start(int(1000 * self._soon.pop(0)))
+        if shops() is not None:
+            shops().say(self, tr("shop_looking_for_new"))
+
+    def _look_for_new(self) -> None:
+        self.refresh(quiet=True)
+        if self._soon:
+            self._soon_timer.start(int(1000 * self._soon.pop(0)))
+
+    def look_if_old(self, seconds: float) -> None:
+        """Ask for the library again, if that was last done longer ago than this."""
+        if (self.account or not self.needs_account) and not self._refreshing and time.time() - float(self.library.peek().get("fetched_at") or 0) > seconds \
+                and not self.api.process.running() and time.monotonic() - self._tried > min(seconds, 300):
+            self._tried = time.monotonic()                 # also when it could not be reached: not at every turn
+            self.refresh(quiet=True)
+
+    _tried = -1000.0
 
     # ── its shop ─────────────────────────────────────────────────────────
     @property
@@ -439,11 +525,15 @@ class Store(Extension):
             self._refreshing = False
             games, updates = answer
             before = set(self.games_known()) if self.library.peek().get("fetched_at") else None
-            self._keep(games, updates)
-            self.changed()
+            if self._keep(games, updates):                 # it is asked for often, and mostly nothing has happened
+                self.changed()
             self._tell_page()
-            if before is not None and shops() is not None:
-                shops().arrived(self, [g for g in games if g.id not in before])
+            new = [g for g in games if before is not None and g.id not in before]
+            if new:
+                self._soon.clear()
+                self._soon_timer.stop()
+                if shops() is not None:
+                    shops().arrived(self, new)
 
         def failed(exc) -> None:
             self._refreshing = False
@@ -455,7 +545,8 @@ class Store(Extension):
 
         self.api.jobs.run_async(work, on_done=done, on_error=failed)
 
-    def _keep(self, games: list[StoreGame], updates: set[str] | None) -> None:
+    def _keep(self, games: list[StoreGame], updates: set[str] | None) -> bool:
+        """Write it down. Returns whether anything is different from the last time."""
         listed = {g.id: asdict(g) for g in games}
         with self.library.edit() as data:
             before = data.get("games") or {}
@@ -464,9 +555,10 @@ class Store(Extension):
             for key in self.records.peek():
                 if key not in listed and key in before:
                     listed[key] = before[key]
-            data.update({"games": listed, "fetched_at": time.time()})
-            if updates is not None:
-                data["updates"] = sorted(updates)
+            newer = data.get("updates") or [] if updates is None else sorted(updates)
+            different = listed != before or newer != (data.get("updates") or []) or not data.get("fetched_at")
+            data.update({"games": listed if different else before, "fetched_at": time.time(), "updates": newer})
+        return different
 
     def changed(self) -> None:
         self.api.games.changed()

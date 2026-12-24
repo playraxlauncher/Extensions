@@ -1,7 +1,7 @@
 {
   "id": "epic_games",
   "name": "Epic Games",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "api": 3,
   "kind": "source",
   "description": "Your Epic Games library in Playrax. Sign in on Epic's own page, then install, update, repair, move and play your games, with their DLC. Games installed by Heroic or legendary are taken over where they are. Uses legendary.",
@@ -19,7 +19,7 @@
     "linux"
   ],
   "playrax": ">=2.20",
-  "requires": [{"id": "storefronts", "version": ">=1.6"}],
+  "requires": [{"id": "storefronts", "version": ">=1.7"}],
   "default_enabled": true,
   "capabilities": [
     "network",

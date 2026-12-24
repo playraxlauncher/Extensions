@@ -1,8 +1,10 @@
 """The stores' own shops, as parts of Playrax's store: one for each, signed in where its library is.
 
-What is shown is the store's own website. Playrax puts nothing into a page and
-reads nothing out of one – it only looks at the address, to know a game
-somebody has already, and when something may have been bought.
+What is shown is the store's own website. Playrax reads nothing out of a page:
+it looks at the address, to know a game somebody has already, and at which
+requests a page makes, to know when something was bought. What it does to a
+page is only what a store's ``shop_script`` says, and that is to keep it from
+asking for a launcher nobody needs here.
 
 A page is in Playrax's window like everything else in its store, or in
 console mode's, where a controller moves a pointer over it. It says itself
@@ -25,6 +27,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QLineEdit, QSta
 from playrax.api import Extension, theme, tr
 from playrax.api.ui import ElidedLabel, IconButton, Spinner, button, icon, label, make_menu, popup_below
 
+from .guide import Guide, NotSignedIn
 from .signin import web_available
 from .web import quiet_page
 
@@ -34,6 +37,8 @@ log = logging.getLogger("playrax.ext.storefronts")
 PAGES = {"http", "https", "about", "data", "blob", "chrome-error"}
 #: Between two looks at a library because something may have been bought.
 PATIENCE = 30.0
+#: When the library is asked for again: after leaving a shop, and on coming back to Playrax, if the last time was this long ago in seconds.
+WAS_THERE, COMES_BACK = 60, 600
 #: How long the pages are kept after somebody has left the shop.
 KEPT = 5 * 60 * 1000
 #: How long the website is given to take somebody's sign-in, in milliseconds, and how soon it may be told again, in seconds.
@@ -63,6 +68,18 @@ def wanted(text: str, search: str) -> str:
     if not re.search(r"\s", text) and re.match(r"(?:[\w-]+\.)+[a-z]{2,}(?:[/?#]|$)", text, re.I):
         return "https://" + text
     return search.replace("{}", quote_plus(text)) if search else ""
+
+
+def script(source: str, *, inside: bool):
+    """Something to run in every page before the page's own scripts do."""
+    from PySide6.QtWebEngineCore import QWebEngineScript
+    made = QWebEngineScript()
+    made.setName("playrax")
+    made.setSourceCode(source)
+    made.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+    made.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld if inside else QWebEngineScript.ScriptWorldId.ApplicationWorld)
+    made.setRunsOnSubFrames(False)
+    return made
 
 
 # ── small parts ──────────────────────────────────────────────────────────────
@@ -177,6 +194,7 @@ class Place(QStackedWidget):
         self.bought = False
         self._looked = 0.0
         self._screen = None
+        self._game = ""                                    # the last page about a game that somebody was on
         self._zoom = float(store.config.get("shop_zoom") or 1.0)
         self._keys = _ItsKeys(self)
         self._again = QTimer(self)
@@ -333,6 +351,8 @@ class Place(QStackedWidget):
         view = QWebEngineView(self)
         page = Page(self.store.web.profile(), view)
         quiet_page(page, theme.current().c("base"))
+        if self.store.shop_script:
+            page.scripts().insert(script(self.store.shop_script, inside=self.store.script_inside))
         view.setPage(page)
         view.setZoomFactor(self._zoom * self.larger)
         view.urlChanged.connect(lambda url, v=view: self._now_at(v, url))
@@ -358,6 +378,8 @@ class Place(QStackedWidget):
     def _now_at(self, view, url: QUrl) -> None:
         address = url.toString()
         if view is self.view and address.startswith("http") and not self.store.is_pass(address) and not (self.store.web_asks and re.search(self.store.web_asks, address)):
+            if self.store.is_game_page(address):
+                self._game = address
             self._been = address                           # at once: somebody may ask to sign in before a page is all there
         # Not the address it goes back to because it was not let on to another one: only what comes after it has been told.
         if self.bound_for and self._told == 2 and view is self.view and url.scheme() in ("http", "https") and not self.store.is_pass(url.toString()):
@@ -404,6 +426,13 @@ class Place(QStackedWidget):
     # ── where it goes ──
     def may_go(self, url: QUrl, main: bool, page) -> bool:
         address = url.toString()
+        if url.scheme() == "playrax":                      # from a store's ``shop_script``
+            QTimer.singleShot(0, self, lambda: self._page_says(url.path()))
+            return False
+        if main and self.store.shop_client and re.search(self.store.shop_client, address):
+            self.only_a_file(page)
+            QTimer.singleShot(0, self, lambda: self.said.emit(tr("shop_no_client", store=self.store.store_name), None))
+            return False
         if url.scheme() not in PAGES:
             # Meant for the store's own launcher, or for a mail program.
             self.only_a_file(page)
@@ -413,6 +442,19 @@ class Place(QStackedWidget):
             return False
         self.look_at(address, main)
         return True
+
+    def _page_says(self, what: str) -> None:
+        """A page says that something was bought. Any page could: all that follows is a look at the library, and the way back to the game."""
+        if what != "bought" or time.monotonic() - self._thanked < 5:
+            return
+        self._thanked = time.monotonic()
+        self.bought = False
+        here = self.view.url().toString() if self.view is not None else ""
+        self.store.game_claimed(self._game)
+        if not self.store.is_game_page(here):
+            self.open(self._game or self.store.shop_home)
+
+    _thanked = -100.0
 
     def _app_link(self, address: str) -> None:
         if not self.store.app_link(address):
@@ -589,6 +631,7 @@ class ShopPage(QWidget):
         self.here = False                                  # on the screen
         self._owned = None
         self._said = None
+        self._talking = False                              # something lies over the page that has to be answered first
         self._going = ""                                   # where somebody was on the way to when they were asked to sign in
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
@@ -612,6 +655,9 @@ class ShopPage(QWidget):
         self.address.setPlaceholderText(tr("shop_search", store=store.store_name) if store.shop_search else "")
         self.address.entered.connect(self.enter)
         row.addWidget(self.address, 1)
+        self.how_btn = IconButton("info", tr("guide_title", store=store.store_name), 32)
+        self.how_btn.clicked.connect(lambda _=False: self.explain())
+        row.addWidget(self.how_btn)
         row.addSpacing(6)
         self.owned_btn = button(tr("shop_owned"), icon_name="check", on_click=self._show_owned)
         row.addWidget(self.owned_btn)
@@ -667,9 +713,48 @@ class ShopPage(QWidget):
         self.place.open()
         self.place.look_at(self.place.url.toString(), main=False)
         self.refresh()
+        QTimer.singleShot(self.GREETS, self, self._greet)
+
+    #: How long after the shop is there something is said over it, in milliseconds.
+    GREETS = 450
+
+    def _greet(self) -> None:
+        """How it goes together with the library, the first time; and every time that nobody is signed in."""
+        store = self.store
+        if store.web.signs and web_available():
+            store.web.when_known(self._say_hello)
+        else:
+            self._say_hello()
+
+    def _say_hello(self) -> None:
+        if not self.here or self._talking or self.store._signing:
+            return
+        if not self.store.config.get("shop_explained"):
+            self.explain()
+        elif self.store.sign_in_missing:
+            self._ask(NotSignedIn(self.store, self.shops.api.window))
+
+    def explain(self) -> None:
+        self.store.config.set("shop_explained", True)
+        self._ask(Guide(self.store, self.shops.api.window))
+
+    def _ask(self, dialog) -> None:
+        if self._talking:
+            dialog.deleteLater()
+            return
+        self._talking = True
+        try:
+            dialog.exec()
+        finally:
+            self._talking = False
+        wants = dialog.wants_sign_in
+        dialog.deleteLater()
+        if wants:
+            QTimer.singleShot(0, self, self._sign_in)      # once that is off the screen
 
     def went(self) -> None:
         self.here = False
+        self.store.look_if_old(WAS_THERE)
         self.place.look_again()                            # off to the library, perhaps to see what was bought
         QTimer.singleShot(0, self, lambda: None if self.here else self.place.rest(True))
         self._gone.start()
@@ -716,8 +801,9 @@ class ShopPage(QWidget):
             out.insert(0, (tr("shop_search_word"), "search", self.enter, tr("shop_search", store=self.store.store_name)))
         if self._owned is not None:
             out.insert(0, (tr("shop_owned"), "check", self._show_owned))
-        if self.store.needs_account and not self.store.account:
+        if self.store.sign_in_missing:
             out.append((tr("store_signin"), "users", self._sign_in))
+        out.append((tr("guide_title", store=self.store.store_name), "info", self.explain))
         return [*out, (tr("shop_larger"), "plus", lambda: self.place.zoom(1)), (tr("shop_smaller"), "search", lambda: self.place.zoom(-1))]
 
     # ── what is around the page ──
@@ -732,8 +818,8 @@ class ShopPage(QWidget):
         self.line.set_part(place.part if loading else 0.0)
         self._owned = store.shop_game(place.url.toString()) if place.view is not None else None
         self.owned_btn.setVisible(self._owned is not None)
-        self.sign_btn.setVisible(store.needs_account and not store.account)
-        self.sign_btn.setToolTip(tr("shop_sign_in_hint" if store.shop_signs_in else "shop_sign_in_library_hint", store=store.store_name))
+        self.sign_btn.setVisible(store.sign_in_missing)
+        self.sign_btn.setToolTip(tr("shop_website_too" if store.account else "shop_sign_in_hint" if store.shop_signs_in else "shop_sign_in_library_hint", store=store.store_name))
 
     def home(self) -> None:
         self.place.open(self.store.shop_home)
@@ -749,7 +835,7 @@ class ShopPage(QWidget):
             self.store.show_in_library(self._owned.id)
 
     def _sign_in(self) -> None:
-        self.store.sign_in()                               # and every page of it hears of that: see ``signed_in``
+        self.store.sign_in_where_missing()                 # and every page of it hears of that: see ``signed_in``
 
     def _asked(self, going: str) -> None:
         """The website wants somebody to sign in who has not anywhere. Once is enough, for both."""
@@ -764,7 +850,7 @@ class ShopPage(QWidget):
             self.place.sign_in_to(going or self.place.url.toString() or self.store.shop_home)
         elif self.here and going:
             self.place.open(going)
-        elif self.here and self.store.shop_signs_in and not self.store.can_pass:
+        elif self.here and not self.store.can_pass and (self.store.shop_signs_in or self.store.web.signed_in):
             self.place.reload()                            # it is the same session, and the page can say so now
         self.refresh()
 
@@ -833,13 +919,31 @@ class Shops(Extension):
         self.on("extension_unloaded", self.remove)
         self.on("game_started", lambda _game: self._make_room())
         self.on("app_quit", self.close)
+        app = QApplication.instance()
+        if app is not None:
+            app.applicationStateChanged.connect(self._came_back)
         _running = self
 
     def deactivate(self) -> None:
         global _running
         if _running is self:
             _running = None
+        app = QApplication.instance()
+        if app is not None:
+            app.applicationStateChanged.disconnect(self._came_back)
         self.close()
+
+    def _came_back(self, state) -> None:
+        """Somebody was elsewhere – in their own browser, perhaps, or on their phone – and may have bought something there."""
+        if state == Qt.ApplicationState.ApplicationActive:
+            for store in list(self.stores.values()):
+                store.look_if_old(COMES_BACK)
+
+    def website_changed(self, store) -> None:
+        """Somebody has signed in to the website, or out of it."""
+        for page in self.pages:
+            if page.store is store:
+                page.refresh()
 
     def close(self) -> None:
         """Put every page and every session away. It can all be opened again."""
@@ -910,6 +1014,10 @@ class Shops(Extension):
         page = wanted.page()
         for one in self.pages:
             one.place.only_a_file(page)
+        if store.shop_client and re.search(store.shop_client, wanted.url().toString()):
+            wanted.cancel()
+            self.say(store, tr("shop_no_client", store=store.store_name))
+            return
         folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation) or str(Path.home())
         wanted.setDownloadDirectory(folder)
         wanted.accept()

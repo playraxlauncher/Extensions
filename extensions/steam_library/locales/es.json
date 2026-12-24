@@ -55,5 +55,9 @@
   "steamlib_step_steam": "Esperando a Steam",
   "steamlib_how": "¿Cómo quieres iniciar sesión?",
   "steamlib_open_in_steam": "Abrir en Steam",
-  "steamlib_website_too": "Una vez más, para la tienda. Steam la mantiene separada de la biblioteca."
+  "steamlib_website_too": "Una vez más, para la tienda. Steam la mantiene separada de la biblioteca.",
+  "steamlib_guide_two": "Steam separa la biblioteca de su web, y cada una necesita su propio inicio de sesión. Después Playrax recuerda los dos.",
+  "steamlib_guide_free": "Pulsa en la página del juego el botón que lo añade a tu cuenta o biblioteca. Después aparece en Playrax. Todavía no se descarga nada.",
+  "steamlib_not_yours": "Este juego todavía no está en tu biblioteca. Si su página tiene un botón para añadirlo, úsalo. Si no, Steam puede añadirlo.",
+  "steamlib_for_steam": "Ese enlace es para el programa de Steam."
 }

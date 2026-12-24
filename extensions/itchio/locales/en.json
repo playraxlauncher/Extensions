@@ -9,5 +9,11 @@
   "itch_collections_hint": "A free game is not in your account until you claim it. Put it in any collection on itch.io, and it is here as well.",
   "itch_upload": "Download",
   "itch_gone": "butler has stopped. Try again.",
-  "itch_needs": "This game needs {program}, which is not installed."
+  "itch_needs": "This game needs {program}, which is not installed.",
+  "itch_guide_free": "Free games: add them to a collection",
+  "itch_guide_free_text": "Press “Add to collection” on the game's page and choose or make a collection. That is what puts a free game in your Playrax library.",
+  "itch_guide_paid": "Paid games: just buy them",
+  "itch_guide_paid_text": "A game you pay for is attached to your itch.io account and appears in your library by itself. It needs no collection.",
+  "itch_guide_download": "You do not need the download buttons",
+  "itch_guide_download_text": "A file you download from a page only goes to your downloads folder. Install the game from your Playrax library instead, and it is kept up to date."
 }

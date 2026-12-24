@@ -8,5 +8,6 @@
   "epic_ubisoft": "It needs Ubisoft Connect, which is installed with it and wants an Ubisoft account.",
   "epic_not_finished": "The download of {name} did not finish. Install it again to go on where it stopped.",
   "epic_overlay": "Add Epic's overlay",
-  "epic_note": "In your own browser. Playrax never sees your password."
+  "epic_note": "In your own browser. Playrax never sees your password.",
+  "epic_guide_free": "Press Get and place the order, which costs nothing. The game then appears in your library. Nothing is downloaded yet."
 }

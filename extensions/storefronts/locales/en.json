@@ -125,5 +125,22 @@
   "shop_library_too": "Your library from {store} is signed in as well.",
   "shop_library_not_yet": "You are signed in to {store}'s website. Your library is not yet, and {store} wants to be asked for that.",
   "store_signin_or_paste": "Or paste it here",
-  "shop_pass_refused": "{store}'s website did not take the sign-in of your library. Signing in again usually settles it."
+  "shop_pass_refused": "{store}'s website did not take the sign-in of your library. Signing in again usually settles it.",
+  "guide_title": "How {store} works in Playrax",
+  "guide_sub": "You can read this again with the ⓘ beside the address.",
+  "guide_understood": "Got it",
+  "guide_buy": "What you buy goes to your account",
+  "guide_buy_text": "You buy on {store}'s own page, with your own {store} account. The game then appears in your Playrax library by itself, usually within a minute.",
+  "guide_free": "Free games work the same way",
+  "guide_free_text": "Claim them on their page, and they are added to your account and to your library. Nothing is downloaded yet.",
+  "guide_install": "Install and play from your library",
+  "guide_install_text": "You do not need {store}'s own launcher. If a page tells you to download it, you can ignore that. Playrax closes those messages where it can.",
+  "guide_two": "Steam asks you to sign in twice, just this once",
+  "shop_not_signed_in": "You are not signed in to {store}",
+  "shop_not_signed_in_text": "Sign in to buy or claim games and to see them in your library. You can look around without it.",
+  "shop_not_signed_in_website": "Your library is signed in, but this website is a separate sign-in. Without it you can look around, but not buy or claim anything.",
+  "shop_website_too": "Sign in to {store}'s website as well, to buy and claim games there.",
+  "shop_sign_in_website": "Sign in to the website",
+  "shop_looking_for_new": "Looking for new games in your account…",
+  "shop_no_client": "You do not need {store}'s own launcher. Playrax installs and starts your games."
 }
