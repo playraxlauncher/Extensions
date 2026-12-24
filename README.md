@@ -11,9 +11,21 @@ removed without touching the launcher.
 https://raw.githubusercontent.com/playraxlauncher/Extensions/main/index.json
 ```
 
-That address is the source. Anyone can host another one: it is a single JSON
-file, the format is in [docs/source-format.md](docs/source-format.md), and
-Playrax treats yours exactly the same as this one.
+That address is the source. What comes from it is marked **Official** in
+Playrax. Anyone can host another one – it is a single JSON file, and the format
+is in [docs/source-format.md](docs/source-format.md). What comes from there is
+marked **Unofficial**, and Playrax warns people before it installs it.
+
+## Other people's sources
+
+This repository also keeps the list of sources Playrax offers under
+**Extensions → Sources**. To have yours on it,
+[open a request](https://github.com/playraxlauncher/Extensions/issues/new?template=add-a-source.yml).
+[CONTRIBUTING.md](CONTRIBUTING.md) says what an extension has to have – pictures,
+a description, code that can be read – and how a request is looked at.
+
+A listed source stays unofficial. We read it once, and nobody can promise that it
+is safe.
 
 ## What is here
 
@@ -67,7 +79,7 @@ need to restart Playrax.
 * [docs/api-reference.md](docs/api-reference.md) — everything on `api`
 * [docs/manifest.md](docs/manifest.md) — every manifest field
 * [docs/source-format.md](docs/source-format.md) — hosting your own source
-* [playrax.org/docs](https://playrax.org/docs/) — the same, on the web, with the
+* [playraxlauncher.github.io/docs](https://playraxlauncher.github.io/docs/) – the same, on the web, with the
   api reference generated from the source
 * [examples/demonstration_extension](examples/demonstration_extension) — a
   working tour of all of it
@@ -79,8 +91,8 @@ pages in Settings, whole screens of its own, keyboard shortcuts and
 
 It can also replace the launcher's entire layout.
 
-It is not sandboxed and is not pretended to be — install extensions the way
-you install anything else that runs on your machine.
+There is no sandbox. An extension can do whatever you can do on your computer, so
+install one only if you trust whoever wrote it.
 
 ## Themes
 
@@ -96,7 +108,8 @@ wants to look like itself says so in its manifest, with
 extensions/<id>/     one extension, everything it needs inside it
 index.json           the source Playrax reads      (generated)
 dist/<id>-<ver>.zip  what Playrax downloads        (generated)
-tools/               build_index.py, check_extensions.py, and the two that make the art
+sources.json         other people's sources, which Playrax offers as unofficial
+tools/               build_index.py, check_extensions.py, check_source.py, and the ones that make the art
 tests/               tests for the extensions here
 ```
 
@@ -111,12 +124,9 @@ an extension reaches the store as soon as its version is bumped.
 
 ## Contributing
 
-1. Put your extension in `extensions/<id>/`, everything it needs inside that
-   folder — code, art, translations, its own look. Nothing belongs in the
-   launcher.
-2. Give it a manifest with `"api": 3` and a version.
-3. `python3 tools/build_index.py` and commit what changes.
-4. Open a pull request.
+[CONTRIBUTING.md](CONTRIBUTING.md) has all of it: what an extension needs before it can be in here, how to send one, and how
+to have a source of your own listed. For something broken,
+[open an issue](https://github.com/playraxlauncher/Extensions/issues/new/choose).
 
 Extensions here are GPL-3.0-or-later unless their manifest says otherwise.
 Game artwork and trademarks belong to their publishers; see each extension's

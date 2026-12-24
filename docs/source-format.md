@@ -1,7 +1,9 @@
 # Hosting your own extension source
 
-A source is one JSON file at an https address. Playrax follows as many as you
-like, and treats yours exactly like the official one.
+A source is one JSON file at an https address, and Playrax follows as many as you
+like. Yours is in the same store as the official one. Two things are different:
+everything from it is marked **Unofficial**, and Playrax asks people whether they
+are sure before it installs any of it.
 
 **Settings → Extensions → Sources → Add**, paste the address of your
 `index.json`, and it is in the store beside everything else.
@@ -72,6 +74,28 @@ https://raw.githubusercontent.com/<you>/<repo>/main/index.json
 Playrax keeps a copy of what it last fetched and re-reads it for six hours, so
 a source being briefly unreachable does not empty the store; **Refresh** in
 the store asks again straight away.
+
+## What yours cannot do
+
+* Call itself official. Playrax goes by the address an index came from. What the
+  index says about itself makes no difference.
+* Take over an official extension. An entry with the id of an official one is
+  ignored, whatever its version is.
+* Update what came from elsewhere. An installed extension is updated from the
+  source it was installed from, or from the official one.
+
+## Being offered in every Playrax
+
+The official source keeps a list of other people's, and Playrax shows it under
+**Sources** with a **Follow** button.
+[CONTRIBUTING.md](../CONTRIBUTING.md#having-your-source-listed) says what it
+takes and how to ask.
+
+`tools/check_source.py` goes over an index the way we would, and runs nothing:
+
+```bash
+python3 tools/check_source.py https://raw.githubusercontent.com/you/yours/main/index.json
+```
 
 ## What people are trusting
 

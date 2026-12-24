@@ -19,12 +19,22 @@ class YandereSimulator(GameController):
     platform = "windows"
     homepage = "https://yanderesimulator.com/"
     install_note = ("Playrax downloads the current build from the author's own site and a "
-                    "Proton-GE build to run it with. There is no store and no account: the "
-                    "author publishes one archive, and this fetches it.")
+                    "Proton-GE build to run it with. There is no store and no account. The "
+                    "site can be up to 24 hours behind the official launcher.")
     spec = GameSpec(
         key="yandere_simulator", name="Yandere Simulator",
-        description=("A stealth game about a lovesick schoolgirl, in long-running open "
-                     "development. Eliminate your rivals without being caught."),
+        description=(
+            "A stealth game about a lovesick schoolgirl, in long-running open development. "
+            "Eliminate your rivals without being caught.\n\n"
+            "A new version can take up to 24 hours to show up here. Playrax downloads the game from the "
+            "developer's website, which he says runs a day behind. His own launcher can have it sooner.\n\n"
+            "About the developer: in September 2023 YandereDev wrote on his blog (yanderedev.wordpress.com, "
+            "\"I'm sorry\") that he had kept up private chats and calls with a fan who had told him she was 16, "
+            "that he made crude jokes and did not always shut down flirting, and that it should never have "
+            "happened. Several voice actors and volunteers left the project.\n\n"
+            "There is nothing wrong with enjoying the game. If you are able to, please think about giving to "
+            "Darkness to Light (d2l.org), a charity that teaches adults to prevent, recognise and respond to "
+            "child sexual abuse."),
         genres=("Stealth", "Simulation", "Action"),
         developers=("YandereDev",), publishers=("YandereDev",),
         game_modes=("Single player",), themes=("School", "Anime"),

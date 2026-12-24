@@ -6,9 +6,9 @@ name: Build the extension index
 on:
   push:
     branches: [main]
-    paths: ["extensions/**", "tools/build_index.py"]
+    paths: ["extensions/**", "sources.json", "tools/build_index.py"]
   pull_request:
-    paths: ["extensions/**", "tools/build_index.py"]
+    paths: ["extensions/**", "sources.json", "tools/build_index.py"]
   workflow_dispatch:
 
 permissions:
@@ -23,6 +23,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - run: pip install pillow
 
       - name: Check every manifest
         run: python3 tools/check_extensions.py

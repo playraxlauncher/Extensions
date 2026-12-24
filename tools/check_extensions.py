@@ -12,7 +12,9 @@ What it refuses:
 * an id that does not match its folder
 * an old API version
 * a requirement on an extension that is not here
-* a declared icon, banner or entry point that is not in the folder
+* no description, author, licence or tags
+* no icon or no banner, or one of the wrong shape
+* a declared picture or entry point that is not in the folder
 * an import of the launcher's internals instead of ``playrax.api``
 
 The last one is the one that matters. An extension that reaches into
@@ -34,9 +36,30 @@ EXTENSIONS = REPO / "extensions"
 EXAMPLES = REPO / "examples"
 
 API_VERSION = 3
+#: What a picture has to be: the least it may measure, and how many times as wide as it is tall.
+PICTURES = {"icon": ((96, 96), (0.98, 1.02)), "banner": ((1200, 360), (1.7, 3.6))}
 KINDS = {"game", "library", "tool", "theme", "metadata", "artwork", "runner", "source", "other"}
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{1,63}$")
 PRIVATE_IMPORT = re.compile(r"\bfrom\s+playrax\.(core|ui|gameext)\b|\bimport\s+playrax\.(core|ui)\b")
+
+
+def shape(path: Path, key: str) -> list[str]:
+    """What is wrong with a picture. Nothing, where there is no Pillow to measure it with."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return []
+    try:
+        with Image.open(path) as image:
+            width, height = image.size
+    except OSError:
+        return [f"{key} is not a picture"]
+    least, (narrow, wide) = PICTURES[key]
+    if width < least[0] or height < least[1] or not narrow <= width / height <= wide:
+        return [f"{key} is {width}x{height}. It has to be " + (
+            "square, and 96 pixels or more" if key == "icon" else "1200 pixels wide or more, and two to three times as wide "
+                                                                  "as it is tall")]
+    return []
 
 
 def check(folder: Path, known: set[str]) -> list[str]:
@@ -54,7 +77,7 @@ def check(folder: Path, known: set[str]) -> list[str]:
         problems.append(f"{folder.name}: {ext_id!r} is not a usable id")
     elif ext_id != folder.name:
         problems.append(f"{folder.name}: the manifest says id {ext_id!r}")
-    for key in ("name", "version"):
+    for key in ("name", "version", "description", "author", "license", "tags"):
         if not manifest.get(key):
             problems.append(f"{folder.name}: no {key}")
     if int(manifest.get("api") or 0) != API_VERSION:
@@ -70,10 +93,12 @@ def check(folder: Path, known: set[str]) -> list[str]:
         if req_id not in known:
             problems.append(f"{folder.name}: requires {req_id!r}, which is not in this source")
 
-    for key in ("icon", "banner"):
+    for key in ("icon", "banner", "cover", "logo"):
         rel = manifest.get(key)
         if rel and not (folder / rel).is_file():
             problems.append(f"{folder.name}: {key} points at {rel}, which is not there")
+        elif key in PICTURES:
+            problems += [f"{folder.name}: {p}" for p in ([f"no {key}"] if not rel else shape(folder / rel, key))]
 
     entry = str(manifest.get("entry") or "__init__.py").split(":", 1)[0]
     is_library = manifest.get("kind") == "library"
@@ -85,7 +110,7 @@ def check(folder: Path, known: set[str]) -> list[str]:
             continue
         for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
             if PRIVATE_IMPORT.search(line):
-                rel = source.relative_to(REPO)
+                rel = source.relative_to(folder.parent)
                 problems.append(f"{rel}:{number}: imports the launcher's internals – "
                                 f"use playrax.api instead\n      {line.strip()}")
     return problems

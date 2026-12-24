@@ -207,7 +207,7 @@
     {
       "id": "hytale",
       "name": "Hytale",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "kind": "game",
       "summary": "Hypixel Studios' sandbox adventure, through its own Linux launcher.",
       "description": "Hypixel Studios' sandbox adventure, through its own Linux launcher. The launcher is fetched from hytale.com and checked, and downloads the game once you have signed in. Needs an account that owns the game.",
@@ -224,8 +224,8 @@
       "banner": "extensions/hytale/assets/hero.jpg",
       "playrax": ">=2.6",
       "install_size": "4 GB",
-      "download": "dist/hytale-1.0.1.zip",
-      "sha256": "9cb467e593e447ee986eed913cdb3301104e7462d16103dd5733a29d9c75c935",
+      "download": "dist/hytale-1.0.2.zip",
+      "sha256": "2e4bd12ce7eea60428139863bc5f89e3c22d0237e17c6d569aa8c1f72ea6c7b4",
       "size": 1547450
     },
     {
@@ -375,7 +375,7 @@
     {
       "id": "osu",
       "name": "osu!",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "kind": "game",
       "summary": "The free rhythm game, in its current version (lazer). Installed from its own releases, unpacked so that it needs no FUSE, and kept up to date from Playrax.",
       "description": "The free rhythm game, in its current version (lazer). Installed from its own releases, unpacked so that it needs no FUSE, and kept up to date from Playrax.",
@@ -392,9 +392,9 @@
       "banner": "extensions/osu/assets/hero.jpg",
       "playrax": ">=2.6",
       "install_size": "320 MB",
-      "download": "dist/osu-1.0.1.zip",
-      "sha256": "2c16fe5c299d7a9e56c0aab57399ffb84d640e55524504a9cfe6068eff80b66d",
-      "size": 568639
+      "download": "dist/osu-1.0.2.zip",
+      "sha256": "45ee0e2cfab491c031ea7898e5129b28a484a7045a6413573b226d5db89d938a",
+      "size": 548579
     },
     {
       "id": "roblox_sober",
@@ -446,10 +446,10 @@
     {
       "id": "yandere_simulator",
       "name": "Yandere Simulator",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "kind": "game",
-      "summary": "YandereDev's stealth game, downloaded from the author's own site and run under Proton. No store and no account: one published archive, fetched and kept current.",
-      "description": "YandereDev's stealth game, downloaded from the author's own site and run under Proton. No store and no account: one published archive, fetched and kept current.",
+      "summary": "YandereDev's stealth game, downloaded from his own site and run under Proton.",
+      "description": "YandereDev's stealth game, downloaded from his own site and run under Proton. New versions can take up to 24 hours to arrive, because the site runs behind the official launcher. The game's page has a note about the developer's past and a charity worth giving to.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -463,9 +463,9 @@
       "banner": "extensions/yandere_simulator/assets/hero.png",
       "playrax": ">=2.5",
       "install_size": "6 GB",
-      "download": "dist/yandere_simulator-2.0.0.zip",
-      "sha256": "b39466b9d1b80308bee6cfcf158247f6cf941db13f814c6b3f2642ff918e5a24",
-      "size": 4784781
+      "download": "dist/yandere_simulator-2.1.0.zip",
+      "sha256": "1350104b741bc9baf8233a5f0ca134b1911afe74f1146cc9c7936e7c3e1c93bc",
+      "size": 4785247
     },
     {
       "id": "zenless_zone_zero",
@@ -494,5 +494,6 @@
       "sha256": "895ba46f0948606cde7964c48e021fa82c39584e49ec6afdabffe9d3a385f545",
       "size": 2892991
     }
-  ]
+  ],
+  "sources": []
 }

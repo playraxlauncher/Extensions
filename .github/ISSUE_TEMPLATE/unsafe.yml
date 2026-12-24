@@ -1,0 +1,17 @@
+name: Something is not safe
+description: A listed source or an extension does something it should not.
+labels: ["unsafe"]
+body:
+  - type: input
+    id: which
+    attributes:
+      label: Which source or extension
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What it does, and where in the code
+      description: A file and a line are enough. If you ran it and lost something, say what.
+    validations:
+      required: true

@@ -1,7 +1,7 @@
 {
   "id": "hytale",
   "name": "Hytale",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "api": 3,
   "kind": "game",
   "description": "Hypixel Studios' sandbox adventure, through its own Linux launcher. The launcher is fetched from hytale.com and checked, and downloads the game once you have signed in. Needs an account that owns the game.",
@@ -16,7 +16,7 @@
   ],
   "icon": "assets/icon.png",
   "banner": "assets/hero.jpg",
-  "cover": "assets/cover.jpg",
+  "cover": "assets/cover.png",
   "logo": "assets/logo.png",
   "platforms": [
     "linux"

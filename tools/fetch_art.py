@@ -111,19 +111,21 @@ OSU = "https://raw.githubusercontent.com/ppy/"
 MINDUSTRY = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1127400/"
 HYTALE = "https://cdn.hytale.com/"
 COVERS = "https://cdn2.steamgriddb.com/grid/"
+HEROES = "https://cdn2.steamgriddb.com/hero/"
 
 #: ``name: address``
 SIMPLE: dict[str, dict] = {
     "osu": {
         "source": "osu!'s own repositories",
-        "images": {"hero.jpg": OSU + "osu-resources/master/osu.Game.Resources/Textures/Menu/menu-background-1.jpg",
-                   "cover.jpg": COVERS + "5b0f30fe907f5a8755ec3120097b00fc.jpg",
+        "images": {"hero.jpg": HEROES + "670eca4ad5de0e0cfcc60ab3dd008095.png",
+                   "cover.jpg": COVERS + "a5d7420f9fdc41087377b4d58c5fe94b.png",
                    "icon.png": OSU + "osu/master/assets/lazer.png",
                    "logo.png": OSU + "osu-resources/master/osu.Game.Resources/Textures/Menu/logo.png"},
-        "credits": ["The logo and the menu's background from osu! itself (github.com/ppy/osu-resources, CC BY-NC 4.0); "
+        "credits": ["The logo and the icon from osu! itself (github.com/ppy/osu-resources, CC BY-NC 4.0); "
                     "they belong to ppy Pty Ltd.",
-                    "The cover was made out of the same art by LittleLilyBun, on SteamGridDB "
-                    "(steamgriddb.com/grid/520349)."],
+                    "The picture across the top by Ilyaandr, on SteamGridDB (steamgriddb.com/hero/10008).",
+                    "The cover was made out of art from osu!'s own site by WISiGAMI, on SteamGridDB "
+                    "(steamgriddb.com/grid/105922)."],
     },
     "mindustry": {
         "source": "Steam (the developer's own store page) and the game",

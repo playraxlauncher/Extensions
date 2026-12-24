@@ -27,6 +27,8 @@ _HOME = tempfile.mkdtemp(prefix="playrax-ext-tests-")
 os.environ["PLAYRAX_HOME"] = _HOME
 os.environ["XDG_CACHE_HOME"] = os.path.join(_HOME, ".cache")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# No bus and no player, so that nothing a test does is heard or seen by whoever is at the machine.
+os.environ["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + os.path.join(_HOME, "no-bus")
 
 
 def _playrax_src() -> Path:

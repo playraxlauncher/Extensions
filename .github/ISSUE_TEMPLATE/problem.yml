@@ -1,0 +1,29 @@
+name: Something is broken
+description: An extension from this repository does not do what it should.
+labels: ["bug"]
+body:
+  - type: input
+    id: which
+    attributes:
+      label: Which extension, and which version
+      description: Settings → Extensions shows both.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What you did, and what happened
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Settings → About → Open logs. Look through it for names, addresses and sign-in codes before you paste it here.
+      render: text
+  - type: input
+    id: system
+    attributes:
+      label: Playrax version, distribution and desktop
+    validations:
+      required: true

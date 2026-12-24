@@ -1,0 +1,46 @@
+name: Look over a source
+
+# Somebody asked for their source to be listed. This fetches it, says what is
+# missing and points at what has to be read. Nothing it fetches is run.
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: source-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  look:
+    if: contains(github.event.issue.labels.*.name, 'source')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install requests pillow
+
+      - name: Look
+        env:
+          BODY: ${{ github.event.issue.body }}
+        run: python3 tools/check_source.py --request > report.md
+
+      - name: Say what was found
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh issue comment "$NUMBER" --body-file report.md --edit-last \
+            || gh issue comment "$NUMBER" --body-file report.md

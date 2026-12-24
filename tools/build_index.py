@@ -30,6 +30,7 @@ REPO = Path(__file__).resolve().parents[1]
 EXTENSIONS = REPO / "extensions"
 DIST = REPO / "dist"
 INDEX = REPO / "index.json"
+SOURCES = REPO / "sources.json"
 
 NAME = "Playrax Extensions"
 DESCRIPTION = "The official source of extensions for Playrax."
@@ -165,7 +166,13 @@ def build(base: str, check: bool = False) -> dict:
         print(f"  {entry['id']:26} v{entry['version']:9} {entry['kind']:8} "
               f"{entry['size'] / 1024:8.0f} KiB")
     return {"name": NAME, "description": DESCRIPTION, "homepage": HOMEPAGE,
-            "extensions": entries}
+            "extensions": entries, "sources": others()}
+
+
+def others() -> list[dict]:
+    """The sources other people keep, from ``sources.json``. Playrax offers them, and calls them unofficial."""
+    listed = json.loads(SOURCES.read_text(encoding="utf-8"))
+    return [{k: str(s[k]) for k in ("name", "url", "homepage", "description")} for s in listed]
 
 
 def main() -> int:

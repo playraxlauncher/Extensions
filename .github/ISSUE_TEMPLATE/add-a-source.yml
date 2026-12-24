@@ -1,0 +1,55 @@
+name: List my source
+description: You keep extensions of your own somewhere and want Playrax to offer the address to people.
+title: "Source: "
+labels: ["source"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read [what a source has to have](https://github.com/playraxlauncher/Extensions/blob/main/CONTRIBUTING.md#what-is-asked-of-every-extension) first. You can run the same check yourself:
+
+        `python3 tools/check_source.py https://…/index.json`
+
+        A listed source shows up under **Sources** in Playrax. It stays marked **Unofficial**, and people are warned before they install anything from it.
+  - type: input
+    id: index
+    attributes:
+      label: Address of your index.json
+      description: The file itself, not the page of the repository.
+      placeholder: https://raw.githubusercontent.com/you/your-extensions/main/index.json
+    validations:
+      required: true
+  - type: input
+    id: repository
+    attributes:
+      label: Where the code can be read
+      placeholder: https://github.com/you/your-extensions
+    validations:
+      required: true
+  - type: input
+    id: line
+    attributes:
+      label: One line about it
+      description: This is what people see next to its name.
+    validations:
+      required: true
+  - type: textarea
+    id: reach
+    attributes:
+      label: What your extensions do on somebody's computer
+      description: Which sites they talk to, what they download and run, which folders they write to, and what they do with a sign-in if there is one.
+    validations:
+      required: true
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Before you send it
+      options:
+        - label: Every extension has an icon, a banner, a description, an author, a licence and tags.
+          required: true
+        - label: Everything it runs is in the repository to read, or comes from the game's own publisher.
+          required: true
+        - label: I made the pictures or I am allowed to use them, and there is a CREDITS.md for the ones that are not mine.
+          required: true
+        - label: I will write to this issue if the source changes hands or closes.
+          required: true
