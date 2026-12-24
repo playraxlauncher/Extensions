@@ -47,6 +47,7 @@ class SignInPage:
     agent: str = ""                       # what the browser says it is, where a store wants something particular
     keep: Path | None = None              # where the session is kept, for a store that is its website
     paste: str = ""                       # what that looks like, for the way through another browser
+    paste_address: str = ""               # the page to open there, where it is another one than here
     can_paste: bool = True
     cookie: Callable[[object], None] | None = None    # told about every cookie, for a store that is its website
 
@@ -183,6 +184,15 @@ class SignIn(PlayraxDialog):
         class Page(QWebEnginePage):
             """One that gives whatever the store opens – "Sign in with…" – a place in the same window."""
 
+            def acceptNavigationRequest(self, url, _kind, main):  # noqa: N802 – Qt
+                """The way back may be an address only an application knows, which no page is ever loaded for."""
+                if main and not dialog._closing and not dialog._done:
+                    code = dialog.page.caught(url.toString())
+                    if code:
+                        QTimer.singleShot(0, lambda: dialog._caught(code))
+                        return False
+                return True
+
             def createWindow(self, _kind):                 # noqa: N802 – Qt
                 return dialog._popup().page()
 
@@ -212,12 +222,14 @@ class SignIn(PlayraxDialog):
             self.stack.setCurrentWidget(self._windows[-1] if self._windows else self.view)
 
     # ── watching where it goes ───────────────────────────────────────────
-    def _went_to(self, url: QUrl) -> None:
-        if self._closing or self._done:
-            return
-        code = self.page.caught(url.toString())
-        if code:
+    def _caught(self, code: str) -> None:
+        if not self._closing and not self._done:
             self._finish(code)
+
+    def _went_to(self, url: QUrl) -> None:
+        code = "" if self._closing or self._done else self.page.caught(url.toString())
+        if code:
+            self._caught(code)
 
     def _loaded(self, view, ok: bool, first: bool) -> None:
         if self._closing or self._done:
@@ -248,11 +260,11 @@ class SignIn(PlayraxDialog):
             self.view.stop()
         self.other_btn.hide()
         self.retry_btn.hide()
-        self.open_btn.setEnabled(bool(self._address))
+        self.open_btn.setEnabled(bool(self.page.paste_address or self._address))
         self.stack.setCurrentWidget(self.other)
 
     def _open_elsewhere(self) -> None:
-        QDesktopServices.openUrl(QUrl(self._address))
+        QDesktopServices.openUrl(QUrl(self.page.paste_address or self._address))
 
     def code_in(self, text: str) -> str:
         """The code in what was pasted: an address, the text of the page, or the code by itself."""

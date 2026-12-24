@@ -371,3 +371,73 @@ def test_how_a_game_is_started_is_told_in_steams_way(manager):
     line = manager.extensions["steam_library"].instance._options_line
     assert line({}) == ""
     assert line({"args": "-windowed", "command_prefix": "env A=1"}) == "env A=1 %command% -windowed"
+
+
+# ── itch.io ──────────────────────────────────────────────────────────────────
+def test_itch_only_takes_the_answer_to_its_own_question(manager):
+    itch = manager.extensions["itchio"].instance
+    page = itch.sign_in_page()
+    assert f"state={itch._state}" in page.address and "code_challenge_method=S256" in page.address
+    assert page.caught(f"itch://oauth-callback?code=abc&state={itch._state}") == "oauth:abc"
+    assert page.caught("https://itch.io/user/oauth?code=abc") == "" and page.caught("itch://oauth-callback?code=abc&state=x") == ""
+
+
+def test_itchs_downloads_are_put_in_order(manager, stores, monkeypatch):
+    itch = manager.extensions["itchio"].instance
+    uploads = [{"id": 1, "size": 5, "platforms": {"linux": "all"}, "demo": True, "type": "default"}, {"id": 2, "size": 9, "platforms": {"linux": "all"}, "type": "default"},
+               {"id": 3, "size": 99, "platforms": {"windows": "all"}, "type": "default"}, {"id": 4, "size": 50, "platforms": {}, "type": "soundtrack"}]
+    from types import SimpleNamespace
+    monkeypatch.setattr(itch, "butler", lambda: SimpleNamespace(call=lambda *_a, **_k: {"uploads": uploads}))
+    game = stores.StoreGame("3", "Kite")
+    assert [u["id"] for u in itch.uploads(game, "linux")] == [2, 1] and [u["id"] for u in itch.uploads(game, "windows")] == [3]
+    uploads[:] = [{"id": 5, "size": 1, "platforms": {}, "type": "html"}]
+    assert [u["id"] for u in itch.uploads(game, "windows")] == [5]
+
+
+def test_what_starts_an_itch_game(manager, stores, tmp_path):
+    itch, game = manager.extensions["itchio"].instance, stores.StoreGame("3", "Kite Season")
+    for name in ("Kite.exe", "Editor.exe"):
+        put(tmp_path / name, b"MZ")
+    (tmp_path / ".itch.toml").write_text('[[actions]]\nname = "manual"\npath = "https://x"\n[[actions]]\nname = "play"\npath = "Kite.exe"\nargs = ["-a"]\n'
+                                         '[[actions]]\nname = "editor"\npath = "Editor.exe"\n')
+    record = {"path": str(tmp_path), "platform": "windows"}
+    assert [key for key, _name in itch.start_options(game, record)] == ["play", "editor"]
+    start = itch.start_of(game, record)
+    assert start.exe.endswith("Kite.exe") and start.args == ["-a"] and start.platform == "windows"
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(StepError):
+        itch.start_of(game, {"path": str(empty), "platform": "linux"})
+
+
+def test_a_line_to_butler(manager, tmp_path):
+    """With a stand-in that answers, asks something back, and then goes away."""
+    module = sys.modules[type(manager.extensions["itchio"].instance).__module__ + ".butler"]
+    fake = put(tmp_path / "butler.py", b'''
+import json, socket, sys
+s = socket.create_server(("127.0.0.1", 0))
+print("noise"); print(json.dumps({"type": "butlerd/listen-notification", "secret": "S", "tcp": {"address": "127.0.0.1:%d" % s.getsockname()[1]}}), flush=True)
+c, _ = s.accept(); f = c.makefile("rw")
+def say(m): f.write(json.dumps(m) + "\\n"); f.flush()
+for line in f:
+    m = json.loads(line)
+    if m.get("method") == "Meta.Authenticate": say({"id": m["id"], "result": {"ok": m["params"]["secret"] == "S"}})
+    elif m.get("method") == "Work":
+        say({"method": "Progress", "params": {"progress": 0.5}}); say({"id": 77, "method": "Pick", "params": {"n": 2}})
+        back = json.loads(f.readline()); say({"id": m["id"], "result": back["result"]})
+    elif m.get("method") == "List": say({"id": m["id"], "result": {"items": [1], "nextCursor": "c"} if "cursor" not in m["params"] else {"items": [2]}})
+    elif m.get("method") == "No": say({"id": m["id"], "error": {"code": 1, "message": "not today"}})
+    else: break
+''')
+    butler = module.Butler([sys.executable, str(fake)], tmp_path / "b.db", None)
+    heard = []
+    butler.listen("Progress", heard.append)
+    butler.answers["Pick"] = lambda about: {"picked": about["n"]}
+    assert butler.call("Work") == {"picked": 2} and heard == [{"progress": 0.5}]
+    assert butler.pages("List") == [1, 2]
+    with pytest.raises(StepError, match="Not today"):
+        butler.call("No")
+    with pytest.raises(StepError, match="stopped"):
+        butler.call("Bye")
+    butler.stop()
+    assert not butler.alive

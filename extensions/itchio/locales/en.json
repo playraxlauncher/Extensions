@@ -1,0 +1,13 @@
+{
+  "_lang_code": "en",
+  "_language_name": "English",
+  "itch_paste": "On that page make a new API key and paste it here. It gives access to your account like a password, and you can take it back on the same page.",
+  "itch_no_login": "itch.io did not accept that.",
+  "itch_nothing": "There is nothing to download for {platform} here. This may be a game that is played on its page.",
+  "itch_no_program": "Playrax did not find what starts this game. It is in {path}.",
+  "itch_collections": "Free games from my collections",
+  "itch_collections_hint": "A free game is not in your account until you claim it. Put it in any collection on itch.io, and it is here as well.",
+  "itch_upload": "Download",
+  "itch_gone": "butler has stopped. Try again.",
+  "itch_needs": "This game needs {program}, which is not installed."
+}

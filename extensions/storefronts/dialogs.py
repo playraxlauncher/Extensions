@@ -134,6 +134,8 @@ class InstallDialog(PlayraxDialog):
         self.go.setEnabled(True)
         self._fill_languages(details.languages)
         self._fill_dlcs(details.dlcs)
+        if hasattr(self.store, "details_told"):
+            self.store.details_told(self, details)
         self.note.setText(details.note)
         self.note.setVisible(bool(details.note))
         self._say_sizes()

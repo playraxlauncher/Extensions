@@ -304,6 +304,31 @@
       "size": 1547450
     },
     {
+      "id": "itchio",
+      "name": "itch.io",
+      "version": "1.0.0",
+      "kind": "source",
+      "summary": "Your itch.io games in Playrax: what you bought, what is in your bundles, and free games from your collections.",
+      "description": "Your itch.io games in Playrax: what you bought, what is in your bundles, and free games from your collections. Sign in, then install, update, move and play them, Windows and Linux builds alike. Uses butler, itch.io's own tool.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Store",
+        "Library"
+      ],
+      "icon": "extensions/itchio/assets/icon.png",
+      "banner": "extensions/itchio/assets/banner.png",
+      "playrax": ">=2.14.1",
+      "requires": [
+        "storefronts"
+      ],
+      "download": "dist/itchio-1.0.0.zip",
+      "sha256": "9452a1f771311fd6cb843d7787056508a4e9cf730d4a3412c6e7bf6123f87df0",
+      "size": 66920
+    },
+    {
       "id": "luanti",
       "name": "Luanti",
       "version": "1.2.1",
@@ -523,7 +548,7 @@
     {
       "id": "storefronts",
       "name": "Storefronts",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "kind": "library",
       "summary": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton.",
       "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. A library: it adds nothing on its own, and the stores that need it bring it along.",
@@ -538,9 +563,9 @@
       "icon": "extensions/storefronts/assets/icon.png",
       "banner": "extensions/storefronts/assets/banner.png",
       "playrax": ">=2.14",
-      "download": "dist/storefronts-1.0.1.zip",
-      "sha256": "4872c21e2231dd7918af0962e4422d9ed0e9556b8066805db5973cef2fb6f85f",
-      "size": 90091
+      "download": "dist/storefronts-1.0.2.zip",
+      "sha256": "7ebcb28b93ad4a80c0a77cf194ece98304c9fda5d868a73372a7724f0572cbad",
+      "size": 90289
     },
     {
       "id": "vintage_story",

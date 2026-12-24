@@ -1,0 +1,33 @@
+{
+  "id": "itchio",
+  "name": "itch.io",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "source",
+  "description": "Your itch.io games in Playrax: what you bought, what is in your bundles, and free games from your collections. Sign in, then install, update, move and play them, Windows and Linux builds alike. Uses butler, itch.io's own tool.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Store",
+    "Library"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.14.1",
+  "requires": [
+    "storefronts"
+  ],
+  "default_enabled": true,
+  "capabilities": [
+    "network",
+    "filesystem",
+    "process",
+    "ui",
+    "library"
+  ]
+}
