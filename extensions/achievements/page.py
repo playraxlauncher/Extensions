@@ -46,6 +46,21 @@ SORTS = [
 ]
 
 
+def archived(schema, key: str) -> bool:
+    """Whether nobody can earn it any more."""
+    definition = schema.get(key)
+    group = schema.groups.get(definition.group)
+    return definition.archived or bool(group is not None and group.archived)
+
+
+def listed(schema, states) -> tuple[list[str], list[str]]:
+    """``(every achievement to show, those somebody has)``. One that can no longer be earned is only of interest to whoever has it."""
+    keys = sorted(set(schema.entries) | set(states))
+    earned = [k for k in keys if states.get(k) is not None and states[k].earned]
+    got = set(earned)
+    return [k for k in keys if k in got or not archived(schema, k)], earned
+
+
 def groups_for(order: str, schema, states, keys, earned) -> list[tuple[str, list[str]]]:
     """The rows in order, as ``(heading, keys)``. An empty heading draws none.
 
@@ -686,11 +701,7 @@ class AchievementsPage(QWidget):
                 "this game either.")
             return
 
-        keys = sorted(set(schema.entries) | set(states))
-        earned = [k for k in keys if states.get(k) is not None and states[k].earned]
-        # One that can no longer be earned is only of interest to whoever has it.
-        got = set(earned)
-        keys = [k for k in keys if k in got or not self._archived(schema, k)]
+        keys, earned = listed(schema, states)
         total = len(keys)
         percent = (100.0 * len(earned) / total) if total else 0.0
         self.summary.setText(f"{len(earned)} of {total} unlocked  ·  {percent:.0f}%")
@@ -703,12 +714,6 @@ class AchievementsPage(QWidget):
         for chip in self.sort_chips.values():
             chip.show()
         self.summary.show()
-
-    @staticmethod
-    def _archived(schema, key: str) -> bool:
-        definition = schema.get(key)
-        group = schema.groups.get(definition.group)
-        return definition.archived or bool(group is not None and group.archived)
 
     def _toggle(self, key: str, unlocked: bool) -> None:
         """A switch was flipped: change it, then redraw from what is now true.

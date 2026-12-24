@@ -185,6 +185,11 @@ class Achievements(Extension):
         # while the user is looking at something else.
         self.api.ui.overlay(self.build_overlay, id="achievement_toasts")
         self.api.ui.settings_page("Achievements", self.settings_page, icon="trophy")
+        # On the menu a controller's home button brings up over the game. Playrax has one since 2.24.
+        if hasattr(self.api.ui, "home_card"):
+            self.api.ui.home_card(self.home_card, id="achievements", order=10)
+            self._bridge.state.connect(lambda _game: self.api.ui.home_changed())
+            self._bridge.icons.connect(self.api.ui.home_changed)
         self.api.commands.add("refresh", "Re-read achievements for the selected game",
                               self.refresh_selected, shortcut="Ctrl+Shift+A")
 
@@ -1225,6 +1230,52 @@ class Achievements(Extension):
             self._want_icon(appid, definition.icon)
             return ""
         return str(found)
+
+    # ── on the home menu, over a game ──
+    def home_card(self, game):
+        """How far somebody is in the game they are playing, or ``None`` for one without achievements."""
+        from playrax.api.types import HomeCard
+
+        from .page import listed
+        if game is None or not self.handles(game):
+            return None
+        data = self.state_for(game)
+        if data is None:
+            return None
+        schema, states, _where = data
+        keys, earned = listed(schema, states)
+        if not keys:
+            return None
+        newest = sorted(earned, key=lambda k: states[k].earned_at or 0, reverse=True)
+        pictures = [path for path in (self.icon_path(game, schema.get(k), schema.appid) for k in newest[:5]) if path]
+        note = f"Latest: {schema.get(newest[0]).label}" if newest else "None unlocked yet"
+        return HomeCard("Achievements", note, f"{len(earned)} / {len(keys)}", len(earned) / len(keys), "trophy", pictures, rows=lambda: self.home_rows(game))
+
+    def home_rows(self, game) -> list:
+        """All of them: what is new first, then what is left, the easiest at the top. A secret one keeps its secret."""
+        from playrax.api.types import HomeRow
+
+        from .page import groups_for, listed
+        data = self.state_for(game)
+        if data is None:
+            return []
+        schema, states, _where = data
+        keys, earned = listed(schema, states)
+        parts = dict(groups_for("progress", schema, states, keys, earned))
+        out = []
+        for part, heading in (("unlocked", "Unlocked"), ("locked", "Still locked")):
+            some = parts.get(part) or []
+            if some:
+                out.append(HomeRow(f"{heading} \u00b7 {len(some)}", head=True))
+            for key in some:
+                about, state, locked = schema.get(key), states.get(key), part == "locked"
+                secret = locked and about.hidden
+                target = (getattr(state, "target", 0) or about.target) if locked else 0
+                so_far = getattr(state, "progress", 0) or 0
+                out.append(HomeRow(about.label, "A secret one. What it is for shows once you have it." if secret else about.description,
+                                   f"{about.percent:.0f} %" if about.percent is not None else "", "trophy", self.icon_path(game, about, schema.appid),
+                                   min(1.0, so_far / target) if target and so_far else -1.0, dim=locked))
+        return out
 
     # ── what it puts on the screen ──
     def tab(self, game, parent):

@@ -157,6 +157,7 @@ self.api.ui.game_page("My Game", self.page)                         # in Propert
 self.api.ui.settings_page("My Extension", self.settings)
 self.api.ui.sidebar_item("Browser", self.screen, icon="grid")       # a whole screen
 self.api.ui.store_section("My shop", self.shop, catalogue=Shelves(), web=True)
+self.api.ui.home_card(self.card, id="progress")                      # on the home button's menu
 ```
 
 `game_tab` and `game_page` apply to any game, including Steam's — an extension
@@ -165,6 +166,29 @@ the game knowing anything about it.
 
 A factory is called the first time its page is opened, with a parent, and
 never for a screen nobody visits.
+
+### A card on the home menu
+
+The home button of a controller brings up a menu, over a game and in console
+mode. `home_card` puts a card on it for the game being played:
+
+```python
+from playrax.api.types import HomeCard, HomeRow
+
+def card(self, game):
+    if game is None or not self.knows(game):
+        return None                                      # nothing to say about that one
+    return HomeCard("Quests", "Latest: The Well", "3 / 10", share=0.3, icon="list",
+                    rows=lambda: [HomeRow("The Well", "Find the key", dim=True)])
+```
+
+`rows` is asked for when the card is opened. A `HomeRow` with a `run` can be
+pressed, one without is only to be read. The card is asked for on the interface
+thread every few seconds while the menu is open, so answer from what is known
+already, and call `self.api.ui.home_changed()` when there is news. Pictures are
+paths of files, because the menu over a game is drawn by a process of its own.
+It takes on the look of the console theme by itself. Playrax has this since
+2.24: check `hasattr(self.api.ui, "home_card")`, or ask for `"playrax": ">=2.24"`.
 
 ### A shop
 

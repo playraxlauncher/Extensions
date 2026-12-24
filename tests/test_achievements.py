@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import pathlib
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -1473,3 +1474,27 @@ def test_five_hundred_achievements_do_not_stop_the_window(ach, qapp):
     finish()
     assert all(r.switch is not None for r in page._rows) and len(page._rows) == 250
     assert page._rows[7].asked, "what somebody asked to see stays shown"
+
+
+# ── on the home menu ─────────────────────────────────────────────────────────
+def test_the_home_menu_has_how_far_somebody_is(manager, monkeypatch):
+    import sys
+    ext = manager.extensions["achievements"].instance
+    package = type(ext).__module__
+    schema_mod, sources = sys.modules[package + ".schema"], sys.modules[package + ".sources"]
+    made = schema_mod.Schema(appid="7", entries={
+        "a": schema_mod.Definition("a", "First", "Begin", percent=80.0), "b": schema_mod.Definition("b", "Second", "Go on", percent=40.0, target=10),
+        "c": schema_mod.Definition("c", "Hidden one", "The butler did it", percent=2.0, hidden=True), "d": schema_mod.Definition("d", "Gone", archived=True)})
+    states = {"a": sources.Unlocked("a", True, 100), "b": sources.Unlocked("b", False, 0, 4, 10)}
+    game = SimpleNamespace(id="x:1", name="Seven")
+    monkeypatch.setattr(ext, "handles", lambda _g: True)
+    monkeypatch.setattr(ext, "state_for", lambda _g: (made, states, ""))
+    monkeypatch.setattr(ext, "icon_path", lambda *_a: "")
+    card = ext.home_card(game)
+    assert (card.title, card.note, card.value) == ("Achievements", "Latest: First", "1 / 3"), "one nobody can earn any more does not count"
+    rows = card.rows()
+    assert [r.words for r in rows] == ["Unlocked · 1", "First", "Still locked · 2", "Second", "Hidden one"]
+    assert rows[3].share == 0.4 and rows[3].dim and not rows[1].dim and "butler" not in rows[4].hint
+    assert ext.home_card(None) is None
+    monkeypatch.setattr(ext, "state_for", lambda _g: None)
+    assert ext.home_card(game) is None and ext.home_rows(game) == []
