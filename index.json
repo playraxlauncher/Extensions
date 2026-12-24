@@ -104,10 +104,10 @@
     {
       "id": "emulation",
       "name": "Emulation",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "kind": "runner",
-      "summary": "Your games for 62 consoles, handhelds and old computers, in the library like any other.",
-      "description": "Your games for 62 consoles, handhelds and old computers, in the library like any other. Playrax finds them in your folders, gives them names and box art, installs the emulator they need and starts them with one press. RetroArch with its cores, Dolphin, PCSX2, DuckStation, PPSSPP, RPCS3, Cemu, Azahar and more. It fetches no games and no BIOS files.",
+      "summary": "Play games from 62 older consoles, handhelds and computers.",
+      "description": "Play games from 62 older consoles, handhelds and computers. Playrax shows you step by step what a console needs, installs the program that plays its games, and puts your games in the library with names and box art. Nintendo, PlayStation, Sega, Xbox, arcade and more. It offers no games and no BIOS files.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -119,15 +119,15 @@
       ],
       "icon": "extensions/emulation/assets/icon.png",
       "banner": "extensions/emulation/assets/banner.png",
-      "playrax": ">=2.15",
-      "download": "dist/emulation-1.0.1.zip",
-      "sha256": "d7c1591853f37f0d27ff87c0a079ec2bb242e3ef632e09a6ef00440a90f2e43e",
-      "size": 88544
+      "playrax": ">=2.16",
+      "download": "dist/emulation-1.1.0.zip",
+      "sha256": "4b931923546bd9b9c7426bbd35b603563ec11232434595592dd326092b3b9bdd",
+      "size": 100689
     },
     {
       "id": "epic_games",
       "name": "Epic Games",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "kind": "source",
       "summary": "Your Epic Games library in Playrax.",
       "description": "Your Epic Games library in Playrax. Sign in on Epic's own page, then install, update, repair, move and play your games, with their DLC. Games installed by Heroic or legendary are taken over where they are. Uses legendary.",
@@ -141,13 +141,13 @@
       ],
       "icon": "extensions/epic_games/assets/icon.png",
       "banner": "extensions/epic_games/assets/banner.png",
-      "playrax": ">=2.14",
+      "playrax": ">=2.16",
       "requires": [
         "storefronts"
       ],
-      "download": "dist/epic_games-1.0.1.zip",
-      "sha256": "ff18abfa06cb8e24d2d32084991c73a2f9406351e15ecf31ffcb5b9f5e7e6529",
-      "size": 82235
+      "download": "dist/epic_games-1.1.0.zip",
+      "sha256": "01c7eaec295200c8ed3b6b3f5f9ef86a60a67f1ac0c96083e31189d054be0192",
+      "size": 82288
     },
     {
       "id": "game_roulette",
@@ -596,7 +596,7 @@
     {
       "id": "storefronts",
       "name": "Storefronts",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "kind": "library",
       "summary": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton.",
       "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. A library: it adds nothing on its own, and the stores that need it bring it along.",
@@ -610,10 +610,10 @@
       ],
       "icon": "extensions/storefronts/assets/icon.png",
       "banner": "extensions/storefronts/assets/banner.png",
-      "playrax": ">=2.15",
-      "download": "dist/storefronts-1.1.0.zip",
-      "sha256": "ceb74718ffadb259952606506fb7a249be38c620f00ff0297ae15c62bd4119df",
-      "size": 90553
+      "playrax": ">=2.16",
+      "download": "dist/storefronts-1.2.0.zip",
+      "sha256": "8d6d7c86523f3b95128fde00fc70d172d018aaf156729f0c4331e7767b3fd725",
+      "size": 90836
     },
     {
       "id": "vintage_story",

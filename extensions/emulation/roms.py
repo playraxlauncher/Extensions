@@ -233,6 +233,36 @@ def _is(entry: os.DirEntry, what: str) -> bool:
         return False
 
 
+#: What lies beside games and is no mistake.
+BESIDE = {".txt", ".nfo", ".sav", ".srm", ".state", ".auto", ".jpg", ".jpeg", ".png", ".xml", ".dat", ".sbi", ".md5", ".sha1", ".url", ".html", ".pdf", ".cfg", ".ini",
+          ".json", ".log", ".bak", ".rtc", ".mcr", ".mcd", ".ps2", ".keys", ".part", ".crdownload", ".download"}
+ARCHIVES = {".rar", ".7z", ".zip", ".tar", ".gz", ".xz", ".bz2", ".tgz"}
+
+
+def strangers(folder: Path, system: systems.System, most: int = 3) -> list[tuple[str, str]]:
+    """Files somebody put there for a system that are no game for it: ``[(name, why)]``.
+
+    ``why`` is ``archive`` for one that has to be unpacked first, the id of
+    the system it is a game for instead, or ``""``.
+    """
+    try:
+        entries = sorted(os.scandir(folder), key=lambda e: e.name.lower())
+    except OSError:
+        return []
+    files = [Path(e.path) for e in entries if _is(e, "file") and not e.name.startswith(".")]
+    parts = {name.lower() for file in files for name in named_in(file)}
+    out: list[tuple[str, str]] = []
+    for file in files:
+        ending = file.suffix.lower()
+        if Search._belongs(file, ending, system) or ending in BESIDE or file.name.lower() in parts or ending == ".bin" and system.discs:
+            continue
+        other = systems.of_ending(ending)
+        out.append((file.name, "archive" if ending in ARCHIVES else other.id if other is not None else ""))
+        if len(out) >= most:
+            break
+    return out
+
+
 def join_discs(found: list[Rom]) -> list[Rom]:
     """``… (Disc 1)`` and ``… (Disc 2)`` are one game. So are they and the list of them, where there is one."""
     out: list[Rom] = []

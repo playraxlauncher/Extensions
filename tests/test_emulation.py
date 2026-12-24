@@ -461,10 +461,15 @@ def test_a_bios_is_asked_for_and_any_name_will_do(library):
 
 
 def test_somebody_can_say_that_they_need_no_bios(library, monkeypatch):
-    monkeypatch.setattr(type(library.api.ui), "ask_choice", lambda self, title, text, options, current=0: options[1])
-    seven = spec(library, "Seven")
-    seven["gate"](None)[1](None)
-    assert library.config.get("bios_ignored") == ["psx"] and seven["gate"](None) is None
+    opened = []
+    monkeypatch.setattr(library, "open_console", opened.append)
+    gate = spec(library, "Seven")["gate"](None)
+    assert gate[0] == "Finish setting up"
+    gate[1](None)
+    assert opened == ["psx"]
+    library.ignore_bios("psx")
+    library._looked.clear()
+    assert spec(library, "Seven")["gate"](None) is None
 
 
 def test_the_discs_are_given_as_a_list_or_one_by_one(library):
@@ -567,3 +572,139 @@ def test_its_pages_can_be_drawn(library, qapp):
     assert game.sizeHint().height() > 100
     page.deleteLater()
     game.deleteLater()
+
+
+# ── the way in ───────────────────────────────────────────────────────────────
+@pytest.fixture
+def fresh(ext, monkeypatch, tmp_path):
+    """The extension as somebody has it who has never used it, with nothing installed."""
+    monkeypatch.setattr(ext.api.settings, "get", lambda key, default=None: str(tmp_path / "Games") if key == "games_folder" else default, raising=False)
+    here: set[str] = set()
+    monkeypatch.setattr(ext, "ready", lambda way: way in here)
+    opened = []
+    monkeypatch.setattr(type(ext.api.ui), "open_path", lambda _self, path: opened.append(Path(path)))
+    monkeypatch.setattr(ext, "search", lambda: None)
+    before = ext.config.get("folders")
+    ext.config.set("folders", [])
+    ext.found.set({})
+    ext._looked.clear()
+    ext.here, ext.opened = here, opened
+    yield ext
+    ext.config.set("folders", before or [])
+    ext.config.set("told", [])
+    ext.config.set("bios_ignored", [])
+    ext.found.set({})
+    ext._looked.clear()
+
+
+def test_every_console_is_explained(part, manager):
+    guide, systems, emulators = part("guide"), part("systems"), part("emulators")
+    for system in systems.SYSTEMS:
+        said = guide.what_a_game_is(system)
+        assert said and "emu_" not in said and "{" not in said, (system.id, said)
+    assert "Leave the name" in guide.what_a_game_is(systems.BY_ID["arcade"]) and ".cue" in guide.what_a_game_is(systems.BY_ID["psx"])
+    assert "take it out" in guide.what_a_game_is(systems.BY_ID["switch"])
+    for emulator in emulators.EMULATORS:
+        assert set(emulators.KEYS.get(emulator.id, {})) <= {"leave", "menu", "save", "load"}
+        for text in (f"emu_pad_{emulator.pad}", *([f"emu_first_{emulator.first}"] if emulator.first else [])):
+            for language in ("en", "es"):
+                assert text in json.loads((Path(guide.__file__).parent / f"locales/{language}.json").read_text()), text
+    assert guide.keys_of("ra:snes9x")[0] == ("Leave the game", "Esc, twice") and guide.keys_of("pcsx2")[1] == ("Leave the game", "In the menu")
+    assert guide.keys_of("cemu") == [] and guide.either(["a"]) == "a" and guide.either(["a", "b", "c"]) == "a, b or c"
+
+
+def test_where_games_go(fresh, tmp_path):
+    home = tmp_path / "Games/Emulation"
+    assert fresh.folder_for("megadrive") == home / "Mega Drive - Genesis"
+    fresh.open_games_folder("megadrive")
+    assert fresh.opened == [home / "Mega Drive - Genesis"] and fresh.opened[0].is_dir()
+    assert fresh.folders == [{"path": str(home), "system": ""}]              # the one with all of them, once
+    fresh.open_games_folder("psx")
+    assert fresh.folders == [{"path": str(home), "system": ""}] and (home / "PlayStation").is_dir()
+    # Somebody's own folder of systems is used as they have it, short names and all.
+    (tmp_path / "roms/snes").mkdir(parents=True)
+    fresh.config.set("folders", [{"path": str(tmp_path / "roms"), "system": ""}])
+    assert fresh.folder_for("snes") == tmp_path / "roms/snes" and fresh.folder_for("gba") == tmp_path / "roms/gba"
+    (tmp_path / "discs").mkdir()
+    fresh.config.set("folders", [{"path": str(tmp_path / "discs"), "system": "ps2"}])
+    assert fresh.folder_for("ps2") == tmp_path / "discs"
+
+
+def test_files_in_the_wrong_place_are_explained(part, put, tmp_path):
+    roms, systems = part("roms"), part("systems")
+    for name in ("snes/Good.sfc", "snes/Packed.rar", "snes/Other.gba", "snes/Strange.doc", "snes/notes.txt", "snes/Good.srm", "snes/.hidden"):
+        put(name)
+    assert roms.strangers(tmp_path / "snes", systems.BY_ID["snes"]) == [("Other.gba", "gba"), ("Packed.rar", "archive"), ("Strange.doc", "")]
+    put("psx/A.cue", 'FILE "A.bin" BINARY\n')
+    put("psx/A.bin")
+    put("psx/B.zip")
+    assert roms.strangers(tmp_path / "psx", systems.BY_ID["psx"]) == [] and roms.strangers(tmp_path / "none", systems.BY_ID["psx"]) == []
+    put("ps2/C.zip")
+    assert roms.strangers(tmp_path / "ps2", systems.BY_ID["ps2"]) == [("C.zip", "archive")]
+
+
+def test_the_steps_mark_themselves(fresh, part, put, qapp, monkeypatch, tmp_path):
+    guide = part("guide")
+    bios = tmp_path / "bios"
+    bios.mkdir()
+    monkeypatch.setattr(part("emulators").Where, "bios_folder", property(lambda _self: bios))
+    window = guide.ConsoleWindow(fresh, "psx")
+    done = lambda: [not step.mark.pixmap().isNull() for step in (window.games, window.emulator, window.bios)]    # noqa: E731
+    try:
+        assert done() == [False] * 3 and "Games/Emulation/PlayStation" in window.games.text.text() and "Install" in window.emulator.buttons.children()[1].text()
+        assert "Once DuckStation is installed" in window.bios.hint.text()
+        fresh.here.add("duckstation")
+        fresh.found.set({"games": [{"key": "a", "system": "psx", "name": "A", "path": "/a"}]})
+        fresh._looked.clear()
+        window.refresh()
+        assert done() == [True, True, False] and "scph5501.bin" in window.bios.hint.text() and "Automatic Mapping" in window.emulator.hint.text()
+        assert fresh.standing_of("psx")[0] == "bios"
+        put("bios/scph5501.bin")
+        fresh._looked.clear()
+        window.refresh()
+        assert done() == [True] * 3 and fresh.standing_of("psx") == ("", "ready to play, with DuckStation")
+    finally:
+        window.close()
+        window.deleteLater()
+
+
+def test_a_console_is_found_by_any_of_its_names(fresh, part, qapp):
+    dialog = part("guide").ChooseConsole(fresh)
+    try:
+        shown = lambda: [s.id for _h, _b, chips in dialog._groups for s, one in chips if not one.isHidden()]    # noqa: E731
+        assert len(shown()) > 62                                             # the well-known ones are there twice
+        dialog.search.setText("genesis")
+        assert shown() == ["megadrive"]
+        dialog.search.setText("ps1")
+        assert shown() == ["psx"]
+        dialog.search.setText("toaster")
+        assert shown() == [] and not dialog.nothing.isHidden()
+        dialog._take("psx")
+        assert dialog.system == "psx"
+    finally:
+        dialog.deleteLater()
+
+
+def test_the_way_out_is_said_before_the_first_game(fresh, part, monkeypatch):
+    guide, said, answer = part("guide"), [], [False]
+    monkeypatch.setattr(guide, "HowTo", lambda name, way, _parent, **_k: said.append(name) or type("D", (), {"exec": lambda _self: answer[0]})())
+    monkeypatch.setattr(type(fresh.api), "window", property(lambda _self: object()))
+    assert not fresh._tell_how("ra:snes9x") and not fresh.has_told("ra:snes9x")          # called off: said again the next time
+    answer[0] = True
+    assert fresh._tell_how("ra:snes9x") and fresh._tell_how("ra:gambatte") and said == ["RetroArch", "RetroArch"]
+    assert fresh._tell_how("mgba") and said[-1] == "mGBA"
+
+
+def test_a_game_that_is_over_at_once_is_not_left_at_that(fresh, monkeypatch):
+    from types import SimpleNamespace
+    told = []
+    monkeypatch.setattr(type(fresh.api.ui), "toast", lambda _self, text, *_a, action=None, **_k: told.append((text, action[0])))
+    fresh.found.set({"games": [{"key": "a", "system": "psx", "name": "Alpha", "path": "/a"}]})
+    game = SimpleNamespace(extension_id="emulation", id="ext:emulation:a", entry={"key": "a"})
+    fresh._stopped(game, 0, 300)
+    fresh._stopped(SimpleNamespace(extension_id="other", id="x", entry={}), 0, 1)
+    fresh._stopping(game)
+    fresh._stopped(game, -15, 1)                                                          # that was Stop
+    assert told == []
+    fresh._stopped(game, 1, 2)
+    assert "Alpha was over at once. DuckStation" in told[0][0] and told[0][1] == "What can I do?"

@@ -584,3 +584,41 @@ def test_what_went_wrong_with_steam_is_said_plainly(manager):
     assert "wait" in words({"error": "login failed: RateLimitExceeded", "type": "unknown"})
     assert "declined" in words({"error": "x", "type": "login_denied"})
     assert words({"error": "something new", "type": "unknown"}) == "something new"
+
+
+# ── pictures ─────────────────────────────────────────────────────────────────
+def test_a_stores_own_pictures_come_last(manager, monkeypatch):
+    providers = {e.owner: e.value for e in manager.registry.get("artwork")}
+    assert all(providers[store].last for store in ("epic_games", "gog", "itchio", "steam_library"))
+    epic = manager.extensions["epic_games"].instance
+    stores = sys.modules[type(epic).__mro__[1].__module__]
+    game = stores.StoreGame(id="Fern", title="Fern", art={"cover": "https://epic/banner.jpg", "hero": "https://epic/wide.jpg"})
+    looked = []
+
+    def look_up(one):
+        looked.append(one.id)
+        with epic.known.edit() as data:
+            data[one.id] = {"art": {"cover": "https://gog/cover.jpg"}, "at": 1, "metadata": {"genres": ["Puzzle"]}}
+        return True
+    monkeypatch.setattr(epic, "game", lambda _key: game)
+    monkeypatch.setattr(epic, "_look_up", look_up)
+    there = type("G", (), {"entry": {"key": "Fern"}})()
+    try:
+        assert epic._art(there, "cover") == "https://gog/cover.jpg" and looked == ["Fern"]      # in the shape a cover has
+        assert epic._art(there, "hero") == "https://epic/wide.jpg"                                # better than none
+    finally:
+        epic.known.set({})
+
+
+def test_epics_banners_are_thrown_away_once(manager, monkeypatch):
+    epic, forgotten = manager.extensions["epic_games"].instance, []
+    monkeypatch.setattr(type(epic.api.artwork), "forget", lambda _self, games: forgotten.append(len(list(games))) or 3)
+    epic.config.set("art_of", None)
+    epic.config.set("said_hello", True)
+    epic._started()
+    epic._started()
+    assert len(forgotten) == 1 and epic.config.get("art_of") == 2
+    other = manager.extensions["gog"].instance
+    other.config.set("said_hello", True)
+    other._started()
+    assert len(forgotten) == 1

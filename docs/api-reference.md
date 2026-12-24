@@ -276,7 +276,7 @@ them. `api.settings` is Playrax's own.
 | `api.net` | `download(url, dest, progress, checksum=)` · `get_json(url)` · `unpack(archive, dest, progress)` · `run(cmd, progress)` |
 | `api.themes` | `add(ThemeDef(...))` · `add_folder(path)` · `apply(key)` |
 | `api.metadata` | `provide(fn)` — `fn(game)` returns a dict or `None` · `search_steam(title)` · `search_igdb(title)` |
-| `api.artwork` | `provide(fn, kinds=(...))` — `fn(game, kind)` returns a URL, a path or `None`. An `ArtworkProvider` with `last=True` is only asked when SteamGridDB has nothing |
+| `api.artwork` | `provide(fn, kinds=(...))` — `fn(game, kind)` returns a URL, a path or `None`. An `ArtworkProvider` with `last=True` is only asked when SteamGridDB has nothing · `forget(games)` throws away what was fetched and looks again |
 | `api.runners` | `provide(fn)` · `all()` · `default()` · `resolve(id)` |
 | `api.commands` | `add(id, title, cb, *, shortcut=, when=)` · `run(id)` · `all()` |
 | `api.protocol` | `handle(name, cb)` — `playrax://<name>/…` |

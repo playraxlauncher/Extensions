@@ -41,6 +41,26 @@ class Emulator:
     older: str = ""                                            # what Flathub called it before
     own: Callable[[Path, bool], list[str]] | None = None       # the arguments where it is not Flathub's, if those are others
     told: tuple[str, str] = ("", "")                           # its file of settings, and the line there that moves the folder for a BIOS
+    pad: str = "own"                                           # how a controller gets to work: a text ``emu_pad_…``
+    first: str = ""                                            # what it does the first time: a text ``emu_first_…``
+
+
+#: The keys that matter, as each has them unless somebody changed them. From their own source code: ``leave`` is ``menu``
+#: where its menu is the way out. One that is not here is left with Stop in Playrax, which works for all of them.
+KEYS: dict[str, dict[str, str]] = {
+    "retroarch": {"leave": "2x Esc", "menu": "F1", "save": "F2", "load": "F4"},
+    "dolphin": {"leave": "Esc", "save": "Shift + F1", "load": "F1"},
+    "pcsx2": {"leave": "menu", "menu": "Esc", "save": "F1", "load": "F3"},
+    "duckstation": {"leave": "menu", "menu": "Esc", "save": "F2", "load": "F1"},
+    "ppsspp": {"leave": "menu", "menu": "Esc"},
+    "mgba": {"save": "Shift + F1", "load": "F1"},
+    "mame": {"leave": "Esc", "menu": "Tab"},
+    "flycast": {"menu": "Tab"},
+    "scummvm": {"menu": "Ctrl + F5"},
+    "supermodel": {"leave": "Esc", "save": "F5", "load": "F7"},
+    "azahar": {"leave": "Ctrl + Q"},
+    "rpcs3": {"menu": "Shift + F10"},
+}
 
 
 def _full(on: bool, *args: str) -> list[str]:
@@ -49,22 +69,22 @@ def _full(on: bool, *args: str) -> list[str]:
 
 EMULATORS: tuple[Emulator, ...] = (
     Emulator("retroarch", "RetroArch", "org.libretro.RetroArch", ("retroarch",), lambda f, full: [*_full(full, "-f"), str(f)],
-             "config/retroarch", "system", True, True, "https://www.retroarch.com/", told=("retroarch.cfg", "system_directory")),
+             "config/retroarch", "system", True, True, "https://www.retroarch.com/", told=("retroarch.cfg", "system_directory"), pad="auto"),
     Emulator("dolphin", "Dolphin", "org.DolphinEmu.dolphin-emu", ("dolphin-emu",),
              lambda f, full: ["-b", *_full(full, "-C", "Dolphin.Display.Fullscreen=True"), "-e", str(f)], "share/dolphin-emu", "", True,
-             home="https://dolphin-emu.org/"),
+             home="https://dolphin-emu.org/", pad="dolphin"),
     Emulator("pcsx2", "PCSX2", "net.pcsx2.PCSX2", ("pcsx2-qt", "pcsx2"), lambda f, full: ["-batch", *_full(full, "-fullscreen"), "--", str(f)],
-             "config/PCSX2", "bios", home="https://pcsx2.net/", told=("inis/PCSX2.ini", "Bios")),
+             "config/PCSX2", "bios", home="https://pcsx2.net/", told=("inis/PCSX2.ini", "Bios"), pad="map", first="map"),
     Emulator("duckstation", "DuckStation", "org.duckstation.DuckStation", ("duckstation-qt", "duckstation-nogui"),
              lambda f, full: ["-batch", *_full(full, "-fullscreen"), "--", str(f)], "config/duckstation", "bios", True, home="https://www.duckstation.org/",
-             told=("settings.ini", "SearchDirectory")),
+             told=("settings.ini", "SearchDirectory"), pad="map", first="map"),
     Emulator("ppsspp", "PPSSPP", "org.ppsspp.PPSSPP", ("PPSSPPSDL", "ppsspp", "PPSSPPQt"), lambda f, full: [*_full(full, "--fullscreen"), str(f)],
-             home="https://www.ppsspp.org/"),
+             home="https://www.ppsspp.org/", pad="auto"),
     Emulator("rpcs3", "RPCS3", "net.rpcs3.RPCS3", ("rpcs3",), lambda f, full: ["--no-gui", *_full(full, "--fullscreen"), str(f)], "config/rpcs3",
              home="https://rpcs3.net/"),
     Emulator("shadps4", "shadPS4", "net.shadps4.shadPS4", ("shadps4",), lambda f, full: ["-d", "-g", str(f), *_full(full, "--", "--fullscreen", "true")],
              home="https://shadps4.net/", own=lambda f, full: ["-g", str(f), *_full(full, "--fullscreen", "true")]),
-    Emulator("cemu", "Cemu", "info.cemu.Cemu", ("cemu", "Cemu"), lambda f, full: [*_full(full, "-f"), "-g", str(f)], home="https://cemu.info/"),
+    Emulator("cemu", "Cemu", "info.cemu.Cemu", ("cemu", "Cemu"), lambda f, full: [*_full(full, "-f"), "-g", str(f)], home="https://cemu.info/", first="ask"),
     Emulator("azahar", "Azahar", "org.azahar_emu.Azahar", ("azahar",), lambda f, full: [*_full(full, "-f"), str(f)], home="https://azahar-emu.org/"),
     Emulator("melonds", "melonDS", "net.kuribo64.melonDS", ("melonDS", "melonds"), lambda f, full: [*_full(full, "-f"), str(f)], zips=True,
              home="https://melonds.kuribo64.net/"),

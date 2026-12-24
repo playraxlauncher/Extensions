@@ -96,6 +96,8 @@ class Store(Extension):
     can_import = True
     can_verify = True
     home = ""                                        # the store's own website
+    shop_art = False                                 # its pictures are made for its shop: GOG's database is better
+    art_of = 1                                       # raised when the pictures fetched so far are not worth keeping
 
     # ── for the store: the account ──
     def sign_in_page(self) -> SignInPage:
@@ -182,13 +184,19 @@ class Store(Extension):
         self._cache: tuple = (None, {})
         self._lock = threading.Lock()
         self.api.games.provide(GameProvider(games=self._games, id=self.id, refresh=lambda: self.refresh(), source=self.store_name, icon=self.icon))
-        self.api.artwork.provide(ArtworkProvider(name=self.id, fetch=self._art, handles=self.owns))
+        # Last: SteamGridDB's are drawn for a library. A store's own are made for its shop window, with prices and
+        # borders to go round them, and are what is left where nobody has drawn anything.
+        self.api.artwork.provide(ArtworkProvider(name=self.id, fetch=self._art, handles=self.owns, last=True))
         self.api.ui.settings_page(self.store_name, self._account_page, icon=self.icon, id=self.id)
         self.on("app_started", self._started)
         self.on("app_quit", self._closing)
         self.on("game_selected", self._selected)
 
     def _started(self) -> None:
+        if int(self.config.get("art_of") or 1) < self.art_of:
+            gone = self.api.artwork.forget(self.api.games.mine())
+            self.config.set("art_of", self.art_of)
+            self.log.info("%d pictures thrown away, to be fetched again from somewhere better", gone)
         if self.needs_account and not self.account:
             if not self.config.get("said_hello"):
                 self.config.set("said_hello", True)
@@ -365,15 +373,15 @@ class Store(Extension):
         return game.id
 
     def _art(self, game, kind: str) -> str | None:
-        """Where a picture is. Asked by Playrax, off the interface thread, for every game that has none."""
+        """Where the store has a picture. Asked by Playrax, off the interface thread, for a game that has none anywhere else."""
         key = game.entry.get("key", "")
         mine = self.game(key)
         if mine is None:
             return None
-        if self._wants_looking_up(key) and not mine.art.get(kind):
+        if self._wants_looking_up(key) and (self.shop_art or not mine.art.get(kind)):
             self._look_up(mine)
         known = (self.known.peek().get(key) or {}).get("art") or {}
-        return mine.art.get(kind) or known.get(kind)
+        return (known.get(kind) or mine.art.get(kind)) if self.shop_art else (mine.art.get(kind) or known.get(kind))
 
     # ── in Playrax's library ─────────────────────────────────────────────
     def _games(self) -> list[dict]:

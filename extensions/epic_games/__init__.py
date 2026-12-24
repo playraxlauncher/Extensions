@@ -52,6 +52,8 @@ class Epic(stores.Store):
     gamesdb_store = "epic"
     tools = (LEGENDARY,)
     home = "https://store.epicgames.com/"
+    shop_art = True
+    art_of = 2                                       # 1.0 took Epic's shop banners, in shapes that fit nothing here
 
     # ── legendary ────────────────────────────────────────────────────────
     @property

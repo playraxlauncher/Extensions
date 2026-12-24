@@ -37,7 +37,7 @@ is safe.
 | 🛒 | **Steam Library** | Every game in a Steam account, also those that are not installed. Through Aurelia, which is not made by Valve. |
 | 🛒 | **itch.io** | Bought games, bundles and collections. Through butler. |
 | 🛒 | **Humble Bundle** | The DRM-free games in a Humble library. |
-| 🕹️ | **Emulation** | Games for 62 consoles, handhelds and old computers, from your own folders, with covers and the emulator each one needs. Fetches no games and no BIOS files. |
+| 🕹️ | **Emulation** | Games for 62 consoles, handhelds and old computers. Shows you step by step what a console needs, installs its emulator and finds your games. Fetches no games and no BIOS files. |
 | 🎮 | **Arknights: Endfield** | Installed from the official Gryphline CDN into a Proton prefix, with XXMI mods. |
 | 🎮 | **Genshin Impact** | Through the An Anime Game Launcher helper, with GIMI mods. |
 | 🎮 | **Honkai Impact 3rd** | Same helper, with HIMI mods. |

@@ -67,6 +67,9 @@ class Emulation(Extension):
         self._stop = threading.Event()
         self._filters: set[str] = set()
         self._asking: set[str] = set()
+        self._windows: list = []
+        self._stopped_by_hand = ""
+        self._told_nothing: Path | None = None                    # a folder that was just added, to say so if nothing is in it
         self._games_by_key: tuple = (None, {})
         self._word_system, self._word_title = self.tr("emu_system"), self.tr("emu_title")
         self.api.games.provide(GameProvider(games=self._games, id=self.id, refresh=self.search, source=self.tr("emu_title"), icon="gamepad"))
@@ -76,6 +79,8 @@ class Emulation(Extension):
         self.api.ui.settings_page(self.tr("emu_title"), self._settings_page, icon="gamepad", id=self.id)
         self.on("app_started", self._started)
         self.on("game_selected", self._selected)
+        self.on("game_stopping", self._stopping)
+        self.on("game_stopped", self._stopped)
         self._offer_filters()
 
     def deactivate(self) -> None:
@@ -87,7 +92,7 @@ class Emulation(Extension):
         elif not self.config.get("said_hello"):
             self.config.set("said_hello", True)
             self.api.ui.notice(f"{self.id}.hello", self.tr("emu_hello_title"), self.tr("emu_hello_text"),
-                               action=(self.tr("emu_add_folder"), self.add_folder))
+                               action=(self.tr("emu_set_up"), self.set_up))
 
     # ── the folders ──────────────────────────────────────────────────────
     @property
@@ -95,23 +100,121 @@ class Emulation(Extension):
         """``[{"path", "system"}]``. ``system`` is empty where the names of the folders say it."""
         return [dict(f) for f in self.config.get("folders") or [] if isinstance(f, dict) and f.get("path")]
 
-    def add_folder(self) -> bool:
+    def add_folder(self, system: str = "") -> bool:
+        """Ask for a folder with games. ``system`` is what they are for, when that is known already."""
         chosen = self.api.ui.ask_folder(self.tr("emu_add_folder_title"), str(Path.home()))
         if not chosen:
             return False
-        path, system = Path(chosen), ""
-        if systems.of_folder(path.name) is None and not self._names_systems(path):
+        path = Path(chosen)
+        if system and systems.of_folder(path.name) is systems.BY_ID[system]:
+            system = ""                                        # its name says so, and may one day say something else
+        elif not system and systems.of_folder(path.name) is None and not self._names_systems(path):
             anything = self.tr("emu_any_system")
             names = {f"{s.name}": s.id for s in sorted(systems.SYSTEMS, key=lambda s: s.name.lower())}
             answer = self.api.ui.ask_choice(self.tr("emu_which_system"), self.tr("emu_which_system_text", folder=path.name), [anything, *names])
             if answer is None:
                 return False
             system = names.get(answer, "")
-        kept = [f for f in self.folders if Path(f["path"]) != path]
-        self.config.set("folders", [*kept, {"path": str(path), "system": system}])
-        self.api.ui.withdraw(f"{self.id}.hello")
+        self._told_nothing = path
+        self._look_in(path, system)
         self.search()
         return True
+
+    def _look_in(self, path: Path, system: str = "") -> None:
+        kept = [f for f in self.folders if Path(f["path"]).expanduser() != path]
+        self.config.set("folders", [*kept, {"path": str(path), "system": system}])
+        self.api.ui.withdraw(f"{self.id}.hello")
+
+    def folder_for(self, system: str) -> Path:
+        """Where somebody's games for a system are, or where they would best be put."""
+        known, shared = systems.BY_ID[system], None
+        for entry in self.folders:
+            path = Path(entry["path"]).expanduser()
+            if entry.get("system") == system or not entry.get("system") and systems.of_folder(path.name) is known:
+                return path
+            if entry.get("system") or systems.of_folder(path.name) is not None or not path.is_dir():
+                continue
+            try:
+                inside = [p for p in path.iterdir() if p.is_dir() and systems.of_folder(p.name) is not None]
+            except OSError:
+                continue
+            for sub in inside:
+                if systems.of_folder(sub.name) is known:
+                    return sub
+            if inside or path == self.home:
+                # As the ones beside it are called: by their short names, or in full.
+                brief = bool(inside) and all(p.name == p.name.lower() for p in inside)
+                shared = shared or path / (known.folders[0] if brief else self._folder_name(known))
+        return shared or self.home / self._folder_name(known)
+
+    @property
+    def home(self) -> Path:
+        """The folder Playrax offers for all of them, with one inside it for every system."""
+        return Path(str(self.api.settings.get("games_folder") or "~/Games")).expanduser() / "Emulation"
+
+    @staticmethod
+    def _folder_name(system) -> str:
+        return system.name.replace(" / ", " - ")
+
+    def open_games_folder(self, system: str) -> None:
+        """Make the folder for a system's games if there is none, look in it from now on, and show it."""
+        folder = self.folder_for(system)
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            self.api.ui.alert(systems.BY_ID[system].name, str(exc), kind="error")
+            return
+        looked = [Path(f["path"]).expanduser() for f in self.folders]
+        if not any(place == folder or place in folder.parents for place in looked):
+            self._look_in(folder.parent if folder.parent == self.home else folder, "" if folder.parent == self.home else system)
+        self.api.ui.open_path(folder)
+
+    # ── the way in ───────────────────────────────────────────────────────
+    def set_up(self) -> None:
+        """Which console, and then what it needs."""
+        from .guide import ChooseConsole
+        dialog = ChooseConsole(self, self.api.window)
+        if dialog.exec() and dialog.system:
+            self.open_console(dialog.system)
+
+    def open_console(self, system: str) -> None:
+        from .guide import ConsoleWindow
+        self._windows = [w for w in self._windows if w is not None]
+        window = ConsoleWindow(self, system, self.api.window)
+        self._windows.append(window)
+        try:
+            window.exec()
+        finally:
+            self._windows.remove(window)
+            window.deleteLater()
+
+    def has_told(self, way: str) -> bool:
+        from .guide import base
+        return base(way) in (self.config.get("told") or [])
+
+    def _tell_how(self, way: str) -> bool:
+        """Before the first game with an emulator: how to get out of it again. ``False`` when somebody would rather not start."""
+        from .guide import HowTo, base
+        if self.has_told(way) or self.api.window is None:
+            return True
+        if not HowTo(self.emulator_name(way), way, self.api.window).exec():
+            return False
+        self.config.set("told", sorted({*(self.config.get("told") or []), base(way)}))
+        return True
+
+    def _stopping(self, game) -> None:
+        self._stopped_by_hand = getattr(game, "id", "")
+
+    def _stopped(self, game, _code=0, seconds=0) -> None:
+        """One that was over at once has a reason, unless somebody pressed Stop. The emulator says it better than nothing at all."""
+        by_hand, self._stopped_by_hand = self._stopped_by_hand, ""
+        if not self.owns(game) or seconds >= 6 or by_hand == game.id:
+            return
+        rom = self.rom(game.entry.get("key", ""))
+        if rom is not None:
+            name = self.emulator_name(self.way_of(rom["key"], rom["system"]))
+            self.api.ui.toast(self.tr("emu_over_at_once", game=rom["name"], name=name), "warning", 12000,
+                              action=(self.tr("emu_what_now"), lambda: self.open_console(rom["system"])))
 
     @staticmethod
     def _names_systems(path: Path) -> bool:
@@ -165,6 +268,9 @@ class Emulation(Extension):
             self._offer_filters()
             self.api.games.changed()
             self._tell_page()
+            added, self._told_nothing = self._told_nothing, None
+            if added is not None and not any(g.get("folder") == str(added) for g in games):
+                self.api.ui.alert(self.tr("emu_nothing_title"), self.tr("emu_nothing_text", folder=str(added)))
             if self._again:
                 self._again = False
                 self.search()
@@ -276,6 +382,10 @@ class Emulation(Extension):
         self.config.set("emulators", {k: v for k, v in {**(self.config.get("emulators") or {}), system: way}.items() if v})
         self.api.games.changed()
 
+    def emulator_name(self, way: str) -> str:
+        """The program a way to play is, without which part of it."""
+        return self.way_name(way).split(" · ")[0]
+
     @staticmethod
     def way_name(way: str) -> str:
         if way.startswith("ra:"):
@@ -314,32 +424,43 @@ class Emulation(Extension):
                 continue
         return False
 
+    def bios_wanted(self, system: str, way: str) -> dict | None:
+        """What a way to play wants from the console itself, whether it is there or not. ``None`` when that is nothing."""
+        who = "ra" if way.startswith("ra:") else way
+        wants = [b for b in systems.BY_ID[system].bios if b.where == who and way not in b.but]
+        if not wants:
+            return None
+        where = self.where("retroarch" if who == "ra" else way)
+        away = [b for b in wants if not self._has(where, b)]
+        about = away or wants
+        return {"needed": any(b.needed for b in about), "here": not away, "folder": where.bios_folder, "inside": any(b.inside for b in about),
+                "public": all(b.public for b in about), "like": any("*" in name for b in about for name in b.names),
+                "names": [b.called or name.rpartition("/")[2] for b in about for name in b.names[:3 if len(about) == 1 else 1]]}
+
+    def ignore_bios(self, system: str) -> None:
+        self.config.set("bios_ignored", sorted({*(self.config.get("bios_ignored") or []), system}))
+        self.api.games.changed()
+
+    def open_bios_folder(self, folder: Path) -> None:
+        folder.mkdir(parents=True, exist_ok=True)
+        self.api.ui.open_path(folder)
+
     def _gate(self, key: str, system: str):
         way = self.way_of(key, system)
         if not self.ready(way) or system in (self.config.get("bios_ignored") or []):
             return None
-        return (self.tr("emu_bios_missing"), lambda _game: self.ask_for_bios(system, way)) if self.missing_bios(system, way)[0] else None
+        return (self.tr("emu_finish"), lambda _game: self.open_console(system)) if self.missing_bios(system, way)[0] else None
 
-    def ask_for_bios(self, system: str, way: str) -> None:
-        from .pages import short
-        needs, folder, inside = self.missing_bios(system, way)
-        if folder is None:
-            return
-        name, emulator = systems.BY_ID[system].name, self.way_name(way).split(" · ")[0]
-        public = all(b.public for b in systems.BY_ID[system].bios if b.where == way)
-        open_it = self.tr("emu_open_emulator", name=emulator) if inside else self.tr("emu_bios_open")
-        anyway = self.tr("emu_bios_anyway")
-        text = self.tr("emu_firmware_text" if public and inside else "emu_bios_text", system=name, files=", ".join(needs)) + " " + \
-            (self.tr("emu_bios_inside", name=emulator) if inside else self.tr("emu_bios_folder", folder=short(folder)))
-        answer = self.api.ui.ask_choice(self.tr("emu_bios_missing"), text, [open_it, anyway])
-        if answer == open_it and inside:
-            self.open_emulator(way)
-        elif answer == open_it:
-            folder.mkdir(parents=True, exist_ok=True)
-            self.api.ui.open_path(folder)
-        elif answer == anyway:
-            self.config.set("bios_ignored", sorted({*(self.config.get("bios_ignored") or []), system}))
-            self.api.games.changed()
+    def standing_of(self, system: str) -> tuple[str, str]:
+        """``(what is missing, that in words)``: ``emulator``, ``bios`` or, when it can be played, nothing."""
+        way = self.usual(system)
+        name = self.emulator_name(way)
+        if not self.ready(way):
+            return "emulator", self.tr("emu_needs_emulator", name=name)
+        needs = self.missing_bios(system, way)[0]
+        if needs and system not in (self.config.get("bios_ignored") or []):
+            return "bios", self.tr("emu_needs_bios", files=", ".join(needs))
+        return "", self.tr("emu_ready_with", name=name)
 
     # ── in the library ───────────────────────────────────────────────────
     def _games(self) -> list[dict]:
@@ -351,7 +472,8 @@ class Emulation(Extension):
             if way not in ways:
                 name = self.way_name(way)
                 emulator = name.split(" · ")[0]
-                act = [(self.tr("emu_open_emulator", name=emulator), lambda _g: self.open_emulator(way))] if self.ready(way) else []
+                act = [(self.tr("emu_howto_title", name=emulator), lambda _g: self.show_how(way)),
+                       (self.tr("emu_open_emulator", name=emulator), lambda _g: self.open_emulator(way))] if self.ready(way) else []
                 ways[way] = name, self.tr("emu_get", name=emulator), act
             return ways[way]
 
@@ -381,6 +503,10 @@ class Emulation(Extension):
                            (tr("prop_tab_launch"), lambda _g, parent: LaunchPage(_Launcher(self, key), parent))],
         }
 
+    def show_how(self, way: str) -> None:
+        from .guide import HowTo
+        HowTo(self.emulator_name(way), way, self.api.window, starting=False).exec()
+
     def _game_page(self, key: str, parent):
         from .pages import GamePage
         return GamePage(self, key, parent)
@@ -391,12 +517,13 @@ class Emulation(Extension):
         return self._page
 
     def _tell_page(self) -> None:
-        page = getattr(self, "_page", None)
-        if page is not None:
-            try:
-                page.refresh()
-            except RuntimeError:                               # its window has been closed
-                self._page = None
+        for page in [getattr(self, "_page", None), *self._windows]:
+            if page is not None:
+                try:
+                    page.refresh()
+                except RuntimeError:                           # its window has been closed
+                    if page is getattr(self, "_page", None):
+                        self._page = None
 
     # ── pictures and words ───────────────────────────────────────────────
     def _art(self, game, kind: str) -> str:
@@ -479,6 +606,9 @@ class Emulation(Extension):
     # ── playing ──────────────────────────────────────────────────────────
     def play(self, there) -> None:
         key, called_off = there.entry.get("key", ""), threading.Event()
+        rom = self.rom(key)
+        if rom is not None and not self._tell_how(self.way_of(key, rom["system"])):
+            return
         self.api.process.preparing(there, self.tr("emu_starting"), cancel=called_off.set)
 
         def work():

@@ -8,15 +8,10 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QVBoxLayout, QWidget
 
 from playrax.api import tr
 from playrax.api.run import format_size
-from playrax.api.ui import Card, ElidedLabel, FlowLayout, FormRow, IconButton, ToggleRow, button, label, section_label
+from playrax.api.ui import Card, ElidedLabel, FlowLayout, FormRow, IconButton, PlayraxDialog, ToggleRow, button, label, section_label
 
 from . import systems
-
-
-def short(path) -> str:
-    """A path as people write it, with ``~`` for their own folder."""
-    path, home = str(path), str(Path.home())
-    return "~" + path[len(home):] if path.startswith(home + "/") else path
+from .guide import HowItWorks, playing, short
 
 
 def way_choice(ext, system: str, chosen: str, *, usual: str = "") -> QComboBox:
@@ -30,22 +25,22 @@ def way_choice(ext, system: str, chosen: str, *, usual: str = "") -> QComboBox:
 
 
 class SettingsPage(QWidget):
+    """How it works for whoever has nothing yet, and then the consoles somebody has, each with how it stands."""
+
     def __init__(self, ext, parent=None):
         super().__init__(parent)
         self.ext = ext
         self.lay = QVBoxLayout(self)
         self.lay.setContentsMargins(20, 14, 20, 14)
         self.lay.setSpacing(14)
-
+        self.consoles = Card()
+        self.lay.addWidget(self.consoles)
         self.folders = Card()
         self.lay.addWidget(self.folders)
-        self.systems = Card()
-        self.lay.addWidget(self.systems)
         card = Card()
         full = ToggleRow(tr("emu_full_screen"), tr("emu_full_screen_hint"), bool(ext.config.get("full_screen", True)))
         full.toggled.connect(lambda on: ext.config.set("full_screen", bool(on)))
         card.add(full)
-        card.add(label(tr("emu_no_games_no_bios"), "faint", wrap=True, size=8.5))
         self.lay.addWidget(card)
         self.lay.addStretch()
         self.refresh()
@@ -61,68 +56,65 @@ class SettingsPage(QWidget):
 
     def refresh(self) -> None:
         ext, count = self.ext, self.ext.count()
+        card = self._fresh("consoles")
+        row = FlowLayout(h_spacing=8, v_spacing=8)
+        if count:
+            card.add(section_label(tr("emu_consoles")))
+            for system in systems.SYSTEMS:
+                if system.id in count:
+                    card.add(self._row(system, count[system.id]))
+            row.addWidget(button(tr("emu_set_up_other"), icon_name="plus", on_click=ext.set_up))
+            row.addWidget(button(tr("emu_how"), icon_name="info", on_click=self._explain))
+        else:
+            card.add(label(tr("emu_hello_title"), size=12.5, bold=True))
+            card.add(HowItWorks())
+            row.addWidget(button(tr("emu_set_up"), "primary", icon_name="gamepad", on_click=ext.set_up))
+            if not ext.folders:
+                row.addWidget(button(tr("emu_have_folder"), icon_name="folder", on_click=lambda: ext.add_folder()))
+        card.body.addLayout(row)
+
         card = self._fresh("folders")
+        card.setVisible(bool(ext.folders))
         card.add(section_label(tr("emu_folders")))
-        if not ext.folders:
-            card.add(label(tr("emu_folders_none"), "muted", wrap=True))
         for folder in ext.folders:
-            row = QHBoxLayout()
-            row.setSpacing(8)
-            row.addWidget(ElidedLabel(short(folder["path"])), 1)
+            line = QHBoxLayout()
+            line.setSpacing(8)
+            line.addWidget(ElidedLabel(short(folder["path"])), 1)
             system = systems.BY_ID.get(folder.get("system") or "")
             gone = not Path(folder["path"]).expanduser().is_dir()
             if system is not None or gone:
-                row.addWidget(label(tr("emu_folder_gone") if gone else system.name, "warning" if gone else "muted", size=9))
+                line.addWidget(label(tr("emu_folder_gone") if gone else system.name, "warning" if gone else "muted", size=9))
             remove = IconButton("close", tr("emu_folder_forget"), 26, 12)
             remove.clicked.connect(lambda _=False, p=folder["path"]: ext.remove_folder(p))
-            row.addWidget(remove)
-            card.body.addLayout(row)
+            line.addWidget(remove)
+            card.body.addLayout(line)
+        card.add(label(tr("emu_folders_hint"), "faint", wrap=True, size=8.5))
         row = FlowLayout(h_spacing=8, v_spacing=8)
-        row.addWidget(button(tr("emu_add_folder"), None if ext.folders else "primary", icon_name="plus", on_click=ext.add_folder))
+        row.addWidget(button(tr("emu_add_folder"), icon_name="plus", on_click=lambda: ext.add_folder()))
         look = button(tr("emu_searching") if ext.searching else tr("emu_search"), icon_name="refresh", on_click=ext.search)
-        look.setEnabled(bool(ext.folders) and not ext.searching)
+        look.setEnabled(not ext.searching)
         row.addWidget(look)
         card.body.addLayout(row)
 
-        card = self._fresh("systems")
-        card.setVisible(bool(count))
-        card.add(section_label(tr("emu_systems")))
-        for system in systems.SYSTEMS:
-            if system.id in count:
-                card.add(self._row(system, count[system.id]))
-
     def _row(self, system, games: int) -> QWidget:
         ext = self.ext
+        missing, words = ext.standing_of(system.id)
         control = QWidget()
         lay = QHBoxLayout(control)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(6)
-        chosen = str((ext.config.get("emulators") or {}).get(system.id) or "")
-        way = ext.usual(system.id)
-        best = next((w for w in ext.ways(system.id) if ext.ready(w)), ext.ways(system.id)[0])
-        box = way_choice(ext, system.id, chosen, usual=best)
-        box.currentIndexChanged.connect(lambda _i: self._chosen(system.id, box.currentData()))
-        lay.addWidget(box, 1)
-        if not ext.ready(way):
-            busy = ext.api.jobs.running(f"{ext.id}.{way}")
-            get = button(tr("emu_get_short"), "primary", icon_name="download", on_click=lambda: self._get(way))
-            get.setEnabled(not busy)
-            lay.addWidget(get)
-        else:
-            lay.addWidget(button(tr("emu_open"), on_click=lambda: ext.open_emulator(way)))
-        hint = tr("emu_game") if games == 1 else tr("emu_games", count=games)
-        needs, folder, inside = ext.missing_bios(system.id, way) if ext.ready(way) else ([], None, False)
-        if needs:
-            hint += "  ·  " + (tr("emu_bios_hint_inside", files=", ".join(needs)) if inside else tr("emu_bios_hint", files=", ".join(needs), folder=short(folder)))
-        return FormRow(system.name, control, hint, control_stretch=2)
+        lay.addStretch()
+        lay.addWidget(button(tr("emu_finish") if missing else tr("emu_details"), "primary" if missing else None, on_click=lambda: ext.open_console(system.id)))
+        many = tr("emu_game") if games == 1 else tr("emu_games", count=games)
+        return FormRow(system.name, control, f"{many}  ·  {words}", control_stretch=0)
 
-    def _chosen(self, system: str, way: str) -> None:
-        self.ext.set_usual(system, way or "")
-        self.refresh()
-
-    def _get(self, way: str) -> None:
-        self.ext.fetch_emulator(way)
-        self.refresh()
+    def _explain(self) -> None:
+        dialog = PlayraxDialog(tr("emu_how"), self.window(), resizable=False)
+        dialog.setMinimumWidth(560)
+        dialog.body.addWidget(HowItWorks())
+        dialog.add_footer_button(tr("dlg_close"), "primary", on_click=dialog.accept)
+        dialog.adjustSize()
+        dialog.exec()
+        dialog.deleteLater()
 
 
 class GamePage(QWidget):
@@ -148,6 +140,7 @@ class GamePage(QWidget):
         row = FlowLayout(h_spacing=8, v_spacing=8)
         row.addWidget(button(tr("gameext_open_folder"), icon_name="folder", on_click=lambda: ext.api.ui.open_path(Path(rom["path"]).parent)))
         way = ext.way_of(key, system.id)
+        row.addWidget(button(tr("emu_about_console", system=system.name), on_click=lambda: ext.open_console(system.id)))
         if ext.ready(way):
             row.addWidget(button(tr("emu_open_emulator", name=ext.way_name(way).split(" · ")[0]), on_click=lambda: ext.open_emulator(way)))
         card.body.addLayout(row)
@@ -167,6 +160,10 @@ class GamePage(QWidget):
             disc.currentIndexChanged.connect(lambda _i: ext.save_launch_entry(key, {"disc": disc.currentData() or None}))
             how.add(FormRow(tr("emu_discs"), disc, tr("emu_discs_hint"), control_stretch=2))
         lay.addWidget(how)
+        said = Card()
+        said.add(section_label(tr("emu_playing")))
+        said.add(playing(way, ext.emulator_name(way)))
+        lay.addWidget(said)
         lay.addStretch()
 
     def _chosen(self, way: str) -> None:

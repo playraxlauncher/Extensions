@@ -1,10 +1,10 @@
 {
   "id": "emulation",
   "name": "Emulation",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "api": 3,
   "kind": "runner",
-  "description": "Your games for 62 consoles, handhelds and old computers, in the library like any other. Playrax finds them in your folders, gives them names and box art, installs the emulator they need and starts them with one press. RetroArch with its cores, Dolphin, PCSX2, DuckStation, PPSSPP, RPCS3, Cemu, Azahar and more. It fetches no games and no BIOS files.",
+  "description": "Play games from 62 older consoles, handhelds and computers. Playrax shows you step by step what a console needs, installs the program that plays its games, and puts your games in the library with names and box art. Nintendo, PlayStation, Sega, Xbox, arcade and more. It offers no games and no BIOS files.",
   "author": "Playrax",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -19,7 +19,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.15",
+  "playrax": ">=2.16",
   "default_enabled": true,
   "capabilities": [
     "network",
