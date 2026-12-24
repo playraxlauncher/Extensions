@@ -1,0 +1,28 @@
+{
+  "id": "storefronts",
+  "name": "Storefronts",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "library",
+  "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. A library: it adds nothing on its own, and the stores that need it bring it along.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Library",
+    "Stores"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.14",
+  "capabilities": [
+    "network",
+    "filesystem",
+    "process",
+    "ui"
+  ]
+}

@@ -26,6 +26,31 @@
       "size": 135946
     },
     {
+      "id": "amazon_games",
+      "name": "Amazon Games",
+      "version": "1.0.0",
+      "kind": "source",
+      "summary": "Your Amazon Games library in Playrax, with everything claimed through Prime.",
+      "description": "Your Amazon Games library in Playrax, with everything claimed through Prime. Sign in on Amazon's own page, then install, update, repair, move and play your games. Games installed by Heroic or nile are taken over where they are. Uses nile.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Store",
+        "Library"
+      ],
+      "icon": "extensions/amazon_games/assets/icon.png",
+      "banner": "extensions/amazon_games/assets/banner.png",
+      "playrax": ">=2.14",
+      "requires": [
+        "storefronts"
+      ],
+      "download": "dist/amazon_games-1.0.0.zip",
+      "sha256": "3364afb83aa4cf0380a7abce847b082b7d01941d1ad778f3adef8c8586ccd54f",
+      "size": 66967
+    },
+    {
       "id": "anime_games",
       "name": "Anime Game Launcher",
       "version": "1.0.1",
@@ -77,6 +102,31 @@
       "size": 5309759
     },
     {
+      "id": "epic_games",
+      "name": "Epic Games",
+      "version": "1.0.0",
+      "kind": "source",
+      "summary": "Your Epic Games library in Playrax.",
+      "description": "Your Epic Games library in Playrax. Sign in on Epic's own page, then install, update, repair, move and play your games, with their DLC. Games installed by Heroic or legendary are taken over where they are. Uses legendary.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Store",
+        "Library"
+      ],
+      "icon": "extensions/epic_games/assets/icon.png",
+      "banner": "extensions/epic_games/assets/banner.png",
+      "playrax": ">=2.14",
+      "requires": [
+        "storefronts"
+      ],
+      "download": "dist/epic_games-1.0.0.zip",
+      "sha256": "2856cd350ac928facac21ed550b35e061f073eda388455a88e3a77db2fd5d99b",
+      "size": 81921
+    },
+    {
       "id": "game_roulette",
       "name": "Game Roulette",
       "version": "3.2.1",
@@ -124,6 +174,31 @@
       "download": "dist/genshin_impact-4.0.0.zip",
       "sha256": "4b8219804b37ba5e55b83e9cc2657395a57a9525502b08c861bd49bffb1a2364",
       "size": 1610600
+    },
+    {
+      "id": "gog",
+      "name": "GOG",
+      "version": "1.0.0",
+      "kind": "source",
+      "summary": "Your GOG library in Playrax.",
+      "description": "Your GOG library in Playrax. Sign in on GOG's own page, then install, update, repair, move and play your games, Windows and Linux builds alike, in your language and with their DLC. Games installed by Heroic are taken over where they are. Uses gogdl.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Store",
+        "Library"
+      ],
+      "icon": "extensions/gog/assets/icon.png",
+      "banner": "extensions/gog/assets/banner.png",
+      "playrax": ">=2.14",
+      "requires": [
+        "storefronts"
+      ],
+      "download": "dist/gog-1.0.0.zip",
+      "sha256": "6cd6c4067301e831a3f5172e6467c9ac048a60ca32ea822d1cb19763abb40ea8",
+      "size": 80985
     },
     {
       "id": "honkai_impact_3rd",
@@ -419,6 +494,28 @@
       "download": "dist/roblox_sober-3.1.1.zip",
       "sha256": "d39a0270d4e34787c302789be6f2eb64598a6c9a831c7cb5fd66afb4a9fe5ff8",
       "size": 2885665
+    },
+    {
+      "id": "storefronts",
+      "name": "Storefronts",
+      "version": "1.0.0",
+      "kind": "library",
+      "summary": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton.",
+      "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. A library: it adds nothing on its own, and the stores that need it bring it along.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Library",
+        "Stores"
+      ],
+      "icon": "extensions/storefronts/assets/icon.png",
+      "banner": "extensions/storefronts/assets/banner.png",
+      "playrax": ">=2.14",
+      "download": "dist/storefronts-1.0.0.zip",
+      "sha256": "e6603fe5b4df8f962601b5fe70dc577a8f1879c137260c580c70c307783da99c",
+      "size": 89733
     },
     {
       "id": "vintage_story",

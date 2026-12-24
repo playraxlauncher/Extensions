@@ -1,0 +1,10 @@
+{
+  "_lang_code": "es",
+  "_language_name": "Español",
+  "gog_paste": "La dirección empieza por https://embed.gog.com/on_login_success. La página está vacía, y así debe ser.",
+  "gog_no_login": "GOG no lo aceptó. Un código sirve una vez y durante poco tiempo: vuelve a intentarlo.",
+  "gog_signed_out": "GOG ha cerrado tu sesión. Vuelve a iniciarla en Ajustes → GOG.",
+  "gog_nothing": "GOG no tiene nada que descargar para este.",
+  "gog_not_finished": "La descarga de {name} no terminó. Instálalo otra vez para seguir donde se quedó.",
+  "gog_wrong_game": "En esa carpeta está {found}, no {name}."
+}

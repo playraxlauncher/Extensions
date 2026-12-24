@@ -1,0 +1,8 @@
+{
+  "_lang_code": "es",
+  "_language_name": "Español",
+  "amazon_paste": "La dirección es una larga de amazon.com que contiene openid.oa2.authorization_code.",
+  "amazon_no_login": "Amazon no lo aceptó. Un código sirve una vez: vuelve a intentarlo.",
+  "amazon_not_finished": "La descarga de {name} no terminó. Instálalo otra vez para seguir donde se quedó.",
+  "amazon_no_start": "El juego no dice cómo se inicia: falta su fuel.json. Comprobar y reparar puede recuperarlo."
+}

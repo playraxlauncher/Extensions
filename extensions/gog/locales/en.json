@@ -1,0 +1,10 @@
+{
+  "_lang_code": "en",
+  "_language_name": "English",
+  "gog_paste": "The address starts with https://embed.gog.com/on_login_success. The page itself is empty, and that is how it should be.",
+  "gog_no_login": "GOG did not accept that. A code is good once and for a short while: try again.",
+  "gog_signed_out": "GOG has signed you out. Sign in again in Settings → GOG.",
+  "gog_nothing": "GOG has nothing to download for this one.",
+  "gog_not_finished": "The download of {name} did not finish. Install it again to go on where it stopped.",
+  "gog_wrong_game": "That folder holds {found}, not {name}."
+}

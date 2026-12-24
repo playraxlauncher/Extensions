@@ -1,0 +1,33 @@
+{
+  "id": "gog",
+  "name": "GOG",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "source",
+  "description": "Your GOG library in Playrax. Sign in on GOG's own page, then install, update, repair, move and play your games, Windows and Linux builds alike, in your language and with their DLC. Games installed by Heroic are taken over where they are. Uses gogdl.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Store",
+    "Library"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.14",
+  "requires": [
+    "storefronts"
+  ],
+  "default_enabled": true,
+  "capabilities": [
+    "network",
+    "filesystem",
+    "process",
+    "ui",
+    "library"
+  ]
+}

@@ -1,0 +1,24 @@
+"""What the store extensions share. A library: it adds nothing by itself.
+
+    from playrax.api import require
+    stores = require("storefronts")
+
+    class MyStore(stores.Store):
+        store_name = "My Store"
+        ...
+
+:class:`~.store.Store` says what is left for a store to fill in.
+"""
+
+from .dialogs import InstallDialog, UninstallDialog
+from .gamesdb import fetch as fetch_from_gamesdb
+from .signin import SignIn, SignInPage, web_available
+from .store import Choice, Details, Start, Store, StoreGame, make_runnable
+from .tools import Answer, DownloadLog, Tool, ToolBox, ask, last_error, machine, work
+from .windows import (Box, find_linux_program, find_windows_program, folder_name, kind_of, may_delete, move_folder,
+                      need_runner, real_path)
+
+__all__ = ["Answer", "Box", "Choice", "Details", "DownloadLog", "InstallDialog", "SignIn", "SignInPage", "Start", "Store",
+           "StoreGame", "Tool", "ToolBox", "UninstallDialog", "ask", "fetch_from_gamesdb", "find_linux_program",
+           "find_windows_program", "folder_name", "kind_of", "last_error", "machine", "make_runnable", "may_delete",
+           "move_folder", "need_runner", "real_path", "web_available", "work"]

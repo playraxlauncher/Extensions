@@ -20,7 +20,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPointF, QRectF, Qt                              # noqa: E402
-from PySide6.QtGui import (QColor, QGuiApplication, QImage, QLinearGradient,  # noqa: E402
+from PySide6.QtGui import (QColor, QFont, QGuiApplication, QImage, QLinearGradient,  # noqa: E402
                            QPainter, QPainterPath, QPen, QPolygonF, QRadialGradient)
 
 REPO = Path(__file__).resolve().parents[1]
@@ -29,6 +29,8 @@ MID = QPointF(W / 2, 150)           # its lower half is under the name
 DARK, TILE = QColor("#17171e"), QColor("#24242e")
 AMBER, BLUE, GREEN, VIOLET, PINK, TEAL = (QColor(c) for c in (
     "#f0b43c", "#508cff", "#2ecc8f", "#a07cff", "#ff7aa8", "#46cfdc"))
+SILVER, PLUM, ORANGE, STEEL, CORAL, RED = (QColor(c) for c in (
+    "#d8dbe6", "#c06cf0", "#ff9d3c", "#6fb2e8", "#ff6a5e", "#e8505b"))
 
 
 def mix(a: QColor, b: QColor, much: float) -> QColor:
@@ -217,8 +219,71 @@ def anime_games(p, c):
               (lambda q: sparkle(q, QPointF(0, 0), 44, faint(QColor("white"), 0.9))) if turn == 15 else None)
 
 
+def shop(p: QPainter, at: QPointF, s: float, colour: QColor, letter: str = "") -> None:
+    """A shop with its awning out, and a letter in the window."""
+    x, y = at.x() - s / 2, at.y() - s / 2
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(mix(DARK, colour, 0.34))
+    p.drawRoundedRect(QRectF(x + s * 0.09, y + s * 0.3, s * 0.82, s * 0.66), s * 0.06, s * 0.06)
+    wide = s / 5
+    for n in range(5):
+        path = QPainterPath(QPointF(x + n * wide + (s * 0.06 if n == 0 else 0), y + s * 0.06))
+        path.lineTo(x + (n + 1) * wide - (s * 0.06 if n == 4 else 0), y + s * 0.06)
+        path.lineTo(x + (n + 1) * wide, y + s * 0.34)
+        path.arcTo(QRectF(x + n * wide, y + s * 0.24, wide, s * 0.2), 0, -180)
+        path.closeSubpath()
+        p.setBrush(colour if n % 2 == 0 else mix(colour, QColor("white"), 0.62))
+        p.drawPath(path)
+    if letter:
+        font = QFont("DejaVu Sans")
+        font.setPixelSize(int(s * 0.42))
+        font.setWeight(QFont.Weight.Black)
+        p.setFont(font)
+        p.setPen(mix(colour, QColor("white"), 0.45))
+        p.drawText(QRectF(x, y + s * 0.42, s, s * 0.52), Qt.AlignmentFlag.AlignCenter, letter)
+
+
+def pad(p: QPainter, at: QPointF, s: float, colour: QColor) -> None:
+    """An old controller: a slab, a cross and two round buttons."""
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(colour)
+    p.drawRoundedRect(QRectF(at.x() - s / 2, at.y() - s * 0.24, s, s * 0.48), s * 0.1, s * 0.1)
+    p.setBrush(DARK)
+    p.drawRoundedRect(QRectF(at.x() - s * 0.37, at.y() - s * 0.045, s * 0.24, s * 0.09), s * 0.015, s * 0.015)
+    p.drawRoundedRect(QRectF(at.x() - s * 0.295, at.y() - s * 0.12, s * 0.09, s * 0.24), s * 0.015, s * 0.015)
+    for dx, dy in ((0.17, 0.05), (0.31, -0.04)):
+        p.drawEllipse(QPointF(at.x() + s * dx, at.y() + s * dy), s * 0.062, s * 0.062)
+
+
+def store_banner(name: str, letter: str):
+    def paint(p, c):
+        for at, i, side in along(3, 138):
+            cover(p, QPointF(at.x() + side * 62, at.y() + 6), 150 - i * 12, mix(TILE, c, 0.34 - i * 0.08), side * 4)
+        shop(p, QPointF(MID.x(), MID.y() + 4), 216, c, letter)
+    paint.__name__ = name
+    return paint
+
+
+def storefronts(p, c):
+    for at, i, _side in along(3, 190):
+        shop(p, QPointF(at.x(), at.y() + 14 + i * 4), 136 - i * 22, mix(TILE, c, 0.5 - i * 0.12))
+    shop(p, QPointF(MID.x(), MID.y() + 4), 200, c)
+
+
+def emulation(p, c):
+    for at, i, side in along(3, 150):
+        cover(p, QPointF(at.x() + side * 96, at.y() + 6), 146 - i * 14, mix(TILE, c, 0.36 - i * 0.08), 0)
+    pad(p, QPointF(MID.x(), MID.y() + 4), 330, c)
+
+
+STORES = {"epic_games": ("E", SILVER), "gog": ("G", PLUM), "amazon_games": ("A", ORANGE), "steam_library": ("S", STEEL),
+          "itchio": ("i", CORAL), "humble_bundle": ("H", RED)}
+
+
 BANNERS = {achievements: AMBER, howlongtobeat: BLUE, game_roulette: VIOLET,
-           demonstration_extension: GREEN, migoto_mods: PINK, anime_games: TEAL}
+           demonstration_extension: GREEN, migoto_mods: PINK, anime_games: TEAL,
+           storefronts: BLUE, emulation: GREEN,
+           **{store_banner(name, letter): colour for name, (letter, colour) in STORES.items()}}
 
 
 # ── the icons the others already had ─────────────────────────────────────────
@@ -234,7 +299,9 @@ def icon_demonstration(p, c):
     p.drawLine(QPointF(142, 74), QPointF(114, 182))
 
 
-ICONS = {"game_roulette": icon_roulette, "demonstration_extension": icon_demonstration,
+ICONS = {"storefronts": lambda p, c: shop(p, QPointF(128, 130), 172, c), "emulation": lambda p, c: pad(p, QPointF(128, 128), 206, c),
+         **{name: (lambda p, c, letter=letter: shop(p, QPointF(128, 130), 172, c, letter)) for name, (letter, _c) in STORES.items()},
+         "game_roulette": icon_roulette, "demonstration_extension": icon_demonstration,
          "migoto_mods": lambda p, c: layers(p, QPointF(128, 134), 184, [mix(DARK, c, 0.42), mix(DARK, c, 0.7), c]),
          "anime_games": lambda p, c: (sparkle(p, QPointF(112, 142), 86, c), sparkle(p, QPointF(190, 72), 38, faint(c, 0.7)))}
 

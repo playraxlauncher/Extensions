@@ -1,0 +1,322 @@
+"""What the stores share, and what each of them makes of its tool's answers.
+
+The tools themselves are not run here. What they print was taken down from the
+real ones, and is what these read.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from pathlib import Path
+
+import pytest
+
+from playrax.api import require
+from playrax.api.run import Progress, StepError
+
+
+@pytest.fixture(scope="session")
+def stores(manager):
+    return require("storefronts")
+
+
+def until(qapp, asked, seconds: float = 8.0):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        qapp.processEvents()
+        if asked():
+            return True
+        time.sleep(0.01)
+    return bool(asked())
+
+
+# ── what the tools say ───────────────────────────────────────────────────────
+LEGENDARY = """[DLManager] INFO: = Progress: 0.00% (0/12), Running for 00:00:00, ETA: 00:00:00
+[DLManager] INFO:  - Downloaded: 0.00 MiB, Written: 0.00 MiB
+[DLManager] INFO:  - Cache usage: 11.00 MiB, active tasks: 11
+[DLManager] INFO:  + Download\t- 0.00 MiB/s (raw) / 0.00 MiB/s (decompressed)
+[DLManager] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)
+[DLManager] INFO: = Progress: 50.00% (6/12), Running for 00:00:01, ETA: 01:05:00
+[DLManager] INFO:  + Download\t- 9.01 MiB/s (raw) / 11.00 MiB/s (decompressed)"""
+GOGDL = "[PROGRESS] INFO: = Progress: 25.50 1000/4000, Running for: 00:00:01, ETA: 00:00:09"
+
+
+def test_the_progress_of_a_download_is_read(stores):
+    said = []
+    read = stores.DownloadLog(Progress(report=lambda *a: said.append(a)), 1000, "Willow")
+    assert all(read(line) for line in LEGENDARY.splitlines())
+    assert said[0] == ("Willow", 0, 1000)
+    assert said[-1] == ("Willow · 9.0 MB/s · 1h 5m left", 500, 1000)
+    assert not read("[cli] INFO: Preparing download")
+    read = stores.DownloadLog(Progress(report=lambda *a: said.append(a)), 0, "Meadow")
+    assert read(GOGDL) and said[-1] == ("Meadow · 9s left", 25, 100)
+
+
+@pytest.mark.parametrize("text, wanted", [
+    ("[Core] INFO: fine\n[cli] ERROR: Login failed!", "Login failed!"),
+    ("Traceback…\n  File x\nValueError: No saved credentials\n", "ValueError: No saved credentials"),
+    ("requests.exceptions.HTTPError: 404 Client Error", "requests.exceptions.HTTPError: 404 Client Error"),
+    ("all is well", ""),
+])
+def test_what_went_wrong_is_found_in_the_output(stores, text, wanted):
+    assert stores.last_error(text) == wanted
+
+
+def test_a_tool_is_fetched_once_and_checked(stores, tmp_path, monkeypatch):
+    import hashlib
+    body, asked = b"#!/bin/sh\necho hi\n", []
+
+    def fake(address, dest, progress=None, text="", checksum="", **_k):
+        asked.append(address)
+        if hashlib.sha256(body).hexdigest() != checksum:
+            raise StepError("does not match")
+        Path(dest).write_bytes(body)
+        return Path(dest)
+
+    monkeypatch.setitem(stores.ToolBox.ensure.__globals__, "download", fake)
+    good = stores.Tool("hi", "2", {stores.machine(): ("http://x", hashlib.sha256(body).hexdigest())})
+    box = stores.ToolBox(tmp_path)
+    (tmp_path / "hi-1").mkdir()
+    assert os.access(box.ensure(good), os.X_OK) and box.ensure(good) == box.where(good) and len(asked) == 1
+    assert not (tmp_path / "hi-1").exists()                         # the one before it goes
+    assert stores.ask(box.command(good)).out == "hi\n"
+    bad = stores.Tool("no", "1", {stores.machine(): ("http://x", "0" * 64)})
+    with pytest.raises(StepError):
+        box.ensure(bad)
+    assert not box.ready(bad)
+
+
+# ── on the disk ──────────────────────────────────────────────────────────────
+def put(path: Path, data: bytes = b"x", size: int = 0) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data + b"\0" * size)
+    return path
+
+
+def test_capitals_do_not_matter_and_nothing_leads_out(stores, tmp_path):
+    game = put(tmp_path / "Game/Binaries/Win64/Game.exe")
+    assert stores.real_path(tmp_path / "Game", "binaries\\win64\\GAME.EXE") == game
+    assert stores.real_path(tmp_path / "Game", "nope.exe") is None
+    assert stores.real_path(tmp_path / "Game", "../other") is None
+
+
+def test_the_game_is_told_from_what_came_with_it(stores, tmp_path):
+    root = tmp_path / "w"
+    game = put(root / "Hollow Meadow.exe", b"MZ", 2 << 20)
+    put(root / "UnityCrashHandler64.exe", b"MZ", 9 << 20)
+    put(root / "unins000.exe", b"MZ", 3 << 20)
+    put(root / "_CommonRedist/vcredist_x64.exe", b"MZ", 30 << 20)
+    assert stores.find_windows_program(root, "Hollow Meadow") == game
+    deep = put(tmp_path / "u/HM/Binaries/Win64/HM-Win64-Shipping.exe", b"MZ", 50 << 20)
+    top = put(tmp_path / "u/HM.exe", b"MZ", 1000)
+    assert stores.find_windows_program(tmp_path / "u", "Hollow Meadow") == top != deep
+    assert stores.find_windows_program(tmp_path / "empty", "x") is None
+
+
+def test_and_on_linux(stores, tmp_path):
+    elf = b"\x7fELF\x02\x01\x01" + b"\0" * 9 + b"\x03\x00"
+    game = put(tmp_path / "a/meadow.x86_64", elf, 4 << 20)
+    put(tmp_path / "a/meadow.x86", elf, 4 << 20)
+    put(tmp_path / "a/lib/libsteam_api.so", elf, 1 << 20)
+    put(tmp_path / "a/UnityPlayer.so", elf, 40 << 20)
+    assert stores.find_linux_program(tmp_path / "a", "Meadow") == game
+    start = put(tmp_path / "b/start.sh", b"#!/bin/sh\nexec ./x\n")
+    put(tmp_path / "b/data/meadow", elf, 1 << 20)
+    assert stores.find_linux_program(tmp_path / "b", "Other Name") == start
+
+
+def test_only_a_games_own_folder_is_deleted(stores, tmp_path):
+    games = tmp_path / "Games/Store"
+    one, two = games / "One", games / "Two"
+    for folder in (one, two / "inside"):
+        folder.mkdir(parents=True)
+    assert stores.may_delete(one, [two], [games])
+    assert not stores.may_delete(games, [], [games])
+    assert not stores.may_delete(two, [two / "inside"], [])          # another game lives in it
+    assert not stores.may_delete(Path.home(), [], []) and not stores.may_delete(Path("/"), [], [])
+    (tmp_path / "link").symlink_to(one)
+    assert not stores.may_delete(tmp_path / "link", [], [])
+
+
+def test_a_game_is_moved_whole(stores, tmp_path, monkeypatch):
+    here = tmp_path / "a/Game"
+    put(here / "bin/run", b"#!").chmod(0o755)
+    (here / "empty").mkdir()
+    (here / "link").symlink_to("bin/run")
+    monkeypatch.setattr(Path, "rename", lambda *_a: (_ for _ in ()).throw(OSError("another disk")))
+    stores.move_folder(here, tmp_path / "b/Game", Progress())
+    there = tmp_path / "b/Game"
+    assert os.access(there / "bin/run", os.X_OK) and (there / "empty").is_dir() and os.readlink(there / "link") == "bin/run"
+    assert not here.exists()
+    put(tmp_path / "c/Game/x")
+    with pytest.raises(StepError):
+        stores.move_folder(there, tmp_path / "c/Game", Progress())
+    assert there.is_dir()
+
+
+# ── signing in ───────────────────────────────────────────────────────────────
+def test_what_is_pasted_is_understood(stores, manager, qapp):
+    epic = manager.extensions["epic_games"].instance
+    window = stores.SignIn(epic.api, epic.sign_in_page())
+    try:
+        assert window.code_in(" https://localhost/launcher/authorized?code=abc123 ") == "abc123"
+        assert window.code_in('{"redirectUrl": "x", "authorizationCode": "zz9"}') == "zz9"
+        assert window.code_in("0123456789abcdef") == "0123456789abcdef"
+        assert window.code_in("https://www.epicgames.com/id/login") == "" and window.code_in("two words") == ""
+    finally:
+        window.close()
+    gog = manager.extensions["gog"].instance
+    assert gog.code_from("https://embed.gog.com/on_login_success?origin=client&code=q1") == "q1"
+    assert gog.code_from("https://auth.gog.com/auth?code=q1") == ""
+
+
+# ── Epic ─────────────────────────────────────────────────────────────────────
+def epic_entry(**about) -> dict:
+    return {"app_name": "Willow", "app_title": "Willow", "asset_infos": {"Windows": {"build_version": "1.0"}},
+            "metadata": {"description": "Willow", "longDescription": "A game.", "developer": "Nobody",
+                         "categories": [{"path": "games"}], "keyImages": [{"type": "DieselGameBoxTall", "url": "http://t"}], **about},
+            "dlcs": [{"app_name": "D", "app_title": "More", "asset_infos": {"Windows": {"build_version": "1"}}}, {"app_name": "E", "app_title": "In it", "asset_infos": {}}]}
+
+
+def test_epics_list(manager):
+    epic = manager.extensions["epic_games"].instance
+    game = epic.read_game(epic_entry())
+    assert (game.id, game.installable, game.art, game.metadata["description"]) == ("Willow", True, {"cover": "http://t"}, "A game.")
+    assert game.data["dlcs"] == [["D", "More"]]
+    assert epic.read_game(epic_entry(categories=[{"path": "plugins"}])) is None
+    assert not epic.read_game(epic_entry(customAttributes={"ThirdPartyManagedApp": {"value": "Origin"}})).installable
+    assert not epic.read_game({**epic_entry(), "asset_infos": {}}).installable
+
+
+def test_epics_command(manager, stores, tmp_path, monkeypatch):
+    epic = manager.extensions["epic_games"].instance
+    put(tmp_path / "Binaries/Willow.exe")
+    said = {"game_parameters": ["-windowed", '"-title=Two Words"'], "game_executable": "Binaries/willow.exe",
+            "game_directory": str(tmp_path), "egl_parameters": ["-AUTH_PASSWORD=t"], "user_parameters": [],
+            "working_directory": str(tmp_path / "binaries"), "environment": {"A": "1", "WINEPREFIX": "/x"}}
+    asked = []
+
+    def answer(*args, **_k):
+        asked.append(args)
+        if "--offline" not in args:
+            raise StepError("no network")
+        return said
+    monkeypatch.setattr(epic, "_json", answer)
+    start = epic.start_of(epic.read_game(epic_entry()), {"path": str(tmp_path)})
+    assert start.exe == str(tmp_path / "Binaries/Willow.exe") and start.cwd == str(tmp_path / "Binaries")
+    assert start.args == ["-windowed", "-title=Two Words", "-AUTH_PASSWORD=t"] and start.env == {"A": "1"}
+    assert len(asked) == 2                                           # with Epic first, and then without
+
+
+# ── GOG ──────────────────────────────────────────────────────────────────────
+TASKS = {"gameId": "1", "playTasks": [
+    {"name": "Settings", "path": "tools\\Config.exe", "type": "FileTask"},
+    {"name": "Meadow", "isPrimary": True, "path": "BIN\\Meadow.exe", "workingDir": "data", "arguments": '-fast "-name=A B"', "type": "FileTask"},
+    {"name": "Manual", "type": "URLTask", "link": "http://x"}]}
+
+
+def test_gogs_ways_to_start(manager, stores, tmp_path):
+    gog = manager.extensions["gog"].instance
+    put(tmp_path / "bin/meadow.exe")
+    put(tmp_path / "tools/config.exe")
+    (tmp_path / "data").mkdir()
+    (tmp_path / "goggame-1.info").write_text(json.dumps(TASKS), encoding="utf-8-sig")
+    game, record = stores.StoreGame("1", "Meadow"), {"path": str(tmp_path), "platform": "windows"}
+    assert [name for _key, name in gog.start_options(game, record)] == ["Meadow", "Settings"]
+    start = gog.start_of(game, record)
+    assert start.exe == str(tmp_path / "bin/meadow.exe") and start.args == ["-fast", "-name=A B"] and start.cwd == str(tmp_path / "data")
+    gog.save_launch_entry("1", {"start_option": gog.start_options(game, record)[1][0]})
+    assert gog.start_of(game, record).exe == str(tmp_path / "tools/config.exe")
+    gog.save_launch_entry("1", {"start_option": None})
+
+
+def test_gogs_own_installers_are_found(manager, tmp_path):
+    find = manager.extensions["gog"].instance._support_program
+    inside, beside = put(tmp_path / "1/app/setup.exe"), put(tmp_path / "2/Other.exe")
+    assert find(tmp_path, "1", "app\\Setup.exe") == inside and find(tmp_path, "1", "setup.exe") == inside
+    assert find(tmp_path, "9", "/other.exe") == beside and find(tmp_path, "1", "none.exe") is None
+
+
+# ── Amazon ───────────────────────────────────────────────────────────────────
+FUEL = """// how to start it
+{ SchemaVersion: "2", /* one */
+  "PostInstall": [ { "Command": "Setup\\\\Prep.exe", "Args": ["/silent", 'two "words"',], }, ],
+  Main: { "Command": "BIN\\\\Orchard.exe", "Args": ["-url=http://x//y", "a: b"], "WorkingSubdirOverride": "Data", }, }"""
+
+
+def test_amazons_instructions(manager, stores, tmp_path, monkeypatch):
+    amazon = manager.extensions["amazon_games"].instance
+    put(tmp_path / "bin/orchard.exe")
+    (tmp_path / "data").mkdir()
+    (tmp_path / "fuel.json").write_text(FUEL)
+    monkeypatch.setattr(amazon, "nile", lambda *_a, **_k: stores.Answer(0, '{"env": {"FUEL_DIR": "/f"}}\n', ""))
+    game, record = stores.StoreGame("o", "Orchard"), {"path": str(tmp_path)}
+    start = amazon.start_of(game, record)
+    assert start.exe == str(tmp_path / "bin/orchard.exe") and start.args == ["-url=http://x//y", "a: b"]
+    assert start.cwd == str(tmp_path / "data") and start.env == {"FUEL_DIR": "/f"}
+    (tmp_path / "fuel.json").write_text("not at all")
+    with pytest.raises(StepError):
+        amazon.start_of(game, record)
+
+
+def test_only_amazon_is_believed(manager):
+    find = manager.extensions["amazon_games"].instance.code_from
+    assert find("https://www.amazon.com/?openid.oa2.authorization_code=AB") == "AB"
+    assert find("https://notamazon.com/?openid.oa2.authorization_code=AB") == ""
+
+
+def test_nile_is_always_told_the_folder(manager, stores, tmp_path, monkeypatch):
+    """Left to itself it updates a game into a folder of its own choosing."""
+    amazon, ran = manager.extensions["amazon_games"].instance, []
+    monkeypatch.setitem(type(amazon)._work.__globals__, "stores", stores)
+    monkeypatch.setattr(stores, "work", lambda cmd, *_a, **_k: ran.append(cmd))
+    monkeypatch.setattr(amazon, "on_disk", lambda: {"o": {"path": str(tmp_path), "size": 0}})
+    game = stores.StoreGame("o", "Orchard")
+    amazon.fetch(game, stores.Choice(folder="/elsewhere"), {"path": str(tmp_path)}, Progress())
+    amazon.verify(game, {"path": str(tmp_path)}, Progress())
+    assert [cmd[-4:] for cmd in ran] == [[verb, "--path", str(tmp_path), "o"] for verb in ("update", "verify")]
+
+
+# ── a store in the library ───────────────────────────────────────────────────
+def test_a_games_entry_and_what_was_chosen_for_it(manager, stores):
+    gog = manager.extensions["gog"].instance
+    game = stores.StoreGame("77", "Meadow: Two", platforms=["linux", "windows"], metadata={"genres": ["Puzzle"]})
+    from dataclasses import asdict
+    gog.library.set({"account": "me", "fetched_at": 1, "games": {"77": asdict(game)}, "updates": ["77"]})
+    try:
+        [spec] = gog._games()
+        assert spec["platform"] == "linux" and spec["state"](None) == "missing" and spec["time_name"] == "gog:77"
+        gog.remember("77", {"path": "/nowhere/Meadow", "platform": "windows", "version": "1"})
+        [spec] = gog._games()
+        assert spec["state"](None) == "update" and spec["platform"] == "windows" and spec["prefix"].endswith("Meadow: Two (GOG)")
+        gog.no_update("77")
+        assert gog._games()[0]["state"](None) == "ready"
+        gog.set_account("")                                          # signed out: what is installed stays
+        assert [s["key"] for s in gog._games()] == ["77"]
+        gog.records.set({})
+        assert gog._games() == []
+        gog.save_launch_entry("77", {"args": "-x", "env": {}, "proton_version": None})
+        assert gog.launch_entry("77") == {"args": "-x"}
+    finally:
+        for kept in (gog.library, gog.records, gog.chosen):
+            kept.set({})
+
+
+def test_the_window_for_installing(manager, stores, qapp, monkeypatch):
+    gog = manager.extensions["gog"].instance
+    game = stores.StoreGame("5", "Meadow", platforms=["linux", "windows"])
+    found = stores.Details(download=100 << 20, disk=200 << 20, languages=[("de-DE", "Deutsch"), ("en-US", "English")],
+                           dlcs=[("6", "Hat", 50 << 20)], data={"build": "9"})
+    monkeypatch.setattr(gog, "ensure_tools", lambda *_a: None)
+    monkeypatch.setattr(gog, "fetch_details", lambda _g, platform: found)
+    window = stores.InstallDialog(gog, game)
+    assert not window.go.isEnabled()
+    assert until(qapp, lambda: window.details is not None)
+    assert "150.0 MB" in window.sizes.text() and window.go.isEnabled()
+    window.dlcs["6"].setChecked(False)
+    assert "100.0 MB" in window.sizes.text()
+    choice = window.choice()
+    assert (choice.platform, choice.language, choice.dlcs, choice.data) == ("linux", "en-US", [], {"build": "9"})
+    window.close()

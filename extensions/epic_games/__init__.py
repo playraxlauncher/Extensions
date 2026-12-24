@@ -1,0 +1,311 @@
+"""The Epic Games Store, through legendary.
+
+https://github.com/legendary-gl/legendary does the talking to Epic: signing
+in, the list of games, the downloads, and the ticket a game is started with.
+It keeps its files in a folder of Playrax's own, apart from any other copy.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shlex
+import shutil
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from playrax.api import read_json, require
+from playrax.api.run import Progress, StepError, download
+
+stores = require("storefronts")
+
+LEGENDARY = stores.Tool("legendary", "0.21.1", {
+    "x86_64": ("https://github.com/legendary-gl/legendary/releases/download/0.21.1/legendary_linux_x64",
+               "dbed33bbe96031e65858233e4badf0a1d401bb6cb0cc995d1237cf3a0c826a45"),
+    "arm64": ("https://github.com/legendary-gl/legendary/releases/download/0.21.1/legendary_linux_arm64",
+              "e901cb52ada10d5cef6ffb2a0985099958124457bfb455a571023d1e042143d9")}, python=True)
+
+SIGN_IN = "https://www.epicgames.com/id/login?responseType=code"
+#: The pictures Epic has for a game, by what Playrax calls them. The first there is, is taken.
+PICTURES = {"cover": ("DieselGameBoxTall", "OfferImageTall", "DieselStoreFrontTall", "Thumbnail"),
+            "hero": ("DieselGameBox", "OfferImageWide", "DieselStoreFrontWide", "Featured"),
+            "logo": ("DieselGameBoxLogo", "ProductLogo")}
+UBISOFT = "https://static3.cdn.ubi.com/orbit/launcher_installer/UbisoftConnectInstaller.exe"
+#: What some games look for to see that Epic's launcher is there.
+LAUNCHER_KEY = "HKEY_CLASSES_ROOT\\com.epicgames.launcher"
+
+
+def attribute(metadata: dict, name: str) -> str:
+    return str(((metadata.get("customAttributes") or {}).get(name) or {}).get("value") or "")
+
+
+class Epic(stores.Store):
+    store_name = "Epic Games"
+    umu_store = "egs"
+    gamesdb_store = "epic"
+    tools = (LEGENDARY,)
+    home = "https://store.epicgames.com/"
+
+    # ── legendary ────────────────────────────────────────────────────────
+    @property
+    def home_dir(self) -> Path:
+        return self.api.storage.path("legendary", "x").parent
+
+    def _env(self) -> dict:
+        return {"LEGENDARY_CONFIG_PATH": self.home_dir, "XDG_CACHE_HOME": self.api.storage.cache_dir}
+
+    def legendary(self, *args, timeout: float = 180.0):
+        """Ask legendary something. Raises with what it says went wrong."""
+        answer = stores.ask(self.box.command(LEGENDARY, *args), self._env(), timeout)
+        if answer.code != 0:
+            raise StepError(answer.error or "legendary gave up without saying why.")
+        return answer
+
+    def _json(self, *args, timeout: float = 180.0):
+        answer = self.legendary(*args, timeout=timeout)
+        try:
+            return json.loads(answer.out)
+        except ValueError:
+            raise StepError(answer.error or "legendary's answer could not be read.") from None
+
+    # ── the account ──────────────────────────────────────────────────────
+    def sign_in_page(self):
+        return stores.SignInPage(store=self.store_name, address=SIGN_IN, caught=self.code_from, read=self.code_on_page,
+                                 finish=self.use_code, paste=self.tr("epic_paste"))
+
+    @staticmethod
+    def code_from(address: str) -> str:
+        """Epic sends the browser to an address on this computer that nothing answers at. The code is in it."""
+        parts = urlsplit(address)
+        if parts.hostname in ("localhost", "127.0.0.1"):
+            return (parse_qs(parts.query).get("code") or [""])[0]
+        return ""
+
+    @staticmethod
+    def code_on_page(_address: str, text: str) -> str:
+        """The other way it does it: a page that is nothing but ``{"authorizationCode": …}``."""
+        text = text.strip()
+        if not text.startswith("{") or "authorizationCode" not in text:
+            return ""
+        try:
+            return str(json.loads(text).get("authorizationCode") or "")
+        except ValueError:
+            return ""
+
+    def use_code(self, code: str) -> str:
+        self.ensure_tools()
+        answer = stores.ask(self.box.command(LEGENDARY, "auth", "--code", code), self._env())
+        name = str(self.user().get("displayName") or "")
+        if answer.code != 0 or not name:
+            self.log.warning("signing in: %s", answer.error)
+            raise StepError(self.tr("epic_no_login"))
+        return name
+
+    def user(self) -> dict:
+        return read_json(self.home_dir / "user.json", {}) or {}
+
+    def forget_account(self) -> None:
+        stores.ask(self.box.command(LEGENDARY, "auth", "--delete"), self._env())
+        (self.home_dir / "user.json").unlink(missing_ok=True)
+
+    # ── the library ──────────────────────────────────────────────────────
+    def fetch_games(self, progress: Progress) -> list:
+        games = []
+        for entry in self._json("list", "--json", "--third-party", timeout=900):
+            game = self.read_game(entry)
+            if game is not None:
+                games.append(game)
+        return games
+
+    def read_game(self, entry: dict):
+        """One entry of legendary's list, or ``None`` for something that is not a game."""
+        about = entry.get("metadata") or {}
+        kinds = {c.get("path") for c in about.get("categories") or []}
+        if kinds and not kinds & {"games", "games/edition", "games/edition/base", "applications", "games/experiences"} \
+                and kinds & {"digitalextras", "plugins", "plugins/engine", "addons", "editors", "engines", "projects", "assets"}:
+            return None
+        managed = attribute(about, "ThirdPartyManagedApp") or attribute(about, "ThirdPartyManagedProvider")
+        ubisoft = "ubisoft" in managed.lower() or attribute(about, "partnerLinkType") == "ubisoft"
+        version = ((entry.get("asset_infos") or {}).get("Windows") or {}).get("build_version") or ""
+        images = {i.get("type"): i.get("url") for i in about.get("keyImages") or [] if i.get("url")}
+        art = {kind: next((images[name] for name in names if images.get(name)), "") for kind, names in PICTURES.items()}
+        facts = {"description": about.get("longDescription") or about.get("description") or "",
+                 "developers": [about["developer"]] if about.get("developer") else []}
+        if facts["description"].strip().lower() == str(entry.get("app_title")).strip().lower():
+            facts["description"] = ""                  # Epic's own list often has the title there again
+        why = "" if version and not managed else self.tr("epic_managed", app=managed) if managed else self.tr("epic_nothing")
+        return stores.StoreGame(
+            id=entry["app_name"], title=str(entry.get("app_title") or entry["app_name"]).strip(), platforms=["windows"],
+            metadata=facts, art={k: v for k, v in art.items() if v}, installable=not why, why_not=why,
+            url="https://store.epicgames.com/browse?q=" + (entry.get("app_title") or "").replace(" ", "+"),
+            data={"version": version, "ubisoft": ubisoft, "offline": attribute(about, "CanRunOffline") != "false",
+                  "dlcs": [[d.get("app_name"), d.get("app_title")] for d in entry.get("dlcs") or []
+                           if (d.get("asset_infos") or {}).get("Windows")]})
+
+    def fetch_updates(self, installed: dict) -> set[str]:
+        """Legendary has just asked Epic for every version, so nothing more has to be asked here."""
+        out = set()
+        for key, entry in self.on_disk().items():
+            meta = read_json(self.home_dir / "metadata" / f"{key}.json", {}) or {}
+            newest = ((meta.get("asset_infos") or {}).get(entry.get("platform") or "Windows") or {}).get("build_version")
+            if key in installed and newest and newest != entry.get("version"):
+                out.add(key)
+        return out
+
+    def on_disk(self) -> dict:
+        """What legendary itself has written down as installed."""
+        return read_json(self.home_dir / "installed.json", {}) or {}
+
+    def fetch_details(self, game, platform: str):
+        found = self._json("info", game.id, "--platform", "Windows", "--json")
+        manifest, about = found.get("manifest") or {}, found.get("game") or {}
+        if not manifest:
+            raise StepError(self.tr("epic_nothing"))
+        have = dict(map(tuple, game.data.get("dlcs") or []))
+        for dlc in about.get("owned_dlc") or []:
+            if dlc.get("installable", True):
+                have.setdefault(dlc.get("app_name"), dlc.get("title"))
+        return stores.Details(download=int(manifest.get("download_size") or 0), disk=int(manifest.get("disk_size") or 0),
+                              dlcs=[(key, title, 0) for key, title in have.items()],
+                              note=self.tr("epic_ubisoft") if game.data.get("ubisoft") else "")
+
+    # ── the files ────────────────────────────────────────────────────────
+    def fetch(self, game, choice, record, progress: Progress) -> dict:
+        self._download(game.id, game.title, choice.folder, progress, new=record is None)
+        for dlc in choice.dlcs:
+            title = dict(map(tuple, game.data.get("dlcs") or [])).get(dlc, dlc)
+            self._download(dlc, title, choice.folder, progress, new=dlc not in self.on_disk())
+        return self._as_record(game.id)
+
+    def _download(self, app: str, title: str, folder: str, progress: Progress, *, new: bool, verb: str = "install",
+                  extra: tuple = ()) -> None:
+        before = (self.on_disk().get(app) or {}).get("version")
+        size = 0
+        try:
+            size = int((self._json("info", app, "--platform", "Windows", "--json").get("manifest") or {}).get("download_size") or 0)
+        except StepError as exc:
+            progress.line(str(exc))
+        cmd = [verb, app, "--skip-sdl", "--skip-dlcs", *extra]
+        if new:
+            cmd += ["--base-path", folder, "--platform", "Windows"]
+        problems: list[str] = []
+        said = stores.DownloadLog(progress, size, title)
+
+        def heard(line: str):
+            for mark in ("! Failure:", "Installation failed after", "The following exception occurred"):
+                if mark in line:
+                    problems.append(line.split("! Failure:")[-1].strip())
+            return said(line)
+
+        stores.work(self.box.command(LEGENDARY, "-y", *cmd), progress, env=self._env(), on_line=heard, text=title)
+        # It ends well as far as the system is told, also after a download
+        # that fell over; whether the game is there is what counts.
+        now = self.on_disk().get(app) or {}
+        if not now.get("version") or problems:
+            raise StepError(problems[0] if problems else self.tr("epic_not_finished", name=title))
+        if before and verb == "install" and not new and now.get("version") == before:
+            progress.line(f"{title}: nothing to download")
+
+    def _as_record(self, app: str) -> dict:
+        entry = self.on_disk().get(app)
+        if not entry:
+            raise StepError(self.tr("epic_not_finished", name=app))
+        return {"path": entry["install_path"], "version": entry.get("version") or "", "platform": "windows",
+                "exe": entry.get("executable") or ""}
+
+    def verify(self, game, record: dict, progress: Progress) -> dict:
+        self._download(game.id, game.title, "", progress, new=False, verb="repair")
+        return self._as_record(game.id)
+
+    def left(self, game, record: dict) -> None:
+        for dlc, _title in game.data.get("dlcs") or []:
+            if dlc in self.on_disk():
+                self.legendary("-y", "uninstall", dlc, "--keep-files", "--skip-uninstaller")
+        if game.id in self.on_disk():
+            self.legendary("-y", "uninstall", game.id, "--keep-files", "--skip-uninstaller")
+
+    def moved(self, game, record: dict) -> None:
+        self.legendary("-y", "move", game.id, str(Path(record["path"]).parent), "--skip-move")
+
+    def adopt(self, game, folder: Path, progress: Progress) -> dict:
+        """Legendary compares what is there with Epic's list, and fetches what is different the next time."""
+        wanted = [folder, folder / stores.folder_name(game.title)]
+        errors = ""
+        for place in dict.fromkeys(wanted):
+            if not place.is_dir():
+                continue
+            answer = stores.ask(self.box.command(LEGENDARY, "-y", "import", game.id, str(place), "--with-dlcs",
+                                                 "--platform", "Windows"), self._env(), timeout=1800)
+            if game.id in self.on_disk():
+                return self._as_record(game.id)
+            errors = answer.error or errors
+        raise StepError(errors or self.tr("store_import_not_it", name=game.title))
+
+    def elsewhere(self) -> dict:
+        out = {}
+        config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        for file in (config / "heroic/legendaryConfig/legendary/installed.json", config / "legendary/installed.json",
+                     Path.home() / ".var/app/com.heroicgameslauncher.hgl/config/heroic/legendaryConfig/legendary/installed.json"):
+            for key, entry in (read_json(file, {}) or {}).items():
+                if not entry.get("is_dlc") and str(entry.get("platform") or "Windows").startswith("Win"):
+                    out.setdefault(key, {"path": entry["install_path"], "platform": "windows"})
+        return out
+
+    # ── running it ───────────────────────────────────────────────────────
+    def set_up(self, game, record: dict, box) -> None:
+        box.run("reg", "add", LAUNCHER_KEY, "/f", text=self.tr("store_step_setup"))
+        needs = (self.on_disk().get(game.id) or {}).get("prereq_info") or {}
+        program = stores.real_path(Path(record["path"]), needs["path"]) if needs.get("path") else None
+        if program is not None:
+            box.run(str(program), *shlex.split(needs.get("args") or ""), text=needs.get("name") or program.name)
+        if game.data.get("ubisoft") and not list(box.drive_c.glob("Program Files*/Ubisoft/Ubisoft Game Launcher/upc.exe")):
+            installer = self.api.storage.path("redist", "UbisoftConnectInstaller.exe")
+            if not installer.is_file():
+                download(UBISOFT, installer, box.progress, "Getting Ubisoft Connect")
+            box.run(str(installer), "/S", text="Installing Ubisoft Connect")
+
+    def start_of(self, game, record: dict):
+        """What legendary would run. It asks Epic for the ticket a game shows when it starts."""
+        ask = ["launch", game.id, "--json", "--no-wine", "--skip-version-check"]
+        language = str(self.config.get("language") or "")
+        if language:
+            ask += ["--language", language]
+        try:
+            found = self._json(*ask, timeout=60)
+        except StepError as exc:
+            if not game.data.get("offline", True):
+                raise
+            self.log.info("%s is started without Epic: %s", game.title, exc)
+            found = self._json(*ask, "--offline", timeout=60)
+        folder = Path(found["game_directory"])
+        program = stores.real_path(folder, found["game_executable"])
+        if program is None:
+            raise StepError(self.tr("store_files_gone", path=str(folder / found["game_executable"])))
+        # Its working directory is the program's folder, in the capitals Epic
+        # writes it with – which are not always those on the disk.
+        cwd = Path(found.get("working_directory") or program.parent)
+        env = {k: v for k, v in (found.get("environment") or {}).items() if k not in ("WINEPREFIX", "STEAM_COMPAT_DATA_PATH")}
+        # The quotes are Windows' own, around what has a space in it. Here every argument is by itself already.
+        args = [a.replace('"', "") for a in found.get("game_parameters") or []]
+        args += [a for name in ("user_parameters", "egl_parameters") for a in found.get(name) or []]
+        return stores.Start(str(program), args, env, str(cwd if cwd.is_dir() else program.parent))
+
+    # ── the overlay ──────────────────────────────────────────────────────
+    def more_actions(self, game, record):
+        if not record:
+            return []
+        return [(self.tr("epic_overlay"), lambda _g: self.add_overlay(game.id))]
+
+    def add_overlay(self, key: str) -> bool:
+        """Epic's overlay, which some games need to play with others. One copy, and switched on for this game."""
+        def work(game, _record, progress):
+            place = self.api.storage.path("overlay", "x").parent
+            info = read_json(self.home_dir / "overlay_install.json", {}) or {}
+            if not info.get("install_path") or not Path(info["install_path"]).is_dir():
+                shutil.rmtree(place, ignore_errors=True)
+                stores.work(self.box.command(LEGENDARY, "-y", "eos-overlay", "install", "--path", str(place)), progress,
+                            env=self._env(), on_line=stores.DownloadLog(progress, 0, self.tr("epic_overlay")))
+            self.do_set_up(game, progress)
+            stores.work(self.box.command(LEGENDARY, "-y", "eos-overlay", "enable", "--prefix",
+                                         str(self.compat_dir(game) / "pfx")), progress, env=self._env())
+        return self._work_on(key, self.tr("epic_overlay"), work)

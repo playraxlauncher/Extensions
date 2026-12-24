@@ -1,0 +1,8 @@
+{
+  "_lang_code": "en",
+  "_language_name": "English",
+  "amazon_paste": "The address is a long one on amazon.com with openid.oa2.authorization_code in it.",
+  "amazon_no_login": "Amazon did not accept that. A code is good once: try again.",
+  "amazon_not_finished": "The download of {name} did not finish. Install it again to go on where it stopped.",
+  "amazon_no_start": "The game does not say how it is started: its fuel.json is missing. Check and repair may bring it back."
+}
