@@ -38,6 +38,8 @@ PATIENCE = 30.0
 KEPT = 5 * 60 * 1000
 #: How long the website is given to take somebody's sign-in, in milliseconds, and how soon it may be told again, in seconds.
 PASS_TAKES, PASS_AGAIN = 11_000, 90.0
+#: How long a website has, once it is there, to renew a sign-in that has run out, in milliseconds.
+RENEWS = 3000
 #: Chromium's number for a load that was called off, which is no failure.
 CALLED_OFF = -3
 
@@ -202,6 +204,7 @@ class Place(QStackedWidget):
         self._been = ""                                    # the last page that was there, and not one that asks to sign in
         self._told = 0                                     # 1 once the browser was sent there, 2 once it has gone
         self._passed = -PASS_AGAIN
+        self._sure = False                                 # it was looked whether the website still knows who that is, since the shop was opened
         self._patience = QTimer(self)
         self._patience.setSingleShot(True)
         self._patience.setInterval(PASS_TAKES)
@@ -252,6 +255,15 @@ class Place(QStackedWidget):
     def may_pass(self) -> bool:
         """Whether the website can be told who has signed in to the library. Not over and over, when it does not listen."""
         return self.store.can_pass and bool(self.store.account) and time.monotonic() - self._passed > PASS_AGAIN
+
+    def _still_known(self) -> None:
+        """The website is there. It renews a sign-in of yesterday's by itself, and where it has not, the library does it."""
+        store = self.store
+        if self._sure or not store.web_lives or self.bound_for or self.view is None or not self.isVisible() or not store.web.signed_in:
+            return
+        self._sure = True
+        if not store.web.has(store.web_lives) and self.may_pass:
+            self.sign_in_to(self._been or store.shop_home)
 
     def sign_in_to(self, address: str) -> None:
         """Have the website signed in with the library's account, and go on to a page of it."""
@@ -379,6 +391,7 @@ class Place(QStackedWidget):
         self._again.stop()
         self._patience.stop()
         self.bound_for = ""
+        self._sure = False
         if self._screen is not None:
             self._screen.close()
         views, self.views = self.views, []
@@ -443,6 +456,8 @@ class Place(QStackedWidget):
                 self._told = 2
             elif info.status() == kind.LoadStatus.LoadSucceededStatus and self._told == 2 and not self.store.is_pass(address):
                 self._arrived()
+        if info.status() == kind.LoadStatus.LoadSucceededStatus and view is self.view and not self._sure:
+            QTimer.singleShot(RENEWS, self, self._still_known)
         if info.status() == kind.LoadStatus.LoadStartedStatus:
             if view is self.view and not self.bound_for:
                 self.setCurrentWidget(view)

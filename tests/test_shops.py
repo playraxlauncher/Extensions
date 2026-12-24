@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -498,6 +499,49 @@ def test_the_websites_own_question_is_answered_by_the_library(qapp, passing, mon
     passing.place.view.setUrl(QUrl(passing.at + "/login"))
     assert until(qapp, lambda: passing.page.title()[0] == "Login"), "told once and asked again: then it is for the person"
     assert len(passing.asked) == 2
+
+
+def test_who_is_signed_in_is_still_known_the_next_time(qapp, passing):
+    """The browser keeps its cookies and does not say so. The shop was signed in anew at every opening."""
+    web, wait = passing.store.web, lambda s: until(qapp, lambda: False, s)
+    passing.page.came()
+    assert until(qapp, lambda: web.signed_in) and len(passing.asked) == 1
+    note = passing.store.config.get("web_signs")
+    assert not (note or {}).get("have"), "the browser itself writes it down later than that, and a crash would leave only this"
+    passing.page.went()
+    passing.page.close_pages()
+    web.close()
+    note = passing.store.config.get("web_signs")
+    assert [one[:3] for one in note["have"]] == [["SSO", "127.0.0.1", "/"]] and "yes" not in str(note), "only that there is one"
+    wait(0.3)
+    passing.place._passed = -1000.0
+    web._have = {}                                                     # as in a new Playrax
+    Handler.seen.clear()
+    passing.page.here = True
+    passing.page.came()
+    assert until(qapp, lambda: passing.page.title()[0] == "Front") and len(passing.asked) == 1 and web.signed_in
+    assert any("SSO" in cookie for _path, cookie, *_ in Handler.seen), "and the website agrees"
+    assert not until(qapp, lambda: passing.place.bound_for, 0.5)
+
+
+def test_a_sign_that_has_run_out_is_none(passing):
+    web = passing.store.web
+    web._have = {("SSO", "x", "/"): time.time() - 5}
+    assert not web.signed_in
+    web._have = {("SSO", "x", "/"): time.time() + 500, ("OLD", "x", "/"): 0.0}
+    assert web.signed_in and web.has(["OLD"]) and not web.has(["NEW"])
+
+
+def test_a_website_that_does_not_renew_a_sign_in_is_told_again(qapp, passing, monkeypatch):
+    monkeypatch.setattr(sys.modules[type(passing.place).__module__], "RENEWS", 100)
+    monkeypatch.setattr(passing.store, "web_lives", ("SHORT",), raising=False)
+    passing.store.web._have = {("SSO", "127.0.0.1", "/"): time.time() + 9000}          # signed in, from yesterday
+    passing.place.open(passing.at + "/game/meadow")
+    assert until(qapp, lambda: len(passing.asked) == 1), "it is there, and has renewed nothing"
+    assert until(qapp, lambda: not passing.place.bound_for and passing.page.title()[0] == "Meadow")
+    passing.place._passed = -1000.0
+    passing.place.open(passing.at + "/")
+    assert not until(qapp, lambda: len(passing.asked) > 1, 0.8), "once for each time the shop is opened"
 
 
 def test_signing_in_before_a_page_is_all_there_comes_back_to_that_page(qapp, passing):

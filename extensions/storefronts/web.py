@@ -21,6 +21,11 @@ log = logging.getLogger("playrax.ext.storefronts")
 
 #: How long the cookies have to be left alone before what they say is believed, in milliseconds.
 SETTLES = 450
+#: The browser writes its cookies down half a minute after they came. What is noted about them must not be ahead
+#: of that: after a crash in between they are gone, and nobody is signed in.
+WRITTEN = 35_000
+#: Where it is noted which of a store's signs there are.
+NOTED = "web_signs"
 #: Qt adds its own name to what the browser says it is, and some sign-in pages turn away what they do not know.
 _QT_TOKEN = "QtWebEngine"
 
@@ -66,7 +71,13 @@ class Session:
         self.schemes = tuple(schemes)                      # the addresses of the store's own launcher
         self.signs = frozenset(signs)                      # the cookies only somebody who is signed in has
         self.told = told                                   # told when that has changed, with whether anybody is now
-        self._have: set[tuple] = set()                     # which of them there are, and where. Never what is in them
+        # Which of them there are, where, and until when (0: until they are taken away). Never what is in them. The
+        # browser keeps its cookies from one time to the next and does not say which, so that is noted here.
+        self._have: dict[tuple, float] = {}
+        self._note = QTimer()
+        self._note.setSingleShot(True)
+        self._note.setInterval(WRITTEN)
+        self._note.timeout.connect(self._write_down)
         self._was: bool | None = None
         self._tell = QTimer()                              # one is taken away and given again all the time
         self._tell.setSingleShot(True)
@@ -116,10 +127,9 @@ class Session:
             if self.signs:
                 store.cookieAdded.connect(self._came)
                 store.cookieRemoved.connect(self._left)
-                store.loadAllCookies()                     # those of the last time are only told about when asked for
-            self._have.clear()
+            self._have = {} if new else self._noted()
             self._was = None
-            self._tell.start()
+            self._tell.start(0)
             if self.download is not None:
                 made.downloadRequested.connect(self._download)
             if new and self.seed is not None:
@@ -134,10 +144,15 @@ class Session:
     # ── whether anybody is signed in to the website ──
     @property
     def signed_in(self) -> bool:
-        return bool(self._have)
+        return self.has(self.signs)
+
+    def has(self, names) -> bool:
+        """Whether there is one of these, and it still counts."""
+        now = time.time()
+        return any(where[0] in names and (not until or until > now) for where, until in self._have.items())
 
     def when_known(self, then) -> None:
-        """Call ``then`` once the cookies from the last time have been looked through."""
+        """Call ``then`` once it has been looked up whether anybody is signed in from the last time."""
         self.profile()
         if self._was is None:
             self._ask_then.append(then)
@@ -147,12 +162,32 @@ class Session:
     def _came(self, cookie) -> None:
         name = bytes(cookie.name()).decode("latin-1")
         if name in self.signs and bytes(cookie.value()):
-            self._have.add((name, cookie.domain(), cookie.path()))
-            self._tell.start()
+            ends = cookie.expirationDate()
+            self._have[name, cookie.domain(), cookie.path()] = float(ends.toSecsSinceEpoch()) if ends.isValid() else 0.0
+            self._tell.start(SETTLES)
+            if not self._note.isActive():
+                self._note.start()
 
     def _left(self, cookie) -> None:
-        self._have.discard((bytes(cookie.name()).decode("latin-1"), cookie.domain(), cookie.path()))
-        self._tell.start()
+        if self._have.pop((bytes(cookie.name()).decode("latin-1"), cookie.domain(), cookie.path()), None) is not None:
+            self._tell.start(SETTLES)
+            self._note.start(SETTLES)                      # that they are gone is true at once
+
+    def _noted(self) -> dict[tuple, float]:
+        """What was written down about this very session."""
+        note = self.api.config.get(NOTED)
+        if not isinstance(note, dict) or note.get("session") != self._number:
+            return {}
+        out = {}
+        for one in note.get("have") or []:
+            if isinstance(one, list) and len(one) == 4 and one[0] in self.signs and isinstance(one[3], (int, float)):
+                out[str(one[0]), str(one[1]), str(one[2])] = float(one[3])
+        return out
+
+    def _write_down(self) -> None:
+        self._note.stop()
+        if self.signs and self._have != self._noted():
+            self.api.config.set(NOTED, {"session": self._number, "have": [[*where, until] for where, until in sorted(self._have.items())]})
 
     def _settled(self) -> None:
         now, was = self.signed_in, self._was
@@ -180,6 +215,7 @@ class Session:
             close()
         profile, self._profile = self._profile, None
         if profile is not None:
+            self._write_down()                             # and the browser does the same when its session is closed
             profile.deleteLater()
 
     def forget(self) -> None:
@@ -189,6 +225,7 @@ class Session:
         profile = self._profile
         if profile is not None:
             profile.cookieStore().deleteAllCookies()
+        self._have = {}
         self.close()
         self.api.config.set("web_session", self._number + 1)
         self.api.jobs.run_async(self.tidy, 4.0)

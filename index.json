@@ -127,7 +127,7 @@
     {
       "id": "epic_games",
       "name": "Epic Games",
-      "version": "1.5.0",
+      "version": "1.5.1",
       "kind": "source",
       "summary": "Your Epic Games library in Playrax.",
       "description": "Your Epic Games library in Playrax. Sign in on Epic's own page, then install, update, repair, move and play your games, with their DLC. Games installed by Heroic or legendary are taken over where they are. Uses legendary.",
@@ -145,9 +145,9 @@
       "requires": [
         "storefronts"
       ],
-      "download": "dist/epic_games-1.5.0.zip",
-      "sha256": "4d3d4962c5c686c5188920415ca093c819cf13e1aa2cf9699a91024a276e77c9",
-      "size": 85499
+      "download": "dist/epic_games-1.5.1.zip",
+      "sha256": "7ade15996b0da884e0826359b0faa1c0eb4a5cd129853e7cdf41264b8bdb6426",
+      "size": 85509
     },
     {
       "id": "game_roulette",
@@ -596,7 +596,7 @@
     {
       "id": "storefronts",
       "name": "Storefronts",
-      "version": "1.6.0",
+      "version": "1.6.1",
       "kind": "library",
       "summary": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton.",
       "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. Also their shops, as parts of Playrax's store. The stores that need it bring it along.",
@@ -611,9 +611,9 @@
       "icon": "extensions/storefronts/assets/icon.png",
       "banner": "extensions/storefronts/assets/banner.png",
       "playrax": ">=2.20",
-      "download": "dist/storefronts-1.6.0.zip",
-      "sha256": "7d6e9c8db4ff261c041e82c4d860f7492ad4efcbecdaa6d3857e692224ca54a2",
-      "size": 114044
+      "download": "dist/storefronts-1.6.1.zip",
+      "sha256": "7188d1761b4d6226f507d1655496f7176a4b325aaf61f0cdb613f55cb7c9bf3b",
+      "size": 114956
     },
     {
       "id": "vintage_story",

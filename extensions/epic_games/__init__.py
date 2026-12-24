@@ -102,6 +102,7 @@ class Epic(stores.Store):
 
     # ── the library and the website are one sign-in ──────────────────────
     web_signs = ("EPIC_SSO", "EPIC_SSO_RM", "EPIC_BEARER_TOKEN", "EPIC_EG1", "REFRESH_EPIC_EG1")
+    web_lives = ("EPIC_SSO", "EPIC_BEARER_TOKEN")
     web_asks = r"^https://(?:www\.)?epicgames\.com/id/(?:login|register)(?:[/?#]|$)"
     can_pass = quiet_sign_in = True
 

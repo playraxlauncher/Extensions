@@ -113,6 +113,7 @@ class Store(Extension):
     shop_bought = ""                                 # and one for the addresses at which something is bought or claimed
     shop_signs_in = True                             # whoever signs in for the library is signed in at the shop as well
     web_signs: tuple = ()                            # the names of the cookies only somebody who is signed in to the website has
+    web_lives: tuple = ()                            # those of them that run out within hours, and that the website is to renew by itself
     web_asks = ""                                    # a pattern for the address at which the website wants somebody to sign in
     can_pass = False                                 # the library's sign-in can sign the website in: see ``web_pass``
     quiet_sign_in = False                            # and the website's the library, without asking anything
