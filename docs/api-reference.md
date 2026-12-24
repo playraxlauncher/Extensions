@@ -25,6 +25,7 @@ that reaches for them is on its own when they change. Everything below is.
 | | |
 |---|---|
 | `provide(fn, *, id="", order=0)` | Register a source of games. `fn()` returns a list of game specs. Called on every refresh, so keep it cheap. |
+| `provide(GameProvider(games=fn, source="My Store", icon="bag"))` | The same for a store. With a `source`, its games are listed under that name beside Steam and Playrax, in the filters and in themes. |
 | `changed()` | The games are not what they were — rebuild the library. |
 | `updated(game)` | One game has moved on. Redraws its row, and its page if it is open, from whatever `state`, `gate` and `status` now answer. |
 | `mine()` | This extension's games, as they are in the library now. |
@@ -50,6 +51,7 @@ that reaches for them is on its own when they change. Everything below is.
   "size": 734003200,                         # or the bytes themselves, for a game that is one file among many
   "art_name": "Tetris (Game Boy)",           # what its pictures are kept under, if its name is not only its own
   "time_name": "Tetris (Game Boy)",          # the same for the hours played
+  "stands_for": "steam:620",                 # a Steam game that is not installed: Steam's own takes its place once it is
   "runner_label": "GE-Proton10-34",          # what it is actually run with
 
   # a game that has to be fetched, updated or agreed to first
@@ -62,6 +64,8 @@ that reaches for them is on its own when they change. Everything below is.
 
 `install`, `update` and `gate` normally hand their work to `api.jobs.start`,
 so the download runs in the background with its progress on the game's page.
+A game whose `state` is `missing` is listed under "Not installed", and one
+with `update` gets a sign for it, in every theme.
 
 `platform` is the *game's*, not the launcher's. A Windows build run under
 Proton is `windows` even when the thing Playrax starts is a Linux binary that

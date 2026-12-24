@@ -163,7 +163,14 @@ def test_what_is_pasted_is_understood(stores, manager, qapp):
     window = stores.SignIn(epic.api, epic.sign_in_page())
     try:
         assert window.code_in(" https://localhost/launcher/authorized?code=abc123 ") == "abc123"
-        assert window.code_in('{"redirectUrl": "x", "authorizationCode": "zz9"}') == "zz9"
+        code = "0123456789abcdef0123456789abcdef"
+        assert window.code_in('{"redirectUrl":"https://localhost/launcher/authorized?code=%s","authorizationCode":"%s","sid":null}' % (code, code)) == code
+        assert window.code_in(f'redirectUrl\t"https://localhost/x"\nauthorizationCode\t"{code}"\nsid\tnull') == code       # as Firefox lays it out
+        assert window.code_in('{"redirectUrl":"https://localhost/launcher/authorized","authorizationCode":null}') == ""
+        # Epic wants to know which program is asking, or shows an error where the code should be.
+        from urllib.parse import parse_qs, urlsplit
+        way_on = parse_qs(urlsplit(epic.sign_in_page().address).query)["redirectUrl"][0]
+        assert parse_qs(urlsplit(way_on).query) == {"clientId": ["34a02cf8f4414e29b15921876da36f9a"], "responseType": ["code"]}
         assert window.code_in("0123456789abcdef") == "0123456789abcdef"
         assert window.code_in("https://www.epicgames.com/id/login") == "" and window.code_in("two words") == ""
     finally:
@@ -539,3 +546,41 @@ def test_an_update_leaves_the_saves(manager, tmp_path):
     put(tmp_path / "new/data/b", b"2")
     manager.extensions["humble_bundle"].instance._put_over(tmp_path / "new", tmp_path / "old")
     assert (tmp_path / "old/save.dat").read_bytes() == b"mine" and (tmp_path / "old/data/a").read_bytes() == b"2" and (tmp_path / "old/data/b").is_file()
+
+
+# ── how a store is part of the library ───────────────────────────────────────
+def test_a_store_is_a_source_and_steams_games_are_steams(manager):
+    sources = manager.game_sources()
+    assert sources["epic_games"][0] == "Epic Games" and sources["itchio"][0] == "itch.io"
+    steam = manager.extensions["steam_library"].instance
+    stores = sys.modules[type(steam).__mro__[1].__module__]
+    game = stores.StoreGame(id="620", title="Portal 2")
+    there = manager._as_game("steam_library", steam._spec(game, None, False))
+    assert (there.id, there.steam_number, there.is_steam) == ("steam:620", "620", False)
+
+
+def test_steam_is_closed_only_when_nothing_is_played_in_it(manager, monkeypatch):
+    from types import SimpleNamespace
+    steam = manager.extensions["steam_library"].instance
+    module, said = sys.modules[type(steam).__module__], []
+    playing = [SimpleNamespace(is_steam=True, name="Portal 2")]
+    monkeypatch.setattr(steam.api.steam, "is_running", lambda: True, raising=False)
+    monkeypatch.setattr(steam.api.library, "all", lambda: playing, raising=False)
+    monkeypatch.setattr(steam.api.process, "is_running", lambda _g: True, raising=False)
+    monkeypatch.setattr(module, "alert", lambda _w, title, *_a, **_k: said.append(title))
+    monkeypatch.setattr(module, "confirm", lambda _w, title, *_a, **_k: said.append(title) or True)
+    try:
+        assert steam.may_change_steam() is None and "Portal 2" in said[0]
+        playing.clear()
+        assert steam.may_change_steam() == ["--restart-steam"] == steam.may_change_steam() and len(said) == 2      # asked about once
+    finally:
+        steam.config.set("may_close_steam", False)
+
+
+def test_what_went_wrong_with_steam_is_said_plainly(manager):
+    steam = manager.extensions["steam_library"].instance
+    words = sys.modules[type(steam).__module__].SteamSignIn.in_words
+    assert "does not know" in words({"error": "login failed: InvalidPassword", "type": "unknown"})
+    assert "wait" in words({"error": "login failed: RateLimitExceeded", "type": "unknown"})
+    assert "declined" in words({"error": "x", "type": "login_denied"})
+    assert words({"error": "something new", "type": "unknown"}) == "something new"

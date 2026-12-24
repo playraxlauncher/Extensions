@@ -17,7 +17,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from playrax.api import ArtworkProvider, Extension, GameProvider, LibraryFilter, on_gui, paths, tr
+from playrax.api import ArtworkProvider, Extension, GameProvider, on_gui, paths, tr
 from playrax.api.run import (Progress, Step, StepError, apply_wrappers, build_windows_plan, format_size, resolve,
                              split_command, umu_available)
 from playrax.api.ui import alert, confirm
@@ -181,9 +181,8 @@ class Store(Extension):
         self._runners: dict = {}
         self._cache: tuple = (None, {})
         self._lock = threading.Lock()
-        self.api.games.provide(GameProvider(games=self._games, id=self.id, refresh=lambda: self.refresh()))
+        self.api.games.provide(GameProvider(games=self._games, id=self.id, refresh=lambda: self.refresh(), source=self.store_name, icon=self.icon))
         self.api.artwork.provide(ArtworkProvider(name=self.id, fetch=self._art, handles=self.owns))
-        self.api.library.filter(LibraryFilter(id=self.id, title=self.store_name, matches=self.owns))
         self.api.ui.settings_page(self.store_name, self._account_page, icon=self.icon, id=self.id)
         self.on("app_started", self._started)
         self.on("app_quit", self._closing)

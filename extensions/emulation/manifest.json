@@ -1,7 +1,7 @@
 {
   "id": "emulation",
   "name": "Emulation",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": 3,
   "kind": "runner",
   "description": "Your games for 62 consoles, handhelds and old computers, in the library like any other. Playrax finds them in your folders, gives them names and box art, installs the emulator they need and starts them with one press. RetroArch with its cores, Dolphin, PCSX2, DuckStation, PPSSPP, RPCS3, Cemu, Azahar and more. It fetches no games and no BIOS files.",
@@ -19,7 +19,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.14.2",
+  "playrax": ">=2.15",
   "default_enabled": true,
   "capabilities": [
     "network",

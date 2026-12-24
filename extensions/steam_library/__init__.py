@@ -5,6 +5,9 @@ own program. Playrax already lists the Steam games that are installed; this
 adds the ones that are not, puts them into the Steam library, and offers the
 same for an installed game – files, moving, starting – without Steam open.
 
+A game it adds stands for the one Steam has once it is installed: to whoever
+plays it, it is the same game before and after.
+
 Aurelia keeps its sign-in in a folder of its own here. It is a background
 program of its own as well, which is told to end when Playrax does.
 """
@@ -18,7 +21,7 @@ from pathlib import Path
 
 from playrax.api import require
 from playrax.api.run import Progress, StepError, apply_wrappers, resolve, split_command
-from playrax.api.ui import ToggleRow, confirm
+from playrax.api.ui import ToggleRow, alert, confirm
 
 from .signin import SteamSignIn
 
@@ -69,6 +72,7 @@ class SteamLibrary(stores.Store):
     can_import = False                               # what is in a Steam library is in Playrax already
 
     def activate(self) -> None:
+        self._closing_steam: dict[str, str] = {}           # {appid: title} of what Steam is going to be closed for
         super().activate()
         self.on("pre_launch", self._before_launch)
         self.on("game_stopping", self._stopping)
@@ -190,6 +194,7 @@ class SteamLibrary(stores.Store):
 
     def _spec(self, game, record, update):
         spec = super()._spec(game, record, update)
+        spec["stands_for"] = f"steam:{game.id}"
         spec["metadata"] = {**spec["metadata"], "steam_appid": game.id}
         if game.data.get("family"):
             spec["metadata"]["game_modes"] = [*spec["metadata"].get("game_modes", []), self.tr("steamlib_family")]
@@ -232,10 +237,16 @@ class SteamLibrary(stores.Store):
         """What to say so that Steam does not undo a change, or ``None`` when somebody would rather not."""
         if not self.api.steam.is_running():
             return []
-        if confirm(self.api.window, self.tr("steamlib_close_steam_title"), self.tr("steamlib_close_steam"),
-                   ok_text=self.tr("steamlib_close_steam_ok")):
-            return ["--restart-steam"]
-        return None
+        playing = next((g for g in self.api.library.all() if g.is_steam and self.api.process.is_running(g)), None)
+        if playing is not None:
+            alert(self.api.window, self.tr("steamlib_playing_title", name=playing.name), self.tr("steamlib_playing", name=playing.name), kind="warning")
+            return None
+        if not self.config.get("may_close_steam"):         # said once, and not before every game
+            if not confirm(self.api.window, self.tr("steamlib_close_steam_title"), self.tr("steamlib_close_steam"),
+                           ok_text=self.tr("steamlib_close_steam_ok")):
+                return None
+            self.config.set("may_close_steam", True)
+        return ["--restart-steam"]
 
     def install(self, key: str, choice) -> bool:
         more = self.may_change_steam()
@@ -246,7 +257,7 @@ class SteamLibrary(stores.Store):
 
     def fetch(self, game, choice, record, progress: Progress) -> dict:
         if record is not None:
-            self.work(progress, game.title, "update", game.id, *(choice.data.get("steam") or []))
+            self.change_steam(progress, game.id, game.title, "update", game.id, *(choice.data.get("steam") or []))
             return {}
         if not self.api.steam.libraries():               # no Steam here: a library of Playrax's own, in the same shape
             (Path(choice.folder) / "steamapps").mkdir(parents=True, exist_ok=True)
@@ -254,7 +265,7 @@ class SteamLibrary(stores.Store):
         if choice.language:
             cmd += ["--language", choice.language]
         cmd += ["--dlcs", ",".join(choice.dlcs)] if choice.dlcs else ["--skip-dlcs"]
-        self.work(progress, game.title, *cmd, *(choice.data.get("steam") or []))
+        self.change_steam(progress, game.id, game.title, *cmd, *(choice.data.get("steam") or []))
         there = self._where(game.id)
         if there is None:
             raise StepError(self.tr("store_install_no_answer"))
@@ -269,6 +280,23 @@ class SteamLibrary(stores.Store):
             if str(entry.get("app_id")) == key and entry.get("install_path"):
                 return str(entry["install_path"])
         return None
+
+    def change_steam(self, progress: Progress, appid: str, title: str, *args) -> None:
+        """:meth:`work`, and with a Steam that is closed for it, until it is back and has looked at the game.
+
+        Not before that is the game ready to be played: asked for it while it
+        starts, updates itself or checks the files, Steam answers with windows.
+        """
+        closes = "--restart-steam" in args
+        if closes:
+            self._closing_steam[appid] = title
+        try:
+            self.work(progress, title, *args)
+            if closes:
+                progress.text(self.tr("steamlib_step_steam"))
+                self.api.steam.settle(appid, progress)
+        finally:
+            self._closing_steam.pop(appid, None)
 
     def work(self, progress: Progress, title: str, *args) -> None:
         """Run one of Aurelia's long jobs, with how far it is from what it says as it goes."""
@@ -368,7 +396,11 @@ class SteamLibrary(stores.Store):
         self.config.set("without_steam", [*chosen, str(appid)] if on else chosen)
 
     def _before_launch(self, game):
-        """Playrax is about to hand a game to Steam. Not one that was chosen to go without."""
+        """Playrax is about to hand a game to Steam. Not one that was chosen to go without, nor into a Steam that is about to close."""
+        busy = next(iter(self._closing_steam.values()), "")
+        if busy and getattr(game, "is_steam", False) and not self.without_steam(game.appid) and not confirm(
+                self.api.window, self.tr("steamlib_soon_title"), self.tr("steamlib_soon", busy=busy, name=game.name), ok_text=self.tr("steamlib_soon_ok")):
+            return False
         if not self._is_ours(game) or not self.without_steam(game.appid):
             return None
         self.api.process.preparing(game, self.tr("store_starting"))
@@ -431,6 +463,6 @@ class SteamLibrary(stores.Store):
 
         def work(progress: Progress) -> None:
             self.ensure_tools(progress)
-            self.work(progress, game.name, verb, appid, *more, *flags)
+            self.change_steam(progress, appid, game.name, verb, appid, *more, *flags)
         return self.api.jobs.start(game, self.tr(title, name=game.name), [Step(self.tr(title, name=game.name), work)],
                                    on_success=self.api.library.refresh, queue="downloads")

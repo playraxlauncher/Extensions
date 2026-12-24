@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 from playrax.api import read_json, require
 from playrax.api.run import Progress, StepError, download
@@ -25,7 +26,13 @@ LEGENDARY = stores.Tool("legendary", "0.21.1", {
     "arm64": ("https://github.com/legendary-gl/legendary/releases/download/0.21.1/legendary_linux_arm64",
               "e901cb52ada10d5cef6ffb2a0985099958124457bfb455a571023d1e042143d9")}, python=True)
 
-SIGN_IN = "https://www.epicgames.com/id/login?responseType=code"
+#: Signing in, and on to the page that shows the code. Epic wants to be told which program that is for: the number is
+#: that of its own launcher, as legendary has it. Without it there is an error where the code should be.
+CLIENT = "34a02cf8f4414e29b15921876da36f9a"
+SIGN_IN = "https://www.epicgames.com/id/login?redirectUrl=" + quote(
+    f"https://www.epicgames.com/id/api/redirect?clientId={CLIENT}&responseType=code", safe="")
+#: The code as that page has it, also when another browser has laid it out as a table.
+CODE = re.compile(r"authorizationCode\W+([0-9A-Za-z]{16,})")
 #: The pictures Epic has for a game, by what Playrax calls them. The first there is, is taken.
 PICTURES = {"cover": ("DieselGameBoxTall", "OfferImageTall", "DieselStoreFrontTall", "Thumbnail"),
             "hero": ("DieselGameBox", "OfferImageWide", "DieselStoreFrontWide", "Featured"),
@@ -75,7 +82,7 @@ class Epic(stores.Store):
 
     @staticmethod
     def code_from(address: str) -> str:
-        """Epic sends the browser to an address on this computer that nothing answers at. The code is in it."""
+        """The code in an address on this computer, which is where Epic sends its own launcher."""
         parts = urlsplit(address)
         if parts.hostname in ("localhost", "127.0.0.1"):
             return (parse_qs(parts.query).get("code") or [""])[0]
@@ -83,14 +90,9 @@ class Epic(stores.Store):
 
     @staticmethod
     def code_on_page(_address: str, text: str) -> str:
-        """The other way it does it: a page that is nothing but ``{"authorizationCode": …}``."""
-        text = text.strip()
-        if not text.startswith("{") or "authorizationCode" not in text:
-            return ""
-        try:
-            return str(json.loads(text).get("authorizationCode") or "")
-        except ValueError:
-            return ""
+        """The page after signing in: nothing but ``{"redirectUrl": …, "authorizationCode": …}``."""
+        found = CODE.search(text)
+        return "" if found is None or found[1] == "null" else found[1]
 
     def use_code(self, code: str) -> str:
         self.ensure_tools()

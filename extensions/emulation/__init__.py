@@ -69,7 +69,7 @@ class Emulation(Extension):
         self._asking: set[str] = set()
         self._games_by_key: tuple = (None, {})
         self._word_system, self._word_title = self.tr("emu_system"), self.tr("emu_title")
-        self.api.games.provide(GameProvider(games=self._games, id=self.id, refresh=self.search))
+        self.api.games.provide(GameProvider(games=self._games, id=self.id, refresh=self.search, source=self.tr("emu_title"), icon="gamepad"))
         self.api.artwork.provide(ArtworkProvider(name=self.id, fetch=self._art, handles=self.owns, kinds=("cover", "logo")))
         # A picture from the game itself is small, and used when nobody has drawn a better one.
         self.api.artwork.provide(ArtworkProvider(name=f"{self.id}.scene", fetch=self._scene, handles=self.owns, kinds=("hero",), last=True))

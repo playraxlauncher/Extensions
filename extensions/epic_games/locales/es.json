@@ -1,7 +1,7 @@
 {
   "_lang_code": "es",
   "_language_name": "Español",
-  "epic_paste": "La dirección empieza por https://localhost y el navegador dice que no puede abrirla. Así debe ser.",
+  "epic_paste": "Después de iniciar sesión, el navegador muestra una página con solo unas líneas de texto, entre ellas «authorizationCode». Cópialo todo y pégalo aquí.",
   "epic_no_login": "Epic no lo aceptó. Un código sirve una vez y durante unos minutos: vuelve a intentarlo.",
   "epic_managed": "Este se instala con {app}, y Playrax no puede hacerlo.",
   "epic_nothing": "Epic no tiene nada que descargar para este.",

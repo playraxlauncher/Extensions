@@ -104,7 +104,7 @@
     {
       "id": "emulation",
       "name": "Emulation",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "runner",
       "summary": "Your games for 62 consoles, handhelds and old computers, in the library like any other.",
       "description": "Your games for 62 consoles, handhelds and old computers, in the library like any other. Playrax finds them in your folders, gives them names and box art, installs the emulator they need and starts them with one press. RetroArch with its cores, Dolphin, PCSX2, DuckStation, PPSSPP, RPCS3, Cemu, Azahar and more. It fetches no games and no BIOS files.",
@@ -119,15 +119,15 @@
       ],
       "icon": "extensions/emulation/assets/icon.png",
       "banner": "extensions/emulation/assets/banner.png",
-      "playrax": ">=2.14.2",
-      "download": "dist/emulation-1.0.0.zip",
-      "sha256": "05773e905919d8000ed094b5e6b3da12dd0987f82b67773c241386850267fdeb",
-      "size": 88537
+      "playrax": ">=2.15",
+      "download": "dist/emulation-1.0.1.zip",
+      "sha256": "d7c1591853f37f0d27ff87c0a079ec2bb242e3ef632e09a6ef00440a90f2e43e",
+      "size": 88544
     },
     {
       "id": "epic_games",
       "name": "Epic Games",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "source",
       "summary": "Your Epic Games library in Playrax.",
       "description": "Your Epic Games library in Playrax. Sign in on Epic's own page, then install, update, repair, move and play your games, with their DLC. Games installed by Heroic or legendary are taken over where they are. Uses legendary.",
@@ -145,9 +145,9 @@
       "requires": [
         "storefronts"
       ],
-      "download": "dist/epic_games-1.0.0.zip",
-      "sha256": "2856cd350ac928facac21ed550b35e061f073eda388455a88e3a77db2fd5d99b",
-      "size": 81921
+      "download": "dist/epic_games-1.0.1.zip",
+      "sha256": "ff18abfa06cb8e24d2d32084991c73a2f9406351e15ecf31ffcb5b9f5e7e6529",
+      "size": 82235
     },
     {
       "id": "game_roulette",
@@ -571,7 +571,7 @@
     {
       "id": "steam_library",
       "name": "Steam Library",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "kind": "source",
       "summary": "Every game in your Steam account, also those that are not installed.",
       "description": "Every game in your Steam account, also those that are not installed. Playrax installs, updates, repairs, moves and removes them itself, and can start one without Steam if you choose that for it. Uses Aurelia, a Steam client that is not made by Valve. Playrax lists installed Steam games without this.",
@@ -585,18 +585,18 @@
       ],
       "icon": "extensions/steam_library/assets/icon.png",
       "banner": "extensions/steam_library/assets/banner.png",
-      "playrax": ">=2.14.1",
+      "playrax": ">=2.15",
       "requires": [
         "storefronts"
       ],
-      "download": "dist/steam_library-1.0.0.zip",
-      "sha256": "eee05435bd3dc2876f9aa7e3603664155b29a2da6c6e71db6d1920611e3fb14c",
-      "size": 87695
+      "download": "dist/steam_library-1.1.0.zip",
+      "sha256": "f6229ffcf190ff9feadf566b683e095a53057e4e95681367ca96eed4c03ce6f3",
+      "size": 91844
     },
     {
       "id": "storefronts",
       "name": "Storefronts",
-      "version": "1.0.3",
+      "version": "1.1.0",
       "kind": "library",
       "summary": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton.",
       "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. A library: it adds nothing on its own, and the stores that need it bring it along.",
@@ -610,10 +610,10 @@
       ],
       "icon": "extensions/storefronts/assets/icon.png",
       "banner": "extensions/storefronts/assets/banner.png",
-      "playrax": ">=2.14",
-      "download": "dist/storefronts-1.0.3.zip",
-      "sha256": "8d4722b20cfade36a34cebe4711a92b22b2398bc97da6b8f6eec029651baf45b",
-      "size": 90569
+      "playrax": ">=2.15",
+      "download": "dist/storefronts-1.1.0.zip",
+      "sha256": "ceb74718ffadb259952606506fb7a249be38c620f00ff0297ae15c62bd4119df",
+      "size": 90553
     },
     {
       "id": "vintage_story",
