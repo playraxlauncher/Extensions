@@ -1,4 +1,4 @@
-"""The window with the stores' shops, with a shop of our own on this computer in it."""
+"""The stores' shops as parts of Playrax's store, with a shop of our own on this computer in it, and what console mode is told of them."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ PAGES = {
     "/game/willow_run": "<title>Willow Run</title>",
     "/game/meadow": "<title>Meadow</title>",
     "/checkout": "<title>Pay</title>",
-    "/opens": "<title>Opens</title><script>function go(){window.open('/pay', 'pay', 'width=400,height=400')}</script>",
+    "/opens": "<title>Opens</title><script>let n = 0; function go(){window.open('/pay', 'pay' + n++, 'width=400,height=400')}</script>",
     "/pay": "<title>Bank</title>",
     "/launcher": "<title>Launcher</title><script>setTimeout(() => location.href = 'goggalaxy://apps/a%3Ab%3Awillow?action=install', 50)</script>",
     "/login": "<title>Login</title>",
@@ -91,13 +91,18 @@ def shop(manager, qapp, server, monkeypatch):
         was = dict(data)
         data.update({"account": "somebody", "games": {"willow": {"id": "willow", "title": "Willow™ Run"}}})
     Handler.seen.clear()
-    there.open("gog")
-    window = there.window
-    assert until(qapp, lambda: window.windowTitle().startswith("Front"))
-    yield SimpleNamespace(window=window, place=window.place, store=gog, shops=there, refreshed=refreshed, at=server)
-    window.close()
-    window.let_go()
-    window.foot.hide()
+    section = next(s for s in manager.store_sections() if s.title == "GOG")
+    page = section.factory(None)
+    page.resize(1100, 700)
+    page.show()
+    page.came()
+    assert until(qapp, lambda: page.title()[0] == "Front")
+    yield SimpleNamespace(page=page, place=page.place, store=gog, shops=there, refreshed=refreshed, at=server)
+    page.went()
+    page.close_pages()
+    page.hide()
+    there.pages.remove(page)
+    page.deleteLater()
     with gog.library.edit() as data:
         data.clear()
         data.update(was)
@@ -105,13 +110,15 @@ def shop(manager, qapp, server, monkeypatch):
 
 def goes_to(qapp, shop, path: str, title: str) -> None:
     shop.place.open(shop.at + path)
-    assert until(qapp, lambda: shop.window.windowTitle().startswith(title)), shop.window.windowTitle()
+    assert until(qapp, lambda: shop.page.title()[0] == title), shop.page.title()
 
 
-def test_every_store_is_a_tab_and_there_is_one_button(manager):
+def test_every_store_is_a_part_of_the_store_and_has_no_button(manager):
     there = require("storefronts").shops()
-    assert [s.store_name for s in there.stores.values()] == ["Amazon Games", "Epic Games", "GOG", "Humble Bundle", "itch.io", "Steam"]
-    assert len([b for b in manager.toolbar_buttons() if b.id == "shop"]) == 1
+    names = ["Amazon Games", "Epic Games", "GOG", "Humble Bundle", "itch.io", "Steam"]
+    assert [s.store_name for s in there.stores.values()] == names
+    assert sorted(s.title for s in manager.store_sections()) == sorted(names) and all(s.web for s in manager.store_sections())
+    assert not [b for b in manager.toolbar_buttons() if b.id == "shop"]
     for store in there.stores.values():
         assert store.shop_home.startswith("https://") and (not store.shop_search or store.shop_search.count("{}") == 1)
         assert re.compile(store.shop_page) and re.compile(store.shop_bought)
@@ -142,10 +149,10 @@ def test_the_address_says_whose_page_it_is(manager):
 
 def test_a_game_somebody_has_is_known_by_its_page(qapp, shop):
     goes_to(qapp, shop, "/game/willow_run", "Willow Run")
-    assert shop.window.owned_btn.isVisibleTo(shop.window)
+    assert shop.page.owned_btn.isVisibleTo(shop.page)
     goes_to(qapp, shop, "/game/meadow", "Meadow")
-    assert not shop.window.owned_btn.isVisibleTo(shop.window)
-    assert not shop.window.sign_btn.isVisibleTo(shop.window), "somebody is signed in"
+    assert not shop.page.owned_btn.isVisibleTo(shop.page)
+    assert not shop.page.sign_btn.isVisibleTo(shop.page), "somebody is signed in"
 
 
 def test_the_library_is_looked_through_after_something_may_have_been_bought(qapp, shop):
@@ -163,12 +170,12 @@ def test_the_library_is_looked_through_after_something_may_have_been_bought(qapp
 def test_what_a_shop_opens_comes_on_top_and_goes_again(qapp, shop):
     goes_to(qapp, shop, "/opens", "Opens")
     shop.place.view.page().runJavaScript("go()")
-    assert until(qapp, lambda: shop.window.windowTitle().startswith("Bank"))
-    assert len(shop.place.views) == 2 and shop.window.back_btn.isEnabled()
+    assert until(qapp, lambda: shop.page.title()[0] == "Bank")
+    assert len(shop.place.views) == 2 and shop.page.back_btn.isEnabled()
     shop.place.back()
-    assert until(qapp, lambda: shop.window.windowTitle().startswith("Opens")) and len(shop.place.views) == 1
+    assert until(qapp, lambda: shop.page.title()[0] == "Opens") and len(shop.place.views) == 1
     shop.place.view.page().runJavaScript("go()")
-    assert until(qapp, lambda: shop.window.windowTitle().startswith("Bank"))
+    assert until(qapp, lambda: shop.page.title()[0] == "Bank")
     shop.place.view.page().runJavaScript("window.close()")
     assert until(qapp, lambda: len(shop.place.views) == 1), "a payment that is done closes itself"
 
@@ -179,7 +186,7 @@ def test_a_link_for_the_launcher_shows_the_game(qapp, shop, monkeypatch):
     goes_to(qapp, shop, "/launcher", "Launcher")
     assert until(qapp, lambda: asked == ["willow"])
     shop.place._app_link("goggalaxy://apps/nothing")
-    assert shop.window.foot.isVisibleTo(shop.window) and asked == ["willow"]
+    assert shop.page.foot.isVisibleTo(shop.page) and asked == ["willow"]
 
 
 def test_a_file_goes_to_the_downloads(qapp, shop, tmp_path, monkeypatch):
@@ -187,7 +194,7 @@ def test_a_file_goes_to_the_downloads(qapp, shop, tmp_path, monkeypatch):
     module = modules[require("storefronts").Shops.__module__]
     monkeypatch.setattr(module.QStandardPaths, "writableLocation", lambda _where: str(tmp_path))
     shop.place.view.page().runJavaScript("location.href = '/file'")
-    assert until(qapp, lambda: (tmp_path / "setup.bin").is_file() and shop.window._said is not None)
+    assert until(qapp, lambda: (tmp_path / "setup.bin").is_file() and shop.page._said is not None)
     assert (tmp_path / "setup.bin").read_bytes() == b"hello"
     assert until(qapp, lambda: shop.shops._downloads == [])
     assert shop.place.currentWidget() is shop.place.view, "a download is not a page that failed"
@@ -222,13 +229,137 @@ def test_the_sign_in_and_the_shop_are_one_session_until_somebody_signs_out(qapp,
     assert until(qapp, lambda: not before.exists()), "and nothing is left of the session"
 
 
-def test_a_closed_shop_lets_go_of_its_pages(qapp, shop):
-    shop.window.close()
+def test_a_shop_nobody_is_in_lets_go_of_its_pages(qapp, shop):
+    shop.shops._make_room()
+    assert shop.place.views, "somebody is looking at it"
+    shop.page.went()
     assert shop.place.views
     shop.shops._make_room()
     assert shop.place.views == []
-    shop.shops.open("gog")
-    assert until(qapp, lambda: shop.window.windowTitle().startswith("Front"))
+    shop.page.came()
+    assert until(qapp, lambda: shop.page.title()[0] == "Front")
+
+
+def test_escape_is_for_the_page_and_then_for_the_address(qapp, shop):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QKeyEvent
+    asked = QKeyEvent(QEvent.Type.ShortcutOverride, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier)
+    asked.ignore()
+    assert shop.place._keys.eventFilter(None, asked) and asked.isAccepted(), "the window does not hear of it"
+    assert not shop.page.escape()
+
+
+def test_a_page_that_is_gone_is_not_asked_to_close(qapp, shop, manager):
+    before = len(shop.store.web._users)
+    other = next(s for s in manager.store_sections() if s.title == "GOG").factory(None)
+    assert len(shop.store.web._users) == before + 1 and other in shop.shops.pages
+    other.deleteLater()
+    assert until(qapp, lambda: len(shop.store.web._users) == before and len(shop.shops.pages) == 1)
+
+
+def test_on_a_television(qapp, shop):
+    shop.page.for_console(1.5)
+    assert not shop.page.top.isVisibleTo(shop.page) and abs(shop.place.view.zoomFactor() - 1.5) < 0.01
+    names = [c[0] for c in shop.page.choices()]
+    from playrax.api import tr
+    assert names[0] == tr("shop_search_word") and len(shop.page.choices()[0]) == 4 and tr("shop_home") in names
+    goes_to(qapp, shop, "/game/willow_run", "Willow Run")
+    assert shop.page.choices()[0][0] == tr("shop_owned")
+    assert shop.page.back() and until(qapp, lambda: shop.page.title()[0] == "Front")
+    assert until(qapp, lambda: shop.page.choices()[0][0] == tr("shop_search_word")) and not shop.page.back()
+    shop.page.choices()[0][2]("meadow")
+    assert until(qapp, lambda: shop.page.title()[0] == "Nothing")
+
+
+# ── what console mode is told ────────────────────────────────────────────────
+def catalogue(manager, monkeypatch, ext: str, answers: dict):
+    found, asked = manager.extensions[ext].instance.catalogue(), []
+
+    def ask(address, *, text=False, **params):
+        asked.append((address, params))
+        answer = next((a for part, a in answers.items() if part in address), None)
+        if isinstance(answer, Exception) or answer is None:
+            raise answer or OSError(address)
+        return answer
+    monkeypatch.setattr(found, "ask", ask)
+    return found, asked
+
+
+STEAM = {"item_type": 0, "success": 1, "visible": True, "name": "Hades", "appid": 1145360, "store_url_path": "app/1145360/Hades",
+         "assets": {"asset_url_format": "steam/apps/1145360/${FILENAME}?t=1", "main_capsule": "x/capsule_616x353.jpg", "library_capsule": "library.jpg"},
+         "basic_info": {"short_description": "Out of the Underworld", "developers": [{"name": "Supergiant"}]},
+         "reviews": {"summary_filtered": {"review_score_label": "Very Positive", "percent_positive": 98}},
+         "best_purchase_option": {"formatted_final_price": "$6.24", "formatted_original_price": "$24.99", "discount_pct": 75},
+         "screenshots": {"all_ages_screenshots": [{"filename": "steam/apps/1145360/ss_1.jpg"}]}}
+
+
+def test_steams_shelves(manager, monkeypatch):
+    hidden = {**STEAM, "appid": 2, "visible": False}
+    free = {"success": 1, "visible": True, "name": "Free one", "appid": 3, "is_free": True}
+    shop, _asked = catalogue(manager, monkeypatch, "steam_library", {
+        "featuredcategories": {"specials": {"items": [{"id": 1145360, "type": 0}, {"id": 2, "type": 0}, {"id": 9, "type": 1}]}, "new_releases": {"items": [{"id": 3, "type": 0}]}},
+        "GetItems": {"response": {"store_items": [STEAM, hidden, free]}}, "storesearch": {"items": [{"type": "app", "id": 1145360}, {"type": "sub", "id": 5}]}})
+    shelves = shop.shelves()
+    assert [[o.title for o in s.offers] for s in shelves] == [["Hades"], [], ["Free one"], []]
+    offer = shelves[0].offers[0]
+    assert (offer.price, offer.before, offer.off) == ("$6.24", "$24.99", 75) and offer.address == "https://store.steampowered.com/app/1145360/Hades"
+    assert offer.picture.endswith("/steam/apps/1145360/x/capsule_616x353.jpg?t=1") and offer.cover.endswith("library.jpg?t=1") and len(offer.shots) == 1
+    assert shelves[2].offers[0].price == "Free" and shelves[2].offers[0].picture == ""
+    assert [o.title for o in shop.find("hades")] == ["Hades"]
+
+
+def test_gogs_shelves_go_on_without_one(manager, monkeypatch):
+    one = {"id": "7", "title": "Seven", "storeLink": "https://www.gog.com/en/game/seven", "price": {"final": "€0.00", "base": "€5.00", "discount": "-100%", "finalMoney": {"amount": "0.00"}},
+           "reviewsRating": 48, "operatingSystems": ["windows", "linux"], "screenshots": ["https://i.test/a_{formatter}.jpg"]}
+    shop, asked = catalogue(manager, monkeypatch, "gog", {"catalog.gog.com": {"products": [one, {"id": "8"}]}, "/products/7": {"description": {"lead": "<b>Bold</b> &amp; plain<br>line<script>x()</script>"}}})
+    shelves = shop.shelves()
+    assert len(shelves) == 6 and [o.title for o in shelves[0].offers] == ["Seven"], "one without a name is no offer"
+    offer = shop.details(shelves[0].offers[0])
+    assert offer.price == "Free" and ("Reviews", "4.8 / 5") in offer.facts and offer.about == "Bold & plain\nline" and offer.shots == ["https://i.test/a_ggvgl_2x.jpg"]
+    whole = shop.look
+    monkeypatch.setattr(shop, "look", lambda **how: whole(**how) if "discounted" not in how else 1 / 0)
+    assert len(shop.shelves()) == 5
+    shop, _asked = catalogue(manager, monkeypatch, "gog", {})
+    with pytest.raises(OSError):
+        shop.shelves()
+
+
+def test_itchs_feeds(manager, monkeypatch):
+    item = ("<item><plainTitle>{}</plainTitle><link>{}</link><price>{}</price>{}<imageurl>https://i.test/a.png</imageurl><description><![CDATA[Nice.<br><img src='x'/>]]></description>"
+            "<platforms><linux>yes</linux><html>yes</html></platforms></item>")
+    feed = "<rss><channel>" + item.format("Oak", "https://ann.itch.io/oak", "$3.99", "<discountpercent>20</discountpercent><fullPrice>$4.99</fullPrice>") \
+        + item.format("Free", "https://ann.itch.io/free", "$0.00", "<discountpercent>50</discountpercent>") + item.format("Bad", "javascript:alert(1)", "$1", "") + "</channel></rss>"
+    shop, _asked = catalogue(manager, monkeypatch, "itchio", {"itch.io/": feed})
+    oak, free = shop.shelves()[0].offers
+    assert (oak.price, oak.before, oak.off, oak.about) == ("$3.99", "$4.99", 20, "Nice.") and ("By", "ann") in oak.facts
+    assert (free.price, free.before, free.off) == ("Free", "", 0), "half of nothing is not an offer"
+    assert shop.read("<!DOCTYPE x [<!ENTITY a 'b'>]><rss/>") == []
+
+
+def test_what_epic_gives_away(manager):
+    from sys import modules
+    module = modules[type(manager.extensions["epic_games"].instance.catalogue()).__module__]
+
+    def game(title, start, end, **more):
+        when = [{"promotionalOffers": [{"startDate": start, "endDate": end, "discountSetting": {"discountPercentage": 0}}]}]
+        return {"id": title, "title": title, "promotions": {"promotionalOffers": when}, "price": {"totalPrice": {"originalPrice": 999, "fmtPrice": {"originalPrice": "$9.99"}}}, **more}
+    at = module.moment("2026-12-24T12:00:00.000Z")
+    now, soon = module.EpicShop.read([game("Now", "2026-12-20T16:00:00.000Z", "2026-12-25T16:00:00.000Z", offerMappings=[{"pageSlug": "now-1"}]),
+                                      game("Soon", "2026-12-25T16:00:00.000Z", "2026-12-26T16:00:00.000Z"), game("Over", "2026-11-20T16:00:00.000Z", "2026-11-25T16:00:00.000Z"),
+                                      {"title": "Reduced", "promotions": None}], at)
+    assert [o.title for o in now] == ["Now"] and [o.title for o in soon] == ["Soon"]
+    assert now[0].address == "https://store.epicgames.com/p/now-1" and now[0].price == "Free" and now[0].before == "$9.99" and soon[0].price == ""
+
+
+def test_the_answers_of_a_shop_are_kept_for_a_while(manager, monkeypatch):
+    from sys import modules
+    module, asked = modules[require("storefronts").Catalogue.__module__], []
+    answer = SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"n": len(asked)}, text="")
+    monkeypatch.setattr(module.requests, "get", lambda address, **_k: asked.append(address) or answer)
+    shop = manager.extensions["gog"].instance.catalogue()
+    assert shop.ask("https://a.test", page=1) == shop.ask("https://a.test", page=1) and len(asked) == 1
+    shop.ask("https://a.test", page=2)
+    assert len(asked) == 2
 
 
 # ── what each store knows of its own pages ───────────────────────────────────

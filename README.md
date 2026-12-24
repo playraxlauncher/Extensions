@@ -57,7 +57,7 @@ is safe.
 | 🔧 | **Game Roulette** | A dice in the toolbar that picks something to play. |
 | 🔧 | **HowLongToBeat** | How long each game takes, over its artwork. |
 | 📚 | **3dmigoto Mods** | The mod loader and Mods tab the five HoYoverse-style games share. |
-| 📚 | **Storefronts** | What the stores share: signing in, the library, a window with their shops to buy games in, downloads, and running Windows games under Proton. |
+| 📚 | **Storefronts** | What the stores share: signing in, the library, their shops as parts of Playrax's store, downloads, and running Windows games under Proton. |
 | 📚 | **Anime Games** | What the four HoYoverse games share: their launcher helper, set-up page and updates. |
 
 ## Writing one

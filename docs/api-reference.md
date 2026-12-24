@@ -125,6 +125,8 @@ ordinary case.
 | `game_page(title, factory, *, predicate, icon, id, order)` | A page in a game's Properties. |
 | `settings_page(title, factory, *, icon, id, order)` | A page in Settings. |
 | `sidebar_item(title, factory, *, icon, id, order, badge)` | A whole screen, reached from the main window. |
+| `store_section(title, factory, *, icon, id, order, catalogue, web)` | A shop in Playrax's store, beside Extensions and Themes. |
+| `open_store(id, address)` | Open the store, at a section of yours and an address in it. |
 | `region(slot, factory, *, id, order, predicate, replace)` | Something of yours in a named place of Playrax's own window. `playrax.api.SLOTS` lists the places. |
 
 Factories are `(parent) -> QWidget`, or `(game, parent) -> QWidget` where a
@@ -326,6 +328,12 @@ and in a prefix all they do is put up an empty window.
 
 Text made with `label` can be marked and copied. On something that is pressed –
 a button, or a widget with a `mousePressEvent` of its own – it is left alone.
+
+A `PlayraxDialog` of yours is a window of its own. With `INSIDE = True` on the
+class it lies over Playrax's window instead, which is right for a question and
+wrong for an editor somebody keeps open. With `LIVE = True` console mode shows
+it as it is, with a pointer, and does not read it as a list. That is for one
+with a web page in it.
 
 `theme` and `icons` are what a widget that paints itself needs:
 

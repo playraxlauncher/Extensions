@@ -1,12 +1,13 @@
-"""The stores' own shops, in one window of Playrax's: a tab for each, signed in where its library is.
+"""The stores' own shops, as parts of Playrax's store: one for each, signed in where its library is.
 
 What is shown is the store's own website. Playrax puts nothing into a page and
 reads nothing out of one – it only looks at the address, to know a game
 somebody has already, and when something may have been bought.
 
-It is a window of its own and not a page in Playrax's. Qt has to take a window
-down and make it anew to put a browser into it, and on Wayland that is Playrax
-going away and coming back somewhere else.
+A page is in Playrax's window like everything else in its store, or in
+console mode's, where a controller moves a pointer over it. It says itself
+how it would like to be used there: :meth:`ShopPage.for_console` and what
+follows it.
 """
 
 from __future__ import annotations
@@ -17,12 +18,12 @@ import time
 from pathlib import Path
 from urllib.parse import quote_plus
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, QStandardPaths, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QFontMetrics, QKeySequence, QPainter, QShortcut
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtCore import QEvent, QObject, QRectF, QStandardPaths, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QKeySequence, QPainter, QShortcut
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QStackedWidget, QVBoxLayout, QWidget
 
 from playrax.api import Extension, theme, tr
-from playrax.api.ui import ElidedLabel, IconButton, button, icon, icon_names, label, make_menu, popup_below
+from playrax.api.ui import ElidedLabel, IconButton, button, icon, label, make_menu, popup_below
 
 from .signin import web_available
 from .web import quiet_page
@@ -33,7 +34,7 @@ log = logging.getLogger("playrax.ext.storefronts")
 PAGES = {"http", "https", "about", "data", "blob", "chrome-error"}
 #: Between two looks at a library because something may have been bought.
 PATIENCE = 30.0
-#: How long the pages are kept after the window was closed.
+#: How long the pages are kept after somebody has left the shop.
 KEPT = 5 * 60 * 1000
 #: Chromium's number for a load that was called off, which is no failure.
 CALLED_OFF = -3
@@ -61,80 +62,6 @@ def wanted(text: str, search: str) -> str:
 
 
 # ── small parts ──────────────────────────────────────────────────────────────
-class Tabs(QWidget):
-    """The stores by name. Plain text, and a line under the one that is open."""
-
-    chosen = Signal(str)
-    GAP, HEIGHT = 22, 38
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.names: list[tuple[str, str]] = []
-        self.current = ""
-        self._over = ""
-        self.setMouseTracking(True)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFixedHeight(self.HEIGHT)
-
-    def set_names(self, names: list) -> None:
-        self.names = list(names)
-        self.setVisible(len(names) > 1)
-        self.updateGeometry()
-        self.update()
-
-    def set_current(self, key: str) -> None:
-        self.current = key
-        self.update()
-
-    def _font(self):
-        from PySide6.QtGui import QFont
-        return theme.font(10, QFont.Weight.DemiBold)
-
-    def places(self) -> list:
-        metrics, x, out = QFontMetrics(self._font()), 0.0, []
-        for key, name in self.names:
-            wide = metrics.horizontalAdvance(name)
-            out.append((key, name, QRectF(x, 0, wide, self.height())))
-            x += wide + self.GAP
-        return out
-
-    def sizeHint(self) -> QSize:                           # noqa: N802 – Qt
-        places = self.places()
-        return QSize(int(places[-1][2].right()) + 2 if places else 0, self.HEIGHT)
-
-    minimumSizeHint = sizeHint                             # noqa: N815 – Qt
-
-    def _at(self, x: float) -> str:
-        return next((key for key, _name, box in self.places() if box.left() - self.GAP / 2 <= x <= box.right() + self.GAP / 2), "")
-
-    def mouseMoveEvent(self, event) -> None:               # noqa: N802 – Qt
-        self._over = self._at(event.position().x())
-        self.update()
-
-    def leaveEvent(self, _event) -> None:                  # noqa: N802 – Qt
-        self._over = ""
-        self.update()
-
-    def mousePressEvent(self, event) -> None:              # noqa: N802 – Qt
-        key = self._at(event.position().x())
-        if key and event.button() == Qt.MouseButton.LeftButton:
-            self.chosen.emit(key)
-
-    def paintEvent(self, _event) -> None:                  # noqa: N802 – Qt
-        t, p = theme.current(), QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setFont(self._font())
-        for key, name, box in self.places():
-            here = key == self.current
-            p.setPen(t.c("text" if here or key == self._over else "text_muted"))
-            p.drawText(box, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, name)
-            if here:
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(t.c("accent"))
-                p.drawRoundedRect(QRectF(box.left(), self.height() - 3, box.width(), 2), 1, 1)
-        p.end()
-
-
 class Line(QWidget):
     """How far a page has loaded, as a line one can overlook."""
 
@@ -203,6 +130,16 @@ class Address(QLineEdit):
         super().keyPressEvent(event)
 
 
+class _ItsKeys(QObject):
+    """Escape closes something on a page, very often. While somebody is in one it is not for the window round it."""
+
+    def eventFilter(self, _watched, event) -> bool:        # noqa: N802 – Qt
+        if event.type() == QEvent.Type.ShortcutOverride and event.key() == Qt.Key.Key_Escape:
+            event.accept()
+            return True
+        return False
+
+
 # ── one store ────────────────────────────────────────────────────────────────
 class Place(QStackedWidget):
     """One store's pages: the shop, and on top of it whatever that opens – a payment, a "sign in with"."""
@@ -219,6 +156,7 @@ class Place(QStackedWidget):
         self._looked = 0.0
         self._screen = None
         self._zoom = float(store.config.get("shop_zoom") or 1.0)
+        self._keys = _ItsKeys(self)
         self._again = QTimer(self)
         self._again.setSingleShot(True)
         self._again.timeout.connect(self._look_now)
@@ -232,7 +170,8 @@ class Place(QStackedWidget):
         column.addWidget(self.trouble_text)
         column.addWidget(button(tr("store_try_again"), icon_name="refresh", on_click=self.reload), 0, Qt.AlignmentFlag.AlignHCenter)
         self.addWidget(self.trouble)
-        store.web.used_by(self.close_pages)
+        gone = store.web.used_by(self.close_pages)
+        self.destroyed.connect(lambda *_: gone())
 
     # ── the pages ──
     @property
@@ -273,7 +212,7 @@ class Place(QStackedWidget):
         page = Page(self.store.web.profile(), view)
         quiet_page(page, theme.current().c("base"))
         view.setPage(page)
-        view.setZoomFactor(self._zoom)
+        view.setZoomFactor(self._zoom * self.larger)
         view.urlChanged.connect(lambda _url: self.moved.emit())
         view.titleChanged.connect(lambda _title: self.moved.emit())
         view.loadProgress.connect(lambda part, v=view: self._progress(v, part / 100))
@@ -284,6 +223,9 @@ class Place(QStackedWidget):
         self.views.append(view)
         self.addWidget(view)
         self.setCurrentWidget(view)
+        inside = view.focusProxy()
+        if inside is not None:
+            inside.installEventFilter(self._keys)
         self.moved.emit()
         return view
 
@@ -422,8 +364,16 @@ class Place(QStackedWidget):
     def zoom(self, by: int) -> None:
         self._zoom = 1.0 if by == 0 else min(3.0, max(0.5, round(self._zoom + by * 0.1, 1)))
         for view in self.views:
-            view.setZoomFactor(self._zoom)
+            view.setZoomFactor(self._zoom * self.larger)
         self.store.config.set("shop_zoom", self._zoom)
+
+    #: How much larger everything is than at a desk: on a television it is read from across the room.
+    larger = 1.0
+
+    def set_larger(self, share: float) -> None:
+        self.larger = share
+        for view in self.views:
+            view.setZoomFactor(self._zoom * share)
 
     def rest(self, resting: bool) -> None:
         """A shop nobody is looking at does nothing, unless it is in the middle of something."""
@@ -476,48 +426,40 @@ class Screen(QWidget):
         super().closeEvent(event)
 
 
-# ── the window ───────────────────────────────────────────────────────────────
-class ShopWindow(QMainWindow):
-    def __init__(self, shops):
-        super().__init__(None)
-        self.shops = shops
-        self.places: dict[str, Place] = {}
-        self.current = ""
+# ── a shop as a part of the store ────────────────────────────────────────────
+class ShopPage(QWidget):
+    """One store's shop: the line of a browser over it, and a sentence under it when there is something to say."""
+
+    #: What Playrax's window leaves to it while it is there.
+    KEYS = ("Alt+Left", "Alt+Right", "F5", "Ctrl+R", "Ctrl+L")
+
+    def __init__(self, shops, store, parent=None):
+        super().__init__(parent)
+        self.shops, self.store = shops, store
+        self.here = False                                  # on the screen
         self._owned = None
         self._said = None
-        self.setMinimumSize(720, 480)
-        size = shops.config.get("size") or []
-        self.resize(*(size if len(size) == 2 else (1280, 860)))
-        window = shops.api.window
-        if window is not None:
-            self.setWindowIcon(window.windowIcon())
-        middle = QWidget()
-        self.setCentralWidget(middle)
-        column = QVBoxLayout(middle)
+        column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
 
-        top = QWidget()
-        rows = QVBoxLayout(top)
-        rows.setContentsMargins(14, 6, 14, 8)
-        rows.setSpacing(6)
-        self.tabs = Tabs()
-        self.tabs.chosen.connect(lambda key: self.show_store(key))
-        rows.addWidget(self.tabs, 0, Qt.AlignmentFlag.AlignLeft)
-        row = QHBoxLayout()
+        self.top = QWidget()
+        row = QHBoxLayout(self.top)
+        row.setContentsMargins(14, 8, 16, 8)
         row.setSpacing(4)
         self.back_btn = IconButton("chevron_left", tr("shop_back"), 32)
         self.on_btn = IconButton("chevron_right", tr("shop_forward"), 32)
         self.again_btn = IconButton("refresh", tr("shop_reload"), 32)
         self.home_btn = IconButton("home", tr("shop_home"), 32)
         for one, what in ((self.back_btn, "back"), (self.on_btn, "forward"), (self.again_btn, "reload")):
-            one.clicked.connect(lambda _=False, w=what: self.place and getattr(self.place, w)())
+            one.clicked.connect(lambda _=False, w=what: getattr(self.place, w)())
             row.addWidget(one)
-        self.home_btn.clicked.connect(lambda: self.place and self.place.open(self.place.store.shop_home))
+        self.home_btn.clicked.connect(self.home)
         row.addWidget(self.home_btn)
         row.addSpacing(6)
         self.address = Address()
-        self.address.entered.connect(self._entered)
+        self.address.setPlaceholderText(tr("shop_search", store=store.store_name) if store.shop_search else "")
+        self.address.entered.connect(self.enter)
         row.addWidget(self.address, 1)
         row.addSpacing(6)
         self.owned_btn = button(tr("shop_owned"), icon_name="check", on_click=self._show_owned)
@@ -527,12 +469,13 @@ class ShopWindow(QMainWindow):
         self.out_btn = IconButton("external", tr("shop_elsewhere"), 32)
         self.out_btn.clicked.connect(self._elsewhere)
         row.addWidget(self.out_btn)
-        rows.addLayout(row)
-        column.addWidget(top)
+        column.addWidget(self.top)
         self.line = Line()
         column.addWidget(self.line)
-        self.stack = QStackedWidget()
-        column.addWidget(self.stack, 1)
+        self.place = Place(store)
+        self.place.moved.connect(self.refresh)
+        self.place.said.connect(self.say)
+        column.addWidget(self.place, 1)
 
         self.foot = QWidget()
         row = QHBoxLayout(self.foot)
@@ -548,71 +491,87 @@ class ShopWindow(QMainWindow):
         self.foot.hide()
         column.addWidget(self.foot)
 
-        for keys, what in (("Alt+Left", lambda: self.place.back()), ("Alt+Right", lambda: self.place.forward()), ("F5", lambda: self.place.reload()),
-                           ("Ctrl+R", lambda: self.place.reload()), ("Ctrl+L", self.address.setFocus), ("Ctrl+W", self.close), ("Ctrl+Tab", self._next),
-                           ("Ctrl++", lambda: self.place.zoom(1)), ("Ctrl+=", lambda: self.place.zoom(1)), ("Ctrl+-", lambda: self.place.zoom(-1)),
-                           ("Ctrl+0", lambda: self.place.zoom(0))):
-            QShortcut(QKeySequence(keys), self, lambda w=what: w() if self.place is not None else None)
-        self._gone = QTimer(self)                          # closed for a while: nobody is coming back to these pages
+        place = self.place
+        for keys, what in (("Alt+Left", place.back), ("Alt+Right", place.forward), ("F5", place.reload), ("Ctrl+R", place.reload), ("Ctrl+L", self.address.setFocus),
+                           ("Ctrl++", lambda: place.zoom(1)), ("Ctrl+=", lambda: place.zoom(1)), ("Ctrl+-", lambda: place.zoom(-1)), ("Ctrl+0", lambda: place.zoom(0))):
+            QShortcut(QKeySequence(keys), self, what, context=Qt.ShortcutContext.WidgetWithChildrenShortcut if keys.startswith("Ctrl") and keys[5:] in "+=-0"
+                      else Qt.ShortcutContext.WindowShortcut)
+        self._gone = QTimer(self)                          # away for a while: nobody is coming back to these pages
         self._gone.setSingleShot(True)
         self._gone.setInterval(KEPT)
-        self._gone.timeout.connect(self.let_go)
-        self.stores_changed()
-
-    @property
-    def place(self) -> Place | None:
-        return self.places.get(self.current)
-
-    # ── the stores ──
-    def stores_changed(self) -> None:
-        there = self.shops.stores
-        for key in [k for k in self.places if k not in there]:
-            place = self.places.pop(key)
-            place.close_pages()
-            self.stack.removeWidget(place)
-            place.deleteLater()
-        self.tabs.set_names([(key, store.store_name) for key, store in there.items()])
-        if self.current not in there:
-            self.current = ""
+        self._gone.timeout.connect(place.close_pages)
+        shops.pages.append(self)
+        self.destroyed.connect(lambda *_, pages=shops.pages, me=id(self): pages.__setitem__(slice(None), [p for p in pages if id(p) != me]))
         self.refresh()
 
-    def show_store(self, key: str, address: str = "") -> None:
-        store = self.shops.stores.get(key)
-        if store is None:
-            return
-        before = self.place
-        if before is not None and key != self.current:
-            before.look_again()
-            before.rest(True)
-        place = self.places.get(key)
-        if place is None:
-            place = self.places[key] = Place(store)
-            place.moved.connect(self.refresh)
-            place.said.connect(self.say)
-            self.stack.addWidget(place)
-        self.current = key
-        self.shops.config.set("last", key)
-        self.tabs.set_current(key)
-        self.stack.setCurrentWidget(place)
-        place.rest(False)
-        place.open(address)
+    # ── what Playrax's store asks of it ──
+    def go(self, address: str) -> None:
+        self.place.open(address)
+
+    def came(self) -> None:
+        self.here = True
+        self._gone.stop()
+        self.place.rest(False)
+        self.place.open()
+        self.place.look_at(self.place.url.toString(), main=False)
         self.refresh()
 
-    def _next(self) -> None:
-        keys = list(self.shops.stores)
-        if self.current in keys:
-            self.show_store(keys[(keys.index(self.current) + 1) % len(keys)])
+    def went(self) -> None:
+        self.here = False
+        self.place.look_again()                            # off to the library, perhaps to see what was bought
+        QTimer.singleShot(0, self, lambda: None if self.here else self.place.rest(True))
+        self._gone.start()
+
+    def find(self) -> None:
+        self.address.setFocus()
+
+    def escape(self) -> bool:
+        """Out of the address first, and only then out of the store."""
+        if self.address.hasFocus():
+            self.address.clearFocus()
+            return True
+        return False
+
+    def close_pages(self) -> None:
+        self.place.close_pages()
+
+    # ── and what console mode does ──
+    def for_console(self, larger: float) -> None:
+        """There is no mouse, and no line to type in: what that has is in :meth:`choices`."""
+        self.top.hide()
+        self.place.set_larger(larger)
+
+    def title(self) -> tuple[str, str]:
+        """What to write over it, and whose page it is."""
+        title = self.place.view.title() if self.place.view is not None else ""
+        return title or self.store.store_name, shown(self.place.url).split("/")[0]
+
+    def part(self) -> float:
+        """How far the page has loaded, or 1."""
+        return self.place.part if self.place.loading else 1.0
+
+    def back(self) -> bool:
+        """A page back. ``False`` when there is none."""
+        if not self.place.can_go_back:
+            return False
+        self.place.back()
+        return True
+
+    def choices(self) -> list:
+        """``[(words, icon, what it does)]``. One whose last part takes a text is asked for one first."""
+        out = [(tr("shop_home"), "home", self.home), (tr("shop_reload"), "refresh", self.place.reload)]
+        if self.store.shop_search:
+            out.insert(0, (tr("shop_search_word"), "search", self.enter, tr("shop_search", store=self.store.store_name)))
+        if self._owned is not None:
+            out.insert(0, (tr("shop_owned"), "check", self._show_owned))
+        if self.store.needs_account and not self.store.account:
+            out.append((tr("store_signin"), "users", self._sign_in))
+        return [*out, (tr("shop_larger"), "plus", lambda: self.place.zoom(1)), (tr("shop_smaller"), "search", lambda: self.place.zoom(-1))]
 
     # ── what is around the page ──
     def refresh(self) -> None:
-        place = self.place
-        if place is None:
-            return
-        store = place.store
-        title = place.view.title() if place.view is not None else ""
-        self.setWindowTitle(f"{title or store.store_name} – Playrax")
+        place, store = self.place, self.store
         self.address.set_url(place.url)
-        self.address.setPlaceholderText(tr("shop_search", store=store.store_name) if store.shop_search else "")
         self.back_btn.setEnabled(place.can_go_back)
         self.on_btn.setEnabled(place.can_go_on)
         loading = place.loading
@@ -624,30 +583,28 @@ class ShopWindow(QMainWindow):
         self.sign_btn.setVisible(store.needs_account and not store.account)
         self.sign_btn.setToolTip(tr("shop_sign_in_hint" if store.shop_signs_in else "shop_sign_in_library_hint", store=store.store_name))
 
-    def _entered(self, text: str) -> None:
-        place = self.place
-        address = wanted(text, place.store.shop_search) if place is not None else ""
+    def home(self) -> None:
+        self.place.open(self.store.shop_home)
+
+    def enter(self, text: str) -> None:
+        address = wanted(text, self.store.shop_search)
         if address:
-            place.view.setFocus()
-            place.open(address)
+            self.place.open(address)
+            self.place.view.setFocus()
 
     def _show_owned(self) -> None:
-        if self._owned is not None and self.place is not None:
-            self.place.store.show_in_library(self._owned.id)
+        if self._owned is not None:
+            self.store.show_in_library(self._owned.id)
 
     def _sign_in(self) -> None:
-        place = self.place
-        if place is not None and place.store.sign_in_from(self):
-            if place.store.shop_signs_in:
-                place.reload()                             # it is the same session, and the page can say so now
+        if self.store.sign_in():
+            if self.store.shop_signs_in:
+                self.place.reload()                        # it is the same session, and the page can say so now
             self.refresh()
 
     def _elsewhere(self) -> None:
-        place = self.place
-        if place is None:
-            return
-        address = place.url.toString() or place.store.shop_home
-        also = place.store.shop_also(address)
+        address = self.place.url.toString() or self.store.shop_home
+        also = self.store.shop_also(address)
         if not also:
             self.shops.api.ui.open_url(address)
             return
@@ -670,33 +627,24 @@ class ShopWindow(QMainWindow):
         if self._said is not None:
             self._said[1]()
 
-    # ── coming and going ──
-    def changeEvent(self, event) -> None:                  # noqa: N802 – Qt
-        super().changeEvent(event)
-        if event.type() == QEvent.Type.ActivationChange and self.place is not None:
-            if self.isActiveWindow():
-                self.place.look_at(self.place.url.toString(), main=False)
-            else:
-                self.place.look_again()                    # off to Playrax, perhaps to see what was bought
 
-    def showEvent(self, event) -> None:                    # noqa: N802 – Qt
-        super().showEvent(event)
-        self._gone.stop()
-        if self.place is not None:
-            self.place.rest(False)
+class NoBrowser(QWidget):
+    """What there is of a shop where Qt has no browser: the way to it in somebody's own."""
 
-    def closeEvent(self, event) -> None:                   # noqa: N802 – Qt
-        if not self.isMaximized() and not self.isFullScreen():
-            self.shops.config.set("size", [self.width(), self.height()])
-        super().closeEvent(event)
-        for place in self.places.values():
-            place.look_again()
-            QTimer.singleShot(0, lambda p=place: p.rest(True))
-        self._gone.start()
+    def __init__(self, shops, store, parent=None):
+        super().__init__(parent)
+        self._open = lambda address="": shops.api.ui.open_url(address or store.shop_home)
+        column = QVBoxLayout(self)
+        column.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        column.setSpacing(12)
+        text = label(tr("shop_no_browser", store=store.store_name), "muted", wrap=True)
+        text.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        text.setFixedWidth(440)
+        column.addWidget(text)
+        column.addWidget(button(tr("shop_elsewhere"), "primary", icon_name="external", on_click=lambda: self._open()), 0, Qt.AlignmentFlag.AlignHCenter)
 
-    def let_go(self) -> None:
-        for place in self.places.values():
-            place.close_pages()
+    def go(self, address: str) -> None:
+        self._open(address)
 
 
 # ── the part of the extension that is always there ───────────────────────────
@@ -709,13 +657,12 @@ def shops():
 
 
 class Shops(Extension):
-    """The button beside the library's search, and the window behind it. The stores put themselves in."""
+    """What the shops have in common. Each store puts its own into Playrax's store."""
 
     def activate(self) -> None:
         global _running
         self.stores: dict = {}
-        self.window: ShopWindow | None = None
-        self._button = None
+        self.pages: list[ShopPage] = []
         self._downloads: list = []
         self.on("extension_unloaded", self.remove)
         self.on("game_started", lambda _game: self._make_room())
@@ -729,79 +676,63 @@ class Shops(Extension):
         self.close()
 
     def close(self) -> None:
-        """Put the window and every session away. The stores stay, and it can all be opened again."""
-        window, self.window = self.window, None
-        if window is not None:
-            window.let_go()
-            window.close()
-            window.deleteLater()
+        """Put every page and every session away. It can all be opened again."""
+        for page in list(self.pages):
+            page.close_pages()
         for store in self.stores.values():
             store.web.close()
 
     def add(self, store) -> None:
-        if store.shop_home:
-            self.stores[store.id] = store
-            self.stores = dict(sorted(self.stores.items(), key=lambda one: one[1].store_name.lower()))
-            self._changed()
+        if not store.shop_home:
+            return
+        self.stores[store.id] = store
+        self.stores = dict(sorted(self.stores.items(), key=lambda one: one[1].store_name.lower()))
+        there = web_available()
+        store.api.ui.store_section(store.store_name, lambda parent: (ShopPage if there else NoBrowser)(self, store, parent), icon=store.icon, id="shop",
+                                   catalogue=store.catalogue(), web=there)
 
     def remove(self, ext_id: str) -> None:
         store = self.stores.pop(ext_id, None)
         if store is not None:
-            self._changed()
+            for page in [p for p in self.pages if p.store is store]:
+                page.close_pages()
             store.web.close()
 
-    def _changed(self) -> None:
-        if self.stores and self._button is None:
-            self._button = self.api.ui.toolbar_button("cart" if "cart" in icon_names() else "bag", tr("shop_title"), self.open, id="shop")
-        if self.window is not None:
-            self.window.stores_changed()
-
-    def open(self, key: str = "", address: str = "") -> None:
-        """Show a store: the one asked for, or the one that was open last."""
-        if key not in self.stores:
-            last = self.config.get("last")
-            key = last if last in self.stores else next(iter(self.stores), "")
+    def open(self, key: str, address: str = "") -> None:
+        """Go to a store's shop."""
         store = self.stores.get(key)
-        if store is None:
-            return
-        if not web_available():                            # without Qt's browser there is still the person's own
-            self.api.ui.open_url(address or store.shop_home)
-            return
-        if self.window is None:
-            self.window = ShopWindow(self)
-        window = self.window
-        window.setWindowState(window.windowState() & ~Qt.WindowState.WindowMinimized)
-        window.show()
-        window.raise_()
-        window.activateWindow()
-        window.show_store(key, address)
+        if store is not None:
+            store.api.ui.open_store("shop", address)
 
     def signed_out(self, store) -> None:
         """Its pages went with the session. Whoever is looking at it gets the shop as anybody sees it."""
-        window = self.window
-        if window is not None and window.isVisible() and window.current == store.id:
-            window.show_store(store.id)
+        for page in self.pages:
+            if page.store is store and page.here:
+                page.place.open()
+                page.refresh()
 
     def _make_room(self) -> None:
-        """A game has begun. Pages of a window that is closed only take memory from it."""
-        if self.window is not None and not self.window.isVisible():
-            self.window.let_go()
+        """A game has begun. Pages nobody is looking at only take memory from it."""
+        for page in self.pages:
+            if not page.here:
+                page.close_pages()
 
     def arrived(self, store, games: list) -> None:
         """There are games in the library that were not there before."""
-        window = self.window
-        if window is None or not window.isVisible() or not games:
+        if not games:
             return
         text = tr("shop_arrived", name=games[0].title) if len(games) == 1 else tr("shop_arrived_several", count=len(games))
-        window.say(text, (tr("shop_show"), lambda: store.show_in_library(games[0].id)))
-        window.refresh()
+        for page in self.pages:
+            if page.here and page.store is store:
+                page.say(text, (tr("shop_show"), lambda: store.show_in_library(games[0].id)))
+                page.refresh()
 
     # ── what is downloaded from a page ──
-    def download(self, wanted) -> None:
+    def download(self, store, wanted) -> None:
         """A file a page offers goes where files go that are downloaded."""
-        page, window = wanted.page(), self.window
-        if window is not None and window.place is not None:
-            window.place.only_a_file(page)
+        page = wanted.page()
+        for one in self.pages:
+            one.place.only_a_file(page)
         folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation) or str(Path.home())
         wanted.setDownloadDirectory(folder)
         wanted.accept()
@@ -810,8 +741,9 @@ class Shops(Extension):
         last = [0.0]
 
         def say(text: str, action=None) -> None:
-            if self.window is not None:
-                self.window.say(text, action)
+            for one in self.pages:
+                if one.store is store:
+                    one.say(text, action)
 
         def going() -> None:
             if time.monotonic() - last[0] < 0.4 or wanted.isFinished():
@@ -834,4 +766,4 @@ class Shops(Extension):
         going()
 
 
-__all__ = ["Address", "Place", "ShopWindow", "Shops", "Tabs", "shops", "shown", "wanted"]
+__all__ = ["Address", "NoBrowser", "Place", "ShopPage", "Shops", "shops", "shown", "wanted"]

@@ -130,6 +130,10 @@ class Store(Extension):
         name = plain(unquote(found[1])) if found else ""
         return next((g for g in self.games_known().values() if name and plain(g.title) == name), None)
 
+    def catalogue(self):
+        """What console mode shows of the shop, a :class:`~.catalogue.Catalogue`. ``None`` for the shop itself, with a pointer."""
+        return None
+
     def shop_also(self, address: str) -> list:
         """Where else a page of the shop can be opened, as ``[(what to call it, what does it)]``."""
         return []
@@ -233,7 +237,6 @@ class Store(Extension):
         self._runners: dict = {}
         self._cache: tuple = (None, {})
         self._lock = threading.Lock()
-        self._over = None                                  # the window a sign-in goes over, when it is not Playrax's
         self.web = Session(self.api, cookie=self.web_cookie, seed=self.web_cookies, download=self._download, schemes=self.shop_schemes)
         self.api.games.provide(GameProvider(games=self._games, id=self.id, refresh=lambda: self.refresh(), source=self.store_name, icon=self.icon))
         # Last: SteamGridDB's are drawn for a library. A store's own are made for its shop window, with prices and
@@ -280,21 +283,13 @@ class Store(Extension):
 
     def sign_in(self) -> bool:
         """Open the store's sign-in page. ``True`` once somebody has signed in."""
-        dialog = SignIn(self.api, self.sign_in_page(), self._over or self.api.window, self.web)
+        dialog = SignIn(self.api, self.sign_in_page(), self.api.window, self.web)
         if not dialog.exec() or not dialog.account:
             return False
         self.set_account(dialog.account)
         self.api.ui.withdraw(f"{self.id}.sign_in")
         self.refresh()
         return True
-
-    def sign_in_from(self, window) -> bool:
-        """The same, over another window than Playrax's."""
-        self._over = window
-        try:
-            return self.sign_in()
-        finally:
-            self._over = None
 
     def sign_out(self) -> None:
         """Forget the account. What is installed stays, and stays in the library."""
@@ -329,15 +324,10 @@ class Store(Extension):
         game = self.api.games.find(key)
         if game is not None:
             self.api.ui.select_game(game)
-        window = self.api.window
-        if window is not None:
-            window.show()
-            window.raise_()
-            window.activateWindow()
 
     def _download(self, wanted) -> None:
         if shops() is not None:
-            shops().download(wanted)
+            shops().download(self, wanted)
 
     def ensure_tools(self, progress: Progress | None = None) -> None:
         for tool in self.tools:

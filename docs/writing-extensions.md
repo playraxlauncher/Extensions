@@ -156,6 +156,7 @@ self.api.ui.tabs_changed()                                          # knows() an
 self.api.ui.game_page("My Game", self.page)                         # in Properties
 self.api.ui.settings_page("My Extension", self.settings)
 self.api.ui.sidebar_item("Browser", self.screen, icon="grid")       # a whole screen
+self.api.ui.store_section("My shop", self.shop, catalogue=Shelves(), web=True)
 ```
 
 `game_tab` and `game_page` apply to any game, including Steam's — an extension
@@ -164,6 +165,28 @@ the game knowing anything about it.
 
 A factory is called the first time its page is opened, with a parent, and
 never for a screen nobody visits.
+
+### A shop
+
+`store_section` puts a shop into Playrax's store, beside Extensions and Themes.
+The factory makes what the window shows. Console mode shows the `catalogue`:
+
+```python
+from playrax.api.types import Offer, Shelf
+
+class Shelves:
+    def shelves(self):                       # these three are not on the interface thread
+        return [Shelf("On sale", [Offer("7", "Seven", price="€5", before="€10", off=50,
+                                        picture="https://…", address="https://…")])]
+    def find(self, words): ...               # a list of Offer
+    def details(self, offer): ...            # the offer, with .about, .facts and .shots
+    def game(self, offer): ...               # the game in the library, for one somebody has
+```
+
+Every method but `shelves` can be left out. Buying is on the page at `address`,
+which console mode opens in your widget with a pointer over it. Say `web=True`
+when there is a browser in the widget. What else the widget may have is written
+down in `playrax.api.types.StoreSection`.
 
 ### Settings
 

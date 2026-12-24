@@ -152,6 +152,10 @@ class SteamLibrary(stores.Store):
         self.ask("logout", timeout=60)
 
     # ── its shop ─────────────────────────────────────────────────────────
+    def catalogue(self):
+        from .shop import SteamShop
+        return SteamShop(self)
+
     def shop_game(self, address: str):
         found = re.search(r"steampowered\.com/(?:agecheck/)?app/(\d+)", address)
         if found is None:

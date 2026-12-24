@@ -47,6 +47,10 @@ class Itch(stores.Store):
     shop_schemes = ("itch",)
     shop_bought = r"itch\.io/(?:[^?#]*/)?(?:purchase|download|checkout|claim|bundle|b|s)(?:[/?#]|$)|itch\.io/my-"
 
+    def catalogue(self):
+        from .shop import ItchShop
+        return ItchShop(self)
+
     def activate(self) -> None:
         super().activate()
         self._butler: Butler | None = None

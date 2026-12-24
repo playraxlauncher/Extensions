@@ -58,6 +58,8 @@ class _Places(QComboBox):
 class InstallDialog(PlayraxDialog):
     """Where to, which build, in what language and with which DLC. What it comes to is asked meanwhile."""
 
+    INSIDE = True                                          # over Playrax's window, not beside it
+
     def __init__(self, store, game, before=None, parent=None):
         super().__init__(tr("store_install_title", name=game.title), parent, size=(600, 460), subtitle=store.store_name)
         self.store, self.game, self.before = store, game, before
@@ -226,6 +228,8 @@ class InstallDialog(PlayraxDialog):
 
 class UninstallDialog(PlayraxDialog):
     """What goes with a game that is uninstalled."""
+
+    INSIDE = True                                          # over Playrax's window, not beside it
 
     def __init__(self, store, game, record: dict, parent=None):
         super().__init__(tr("gameext_uninstall_title", name=game.title), parent, resizable=False)

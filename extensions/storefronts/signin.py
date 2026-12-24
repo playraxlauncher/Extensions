@@ -70,6 +70,9 @@ def make_profile(page: SignInPage, parent):
 class SignIn(PlayraxDialog):
     """The window. ``account`` is who signed in, once somebody has."""
 
+    INSIDE = True                                          # over Playrax's window, not beside it
+    LIVE = True                                            # there is a page in it: on a television it is shown as it is, with a pointer
+
     SIZE = (560, 740)
 
     def __init__(self, api, page: SignInPage, parent=None, session=None):

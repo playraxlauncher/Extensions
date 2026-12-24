@@ -67,6 +67,10 @@ class Epic(stores.Store):
     shop_art = True
     art_of = 2                                       # 1.0 took Epic's shop banners, in shapes that fit nothing here
 
+    def catalogue(self):
+        from .shop import EpicShop
+        return EpicShop(self)
+
     # ── legendary ────────────────────────────────────────────────────────
     @property
     def home_dir(self) -> Path:

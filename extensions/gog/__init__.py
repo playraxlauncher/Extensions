@@ -58,6 +58,10 @@ class Gog(stores.Store):
     shop_page = r"gog\.com/(?:\w\w/)?game/([^/?#]+)"
     shop_bought = r"gog\.com/(?:\w\w/)?(?:checkout|order|cart|redeem|account)|/giveaway/claim"
 
+    def catalogue(self):
+        from .shop import GogShop
+        return GogShop(self)
+
     # ── gogdl ────────────────────────────────────────────────────────────
     @property
     def tokens(self) -> Path:

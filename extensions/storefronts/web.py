@@ -116,9 +116,13 @@ class Session:
     def _download(self, wanted) -> None:
         self.download(wanted)
 
-    def used_by(self, close) -> None:
-        """``close`` shuts whatever pages somebody has open in here. Called before the session goes."""
+    def used_by(self, close):
+        """``close`` shuts whatever pages somebody has open in here. Called before the session goes.
+
+        Returns what to call once there is nobody there any more.
+        """
         self._users.append(close)
+        return lambda: self._users.remove(close) if close in self._users else None
 
     def close(self) -> None:
         """Put it away. What is in it stays on the disk for the next time."""
