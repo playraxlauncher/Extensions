@@ -24,6 +24,7 @@ import stat
 import sys
 import tempfile
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
@@ -269,6 +270,20 @@ def check(index: str) -> Report:
         ours = {e["id"] for e in own.get("themes" if themes else "extensions") or []}
     theirs = {str(e.get("id")) for e in entries if isinstance(e, dict)}
     seen: set[str] = set()
+    known = ours | theirs
+
+    def look(entry: dict) -> Report:
+        own, where = Report(), entry["id"]
+        words(own, where, entry, themes)
+        if themes:
+            picture(own, where, "preview", index, str(entry.get("preview") or ""), least=(960, 540), shape=(1.3, 2.0))
+        else:
+            picture(own, where, "icon", index, str(entry.get("icon") or ""), least=(96, 96), shape=(0.98, 1.02))
+            picture(own, where, "banner", index, str(entry.get("banner") or ""), least=(1200, 360), shape=(1.7, 3.6))
+        archive(own, where, index, entry, known, themes)
+        return own
+
+    usable = []
     for entry in entries[:ITEMS_MAX]:
         if not isinstance(entry, dict) or not ID.match(str(entry.get("id") or "")):
             report.bad("index", f"{str(entry)[:60]!r} has no usable id")
@@ -279,13 +294,12 @@ def check(index: str) -> Report:
         seen.add(where)
         if where in ours:
             report.bad(where, "has the id of an official one. Playrax would never offer it")
-        words(report, where, entry, themes)
-        if themes:
-            picture(report, where, "preview", index, str(entry.get("preview") or ""), least=(960, 540), shape=(1.3, 2.0))
-        else:
-            picture(report, where, "icon", index, str(entry.get("icon") or ""), least=(96, 96), shape=(0.98, 1.02))
-            picture(report, where, "banner", index, str(entry.get("banner") or ""), least=(1200, 360), shape=(1.7, 3.6))
-        archive(report, where, index, entry, ours | theirs, themes)
+        usable.append(entry)
+    # Most of the time goes by waiting for a server, so a few at once.
+    with ThreadPoolExecutor(6) as hands:
+        for own in hands.map(look, usable):
+            report.wrong += own.wrong
+            report.read += own.read
     return report
 
 
