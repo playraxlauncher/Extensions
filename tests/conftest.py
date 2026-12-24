@@ -14,7 +14,9 @@ Every run gets its own empty Playrax data folder; real data is never touched.
 
 from __future__ import annotations
 
+import atexit
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -24,6 +26,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 
 _HOME = tempfile.mkdtemp(prefix="playrax-ext-tests-")
+atexit.register(shutil.rmtree, _HOME, ignore_errors=True)
 os.environ["PLAYRAX_HOME"] = _HOME
 os.environ["XDG_CACHE_HOME"] = os.path.join(_HOME, ".cache")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
