@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QLi
 from playrax.api import theme
 from playrax.api.browser import Browser
 from playrax.api.ui import PathField, Segmented
-from playrax.api.ui import Card, PlayraxDialog, SearchField, Spinner, label, section_label
+from playrax.api.ui import Card, PlayraxDialog, SearchField, Spinner, button, label, section_label
 
 from . import bta, install as I, instances as IM, java as J, loaders as LD, modrinth as MR, net, tasks, \
     versions as V
@@ -24,6 +24,7 @@ from .ui_horizon import NewHorizon, create_job as create_horizon_job
 from .ui_common import NoteDelegate, T, run_with_progress
 
 ROLE = Qt.ItemDataRole.UserRole
+KINDS = ("release", "snapshot", "experimental", "beta", "alpha")
 _KIND_LABEL = {"release": "", "snapshot": "Snapshot", "experimental": "Experimental", "beta": "Beta",
                "alpha": "Alpha"}
 
@@ -85,6 +86,12 @@ def create_bta_job(name: str, channel: str, version: str, babric: bool, settings
 def _bta_index(channel: str):
     found, default = bta.versions(channel)
     return found, default, sorted(bta.babric_builds())
+
+
+def _bta_known(channel: str):
+    """The same from the last time, without asking anybody."""
+    found, default = bta.versions(channel, known=True)
+    return found, default, sorted(bta.babric_builds(known=True)) if found else []
 
 
 # ── the dialog ───────────────────────────────────────────────────────────────
@@ -164,6 +171,9 @@ class AddInstanceDialog(PlayraxDialog):
 
         self.status = label("", "muted", wrap=True, size=8.5)
         self.footer.insertWidget(0, self.status, 1)
+        self.again = button(T("mc_add_again", "Try again"), icon_name="refresh", on_click=self._try_again)
+        self.again.hide()
+        self.footer.insertWidget(1, self.again)
         self.add_footer_button(T("mc_cancel", "Cancel"), on_click=self.reject)
         self.create_btn = self.add_footer_button(T("mc_add_do_create", "Create"), "primary", on_click=self._create)
         self.create_btn.setDefault(True)
@@ -372,16 +382,34 @@ class AddInstanceDialog(PlayraxDialog):
         self._validate()
 
     def _load_versions(self) -> None:
-        tasks.run(self, V.list_versions, ("release", "snapshot", "experimental", "beta", "alpha"),
-                  on_done=self._got_versions, on_error=self._versions_failed)
+        """What was there the last time at once, and what there is now as soon as that is known."""
+        self.again.hide()
+        self.status.setText("")
+        self._versions = V.known_versions(KINDS)
+        self.versions_spinner.setVisible(not self._versions)
+        if self._versions:
+            self._fill_versions()
+        tasks.run(self, V.list_versions, KINDS, on_done=self._got_versions, on_error=self._versions_failed)
 
     def _got_versions(self, items) -> None:
         self.versions_spinner.hide()
-        self._versions = items
-        self._fill_versions()
+        if [v["id"] for v in items] != [v["id"] for v in self._versions]:
+            self._versions = items
+            self._fill_versions()
+
+    def _try_again(self) -> None:
+        if self.mode.value() == "bta":
+            self._load_bta()
+        else:
+            self._load_versions()
+            if self._loader() != "none":
+                self._loader_selected()
 
     def _versions_failed(self, exc) -> None:
         self.versions_spinner.hide()
+        self.again.show()
+        if self._versions:
+            return                               # those of the last time are there to choose from
         self.status.setText(T("mc_add_offline", "Couldn't load the version list ({error}). Installed "
                               "versions are still shown.", error=exc))
         out = []
@@ -400,6 +428,8 @@ class AddInstanceDialog(PlayraxDialog):
         generation = self.generation.currentData() or 2
         self._supported_token += 1
         token = self._supported_token
+        self.status.setText("")
+        self.again.hide()
         if loader == "none":
             self._supported = None
             self._fill_versions()
@@ -419,6 +449,7 @@ class AddInstanceDialog(PlayraxDialog):
         self.versions_spinner.hide()
         self._supported = found
         if exc is not None:
+            self.again.show()
             self.status.setText(T("mc_add_support_failed", "Couldn't ask which versions are supported ({error}); "
                                   "every version is shown.", error=exc))
         self._fill_versions()
@@ -496,9 +527,9 @@ class AddInstanceDialog(PlayraxDialog):
         self._validate()
         tasks.run(self, LD.versions_for, loader, mc, self.generation.currentData() or 2,
                   on_done=lambda items: self._got_loader_versions(token, loader, mc, items),
-                  on_error=lambda _e: self._got_loader_versions(token, loader, mc, []))
+                  on_error=lambda exc: self._got_loader_versions(token, loader, mc, [], exc))
 
-    def _got_loader_versions(self, token: int, loader: str, mc: str, items: list[str]) -> None:
+    def _got_loader_versions(self, token: int, loader: str, mc: str, items: list[str], exc=None) -> None:
         if token != self._loader_token:
             return
         self.loader_spinner.hide()
@@ -507,7 +538,11 @@ class AddInstanceDialog(PlayraxDialog):
             tag = T("mc_add_recommended", "  (recommended)") if i == 0 else ""
             self.loader_version.addItem(v + tag, v)
         self.loader_version.setEnabled(bool(items))
-        if not items:
+        if exc is not None:
+            self.again.show()
+            self.loader_note.setText(T("mc_add_loader_unreached", "{loader}'s server could not be asked: {error}",
+                                       loader=V.LOADER_NAMES[loader], error=exc))
+        elif not items:
             self.loader_note.setText(T("mc_add_no_loader", "{loader} isn't available for Minecraft {mc}.",
                                        loader=V.LOADER_NAMES[loader], mc=mc))
         elif loader in ("forge", "neoforge"):
@@ -533,8 +568,14 @@ class AddInstanceDialog(PlayraxDialog):
         self._bta_token += 1
         token = self._bta_token
         self.b_list.clear()
-        self.b_spinner.show()
+        self.again.hide()
+        self.status.setText("")
         channel = self.b_channel.value() or "release"
+        self._bta_versions, self._bta_default, babric = _bta_known(channel)
+        self._bta_babric = set(babric)
+        self.b_spinner.setVisible(not self._bta_versions)
+        if self._bta_versions:
+            self._fill_bta()
         tasks.run(self, _bta_index, channel, on_done=lambda res: self._got_bta(token, res),
                   on_error=lambda exc: self._bta_failed(token, exc))
 
@@ -542,13 +583,18 @@ class AddInstanceDialog(PlayraxDialog):
         if token != self._bta_token:
             return
         self.b_spinner.hide()
+        now = (self._bta_versions, self._bta_default, sorted(self._bta_babric))
         self._bta_versions, self._bta_default, babric = result
         self._bta_babric = set(babric)
-        self._fill_bta()
+        if now != (self._bta_versions, self._bta_default, sorted(babric)):
+            self._fill_bta()
 
     def _bta_failed(self, token: int, exc) -> None:
         if token == self._bta_token:
             self.b_spinner.hide()
+            self.again.show()
+            if self._bta_versions:
+                return
             self.status.setText(T("mc_bta_failed", "Couldn't reach Better than Adventure!'s server: {error}",
                                   error=exc))
 

@@ -29,6 +29,7 @@ CACHE_DIR = ROOT / "cache"
 MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 MANIFEST_CACHE = CACHE_DIR / "version_manifest_v2.json"
 MANIFEST_TTL = 3600
+net.KEPT = CACHE_DIR / "lists"
 
 _SNAPSHOT_RE = re.compile(r"^\d{2}w\d{2}[a-z]$")
 
@@ -46,19 +47,23 @@ def ensure_dirs() -> None:
 # ── manifest ─────────────────────────────────────────────────────────────────
 def manifest(force: bool = False) -> dict:
     cached = read_json(MANIFEST_CACHE, None)
-    fresh = isinstance(cached, dict) and time.time() - cached.get("_fetched", 0) < MANIFEST_TTL
-    if cached and fresh and not force:
+    cached = cached if isinstance(cached, dict) and cached.get("versions") else None
+    if cached and not force and time.time() - cached.get("_fetched", 0) < MANIFEST_TTL:
         return cached
-    try:
+
+    def ask() -> dict:
         data = net.get_json(MANIFEST_URL)
         data["_fetched"] = time.time()
         write_json(MANIFEST_CACHE, data, indent=None)
         return data
-    except net.DownloadError as exc:
-        if cached:
-            log.warning("Using cached version manifest (%s)", exc)
-            return cached
-        raise
+    return net.patiently(ask, cached)
+
+
+def known_versions(kinds=("release",)) -> list[dict]:
+    """What :func:`list_versions` said the last time, without asking anybody."""
+    cached = read_json(MANIFEST_CACHE, None)
+    wanted = set(kinds)
+    return [v for v in (cached.get("versions") or [] if isinstance(cached, dict) else []) if kind_of(v) in wanted]
 
 
 def kind_of(entry: dict) -> str:

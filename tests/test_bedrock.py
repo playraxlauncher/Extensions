@@ -143,26 +143,25 @@ def test_what_bedrockonlinux_prints_never_lands_in_the_answer(runtime):
 
 
 AUTH_TALKS = "\n".join([
-    "import time",
-    "def msa_signed_in(): return False",
+    "import threading, time",
     "class NativeAuth:",
     "    def signed_in(self): return False",
-    "    def _flow(self, on_auth, on_online, epoch=None):",
-    "        print('bol says something on stdout first')",
-    "        on_auth('https://example.com/link', 'ABCD-1234')",
-    "        print('and again, while waiting')",
-    "        time.sleep(0.2)",
-    "        on_online()",
+    "    def stop(self): pass",
+    "    def start(self, on_online=None, on_page=None, **_more):",
+    "        def flow():",
+    "            print('bol says something on stdout first')",
+    "            on_page()",
+    "            print('and again, while waiting')",
+    "            time.sleep(0.2)",
+    "            on_online()",
+    "        threading.Thread(target=flow, daemon=True).start()",
 ])
 
 AUTH_WAITS = "\n".join([
-    "import time",
-    "def msa_signed_in(): return False",
     "class NativeAuth:",
     "    def signed_in(self): return False",
-    "    def _flow(self, on_auth, on_online, epoch=None):",
-    "        on_auth('https://example.com/link', 'WAITING')",
-    "        time.sleep(600)",
+    "    def stop(self): pass",
+    "    def start(self, on_page=None, **_more): on_page()",
 ])
 
 CONFIG = "\n".join([
@@ -185,18 +184,17 @@ def _auth_zipapp(runtime, auth_source: str):
 
 
 def test_an_event_reaches_playrax_while_the_answer_is_still_coming(runtime):
-    """The sign-in code has to arrive *during* the wait, not after it.
+    """What is going on has to arrive *during* the wait, not after it.
 
     It used to go to stderr: descriptor 1 was pointed at stderr to swallow
     BedrockOnLinux's own printing, and that swallowed the probe's own
-    output with it — so the window sat empty while Microsoft waited for a
-    code nobody could see.
+    output with it — so the window sat empty while Microsoft waited.
     """
     _auth_zipapp(runtime, AUTH_TALKS)
     seen = []
     result = runtime.probe("login", timeout=60,
                            on_event=lambda kind, payload: seen.append((kind, payload)))
-    assert ("code", {"url": "https://example.com/link", "code": "ABCD-1234"}) in seen
+    assert ("page", {}) in seen
     assert result.get("signed_in") is True
 
 
@@ -208,7 +206,7 @@ def test_a_question_can_be_called_off(runtime):
     held = {}
 
     def stop_it(kind, payload):
-        if kind == "code":
+        if kind == "page":
             threading.Timer(0.2, held["asking"].stop).start()
 
     with pytest.raises(Cancelled):
@@ -398,95 +396,87 @@ def test_the_fast_answer_agrees_with_the_slow_one(runtime):
 
 
 # ── signing in to Microsoft ──────────────────────────────────────────────────
-def _auth_config_zipapp(runtime) -> None:
-    """A zipapp whose ``bol.config`` is the real one's shape."""
+def _sign_in_zipapp(runtime, flow: str) -> None:
+    """A BedrockOnLinux whose sign-in does what ``flow`` says, with the calls its real one has."""
     runtime.RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
     path = runtime.RUNTIME_DIR / "bedrock-on-linux-9.9.9.pyz"
     with zipfile.ZipFile(path, "w") as zf:
         zf.writestr("bol/__init__.py", "")
-        zf.writestr("bol/config.py",
-                    "import os\nfrom pathlib import Path\n"
-                    "VERSION = '9.9.9'\nDATA = Path(os.environ['BOL_HOME'])\n"
-                    "MSA_CLIENT_ID = '0000000048183522'\n"
-                    "MSA_SCOPE = 'service::user.auth.xboxlive.com::MBI_SSL'\n"
-                    "MSA_TOKEN = 'https://login.live.com/oauth20_token.srf'\n")
+        zf.writestr("bol/xodus.py", "")
+        zf.writestr("bol/auth.py", "import shutil, subprocess, threading\n"
+                                   "class NativeAuth:\n"
+                                   "    def signed_in(self): return False\n"
+                                   "    def stop(self): pass\n"
+                                   "    def start(self, on_auth=None, on_online=None, on_window=None, on_failed=None, on_page=None, on_progress=None):\n"
+                                   "        def flow():\n" + "".join(f"            {line}\n" for line in flow.splitlines()) +
+                                   "        threading.Thread(target=flow, daemon=True).start()\n")
     runtime.save(version="9.9.9", file=path.name, checked=0)
 
 
-def test_the_sign_in_page_is_microsofts_own_and_comes_from_bedrockonlinux(runtime):
-    """Nothing about the flow is written down twice – the client, the scope and
-    the host are all read out of BedrockOnLinux's own config."""
-    from urllib.parse import parse_qs, urlsplit
-    _auth_config_zipapp(runtime)
-    runtime._page = {}
-    answer = runtime.sign_in_page()
-
-    parts = urlsplit(answer["url"])
-    query = {k: v[0] for k, v in parse_qs(parts.query).items()}
-    assert parts.netloc == "login.live.com"
-    assert parts.path == "/oauth20_authorize.srf"
-    assert query["client_id"] == "0000000048183522"
-    assert query["scope"] == "service::user.auth.xboxlive.com::MBI_SSL"
-    # The token comes back in the fragment of the address, so there is nothing
-    # to exchange afterwards and no client secret is needed to do it.
-    assert query["response_type"] == "token"
-    assert query["redirect_uri"] == answer["redirect"]
-    assert answer["redirect"] == "https://login.live.com/oauth20_desktop.srf"
+def test_the_sign_in_says_what_is_going_on(runtime):
+    _sign_in_zipapp(runtime, "on_progress('Downloading… 1 of 2 MB')\non_window()\non_page()\non_online()")
+    heard = []
+    assert runtime.probe("login", on_event=lambda kind, payload: heard.append((kind, payload.get("text", "")))) == {"signed_in": True}
+    assert [h for h in heard if h[0] != "line"] == [("progress", "Downloading… 1 of 2 MB"), ("window", ""), ("page", "")]
 
 
-def test_the_sign_in_page_is_only_asked_for_once(runtime):
-    _auth_config_zipapp(runtime)
-    runtime._page = {}
-    first = runtime.sign_in_page()
-    runtime.RUNTIME_DIR_GONE = True
-    import shutil as _shutil
-    _shutil.rmtree(runtime.RUNTIME_DIR)      # a second ask would now fail
-    assert runtime.sign_in_page() == first
+def test_a_sign_in_that_fails_says_why(runtime):
+    _sign_in_zipapp(runtime, "on_window()\non_failed('The window was closed.')")
+    with pytest.raises(runtime.ProbeError, match="The window was closed"):
+        runtime.probe("login")
 
 
-def test_a_token_is_handed_over_on_stdin_and_never_on_the_command_line(runtime):
-    """Every process on the machine can read another's arguments out of /proc."""
-    runtime.RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
-    path = runtime.RUNTIME_DIR / "bedrock-on-linux-9.9.9.pyz"
-    seen = runtime.BASE / "seen.txt"
-    with zipfile.ZipFile(path, "w") as zf:
-        zf.writestr("bol/__init__.py", "")
-        zf.writestr("bol/config.py", "import os\nfrom pathlib import Path\n"
-                                     "VERSION = '9.9.9'\nDATA = Path(os.environ['BOL_HOME'])\n")
-        zf.writestr("bol/auth.py",
-                    "import json, sys\n"
-                    "from pathlib import Path\n"
-                    "from .config import DATA\n"
-                    "def _account_cache_epoch(_c): return 'legacy'\n"
-                    "def msa_gamertag(): return 'Steve'\n"
-                    "def msa_save_for_account_epoch(token, epoch):\n"
-                    f"    Path({str(seen)!r}).write_text(json.dumps("
-                    "{'token': token, 'epoch': epoch, 'argv': sys.argv}))\n"
-                    "    return True\n")
-    runtime.save(version="9.9.9", file=path.name, checked=0)
-
-    answer = runtime.save_token("THE-REFRESH-TOKEN")
-    assert answer["signed_in"] is True and answer["gamertag"] == "Steve"
-    recorded = json.loads(seen.read_text())
-    assert recorded["token"]["refresh_token"] == "THE-REFRESH-TOKEN"
-    assert recorded["epoch"] == "legacy"
-    assert not any("THE-REFRESH-TOKEN" in arg for arg in recorded["argv"])
+def test_signing_in_never_asks_for_the_systems_password(runtime):
+    """xodus-cli reads the serial number of the computer through pkexec, and does as well without."""
+    _sign_in_zipapp(runtime, "done = subprocess.run(['pkexec', 'cat', '/sys/firmware/dmi/entries/1-0/raw'], capture_output=True)\n"
+                             "on_progress(f\"{done.returncode} {shutil.which('pkexec')}\")\non_online()")
+    heard = []
+    runtime.probe("login", on_event=lambda kind, payload: heard.append(payload.get("text", "")))
+    code, where = next(h for h in heard if "pkexec" in h).split(" ", 1)
+    assert code == "126" and "playrax-bedrock-" in where
+    assert not Path(where).exists()                                  # and it is gone with the sign-in
 
 
-def test_a_sign_in_that_lost_a_race_with_a_sign_out_is_refused(runtime):
-    runtime.RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
-    path = runtime.RUNTIME_DIR / "bedrock-on-linux-9.9.9.pyz"
-    with zipfile.ZipFile(path, "w") as zf:
-        zf.writestr("bol/__init__.py", "")
-        zf.writestr("bol/config.py", "import os\nfrom pathlib import Path\n"
-                                     "VERSION = '9.9.9'\nDATA = Path(os.environ['BOL_HOME'])\n")
-        zf.writestr("bol/auth.py",
-                    "def _account_cache_epoch(_c): return 'legacy'\n"
-                    "def msa_gamertag(): return ''\n"
-                    "def msa_save_for_account_epoch(token, epoch): return False\n")
-    runtime.save(version="9.9.9", file=path.name, checked=0)
-    with pytest.raises(runtime.ProbeError, match="signed out"):
-        runtime.save_token("late")
+def _page(manager, monkeypatch, state, versions):
+    """Bedrock's page as it is with these builds, asking nobody."""
+    ctl = manager.extensions["minecraft_bedrock"].instance.game
+    module = __import__(type(ctl).__module__ + ".page", fromlist=["x"])
+    monkeypatch.setattr(ctl.api.jobs, "run_async", lambda *a, **k: None)
+    monkeypatch.setattr(ctl, "busy", lambda: False)
+    widget = module.BedrockPage(ctl)
+    widget.edition.blockSignals(True)
+    widget.edition.addItem("Release", "release")
+    widget.edition.blockSignals(False)
+    widget._got_state({"signed_in": True, "store_signed_in": True, "edition": "release", "playable": bool(state), "mc_version": state})
+    widget.versions = [{"version": v, "installed": i} for v, i in versions]
+    widget.version.clear()
+    for v, _i in versions:
+        widget.version.addItem(v, v)
+    return ctl, widget
+
+
+def test_the_button_says_what_it_would_do_with_a_build(bedrock, runtime, qapp, manager, monkeypatch):
+    """It offered to install what was installed."""
+    ctl, widget = _page(manager, monkeypatch, "1.26.70.0", [("1.26.71.1", False), ("1.26.70.0", True), ("1.26.60.0", True), ("1.26.50.0", False)])
+
+    def said(build):
+        widget.version.setCurrentIndex(widget.version.findData(build))
+        return None if widget.install_btn.isHidden() else widget.install_btn.text()
+    assert [said(v["version"]) for v in widget.versions] == ["Update to this build", None, "Play this one", "Install this build"]
+    assert widget.version_note.text() == "Playing build 1.26.70.0. 1.26.71.1 is newer."
+    monkeypatch.setattr(ctl, "busy", lambda: True)
+    widget._say_what_install_does()
+    assert widget.install_btn.text() == "Working on it…" and not widget.install_btn.isEnabled()
+    widget.deleteLater()
+
+
+def test_one_sign_in_is_offered_and_not_two(bedrock, runtime, qapp, manager, monkeypatch):
+    _ctl, widget = _page(manager, monkeypatch, "", [])
+    widget._got_state({"signed_in": False, "store_signed_in": False})
+    assert not widget.signin_btn.isHidden() and widget.store_btn.isHidden() and not widget.version_locked.isHidden()
+    widget._got_state({"signed_in": True, "store_signed_in": False})
+    assert widget.signin_btn.isHidden() and not widget.store_btn.isHidden()
+    widget.deleteLater()
 
 
 def test_closing_a_sign_in_does_not_hold_the_window(runtime):

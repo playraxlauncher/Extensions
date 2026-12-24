@@ -451,7 +451,7 @@
     {
       "id": "minecraft_bedrock",
       "name": "Minecraft: Bedrock",
-      "version": "3.6.1",
+      "version": "3.7.0",
       "kind": "game",
       "summary": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – you sign in to Microsoft on their own page in a Playrax window…",
       "description": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – you sign in to Microsoft on their own page in a Playrax window, and the version picker, the downloaded builds and the Wine prefix are Playrax pages too. No second launcher window ever opens.",
@@ -467,14 +467,14 @@
       "icon": "extensions/minecraft_bedrock/assets/icon.png",
       "banner": "extensions/minecraft_bedrock/assets/hero.png",
       "playrax": ">=2.5",
-      "download": "dist/minecraft_bedrock-3.6.1.zip",
-      "sha256": "6a4c009663c5f1df665ef59d97eb6f2809e3de3a4127be8dc5b662a69bf1b932",
-      "size": 2466861
+      "download": "dist/minecraft_bedrock-3.7.0.zip",
+      "sha256": "8dda76dd1127b2c19943dfc19690f53b6d278d237235fd90c727d9c3f9b7dccc",
+      "size": 2462280
     },
     {
       "id": "minecraft_java",
       "name": "Minecraft: Java Edition",
-      "version": "3.11.2",
+      "version": "3.12.0",
       "kind": "game",
       "summary": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure!",
       "description": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure! and Horizon, Minecraft in Rust; Modrinth mods and modpacks.",
@@ -490,9 +490,9 @@
       "icon": "extensions/minecraft_java/assets/icon.png",
       "banner": "extensions/minecraft_java/assets/hero.png",
       "playrax": ">=2.8",
-      "download": "dist/minecraft_java-3.11.2.zip",
-      "sha256": "f711e3d734c54e517efe33747a0359b8aad75dec43c150788d2c962cb06d739a",
-      "size": 2612902
+      "download": "dist/minecraft_java-3.12.0.zip",
+      "sha256": "7b906e2d2f8a8889f4f58e140ac2b23fdae134bb496ad14b4201eef1384898e2",
+      "size": 2625694
     },
     {
       "id": "neverness_to_everness",

@@ -291,7 +291,7 @@ class Controller(QObject):
                                            name=inst_name, error=str(exc)))
 
         gsettings = dict(self.settings)
-        gsettings["_screen"] = _screen_size()
+        gsettings["_screen"] = _screen(self.api.window)
         token = tasks.run(self, L.prepare_job, inst, gsettings, progress=True, heavy=True, title=f"Minecraft: {inst.name}",
                           on_progress=report, on_done=done, on_error=failed)
 
@@ -426,15 +426,15 @@ class Controller(QObject):
         self.api.ui.open_path(path)
 
 
-def _screen_size() -> tuple[int, int] | None:
-    """The primary screen in pixels (asked on the GUI thread; the launch job cannot)."""
+def _screen(window) -> tuple[int, int, str] | None:
+    """The screen Playrax is on, in pixels, and its name (asked on the GUI thread; the launch job cannot)."""
     try:
         from PySide6.QtGui import QGuiApplication
-        screen = QGuiApplication.primaryScreen()
+        screen = (window.screen() if window is not None else None) or QGuiApplication.primaryScreen()
         if screen is None:
             return None
         size, ratio = screen.size(), screen.devicePixelRatio()
-        return round(size.width() * ratio), round(size.height() * ratio)
+        return round(size.width() * ratio), round(size.height() * ratio), screen.name()
     except Exception:                        # noqa: BLE001 – a guess is fine
         return None
 

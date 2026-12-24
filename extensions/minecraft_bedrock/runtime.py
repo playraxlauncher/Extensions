@@ -389,7 +389,7 @@ class Asking:
 
 
 def probe(command_name: str, *args: str, timeout: float = PROBE_TIMEOUT,
-          on_event=None, log=None, started=None, secret: str = "") -> dict:
+          on_event=None, log=None, started=None) -> dict:
     """Ask :mod:`probe` a question in a throwaway interpreter, and read the JSON.
 
     ``on_event(kind, payload)`` is called for everything the probe says before
@@ -399,25 +399,16 @@ def probe(command_name: str, *args: str, timeout: float = PROBE_TIMEOUT,
 
     ``started(asking)`` is handed an :class:`Asking` as soon as there is one,
     so the caller can stop it.
-
-    ``secret`` is written to the probe's standard input and nowhere else. A
-    sign-in token handed over as an argument would be readable out of
-    ``/proc`` by every process on the machine for as long as the probe ran.
     """
     require_runtime()
     cmd = [interpreter(), str(PROBE), command_name, *args]
     process = subprocess.Popen(cmd, env=environment(), cwd=str(BASE),
-                               stdin=subprocess.PIPE if secret else subprocess.DEVNULL,
+                               stdin=subprocess.DEVNULL,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                text=True, errors="replace", bufsize=1,
                                # Its own session: the Store downloader starts
                                # children, and stopping has to reach them too.
                                start_new_session=True)
-    if secret and process.stdin is not None:
-        try:
-            process.stdin.write(secret)
-        finally:
-            process.stdin.close()
     asking = Asking(process)
     if started is not None:
         started(asking)
@@ -822,35 +813,6 @@ def play_command() -> tuple[list[str], dict, str]:
     window is never opened.
     """
     return command(["play"])
-
-
-# ── signing in to Microsoft ──────────────────────────────────────────────────
-_page: dict = {}
-
-
-def sign_in_page() -> dict:
-    """Microsoft's sign-in address, and the address the token comes back on.
-
-    Asked of BedrockOnLinux rather than written down here, so the client and
-    the scope are always the ones the rest of it uses. The answer cannot change
-    while Playrax is running, so it is asked for once.
-    """
-    global _page
-    if not _page:
-        answer = probe("sign-in-page")
-        if not answer.get("url") or not answer.get("redirect"):
-            raise ProbeError("BedrockOnLinux did not say where Microsoft's sign-in page is.")
-        _page = answer
-    return dict(_page)
-
-
-def save_token(token: str) -> dict:
-    """Hand a refresh token from the sign-in window to BedrockOnLinux."""
-    if not token:
-        raise ProbeError("The sign-in did not return a token.")
-    answer = probe("save-token", secret=token)
-    forget_confirmation()
-    return answer
 
 
 def install_build(progress: Progress, edition: str = "", build: str = "", *,

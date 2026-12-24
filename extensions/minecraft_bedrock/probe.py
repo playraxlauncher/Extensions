@@ -20,7 +20,7 @@ in the job log.
 
     python3 probe.py state
     python3 probe.py versions release
-    python3 probe.py sign-in-page
+    python3 probe.py login
     python3 probe.py store-login
 """
 
@@ -252,111 +252,92 @@ def logout() -> dict:
     return {"signed_out": True}
 
 
-def login() -> dict:
-    """The Microsoft device-code sign-in, reported as it happens.
+def without_a_password() -> None:
+    """Have the sign-in register this computer with the Store without asking for root.
 
-    Playrax never sees a password: Microsoft shows the form on its own site
-    and this only learns, afterwards, that it went well. The code and the
-    address go out as soon as Microsoft issues them so Playrax can put them on
-    screen while the wait is still going on.
+    The first sign-in makes this computer a device of the Microsoft Store, and
+    xodus-cli reads the maker, model and serial number out of the firmware for
+    that, through ``pkexec``: the system's password window comes up, in front
+    of a sign-in, from a game launcher. It is not needed. Told no, xodus-cli
+    registers the device without those, as it always does in the Flatpak,
+    where there is no ``pkexec``. So it is told no here, before anybody is
+    asked: for this process and what it starts, and nothing else.
     """
+    import atexit
+    import shutil
+    import tempfile
+    folder = tempfile.mkdtemp(prefix="playrax-bedrock-")
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    no = os.path.join(folder, "pkexec")
+    with open(no, "w", encoding="ascii") as file:
+        file.write("#!/bin/sh\nexit 126\n")          # what the real one says when the window is dismissed
+    os.chmod(no, 0o755)
+    os.environ["PATH"] = folder + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin")
+    try:
+        from bol import xodus
+        xodus._announce_device_registration = lambda _env: None        # it would say that a password is asked for
+    except Exception:                               # noqa: BLE001 – only a line in the log
+        pass
+
+
+def _when_told_to_stop(stop) -> None:
+    """Take Microsoft's window down before going, whoever ends this process.
+
+    That window is not this process: xodus-cli runs it in a session of its own
+    so that its WebKit children can be closed with it, which is exactly what
+    stops it from being killed alongside this one. Left behind, it outlives
+    Playrax's own idea of it, and the next attempt is refused because "a
+    sign-in is already open".
+    """
+    def called_off(*_):
+        try:
+            stop()
+        finally:
+            os._exit(130)
+    for name in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        try:
+            signal.signal(name, called_off)
+        except (OSError, ValueError):
+            pass
+
+
+def login() -> dict:
+    """The Microsoft sign-in: one for playing online and for the download, reported as it happens.
+
+    Microsoft's own window, opened by xodus-cli, which Playrax cannot see
+    inside and does not want to. ``progress`` says how far what it needs is
+    downloaded, ``window`` that the window is on its way and ``page`` that
+    there is something in it. BedrockOnLinux gives the download the same
+    account when it has none yet.
+    """
+    import inspect
     import threading
     from bol.auth import NativeAuth
 
+    without_a_password()
     auth = NativeAuth()
     if auth.signed_in():
         return {"already": True}
-    finished = threading.Event()
+    over = threading.Event()
     result: dict = {}
 
-    def on_auth(url, code):
-        say(event="code", url=url, code=code)
-
-    def on_online():
+    def online():
         result["ok"] = True
-        finished.set()
+        over.set()
 
-    # _flow is what the CLI's own `login` calls; it blocks until Microsoft
-    # answers, times out, or fails.
-    worker = threading.Thread(target=auth._flow, args=(on_auth, on_online), daemon=True)
-    worker.start()
-    worker.join(timeout=15 * 60)
-    finished.wait(timeout=1)
+    def failed(message=""):
+        result["message"] = str(message or "")
+        over.set()
+    _when_told_to_stop(auth.stop)
+    told = {"on_online": online, "on_failed": failed, "on_window": lambda: say(event="window"),
+            "on_page": lambda: say(event="page"), "on_progress": lambda text: say(event="progress", text=str(text))}
+    known = inspect.signature(auth.start).parameters
+    auth.start(**{name: call for name, call in told.items() if name in known})
+    over.wait(timeout=15 * 60)
     if not result.get("ok"):
-        from bol.auth import msa_signed_in
-        result["ok"] = bool(msa_signed_in())
-    if not result["ok"]:
-        raise SystemExit("The Microsoft sign-in did not finish.")
+        auth.stop()
+        raise SystemExit(result.get("message") or "The Microsoft sign-in did not finish.")
     return {"signed_in": True}
-
-
-def sign_in_page() -> dict:
-    """Where Microsoft's own sign-in page is, and what comes back from it.
-
-    The in-game account is an OAuth refresh token, and Microsoft issues one
-    two ways: the device code, where a person types eight characters on
-    another device, and this, where they sign in on Microsoft's page and the
-    token comes back in the address they land on. Every launcher that puts a
-    window up does the second one, and it is the one worth doing.
-
-    None of it is invented here. The client, the scope and the host are
-    BedrockOnLinux's own -- ``oauth20_authorize.srf`` is the sign-in counterpart
-    of the ``oauth20_connect.srf`` its device code uses, and the token that
-    comes back is the same token in the same place, so the rest of
-    BedrockOnLinux neither knows nor cares which way it was obtained.
-    """
-    from urllib.parse import urlencode, urlsplit, urlunsplit
-
-    from bol.config import MSA_CLIENT_ID, MSA_SCOPE, MSA_TOKEN
-
-    parts = urlsplit(MSA_TOKEN)
-
-    def beside(name: str) -> str:
-        """``name`` where the token endpoint lives, whatever host that is."""
-        folder = parts.path.rsplit("/", 1)[0]
-        return urlunsplit((parts.scheme, parts.netloc, f"{folder}/{name}", "", ""))
-
-    redirect = beside("oauth20_desktop.srf")
-    query = urlencode({
-        "client_id": MSA_CLIENT_ID,
-        "redirect_uri": redirect,
-        "scope": MSA_SCOPE,
-        # The refresh token arrives in the fragment of the address, so nothing
-        # has to be exchanged afterwards and no secret is needed to do it.
-        "response_type": "token",
-        # The narrow layout, which is what fits a window this size.
-        "display": "touch",
-    })
-    return {"url": f"{beside('oauth20_authorize.srf')}?{query}", "redirect": redirect,
-            "client_id": MSA_CLIENT_ID}
-
-
-def save_token() -> dict:
-    """Store a refresh token this sign-in obtained, and say whose it is.
-
-    The token is read from standard input, never from the command line, where
-    every process on the machine could read it out of ``/proc``.
-
-    ``msa_save_for_account_epoch`` is what the device code flow uses, and it is
-    used here for the same reason: a sign-out that happened while the window
-    was open has to win, rather than being undone by a token that arrives
-    afterwards.
-    """
-    import time
-
-    from bol.auth import msa_save_for_account_epoch, msa_gamertag
-    from bol.config import DATA
-    from bol.auth import _account_cache_epoch          # noqa: PLC2701 – its own helper
-
-    token = sys.stdin.read().strip()
-    if not token:
-        raise SystemExit("No sign-in token was handed over.")
-    epoch = _account_cache_epoch(DATA / "winegdk-preauth")
-    if not msa_save_for_account_epoch({"refresh_token": token,
-                                       "obtained": int(time.time())}, epoch):
-        raise SystemExit("The sign-in finished after the account was signed out, so it was "
-                         "discarded. Sign in again.")
-    return {"signed_in": True, "gamertag": msa_gamertag() or ""}
 
 
 def setup(args: list) -> dict:
@@ -410,39 +391,19 @@ def _option(args: list, name: str) -> str:
 
 
 def store_login() -> dict:
-    """The second sign-in: the one the Store download itself needs.
-
-    Microsoft's own window, opened by xodus-cli, which Playrax cannot see
-    inside and does not want to. Whatever it prints on the way is passed on so
-    Playrax can show it.
-    """
+    """The download's own sign-in, for when it is to be another account or the first one did not reach it."""
     from bol import xodus
 
     if xodus.signed_in():
         return {"already": True}
-
-    def called_off(*_):
-        """Take the window down, then stop – not the other way round.
-
-        The sign-in window is not this process: xodus-cli runs it in a session
-        of its own so that its WebKit children can be closed with it, which is
-        exactly what stops it from being killed alongside this one. Playrax
-        closing its dialog therefore has to reach ``cancel_login``, or the
-        window outlives the launcher's own idea of it and the next attempt is
-        refused because "a sign-in is already open".
-        """
-        try:
-            xodus.cancel_login()
-        finally:
-            os._exit(130)
-
-    for name in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        try:
-            signal.signal(name, called_off)
-        except (OSError, ValueError):
-            pass
+    without_a_password()
+    _when_told_to_stop(xodus.cancel_login)
+    import inspect
+    told = {"on_line": lambda line: say(event="line", text=str(line).rstrip()), "on_page": lambda: say(event="page"),
+            "on_status": lambda text: say(event="progress", text=str(text)) if text else say(event="window")}
+    known = inspect.signature(xodus.login).parameters
     try:
-        xodus.login(on_line=lambda line: say(event="line", text=str(line).rstrip()))
+        xodus.login(**{name: call for name, call in told.items() if name in known})
     except xodus.LoginCancelled:
         raise SystemExit("The Microsoft sign-in was cancelled.") from None
     if not xodus.signed_in():
@@ -462,8 +423,6 @@ COMMANDS = {
     "remove-build": lambda a: remove_build(a[0]),
     "login": lambda a: login(),
     "logout": lambda a: logout(),
-    "sign-in-page": lambda a: sign_in_page(),
-    "save-token": lambda a: save_token(),
     "setup": lambda a: setup(a),
     "store-login": lambda a: store_login(),
 }

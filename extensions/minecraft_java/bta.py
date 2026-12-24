@@ -56,19 +56,20 @@ _LWJGL3 = ("lwjgl", "lwjgl-glfw", "lwjgl-openal", "lwjgl-opengl", "lwjgl-stb", "
 
 
 # ── what exists ──────────────────────────────────────────────────────────────
-def _cached_json(url: str, name: str, ttl: float = INDEX_TTL, *, force: bool = False):
+def _cached_json(url: str, name: str, ttl: float = INDEX_TTL, *, force: bool = False, known: bool = False):
+    """The list at ``url``. ``known`` is only what was there the last time, however old, and asks nobody."""
     path = CACHE / name
     cached = read_json(path, None)
+    if known:
+        return cached.get("data") if isinstance(cached, dict) else None
     if isinstance(cached, dict) and not force and time.time() - cached.get("_fetched", 0) < ttl:
         return cached.get("data")
-    try:
+
+    def ask():
         data = net.get_json(url, headers={"Accept": "application/vnd.github+json"} if "github" in url else None)
-    except net.DownloadError:
-        if isinstance(cached, dict):
-            return cached.get("data")
-        raise
-    write_json(path, {"_fetched": time.time(), "data": data}, indent=None)
-    return data
+        write_json(path, {"_fetched": time.time(), "data": data}, indent=None)
+        return data
+    return net.patiently(ask, cached.get("data") if isinstance(cached, dict) else None)
 
 
 def version_tuple(version: str) -> tuple[int, ...]:
@@ -82,9 +83,9 @@ def is_legacy(channel: str, version: str) -> bool:
     return version_tuple(version)[:2] < LEGACY_BEFORE
 
 
-def versions(channel: str = "release", *, force: bool = False) -> tuple[list[str], str]:
+def versions(channel: str = "release", *, force: bool = False, known: bool = False) -> tuple[list[str], str]:
     """``(versions newest first, the channel's default)``."""
-    data = _cached_json(f"{DOWNLOADS}/{channel}/versions.json", f"{channel}.json", force=force) or {}
+    data = _cached_json(f"{DOWNLOADS}/{channel}/versions.json", f"{channel}.json", force=force, known=known) or {}
     found = [str(v) for v in data.get("versions", [])]
     if channel == "nightly":
         found.sort(reverse=True)
@@ -93,11 +94,11 @@ def versions(channel: str = "release", *, force: bool = False) -> tuple[list[str
     return found, str(data.get("default") or (found[0] if found else ""))
 
 
-def babric_builds(*, force: bool = False) -> dict[str, dict]:
+def babric_builds(*, force: bool = False, known: bool = False) -> dict[str, dict]:
     """``{bta version: release}`` for every BTA Babric build Turnip Labs has published."""
     out: dict[str, dict] = {}
     try:
-        releases = _cached_json(f"{BABRIC_REPO}?per_page=100", "babric.json", force=force) or []
+        releases = _cached_json(f"{BABRIC_REPO}?per_page=100", "babric.json", force=force, known=known) or []
     except net.DownloadError:
         return out
     for rel in releases:

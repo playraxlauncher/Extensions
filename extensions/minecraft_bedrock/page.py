@@ -12,10 +12,11 @@ progress on the game's own Play button.
 
 from __future__ import annotations
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QHBoxLayout, QVBoxLayout, QWidget
 
 from playrax.api import tr
-from playrax.api.run import format_size
+from playrax.api.run import format_size, version_key
 from playrax.api.ui import (Card, ElidedLabel, EnvTable, FormRow, Segmented, ToggleRow, alert,
                             button, confirm, label, section_label)
 
@@ -95,13 +96,13 @@ class BedrockPage(QWidget):
         self.account_hint = label(
             T("bedrock_account_hint",
               "Minecraft is downloaded from the Microsoft Store with your own account, which has "
-              "to own the game, and the same account signs you in to play online. You sign in on "
-              "Microsoft's own page; Playrax never sees your password."),
+              "to own the game, and the same account signs you in to play online. You sign in "
+              "once, on Microsoft's own page; Playrax never sees your password."),
             "muted", wrap=True, size=8.5)
         self.account_card.add(self.account_hint)
         row = QHBoxLayout()
         row.setSpacing(6)
-        self.signin_btn = button(T("bedrock_signin", "Sign in to play"), "primary",
+        self.signin_btn = button(T("bedrock_signin", "Sign in"), "primary",
                                  on_click=self._sign_in)
         self.signout_btn = button(T("bedrock_signout", "Sign out"), on_click=self._sign_out)
         for widget in (self.signin_btn, self.signout_btn):
@@ -119,6 +120,7 @@ class BedrockPage(QWidget):
                                       T("bedrock_edition_hint",
                                         "Preview is Mojang's beta channel."), control_stretch=1))
         self.version = QComboBox()
+        self.version.currentIndexChanged.connect(lambda _: self._say_what_install_does())
         self.version_card.add(FormRow(T("bedrock_build", "Build"), self.version,
                                       T("bedrock_build_hint",
                                         "Every build is kept in its own folder, so going back to "
@@ -140,16 +142,14 @@ class BedrockPage(QWidget):
         # download waiting to be started. Same card as the rest of the page
         # rather than a centred empty state: this is a step, not a dead end.
         self.version_locked = Card()
-        self.version_locked.add(label(
-            T("bedrock_locked_title", "Sign in to the Store to see the builds"),
-            wrap=True, size=10))
-        self.version_locked.add(label(
-            T("bedrock_locked_text",
-              "A sign-in of its own, with the same account. Every build Microsoft offers is listed "
-              "here afterwards."), "muted", wrap=True, size=8.5))
+        self.locked_title = label("", wrap=True, size=10)
+        self.version_locked.add(self.locked_title)
+        self.locked_text = label("", "muted", wrap=True, size=8.5)
+        self.version_locked.add(self.locked_text)
         locked_row = QHBoxLayout()
-        locked_row.addWidget(button(T("bedrock_store_signin", "Sign in to download"), "primary",
-                                    on_click=self._store_sign_in))
+        self.store_btn = button(T("bedrock_store_signin", "Sign in to download"), "primary",
+                                on_click=self._store_sign_in)
+        locked_row.addWidget(self.store_btn)
         locked_row.addStretch()
         self.version_locked.body.addLayout(locked_row)
         lay.addWidget(self.version_card)
@@ -278,7 +278,16 @@ class BedrockPage(QWidget):
         self.engine_card.body.addLayout(row)
         lay.addWidget(self.engine_card)
 
+        # Something may be going on when this is opened, and what is on the page is another thing once it is over.
+        self._waiting = QTimer(self)
+        self._waiting.setInterval(1000)
+        self._waiting.timeout.connect(self._still_busy)
         self.refresh()
+
+    def _still_busy(self) -> None:
+        if not self.ctl.busy():
+            self._waiting.stop()
+            self.refresh()
 
     # ── reading the state ──
     def refresh(self) -> None:
@@ -293,6 +302,8 @@ class BedrockPage(QWidget):
         self.setup_card.setVisible(not there)
         self.setup_btn.setEnabled(not self.ctl.busy())
         self.rest.setVisible(there)
+        if self.ctl.busy():
+            self._waiting.start()
         if not there:
             return
         self._got_state(runtime.status())
@@ -332,15 +343,19 @@ class BedrockPage(QWidget):
         self.signout_btn.setVisible(signed_in)
         self.version_card.setVisible(store)
         self.version_locked.setVisible(not store)
+        # One sign-in does for both. This is for the rare time it did not reach the download.
+        self.store_btn.setVisible(signed_in)
+        self.locked_title.setText(T("bedrock_locked_title", "Sign in to the Store to see the builds") if signed_in
+                                  else T("bedrock_locked_first", "Sign in to see the builds"))
+        self.locked_text.setText(
+            T("bedrock_locked_text", "The download has a sign-in of its own, with the same account. Every build "
+                                     "Microsoft offers is listed here afterwards.") if signed_in
+            else T("bedrock_locked_first_text", "Every build Microsoft offers is listed here once you have signed in above."))
 
         self.engine_line.setText(T(
             "bedrock_engine_line",
             "BedrockOnLinux {version} · everything it installs lives in {path}",
             version=self.state.get("bol_version") or "—", path=str(runtime.BASE)))
-        current = self.state.get("mc_version") or ""
-        self.version_note.setText(
-            T("bedrock_current_build", "Playing build {version}.", version=current) if current
-            else T("bedrock_no_build", "No build is installed yet."))
         self._show_gpu_block()
         # Each of these is a question of its own, so only when what it is about
         # is not what it was.
@@ -351,6 +366,9 @@ class BedrockPage(QWidget):
             self._load_editions()
         if differs("game_dir", "mc_version", "playable"):
             self._load_builds()
+            if before and self.versions:
+                self._load_versions()
+        self._say_what_install_does()
 
     # ── why it will not start ──
     def _show_gpu_block(self) -> None:
@@ -451,10 +469,11 @@ class BedrockPage(QWidget):
         edition = self.edition.currentData()
         if not edition:
             return
+        self.versions = []
         self.version.clear()
         self.version.addItem(T("bedrock_looking", "Looking…"))
         self.version.setEnabled(False)
-        self.install_btn.setEnabled(False)
+        self._say_what_install_does()
         args = [edition] + (["--refresh"] if refresh else [])
 
         def work():
@@ -469,10 +488,39 @@ class BedrockPage(QWidget):
                 mark = T("bedrock_have_it", " (downloaded)") if item.get("installed") else ""
                 self.version.addItem(f"{item['version']}{mark}", item["version"])
             self.version.setEnabled(bool(self.versions))
-            self.install_btn.setEnabled(bool(self.versions))
             if not self.versions:
                 self.version.addItem(T("bedrock_none_listed", "Nothing listed"))
+            self.version.setCurrentIndex(max(0, self.version.findData(self._playing())))
+            self._say_what_install_does()
         self._ask(work, done)
+
+    def _playing(self) -> str:
+        """The build that Play starts, if it is one of the edition that is looked at."""
+        there = self.state.get("playable") and (self.state.get("edition") or "release") == self.edition.currentData()
+        return str(self.state.get("mc_version") or "") if there else ""
+
+    def _say_what_install_does(self) -> None:
+        """The button under the list says what it would do with the build that is chosen, and is not there for nothing."""
+        chosen, playing = str(self.version.currentData() or ""), self._playing()
+        item = next((v for v in self.versions if v["version"] == chosen), None)
+        newest = self.versions[0]["version"] if self.versions else ""
+        busy = self.ctl.busy()
+        self.install_btn.setVisible(item is not None and (busy or chosen != playing))
+        self.install_btn.setEnabled(item is not None and not busy)
+        if busy:
+            words = T("bedrock_working", "Working on it…")
+        elif item is not None and item.get("installed"):
+            words = T("bedrock_use_build", "Play this one")
+        elif playing and chosen and version_key(chosen) > version_key(playing):
+            words = T("bedrock_update_to_build", "Update to this build")
+        else:
+            words = T("bedrock_install_build", "Install this build")
+        self.install_btn.setText(words)
+        note = T("bedrock_current_build", "Playing build {version}.", version=playing) if playing else T("bedrock_no_build", "No build is installed yet.") \
+            if not self.state.get("mc_version") else T("bedrock_current_build", "Playing build {version}.", version=self.state["mc_version"])
+        if playing and newest and version_key(newest) > version_key(playing):
+            note += " " + T("bedrock_newer_build", "{version} is newer.", version=newest)
+        self.version_note.setText(note)
 
     def _load_builds(self) -> None:
         def work():
@@ -560,7 +608,7 @@ class BedrockPage(QWidget):
                          version=build.get("version", "")), danger=True):
             return
         self._ask(lambda: runtime.probe("remove-build", str(build.get("path", ""))),
-                  lambda _: self._load_builds(), self._complain)
+                  lambda _: (self._load_builds(), self._load_versions()), self._complain)
 
     def _update_engine(self) -> None:
         if self.ctl.update_engine():

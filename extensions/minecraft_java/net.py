@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import queue
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -14,7 +15,7 @@ from typing import Any, Callable
 
 import requests
 
-from playrax.api import __playrax__
+from playrax.api import __playrax__, read_json, write_json
 
 log = logging.getLogger("playrax.ext.minecraft_java")
 
@@ -67,6 +68,62 @@ def get_text(url: str, *, timeout: float = 30) -> str:
         return r.text
     except requests.RequestException as exc:
         raise DownloadError(f"{url}: {exc}") from exc
+
+
+# ── lists to choose from ─────────────────────────────────────────────────────
+#: Where the ones that were fetched are kept. ``versions.py`` says where that is.
+KEPT: Path | None = None
+#: How long one is taken as it is, and how long a newer one is waited for when there is an older.
+FRESH, PATIENCE = 1800.0, 4.0
+_tired = -1000.0
+
+
+def patiently(ask: Callable[[], Any], kept: Any = None) -> Any:
+    """What ``ask()`` answers, or ``kept`` when that fails or takes its time.
+
+    A name server that does not answer holds a request up for as long as it
+    likes, whatever limit the request itself was given. A list from yesterday
+    is on the screen at once and nearly always the same. The question goes on
+    by itself, so what comes of it is there the next time.
+    """
+    answers: queue.Queue = queue.Queue(1)
+
+    def work() -> None:
+        try:
+            answers.put((ask(), None))
+        except Exception as exc:                 # noqa: BLE001 – handed to whoever is waiting
+            answers.put((None, exc))
+    global _tired
+    if kept is None:
+        return ask()
+    threading.Thread(target=work, name="mc-list", daemon=True).start()
+    try:
+        # Whoever was slow a moment ago is not waited for again: a loader needs three lists, one after the other.
+        found, trouble = answers.get(timeout=PATIENCE if time.monotonic() - _tired > 60 else PATIENCE / 10)
+    except queue.Empty:
+        _tired = time.monotonic()
+        log.info("a list took too long, the last one is used")
+        return kept
+    if trouble is not None:
+        log.warning("using the list from before: %s", trouble)
+        return kept
+    return found
+
+
+def get_list(url: str, *, headers: dict | None = None, text: bool = False) -> Any:
+    """:func:`get_json` or :func:`get_text` for something to choose from, kept for when the server cannot be asked."""
+    file = KEPT / f"{hashlib.sha1(url.encode()).hexdigest()}.json" if KEPT is not None else None
+    before = read_json(file, None) if file is not None else None
+    kept = before.get("data") if isinstance(before, dict) else None
+    if kept is not None and time.time() - float(before.get("at") or 0) < FRESH:
+        return kept
+
+    def ask() -> Any:
+        found = get_text(url) if text else get_json(url, headers=headers)
+        if file is not None and found:
+            write_json(file, {"at": time.time(), "url": url, "data": found}, indent=None)
+        return found
+    return patiently(ask, kept)
 
 
 def sha256_file(path: Path) -> str:

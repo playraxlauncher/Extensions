@@ -1465,3 +1465,74 @@ def test_switching_one_mod_off_leaves_the_rest_of_the_list_alone(qapp, shelf, mo
     assert (mods / "mod0.jar").exists() and "4 enabled" in page.count.text()
     page._set_selected(False)
     assert (mods / "mod1.jar.disabled").exists()
+
+
+def test_the_screen_playrax_is_on_is_the_first_one(tmp_path, monkeypatch):
+    """No screen is the first on Wayland, and LWJGL 2 then goes fullscreen on the largest."""
+    import subprocess
+    monkeypatch.setattr(V, "CACHE_DIR", tmp_path / "cache")
+    real = tmp_path / "bin"
+    real.mkdir()
+    (real / "xrandr").write_text("#!/bin/sh\ncat <<E\nDP-3 connected primary 2560x1440+0+0 (normal) 5mm\n   2560x1440     59.96*+\nHDMI-A-1 connected 1920x1080+2560+0 (normal)\nE\n")
+    (real / "xrandr").chmod(0o755)
+    monkeypatch.setattr(L, "wayland_reachable", lambda environ: bool(environ.get("WAYLAND_DISPLAY")))
+    path = {"PATH": f"{real}:/usr/bin:/bin"}
+    assert L.xrandr_path((1920, 1080, "HDMI-A-1"), path) is None                      # X11, where one is first already
+    folder = L.xrandr_path((1920, 1080, "HDMI-A-1"), {**path, "WAYLAND_DISPLAY": "wayland-1"})
+    said = subprocess.run([folder + "/xrandr", "-q"], capture_output=True, text=True).stdout.splitlines()
+    assert said == ["DP-3 connected 2560x1440+0+0 (normal) 5mm", "   2560x1440     59.96*+", "HDMI-A-1 connected primary 1920x1080+2560+0 (normal)"]
+
+
+def test_the_agent_is_loaded_once_and_told_everything():
+    from playrax_ext_minecraft_java import extra_loaders as XL
+    agent = f"-javaagent:{XL.LEGACY_JAR}"
+    jvm = ["-Xms1M", "-Xmx2M", "-cp", "x"]
+    L.with_agent(jvm)
+    assert jvm == ["-Xms1M", "-Xmx2M", agent, "-cp", "x"]
+    L.with_agent(jvm, "fullscreen")
+    assert jvm[2] == agent + "=fullscreen" and len(jvm) == 5
+    jvm = ["-Xms1M", "-Xmx2M", agent + "=skins=http://localhost:1/legacy/", "-cp"]
+    L.with_agent(jvm, "fullscreen")
+    assert jvm[2] == agent + "=skins=http://localhost:1/legacy/,fullscreen"
+
+
+def test_the_agent_can_be_loaded_by_the_oldest_java():
+    """What is in the jar is what the sources say, for Java 8 and no newer."""
+    import struct
+    import zipfile
+    from playrax_ext_minecraft_java import extra_loaders as XL
+    with zipfile.ZipFile(XL.LEGACY_JAR) as jar:
+        classes = [n for n in jar.namelist() if n.endswith(".class")]
+        assert {"FullscreenFix", "SoundFix", "Redirect", "LegacySkins", "LegacyLaunch", "Agent"} <= {n.rpartition("/")[2][:-6] for n in classes}
+        assert all(struct.unpack(">I", jar.read(n)[4:8])[0] <= 52 for n in classes)
+        assert b"Premain-Class: org.playrax.legacy.Agent" in jar.read("META-INF/MANIFEST.MF")
+
+
+def test_a_list_is_there_when_its_server_is_not(tmp_path, monkeypatch):
+    import time
+    NET = V.net
+    monkeypatch.setattr(NET, "KEPT", tmp_path)
+    monkeypatch.setattr(NET, "FRESH", 0.0)
+    monkeypatch.setattr(NET, "PATIENCE", 0.2)
+    asked = []
+
+    def away(url, **_k):
+        asked.append(url)
+        raise NET.DownloadError("no network")
+    monkeypatch.setattr(NET, "get_json", away)
+    with pytest.raises(NET.DownloadError):
+        NET.get_list("https://x/a")
+    monkeypatch.setattr(NET, "get_json", lambda url, **_k: ["1", "2"])
+    assert NET.get_list("https://x/a") == ["1", "2"]
+    monkeypatch.setattr(NET, "get_json", away)
+    assert NET.get_list("https://x/a") == ["1", "2"] and len(asked) == 2
+
+    def slow(url, **_k):
+        time.sleep(1.0)
+        return ["1", "2", "3"]
+    monkeypatch.setattr(NET, "get_json", slow)
+    began = time.monotonic()
+    assert NET.get_list("https://x/a") == ["1", "2"] and time.monotonic() - began < 0.8
+    monkeypatch.setattr(NET, "FRESH", 60.0)
+    time.sleep(1.2)
+    assert NET.get_list("https://x/a") == ["1", "2", "3"]                             # the question went on by itself

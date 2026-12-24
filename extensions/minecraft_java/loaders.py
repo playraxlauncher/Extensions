@@ -63,14 +63,14 @@ def supported_versions(loader: str, generation: int = ORNITHE_GEN) -> set[str] |
     if loader in ("", "none", None):
         found = None
     elif loader in _FABRIC_FAMILY:
-        found = {e["version"] for e in net.get_json(f"{_FABRIC_FAMILY[loader]}/game") or [] if e.get("version")}
+        found = {e["version"] for e in net.get_list(f"{_FABRIC_FAMILY[loader]}/game") or [] if e.get("version")}
     elif loader == "ornithe":
-        data = net.get_json(f"{ORNITHE_META.format(gen=generation)}/intermediary") or []
+        data = net.get_list(f"{ORNITHE_META.format(gen=generation)}/intermediary") or []
         found = {e["gameVersion"] for e in data if e.get("gameVersion") and e.get("environment") in ("*", "client")}
     elif loader == "forge":
         found = {v.split("-", 1)[0] for v in _forge_builds()}
     elif loader == "neoforge":
-        data = net.get_json(NEOFORGE_API + "neoforge") or {}
+        data = net.get_list(NEOFORGE_API + "neoforge") or {}
         found = {mc for mc in (_neoforge_minecraft(v) for v in data.get("versions", [])) if mc} | {"1.20.1"}
     else:
         found = XL.supported_versions(loader)
@@ -89,6 +89,7 @@ def _neoforge_minecraft(version: str) -> str:
 
 
 def versions_for(loader: str, mc: str, generation: int = ORNITHE_GEN) -> list[str]:
+    """The builds of a loader for a version of the game. Empty when there are none; not being able to ask is an error."""
     if loader in XL.EXTRA_LOADERS:
         return XL.versions_for(loader, mc)
     if loader in _FABRIC_FAMILY:
@@ -116,28 +117,21 @@ def _sorted_loader_versions(data) -> list[str]:
 
 def _fabric_family_versions(loader: str, mc: str) -> list[str]:
     url = f"{_FABRIC_FAMILY[loader]}/loader/{urllib.parse.quote(mc, safe='')}"
-    try:
-        data = net.get_json(url)
-    except net.DownloadError:
-        return []
-    return _sorted_loader_versions(data)
+    return _sorted_loader_versions(net.get_list(url))
 
 
 def ornithe_versions(mc: str, generation: int = ORNITHE_GEN) -> list[str]:
-    try:
-        supported = supported_versions("ornithe", generation)
-        if supported is not None and mc not in supported:
-            return []
-        data = net.get_json(f"{ORNITHE_META.format(gen=generation)}/fabric-loader/{urllib.parse.quote(mc, safe='')}")
-    except net.DownloadError:
+    supported = supported_versions("ornithe", generation)
+    if supported is not None and mc not in supported:
         return []
+    data = net.get_list(f"{ORNITHE_META.format(gen=generation)}/fabric-loader/{urllib.parse.quote(mc, safe='')}")
     return _sorted_loader_versions([e for e in data or [] if e.get("type", "FABRIC") == "FABRIC"])
 
 
 def _forge_builds() -> list[str]:
     """Every Forge build there is, as ``<minecraft>-<forge>``."""
     try:
-        root = ET.fromstring(net.get_text(f"{FORGE_MAVEN}/maven-metadata.xml"))
+        root = ET.fromstring(net.get_list(f"{FORGE_MAVEN}/maven-metadata.xml", text=True))
     except ET.ParseError as exc:
         raise net.DownloadError(f"Forge's list of versions could not be read: {exc}") from exc
     return [v.text for v in root.findall("./versioning/versions/version") if v.text]
@@ -145,14 +139,10 @@ def _forge_builds() -> list[str]:
 
 def forge_versions(mc: str) -> list[str]:
     prefix = f"{mc}-"
-    try:
-        found = [v[len(prefix):] for v in _forge_builds() if v.startswith(prefix)]
-    except net.DownloadError as exc:
-        log.warning("forge versions: %s", exc)
-        return []
+    found = [v[len(prefix):] for v in _forge_builds() if v.startswith(prefix)]
     found.sort(key=version_key, reverse=True)
     try:
-        promos = net.get_json(FORGE_PROMOS).get("promos", {})
+        promos = net.get_list(FORGE_PROMOS).get("promos", {})
     except net.DownloadError:
         promos = {}
     pinned = [promos.get(f"{mc}-recommended"), promos.get(f"{mc}-latest")]
@@ -184,10 +174,7 @@ def _neoforge_prefix(mc: str) -> tuple[str, str]:
 
 def neoforge_versions(mc: str) -> list[str]:
     artifact, prefix = _neoforge_prefix(mc)
-    try:
-        data = net.get_json(NEOFORGE_API + artifact)
-    except net.DownloadError:
-        return []
+    data = net.get_list(NEOFORGE_API + artifact) or {}
     found = [v for v in data.get("versions", []) if v.startswith(prefix)]
     found.sort(key=version_key, reverse=True)
     stable = [v for v in found if "beta" not in v and "alpha" not in v]

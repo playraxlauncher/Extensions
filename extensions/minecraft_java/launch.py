@@ -129,21 +129,45 @@ printf '%s\\n' 'Screen 0: minimum 8 x 8, current {w} x {h}, maximum 32767 x 3276
 """
 
 
-def xrandr_path(screen: tuple[int, int] | None, environ: dict | None = None) -> str | None:
-    """A folder holding an ``xrandr`` stand-in when the system lacks the real one, else ``None``.
+XRANDR_WAYLAND = """#!/bin/sh
+# In front of the real xrandr on a Wayland desktop, written by Playrax.
+# LWJGL 2 goes fullscreen on the first screen "xrandr -q" names, so the one
+# Playrax is on is made the first. Changing the resolution does nothing there.
+case "$*" in
+  *-q*|"") ;;
+  *) exit 0 ;;
+esac
+{real} -q 2>/dev/null | while IFS= read -r line; do
+  case "$line" in
+    {name}" connected primary "*) ;;
+    {name}" connected "*) line={name}" connected primary ${{line#* connected }}" ;;
+    *" connected primary "*) line="${{line%% connected *}} connected ${{line#* connected primary }}" ;;
+  esac
+  printf '%s\\n' "$line"
+done
+"""
+
+
+def xrandr_path(screen: tuple | None, environ: dict | None = None) -> str | None:
+    """A folder with an ``xrandr`` to be found before the system's, or ``None`` when that will do.
 
     LWJGL 2 starts ``xrandr -q`` to list the screens and dies with an
     ``ArrayIndexOutOfBoundsException`` when there is no such program, which
     is the case on plenty of minimal and Wayland-first installations. The
     stand-in describes one screen of the size Playrax's window is on.
+
+    On a Wayland desktop there is another reason: no screen is the first one
+    there, so the game takes the largest. ``screen`` is ``(width, height,
+    name)`` of the one that is meant.
     """
     environ = os.environ if environ is None else environ
-    if shutil.which("xrandr", path=environ.get("PATH")):
+    real = shutil.which("xrandr", path=environ.get("PATH"))
+    w, h, name = (*(screen or (1920, 1080)), "")[:3]
+    if real and not (name and wayland_reachable(environ)):
         return None
-    w, h = screen or (1920, 1080)
     folder = V.CACHE_DIR / "bin"
     script = folder / "xrandr"
-    text = XRANDR_STANDIN.format(w=int(w), h=int(h))
+    text = XRANDR_WAYLAND.format(real=shlex.quote(real), name=shlex.quote(str(name))) if real else XRANDR_STANDIN.format(w=int(w), h=int(h))
     try:
         if not script.is_file() or script.read_text() != text:
             folder.mkdir(parents=True, exist_ok=True)
@@ -153,6 +177,18 @@ def xrandr_path(screen: tuple[int, int] | None, environ: dict | None = None) -> 
         log.warning("could not write the xrandr stand-in: %s", exc)
         return None
     return str(folder)
+
+
+def with_agent(jvm: list[str], part: str = "") -> None:
+    """Have the agent for old versions (``assets/legacy``) loaded, and do ``part`` as well."""
+    from . import extra_loaders as XL
+    agent = f"-javaagent:{XL.LEGACY_JAR}"
+    at = next((i for i, arg in enumerate(jvm) if arg == agent or arg.startswith(agent + "=")), -1)
+    if at < 0:
+        jvm.insert(2, agent)
+        at = 2
+    if part:
+        jvm[at] += ("," if "=" in jvm[at][len(agent):] else "=") + part
 
 
 def uses_sdl(merged: dict) -> bool:
@@ -315,7 +351,10 @@ def upgrade_legacy_loader(inst: Instance, progress: net.Progress) -> None:
     from . import loaders as LD
     mc = V.base_version(inst.version)
     generation = likely_generation(inst)
-    options = LD.ornithe_versions(mc, generation)
+    try:
+        options = LD.ornithe_versions(mc, generation)
+    except net.DownloadError:
+        return                               # another time: being offline is no reason not to play
     if not options:
         return
     progress.stage(f"Updating Ornithe for Minecraft {mc}")
@@ -424,8 +463,9 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
     if skin_args:
         jvm[2:2] = skin_args              # the legacy agent among them, sound fix included
     elif uses_paulscode_openal(merged):
-        from . import extra_loaders as XL
-        jvm.insert(2, f"-javaagent:{XL.LEGACY_JAR}")
+        with_agent(jvm)
+    if uses_lwjgl2(merged) and wayland_reachable(os.environ):
+        with_agent(jvm, "fullscreen")     # without it, fullscreen is a window that is too small (FullscreenFix)
     extra_jvm = s("jvmArgs") or ""
     if extra_jvm.strip():
         # before -cp/main class, after the version's own arguments

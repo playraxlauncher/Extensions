@@ -153,7 +153,7 @@ def _tweaker_arguments(mc: str, tweaker: str) -> dict:
 
 # ── LiteLoader ───────────────────────────────────────────────────────────────
 def _liteloader_index() -> dict:
-    return _cached("liteloader", lambda: net.get_json(LITELOADER_INDEX).get("versions", {}))
+    return _cached("liteloader", lambda: net.get_list(LITELOADER_INDEX).get("versions", {}))
 
 
 def _liteloader_builds(mc: str) -> list[dict]:
@@ -252,7 +252,7 @@ def install_liteloader(mc: str, version: str) -> str:
 # ── Rift ─────────────────────────────────────────────────────────────────────
 def _rift_releases() -> list[str]:
     def fetch():
-        data = net.get_json(RIFT_RELEASES, headers={"Accept": "application/vnd.github+json"}) or []
+        data = net.get_list(RIFT_RELEASES, headers={"Accept": "application/vnd.github+json"}) or []
         found = []
         for rel in data:
             tag = str(rel.get("tag_name") or "").lstrip("v")
@@ -304,7 +304,7 @@ def install_rift(mc: str, version: str) -> str:
 def _modloader_index() -> dict[str, list[dict]]:
     """``{minecraft version: [builds]}`` from MCArchive, zips only (no rar, no javadoc)."""
     def fetch():
-        data = net.get_json(MODLOADER_INDEX)
+        data = net.get_list(MODLOADER_INDEX)
         out: dict[str, list[dict]] = {}
         for version in data.get("mod_versions", []):
             for file in version.get("files", []):
