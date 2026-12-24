@@ -326,7 +326,7 @@
     {
       "id": "minecraft_java",
       "name": "Minecraft: Java Edition",
-      "version": "3.11.0",
+      "version": "3.11.1",
       "kind": "game",
       "summary": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure!",
       "description": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure! and Horizon, Minecraft in Rust; Modrinth mods and modpacks.",
@@ -342,9 +342,9 @@
       "icon": "extensions/minecraft_java/assets/icon.png",
       "banner": "extensions/minecraft_java/assets/hero.png",
       "playrax": ">=2.8",
-      "download": "dist/minecraft_java-3.11.0.zip",
-      "sha256": "812cb063243bbe0a8c85610fbdc631f30270d805bcafdf05781ac83635abda86",
-      "size": 2612495
+      "download": "dist/minecraft_java-3.11.1.zip",
+      "sha256": "46724e6e617bd80ae592c2179bbc13f95d311e03e9dd611ada543af110d191d4",
+      "size": 2612891
     },
     {
       "id": "neverness_to_everness",
@@ -446,10 +446,10 @@
     {
       "id": "yandere_simulator",
       "name": "Yandere Simulator",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "kind": "game",
-      "summary": "YandereDev's stealth game, downloaded from his own site and run under Proton.",
-      "description": "YandereDev's stealth game, downloaded from his own site and run under Proton. New versions can take up to 24 hours to arrive, because the site runs behind the official launcher. The game's page has a note about the developer's past and a charity worth giving to.",
+      "summary": "A free stealth game, downloaded from its developer's site and run under Proton.",
+      "description": "A free stealth game, downloaded from its developer's site and run under Proton. New versions can take up to 24 hours to arrive. The developer had sexual conversations with a 16-year-old fan: the game's page says what is known, with the sources.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -461,11 +461,11 @@
       ],
       "icon": "extensions/yandere_simulator/assets/icon.png",
       "banner": "extensions/yandere_simulator/assets/hero.png",
-      "playrax": ">=2.5",
+      "playrax": ">=2.11",
       "install_size": "6 GB",
-      "download": "dist/yandere_simulator-2.1.0.zip",
-      "sha256": "1350104b741bc9baf8233a5f0ca134b1911afe74f1146cc9c7936e7c3e1c93bc",
-      "size": 4785247
+      "download": "dist/yandere_simulator-2.2.0.zip",
+      "sha256": "20795c31b4ec258177d0d2342a84e3306462cebfc7ac1cf7dd346cb2be90fce8",
+      "size": 4785787
     },
     {
       "id": "zenless_zone_zero",

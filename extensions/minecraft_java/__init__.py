@@ -292,7 +292,7 @@ class Controller(QObject):
 
         gsettings = dict(self.settings)
         gsettings["_screen"] = _screen_size()
-        token = tasks.run(self, L.prepare_job, inst, gsettings, progress=True, heavy=True,
+        token = tasks.run(self, L.prepare_job, inst, gsettings, progress=True, heavy=True, title=f"Minecraft: {inst.name}",
                           on_progress=report, on_done=done, on_error=failed)
 
     def on_game_stopped(self, game, code: int, seconds: int) -> None:
@@ -446,6 +446,7 @@ class MinecraftJava(Extension):
 
     def activate(self) -> None:
         self.controller = Controller(self.api)
+        tasks.under_way = getattr(self.api.jobs, "under_way", None)
         type(self).current = self
         self.api.games.provide(self.controller.games, id="minecraft_java")
         self.api.events.on("game_stopped", self.controller.on_game_stopped)

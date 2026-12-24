@@ -112,6 +112,22 @@ def _progress_callback(token: int):
     return report
 
 
+#: Playrax's way of being told that something would be cut off by closing it
+#: (``api.jobs.under_way``), once the extension is running. An older one has none.
+under_way: Callable | None = None
+
+
+def _announced(carrier: _Carrier, title: str) -> None:
+    """Do a job that closing Playrax would cut off, and have it say so for as long as it takes."""
+    progress = carrier.progress
+
+    def percent() -> int | None:
+        _text, done, total, bytes_done, bytes_total = progress.snapshot()
+        return bytes_done * 100 // bytes_total if bytes_total else done * 100 // total if total else None
+    with under_way(title, percent=percent if progress is not None else None):
+        _execute(carrier)
+
+
 def _execute(carrier: _Carrier) -> None:
     token = carrier.token
     fn, args, kwargs, progress = carrier.fn, carrier.args, carrier.kwargs, carrier.progress
@@ -154,13 +170,15 @@ def _ensure_quick_threads() -> None:
 
 def run(owner: QObject | None, fn: Callable, *args, on_done: Callable | None = None,
         on_error: Callable | None = None, on_progress: Callable | None = None,
-        progress: bool | net.Progress = False, heavy: bool = False, **kwargs) -> int:
+        progress: bool | net.Progress = False, heavy: bool = False, title: str = "", **kwargs) -> int:
     """Run ``fn(*args, **kwargs)`` off the GUI thread; answers come back on it.
 
     With ``progress`` the job is called as ``fn(progress, *args)`` and every
     report reaches ``on_progress(snapshot)``. ``heavy`` gives the job a thread
     of its own – for installs that may take minutes – instead of a place in
     the shared queue of quick lookups. Returns a token for :func:`cancel`.
+    ``title`` is for one that should not be cut off: Playrax asks before it
+    closes while that is going on.
 
     ``fn`` and its arguments must not hold widgets: they are what a worker
     thread touches. The callbacks may, and usually do.
@@ -182,7 +200,8 @@ def run(owner: QObject | None, fn: Callable, *args, on_done: Callable | None = N
     _entries[token] = _Entry(owner_ref, on_done, on_error, on_progress, (fn, args, kwargs), prog)
     carrier = _Carrier(token, fn, args, kwargs, prog)
     if heavy:
-        threading.Thread(target=_execute, args=(carrier,), name=f"mc-job-{token}", daemon=True).start()
+        told = bool(title) and under_way is not None
+        threading.Thread(target=_announced if told else _execute, args=(carrier, title) if told else (carrier,), name=f"mc-job-{token}", daemon=True).start()
     else:
         _ensure_quick_threads()
         _quick.put(carrier)

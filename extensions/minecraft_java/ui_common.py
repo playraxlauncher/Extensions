@@ -172,7 +172,7 @@ class ProgressDialog(PlayraxDialog):
 
     def run(self, job: Callable[[net.Progress], Any]) -> bool:
         """Blocks (modal) until the job ends. Returns True on success."""
-        self._token = tasks.run(self, job, progress=True, heavy=True, on_done=self._done,
+        self._token = tasks.run(self, job, progress=True, heavy=True, title=self.windowTitle() or "Minecraft", on_done=self._done,
                                 on_error=self._failed, on_progress=self.view.show_snapshot)
         if not self._finished:
             self.exec()

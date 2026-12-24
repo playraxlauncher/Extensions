@@ -1,10 +1,10 @@
 {
   "id": "yandere_simulator",
   "name": "Yandere Simulator",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "api": 3,
   "kind": "game",
-  "description": "YandereDev's stealth game, downloaded from his own site and run under Proton. New versions can take up to 24 hours to arrive, because the site runs behind the official launcher. The game's page has a note about the developer's past and a charity worth giving to.",
+  "description": "A free stealth game, downloaded from its developer's site and run under Proton. New versions can take up to 24 hours to arrive. The developer had sexual conversations with a 16-year-old fan: the game's page says what is known, with the sources.",
   "author": "Playrax",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -21,7 +21,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.5",
+  "playrax": ">=2.11",
   "capabilities": [
     "network",
     "filesystem",

@@ -12,6 +12,13 @@ from . import game as G
 
 HERE = Path(__file__).resolve().parent
 
+# Where what is said about the developer comes from.
+BLOG = "https://yanderedev.wordpress.com/2023/09/25/im-sorry/"
+RECORDINGS = "https://www.thegamer.com/yandere-simulator-grooming-allegations-16-year-old-voice-actors-quit/"
+ANSWER = "https://www.thegamer.com/yandere-dev-simulator-allegations-grooming-denied-alex-mahan/"
+WIKIPEDIA = "https://en.wikipedia.org/wiki/Yandere_Simulator#Development"
+CHARITY = "https://www.d2l.org/"
+
 
 class YandereSimulator(GameController):
     ext_id = "yandere_simulator"
@@ -24,17 +31,28 @@ class YandereSimulator(GameController):
     spec = GameSpec(
         key="yandere_simulator", name="Yandere Simulator",
         description=(
-            "A stealth game about a lovesick schoolgirl, in long-running open development. "
-            "Eliminate your rivals without being caught.\n\n"
-            "A new version can take up to 24 hours to show up here. Playrax downloads the game from the "
-            "developer's website, which he says runs a day behind. His own launcher can have it sooner.\n\n"
-            "About the developer: in September 2023 YandereDev wrote on his blog (yanderedev.wordpress.com, "
-            "\"I'm sorry\") that he had kept up private chats and calls with a fan who had told him she was 16, "
-            "that he made crude jokes and did not always shut down flirting, and that it should never have "
-            "happened. Several voice actors and volunteers left the project.\n\n"
-            "There is nothing wrong with enjoying the game. If you are able to, please think about giving to "
-            "Darkness to Light (d2l.org), a charity that teaches adults to prevent, recognise and respond to "
-            "child sexual abuse."),
+            "A stealth game about a schoolgirl who gets rid of her rivals without being caught. It has been in open "
+            "development since 2014.\n\n"
+            "## About the developer\n"
+            "In September 2023 recordings came out of YandereDev, whose name is Alex Mahan, talking with a 16-year-old fan "
+            "in private. He was 35. She had told him her age in their first call, and he wrote later that he had not seen it as "
+            f"a problem ([his own post]({BLOG})).\n\n"
+            "In the recordings he keeps calling her cute, talks with her about breast and penis sizes, tells her that her body "
+            f"is \"kind of hot\", and defends adults being attracted to minors ([TheGamer, September 2023]({RECORDINGS})). In his "
+            "post he admits to vulgar jokes and to letting her flirt with him.\n\n"
+            "In January 2024 he admitted to inappropriate conversations with her. He denied that he had tried to groom her, and "
+            f"said he had not wanted a romantic or sexual relationship ([TheGamer, January 2024]({ANSWER})).\n\n"
+            "## Who left\n"
+            "Michaela Laws, the voice of the main character and the game's voice director, left the project. So did other voice "
+            f"actors and developers ([Wikipedia]({WIKIPEDIA})). He wrote that several volunteers wanted their work taken out of "
+            "the game.\n\n"
+            "## If you play it\n"
+            "The game is free, so you can play it without giving him anything. If you have something to give, "
+            f"[Darkness to Light]({CHARITY}) teaches adults how to prevent and recognise the sexual abuse of children, and what "
+            "to do about it.\n\n"
+            "## New versions\n"
+            "They can take up to 24 hours to show up here. Playrax downloads the game from the developer's website, which runs a "
+            "day behind his own launcher."),
         genres=("Stealth", "Simulation", "Action"),
         developers=("YandereDev",), publishers=("YandereDev",),
         game_modes=("Single player",), themes=("School", "Anime"),
