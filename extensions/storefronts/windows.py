@@ -10,7 +10,7 @@ from pathlib import Path
 
 import requests
 
-from playrax.api import read_json, write_json
+from playrax.api import anticheat, read_json, write_json
 from playrax.api.run import (UA, Progress, Runner, StepError, ensure_build, init_prefix, prefix_command, resolve, run,
                              wait_prefix)
 
@@ -33,7 +33,15 @@ class Box:
         init_prefix(self.runner, self.folder, self.progress)
 
     def run(self, exe: str, *args: str, text: str = "", cwd: Path | None = None) -> bool:
-        """Run something in it and wait. ``False`` when it did not end well, which is written to the log."""
+        """Run something in it and wait. ``False`` when it did not end well, which is written to the log.
+
+        What installs an anti-cheat is left out, whichever store asks for it.
+        It would make a Windows service, which nothing uses under Proton, and
+        all there is to see of it is a black window that may never close.
+        """
+        if anticheat.is_installer(exe):
+            self.progress.line(f"{Path(str(exe).replace(chr(92), '/')).name}: left out, Proton has its own way with anti-cheats")
+            return True
         self.progress.text(text or Path(exe).name)
         cmd, env = prefix_command(self.runner, self.folder, exe, list(args))
         try:
@@ -162,7 +170,9 @@ def find_windows_program(root: Path, title: str) -> Path | None:
         if path.suffix.lower() != ".exe":
             continue
         score = _likeness(path.stem, title) * 3 - level * 12 + min(size >> 20, 60)
-        if NOT_THE_GAME.search(path.stem):
+        if path.stem.lower() == "start_protected_game":
+            score += 500                       # EasyAntiCheat's own: a game started past it never gets online
+        elif NOT_THE_GAME.search(path.stem):
             score -= 400
         if re.search(r"shipping", path.stem, re.I):
             score -= 15                        # Unreal's own; the small one above it is what starts it

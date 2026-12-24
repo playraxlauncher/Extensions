@@ -281,7 +281,7 @@ class Gog(stores.Store):
                      Path.home() / ".var/app/com.heroicgameslauncher.hgl/config/heroic/gog_store/installed.json"):
             for entry in (read_json(file, {}) or {}).get("installed") or []:
                 if entry.get("install_path") and str(entry.get("platform")).lower() in PLATFORMS:
-                    out.setdefault(str(entry["appName"]), {"path": entry["install_path"], "platform": entry["platform"].lower()})
+                    out.setdefault(str(entry["appName"]), {"path": entry["install_path"], "platform": entry["platform"].lower(), "by": "Heroic"})
         return out
 
     # ── getting it ready ─────────────────────────────────────────────────

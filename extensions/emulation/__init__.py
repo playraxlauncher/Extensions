@@ -4,7 +4,9 @@ Somebody says which folders theirs are in. Playrax looks through them, gives
 each game its name and pictures, fetches the emulator for it when there is
 none, and starts it with one press.
 
-No game and no BIOS is ever fetched. Those come from whoever owns them.
+No game is ever fetched: those come from whoever owns them. A file from the
+console itself is, but only where its maker gives it to everybody or there is a
+free one in its place – ``official.py`` has all there are.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from playrax.api import ArtworkProvider, Extension, GameProvider, LibraryFilter,
 from playrax.api.game import LaunchPage
 from playrax.api.run import UA, Cancelled, LaunchPlan, Progress, Step, StepError, apply_wrappers, split_command, unpack
 
-from . import emulators, roms, systems
+from . import emulators, official, roms, systems
 from .emulators import Where
 from .facts import Facts
 
@@ -434,8 +436,53 @@ class Emulation(Extension):
         away = [b for b in wants if not self._has(where, b)]
         about = away or wants
         return {"needed": any(b.needed for b in about), "here": not away, "folder": where.bios_folder, "inside": any(b.inside for b in about),
-                "public": all(b.public for b in about), "like": any("*" in name for b in about for name in b.names),
+                "free": next((official.SOURCES[b.free] for b in about if b.free), None),
+                "own": [b.called or b.names[0].rpartition("/")[2] for b in about if not b.free],
+                "guide": next((b.guide for b in about if b.guide), ""), "like": any("*" in name for b in about for name in b.names),
                 "names": [b.called or name.rpartition("/")[2] for b in about for name in b.names[:3 if len(about) == 1 else 1]]}
+
+    def ps1_in_ps3(self) -> Path | None:
+        """The PlayStation's own BIOS, which is a part of the software for the PS3. There once RPCS3 has that."""
+        file = self.where("rpcs3").folder("dev_flash/ps1emu/ps1_rom.bin")
+        return file if file.is_file() else None
+
+    def take_ps1(self, folder: Path) -> None:
+        found = self.ps1_in_ps3()
+        if found is None:
+            return
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(found, folder / found.name)
+        except OSError as exc:
+            self.api.ui.toast(str(exc), "error")
+        self._looked.clear()
+        self.api.games.changed()
+
+    def fetch_bios(self, way: str, source: str) -> bool:
+        """Get a file that its maker gives away, or a free one in its place, and put it where it goes."""
+        who = "retroarch" if way.startswith("ra:") else way
+        title = self.tr("emu_getting", name=official.SOURCES[source].who if source != "ps3" else "PS3UPDAT.PUP")
+
+        def work(progress: Progress) -> None:
+            where = Where(emulators.BY_ID[who], str((self.config.get("own") or {}).get(who) or ""))
+            if not where.here:
+                raise StepError(self.tr("emu_not_installed", name=where.emulator.name))
+            if source == "ps3":
+                file = official.ps3_software(self.api.storage.cache_dir, progress)
+                progress.text(self.tr("emu_ps3_installing"))
+                emulators.install_firmware(where, file, progress)
+                file.unlink(missing_ok=True)
+                return
+            folder = where.bios_folder
+            folder.mkdir(parents=True, exist_ok=True)
+            {"openbios": official.open_bios, "sharp": official.x68_rom}[source](folder, progress)
+
+        def done() -> None:
+            self._looked.clear()
+            self.api.games.changed()
+            self._tell_page()
+        return self.api.jobs.start_task(f"{self.id}.bios.{source}", title, [Step(title, work)], on_success=done, queue="downloads",
+                                        on_error=lambda exc: self.api.ui.toast(str(exc), "error"))
 
     def ignore_bios(self, system: str) -> None:
         self.config.set("bios_ignored", sorted({*(self.config.get("bios_ignored") or []), system}))

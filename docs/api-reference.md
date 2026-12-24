@@ -301,6 +301,7 @@ from playrax.api.run import Step, Progress, download, unpack, run, GameSpec, Ins
 from playrax.api.ui import Card, ToggleRow, button, label, PlayraxDialog, EnvTable, …
 from playrax.api import theme          # theme.current(), theme.font(), theme.on_change()
 from playrax.api import icons          # icons.icon(), icons.pixmap(), icons.names()
+from playrax.api import anticheat      # anticheat.is_installer(), anticheat.standing(), anticheat.found_in()
 from playrax.api.game import GameController, FlatpakGameController, WindowsInstallerGameController
 ```
 
@@ -316,6 +317,15 @@ needing one of them:
 | `Tally(progress, total, label)` | One bar for a game that arrives as many files at once. |
 | `discrete_gpu_env()` | The variables that put a game on the faster of two graphics cards. |
 | `version_key(text)` | Sorts versions the way people mean them: 1.9 before 1.10, a beta before its release. |
+
+A Windows game with EasyAntiCheat or BattlEye needs nothing from you: whichever
+extension it is from, Playrax tells Proton where the runtimes are and fetches one
+that is missing before the game starts. Only do not run the installers such a
+game brings (`anticheat.is_installer(program)` knows them). They are for Windows,
+and in a prefix all they do is put up an empty window.
+
+Text made with `label` can be marked and copied. On something that is pressed –
+a button, or a widget with a `mousePressEvent` of its own – it is left alone.
 
 `theme` and `icons` are what a widget that paints itself needs:
 

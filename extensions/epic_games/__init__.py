@@ -7,6 +7,7 @@ It keeps its files in a folder of Playrax's own, apart from any other copy.
 
 from __future__ import annotations
 
+import configparser
 import json
 import os
 import re
@@ -15,7 +16,7 @@ import shutil
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
-from playrax.api import read_json, require
+from playrax.api import read_json, require, write_json
 from playrax.api.run import Progress, StepError, download
 
 stores = require("storefronts")
@@ -40,6 +41,13 @@ PICTURES = {"cover": ("DieselGameBoxTall", "OfferImageTall", "DieselStoreFrontTa
 UBISOFT = "https://static3.cdn.ubi.com/orbit/launcher_installer/UbisoftConnectInstaller.exe"
 #: What some games look for to see that Epic's launcher is there.
 LAUNCHER_KEY = "HKEY_CLASSES_ROOT\\com.epicgames.launcher"
+
+
+def same_folder(one, other) -> bool:
+    try:
+        return bool(one and other) and Path(one).resolve() == Path(other).resolve()
+    except OSError:
+        return False
 
 
 def attribute(metadata: dict, name: str) -> str:
@@ -147,9 +155,18 @@ class Epic(stores.Store):
                            if (d.get("asset_infos") or {}).get("Windows")]})
 
     def fetch_updates(self, installed: dict) -> set[str]:
-        """Legendary has just asked Epic for every version, so nothing more has to be asked here."""
+        """Legendary has just asked Epic for every version, so nothing more has to be asked here.
+
+        A copy that was found on the disk and never compared with Epic's list
+        counts as old: legendary writes down the newest version for it,
+        whatever it is.
+        """
         out = set()
         for key, entry in self.on_disk().items():
+            if key in installed and entry.get("needs_verification"):
+                entry = self.know_better(key) or entry
+                if entry.get("needs_verification"):
+                    out.add(key)
             meta = read_json(self.home_dir / "metadata" / f"{key}.json", {}) or {}
             newest = ((meta.get("asset_infos") or {}).get(entry.get("platform") or "Windows") or {}).get("build_version")
             if key in installed and newest and newest != entry.get("version"):
@@ -241,19 +258,66 @@ class Epic(stores.Store):
             answer = stores.ask(self.box.command(LEGENDARY, "-y", "import", game.id, str(place), "--with-dlcs",
                                                  "--platform", "Windows"), self._env(), timeout=1800)
             if game.id in self.on_disk():
+                self.know_better(game.id)
                 return self._as_record(game.id)
             errors = answer.error or errors
         raise StepError(errors or self.tr("store_import_not_it", name=game.title))
 
+    @staticmethod
+    def other_copies() -> list[tuple[str, Path]]:
+        """Where other launchers' legendary keeps its files, as ``[(whose, folder)]``."""
+        config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        return [("Heroic", config / "heroic/legendaryConfig/legendary"), ("legendary", config / "legendary"),
+                ("Heroic", Path.home() / ".var/app/com.heroicgameslauncher.hgl/config/heroic/legendaryConfig/legendary")]
+
     def elsewhere(self) -> dict:
         out = {}
-        config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-        for file in (config / "heroic/legendaryConfig/legendary/installed.json", config / "legendary/installed.json",
-                     Path.home() / ".var/app/com.heroicgameslauncher.hgl/config/heroic/legendaryConfig/legendary/installed.json"):
-            for key, entry in (read_json(file, {}) or {}).items():
+        for by, folder in self.other_copies():
+            for key, entry in (read_json(folder / "installed.json", {}) or {}).items():
                 if not entry.get("is_dlc") and str(entry.get("platform") or "Windows").startswith("Win"):
-                    out.setdefault(key, {"path": entry["install_path"], "platform": "windows"})
+                    out.setdefault(key, {"path": entry["install_path"], "platform": "windows", "by": by})
         return out
+
+    def know_better(self, key: str) -> dict | None:
+        """Take over what the launcher that installed a game knows of it: the version, and the list of files that goes with it.
+
+        Legendary takes any copy it finds for the newest version. A game that
+        is really an older one then never gets its update, and is refused when
+        it goes online.
+        """
+        mine = self.on_disk()
+        entry = mine.get(key)
+        for _by, folder in self.other_copies() if entry else ():
+            theirs = (read_json(folder / "installed.json", {}) or {}).get(key) or {}
+            if theirs.get("needs_verification") or not theirs.get("version") or not same_folder(theirs.get("install_path"), entry["install_path"]):
+                continue
+            name = re.sub(r'[<>:"/\\|?*]', "", f"{key}_{theirs.get('platform') or 'Windows'}_{theirs['version']}") + ".manifest"
+            if not (folder / "manifests" / name).is_file():
+                continue
+            (self.home_dir / "manifests").mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(folder / "manifests" / name, self.home_dir / "manifests" / name)
+            known = {k: theirs[k] for k in ("version", "executable", "launch_parameters", "prereq_info", "install_size", "install_tags", "egl_guid",
+                                            "can_run_offline", "requires_ot") if k in theirs}
+            mine[key] = {**entry, **known, "needs_verification": False}
+            write_json(self.home_dir / "installed.json", mine)
+            if theirs.get("install_tags"):
+                self._keep_tags(key, theirs["install_tags"])
+            if self.record(key):
+                self.remember(key, {"version": theirs["version"]})
+            return mine[key]
+        return None
+
+    def _keep_tags(self, key: str, tags: list) -> None:
+        """Which parts of a large game are wanted. Legendary fetches the usual ones and deletes the others unless it is told."""
+        file = self.home_dir / "config.ini"
+        config = configparser.RawConfigParser(strict=False, comment_prefixes=(";", "#"))
+        config.optionxform = str
+        config.read(file, encoding="utf-8")
+        if not config.has_section(key):
+            config.add_section(key)
+        config.set(key, "install_tags", ",".join(map(str, tags)))
+        with open(file, "w", encoding="utf-8") as f:
+            config.write(f)
 
     # ── running it ───────────────────────────────────────────────────────
     def set_up(self, game, record: dict, box) -> None:

@@ -19,7 +19,7 @@ from typing import Callable
 
 import requests
 
-from playrax.api.run import UA, Progress, StepError, download, flatpak, flatpak_install, flatpak_installed, unpack
+from playrax.api.run import UA, Progress, StepError, download, flatpak, flatpak_install, flatpak_installed, run, unpack
 
 CORES = "https://buildbot.libretro.com/nightly/linux/{machine}/latest/"
 
@@ -204,6 +204,16 @@ def install(emulator: Emulator, progress: Progress) -> None:
         raise StepError(f"{emulator.name} is installed from Flathub, and Flatpak is not here. Install Flatpak with your package manager, "
                         f"or {emulator.name} itself, then try again.")
     flatpak_install(emulator.flathub, progress)
+
+
+def install_firmware(where: Where, file: Path, progress: Progress) -> None:
+    """Have RPCS3 put the console's own software in place. It does that without a window, and is told where the file is."""
+    try:
+        run(where.start(["--headless", "--installfw", str(file)], see=[file.parent]), progress, text="RPCS3")
+    except StepError:
+        pass                                                   # what counts is whether it is there now
+    if not where.folder("dev_flash/vsh/module/vsh.self").is_file():
+        raise StepError(f"RPCS3 did not take the file. Open RPCS3 and choose File → Install Firmware. The file is {file}")
 
 
 # ── RetroArch's cores ────────────────────────────────────────────────────────

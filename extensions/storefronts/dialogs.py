@@ -8,7 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QVBoxLayout, QWidget
 
-from playrax.api import tr
+from playrax.api import anticheat, tr
 from playrax.api.run import dir_size, format_size
 from playrax.api.ui import PathField, PlayraxDialog, Segmented, Spinner, field, label, section_label
 
@@ -25,6 +25,16 @@ def free_space(folder: str) -> int:
         return shutil.disk_usage(place).free
     except OSError:
         return 0
+
+
+def about_anticheat(title: str) -> str:
+    """What somebody should know of a game's anti-cheat before they download it. Nothing when all is well."""
+    if anticheat.wants_v2(title):
+        return "" if all(anticheat.checks().values()) else tr("store_anticheat_v2")
+    said = anticheat.standing(title)
+    if said is None or said.works or not said.names:
+        return ""
+    return tr("store_anticheat_denied" if said.status == "Denied" else "store_anticheat_broken", names=", ".join(said.names))
 
 
 class _Places(QComboBox):
@@ -121,7 +131,11 @@ class InstallDialog(PlayraxDialog):
 
         def work():
             self.store.ensure_tools()
-            return self.store.fetch_details(self.game, platform)
+            details = self.store.fetch_details(self.game, platform)
+            if platform == "windows":
+                anticheat.load_list()
+                details.note = "\n\n".join(filter(None, (details.note, about_anticheat(self.game.title))))
+            return details
 
         self.store.api.jobs.run_async(work, on_done=lambda found: self._told(asked, found), until=self,
                                       on_error=lambda exc: self._not_told(asked, exc))

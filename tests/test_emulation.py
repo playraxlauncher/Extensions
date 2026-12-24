@@ -708,3 +708,98 @@ def test_a_game_that_is_over_at_once_is_not_left_at_that(fresh, monkeypatch):
     assert told == []
     fresh._stopped(game, 1, 2)
     assert "Alpha was over at once. DuckStation" in told[0][0] and told[0][1] == "What can I do?"
+
+
+# ── files from the console ───────────────────────────────────────────────────
+def test_every_source_is_known_and_says_something(part):
+    from playrax.api import tr
+    systems, official = part("systems"), part("official")
+    used = {b.free for system in systems.SYSTEMS for b in system.bios if b.free}
+    assert used == set(official.SOURCES)
+    for source in used:
+        for key in (f"emu_free_{source}", f"emu_free_{source}_how"):
+            assert tr(key) != key
+        assert official.SOURCES[source].page.startswith("http")
+    assert all(b.guide.startswith("https://") for system in systems.SYSTEMS for b in system.bios if b.guide)
+
+
+def test_sonys_page_leads_to_sonys_file_and_nowhere_else(part, tmp_path, monkeypatch):
+    official, asked = part("official"), []
+    number = "a2b60b6ac1d2e49e230144345616927c"
+    good = f"http://dus01.ps3.update.playstation.net/update/ps3/image/us/2026_0318_{number}/PS3UPDAT.PUP"
+    page = [f'<a href="http://example.com/update/ps3/image/us/2026_0318_{number}/PS3UPDAT.PUP">x</a> <a href="{good}">Download</a>']
+    monkeypatch.setattr(official.requests, "get", lambda *_a, **_k: type("A", (), {"text": page[0], "raise_for_status": lambda _s: None})())
+    monkeypatch.setattr(official, "download", lambda url, dest, *_a, checksum="", **_k: asked.append((url, checksum)) or dest)
+    assert official.ps3_software(tmp_path, Progress()) == tmp_path / "PS3UPDAT.PUP" and asked == [(good, number)]
+    page[0] = page[0].split(" <a")[0]
+    with pytest.raises(StepError):
+        official.ps3_software(tmp_path, Progress())
+
+
+def test_open_bios_is_asked_for_elsewhere_when_one_place_is_away(part, tmp_path, monkeypatch):
+    official, asked = part("official"), []
+
+    def download(url, dest, *_a, checksum="", **_k):
+        asked.append(checksum)
+        if len(asked) < 3:
+            raise StepError("away")
+        return dest
+    monkeypatch.setattr(official, "download", download)
+    assert official.open_bios(tmp_path, Progress()) == tmp_path / "openbios.bin" and asked == [official.OPENBIOS_SHA] * 3
+
+
+def test_what_can_be_had_is_offered_and_what_cannot_is_said(fresh, part, qapp, monkeypatch, tmp_path):
+    guide = part("guide")
+    monkeypatch.setattr(part("emulators").Where, "bios_folder", property(lambda _self: tmp_path / "bios"))
+    fresh.here.update(("duckstation", "pcsx2", "rpcs3", "ra:px68k", "ra:puae"))
+    fetched = []
+    monkeypatch.setattr(fresh, "fetch_bios", lambda way, source: fetched.append((way, source)))
+
+    def bios(system):
+        window = guide.ConsoleWindow(fresh, system)
+        window._timer.stop()
+        try:
+            words = [window.bios.flow.itemAt(i).widget() for i in range(window.bios.flow.count())]
+            first = words[0].text()
+            if first.startswith("Get "):
+                words[0].click()
+            return first, [w.text() for w in words], window.bios.text.text() + " " + window.bios.hint.text()
+        finally:
+            window.close()
+            window.deleteLater()
+    first, _all, said = bios("ps3")
+    assert first == "Get it from Sony" and "unconventional" not in said
+    first, _all, said = bios("psx")
+    assert first == "Get OpenBIOS" and "scph5501.bin" in said
+    assert fetched == [("rpcs3", "ps3"), ("duckstation", "openbios")]
+    first, every, said = bios("ps2")
+    assert first == "PCSX2's guide" and not [b for b in every if b.startswith("Get ")] and "Sony does not give it out" in said and "unconventional means" in said
+    first, _all, said = bios("x68000")
+    assert first == "Get it from Sharp" and "cgrom.dat is needed as well" in said
+    first, _all, said = bios("amigacd32")
+    assert first == "Amiga Forever's page" and "kick40060.CD32" in said
+
+
+def test_the_playstations_own_is_taken_out_of_the_ps3s_software(fresh, part, put, monkeypatch, tmp_path):
+    guide, where = part("guide"), part("emulators").Where
+    monkeypatch.setattr(where, "bios_folder", property(lambda _self: tmp_path / "bios"))
+    monkeypatch.setattr(where, "folder", lambda _self, *parts: (tmp_path / "rpcs3").joinpath(*parts))
+    fresh.here.add("duckstation")
+    window = guide.ConsoleWindow(fresh, "psx")
+    window._timer.stop()
+    try:
+        assert "Set up the PlayStation 3 too" in window.bios.hint.text()
+        put("rpcs3/dev_flash/ps1emu/ps1_rom.bin", b"the original")
+        window.refresh()
+        take = window.bios.flow.itemAt(0).widget()
+        assert take.text() == "Take the original from the PS3's software" and "on this computer already" in window.bios.hint.text()
+        take.click()
+        assert (tmp_path / "bios/ps1_rom.bin").read_bytes() == b"the original" and window.bios.text.text() == "It is there."
+    finally:
+        window.close()
+        window.deleteLater()
+
+
+def test_an_atari_st_needs_nothing_from_the_console(part):
+    system = part("systems").BY_ID["atarist"]
+    assert system.play[0] == "ra:hatarib" and all("ra:hatarib" in b.but for b in system.bios)

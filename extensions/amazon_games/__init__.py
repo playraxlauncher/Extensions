@@ -203,10 +203,10 @@ class Amazon(stores.Store):
     def elsewhere(self) -> dict:
         config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
         out = {}
-        for file in (config / "heroic/nile_config/nile/installed.json", config / "nile/installed.json",
-                     Path.home() / ".var/app/com.heroicgameslauncher.hgl/config/heroic/nile_config/nile/installed.json"):
+        for by, file in (("Heroic", config / "heroic/nile_config/nile/installed.json"), ("nile", config / "nile/installed.json"),
+                         ("Heroic", Path.home() / ".var/app/com.heroicgameslauncher.hgl/config/heroic/nile_config/nile/installed.json")):
             for entry in read_json(file, []) or []:
-                out.setdefault(entry["id"], {"path": entry["path"], "platform": "windows"})
+                out.setdefault(entry["id"], {"path": entry["path"], "platform": "windows", "by": by})
         return out
 
     # ── running it ───────────────────────────────────────────────────────

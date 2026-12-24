@@ -218,6 +218,107 @@ def test_epics_command(manager, stores, tmp_path, monkeypatch):
     assert len(asked) == 2                                           # with Epic first, and then without
 
 
+@pytest.fixture
+def heroic(manager, tmp_path, monkeypatch):
+    """Heroic with one game of Epic's in it, an older one than there is, and Playrax with the same account."""
+    epic = manager.extensions["epic_games"].instance
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    folder = tmp_path / "config/heroic/legendaryConfig/legendary"
+    game = put(tmp_path / "games/willow/Willow.exe").parent
+    put(folder / "manifests/Willow_Windows_1.0+a.manifest", b"the files of 1.0")
+    put(folder / "installed.json", json.dumps({
+        "Willow": {"install_path": str(game), "platform": "Windows", "version": "1.0+a", "needs_verification": False, "install_tags": ["", "chunk0"]},
+        "D": {"install_path": str(game), "platform": "Windows", "version": "1", "is_dlc": True}}).encode())
+    before = {name: json.loads(json.dumps(getattr(epic, name).peek())) for name in ("library", "records")}
+    with epic.library.edit() as data:
+        data.update({"account": "somebody", "games": {"Willow": {"id": "Willow", "title": "Willow™"}}, "updates": []})
+    yield epic, game
+    for name, was in before.items():
+        with getattr(epic, name).edit() as data:
+            data.clear()
+            data.update(was)
+    epic._adding.clear()
+    for name in ("installed.json", "config.ini", "metadata/Willow.json"):
+        (epic.home_dir / name).unlink(missing_ok=True)
+
+
+def test_a_copy_from_heroic_keeps_the_version_it_has(heroic):
+    """Legendary takes any copy for the newest. The game was then never updated, and refused when it went online."""
+    epic, game = heroic
+    put(epic.home_dir / "installed.json", json.dumps({"Willow": {"install_path": str(game), "version": "2.0", "needs_verification": True, "base_urls": ["x"]}}).encode())
+    put(epic.home_dir / "metadata/Willow.json", json.dumps({"asset_infos": {"Windows": {"build_version": "2.0"}}}).encode())
+    epic.remember("Willow", {"path": str(game), "version": "2.0", "imported": True})
+    assert epic.fetch_updates({"Willow": epic.record("Willow")}) == {"Willow"}
+    entry = epic.on_disk()["Willow"]
+    assert (entry["version"], entry["needs_verification"], entry["base_urls"]) == ("1.0+a", False, ["x"])
+    assert (epic.home_dir / "manifests/Willow_Windows_1.0+a.manifest").read_bytes() == b"the files of 1.0"
+    assert "install_tags = ,chunk0" in (epic.home_dir / "config.ini").read_text()
+    assert epic.record("Willow")["version"] == "1.0+a"
+
+
+def test_a_copy_nobody_knows_the_version_of_is_looked_through(heroic, tmp_path):
+    epic, _game = heroic
+    put(epic.home_dir / "installed.json", json.dumps({"Willow": {"install_path": str(tmp_path / "elsewhere"), "version": "2.0", "needs_verification": True}}).encode())
+    assert epic.fetch_updates({"Willow": {}}) == {"Willow"} and epic.on_disk()["Willow"]["version"] == "2.0"
+    assert epic.fetch_updates({}) == set()
+
+
+def test_the_games_of_another_launcher_are_named(heroic, manager, qapp, monkeypatch):
+    from PySide6.QtWidgets import QLabel, QPushButton
+    epic, game = heroic
+    assert epic.found_elsewhere() == {"Willow": {"path": str(game), "platform": "windows", "by": "Heroic", "title": "Willow™"}}
+    page = epic._account_page(None)
+    words = [w.text() for w in page.others.findChildren(QLabel)]
+    assert "Willow™" in words and any(w.startswith("Heroic") and str(game) in w for w in words)
+    started = []
+    monkeypatch.setattr(epic.api.jobs, "start", lambda there, title, steps, **more: started.append((there, more)) or True)
+    add = next(b for b in page.others.findChildren(QPushButton) if b.text() == "Add")
+    add.click()
+    qapp.processEvents()
+    assert len(started) == 1 and epic.adding("Willow")
+    assert any(b.text() == "Adding…" and not b.isEnabled() for b in page.others.findChildren(QPushButton))
+    monkeypatch.setitem(type(epic).take_over.__globals__, "alert", lambda *a, **k: None)
+    started[0][1]["on_error"]("it went wrong")
+    assert not epic.adding("Willow")
+    page.deleteLater()
+    epic._page = None
+
+
+def test_no_anti_cheat_is_installed_in_a_prefix(stores, tmp_path, monkeypatch):
+    """Its window is black, and may never go away. Everything else a game asks for still is."""
+    ran, said = [], []
+    known = stores.Box.run.__globals__
+    monkeypatch.setitem(known, "prefix_command", lambda runner, folder, exe, args: ([exe, *args], {}))
+    monkeypatch.setitem(known, "run", lambda cmd, *a, **k: ran.append(cmd))
+    monkeypatch.setitem(known, "wait_prefix", lambda *a, **k: None)
+    box = stores.Box(None, tmp_path, Progress(log_line=said.append))
+    assert box.run("/g/Binaries/EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe", "install", "1") and box.run("Install_BattlEye.bat")
+    assert not ran and "EasyAntiCheat_EOS_Setup.exe" in said[0]
+    assert box.run("/g/redist/vc_redist.x64.exe", "/q") and ran == [["/g/redist/vc_redist.x64.exe", "/q"]]
+
+
+def test_a_protected_game_is_started_through_its_protection(stores, tmp_path):
+    put(tmp_path / "Tower.exe", size=1 << 20)
+    put(tmp_path / "start_protected_game.exe")
+    put(tmp_path / "EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe")
+    assert stores.find_windows_program(tmp_path, "Tower").name == "start_protected_game.exe"
+
+
+def test_what_an_anti_cheat_means_is_said_before_the_download(stores, monkeypatch):
+    about = stores.InstallDialog.ask.__globals__["about_anticheat"]
+    core = about.__globals__["anticheat"]
+    known = {"Rocket League": core.Standing("Rocket League", "Supported", ("Easy Anti-Cheat",)), "Tower": core.Standing("Tower", "Denied", ("BattlEye",)),
+             "Hill": core.Standing("Hill", "Broken", ("Vanguard",)), "Plain": core.Standing("Plain", "Broken")}
+    monkeypatch.setattr(core, "standing", lambda name, _id="": known.get(name))
+    monkeypatch.setattr(core, "wants_v2", lambda name: name == "Fortnite")
+    monkeypatch.setattr(core, "checks", lambda: {"tpm": False})
+    assert about("Rocket League") == about("Plain") == about("Unknown") == ""
+    assert "BattlEye" in about("Tower") and "Vanguard" in about("Hill") and about("Tower") != about("Hill")
+    assert "EasyAntiCheat for Linux v2" in about("Fortnite")
+    monkeypatch.setattr(core, "checks", lambda: {"tpm": True})
+    assert about("Fortnite") == ""
+
+
 # ── GOG ──────────────────────────────────────────────────────────────────────
 TASKS = {"gameId": "1", "playTasks": [
     {"name": "Settings", "path": "tools\\Config.exe", "type": "FileTask"},

@@ -59,13 +59,19 @@
   "store_folder_hint": "Where games from this store are installed. Each gets a folder in it.",
   "store_show_uninstalled": "Show games that are not installed",
   "store_show_uninstalled_hint": "Off, only what is installed is in the library.",
-  "store_found_elsewhere": "{count} of your games are installed by another launcher. They can be used from here where they are, without downloading them again.",
-  "store_take_over": "Add them",
+  "store_found_elsewhere": "Installed by another launcher",
+  "store_take_over": "Add",
   "store_version": "Version {version}",
   "store_language": "Language: {language}",
   "store_prefer_windows": "Prefer the Windows build",
   "store_prefer_windows_hint": "For games that also come as a Linux build. Proton runs it.",
   "store_start_option": "What Play starts",
   "store_start_option_hint": "This game comes with more than one way to start it.",
-  "store_install_place": "Where to"
+  "store_install_place": "Where to",
+  "store_found_elsewhere_hint": "These games of yours are on this computer already. Add one to play it from Playrax where it is, without downloading it again. The other launcher keeps it as well.",
+  "store_taking_over": "Adding…",
+  "store_take_over_all": "Add all of them",
+  "store_anticheat_denied": "It uses {names}, which its makers do not allow on Linux. Playing online will not work.",
+  "store_anticheat_broken": "It uses {names}, and nobody is known to have got that to work on Linux. Playing online will most likely fail.",
+  "store_anticheat_v2": "It uses EasyAntiCheat for Linux v2, which wants Secure Boot, a TPM and a protected kernel. This computer is not running like that right now. You can install the game all the same: Playrax shows you what is missing when you start it."
 }

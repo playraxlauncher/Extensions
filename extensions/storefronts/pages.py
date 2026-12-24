@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtWidgets import QComboBox, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QVBoxLayout, QWidget
 
 from playrax.api import tr
 from playrax.api.game import CompatPage, LaunchPage
@@ -56,9 +56,17 @@ class AccountPage(QWidget):
         lay.addWidget(card)
 
         self.others = Card()
-        self.others_text = label("", "muted", wrap=True, size=9)
-        self.others.add(self.others_text)
-        self.others.add(button(tr("store_take_over"), icon_name="download", on_click=self._take_over))
+        self.others.add(label(tr("store_found_elsewhere"), bold=True))
+        self.others.add(label(tr("store_found_elsewhere_hint"), "muted", wrap=True, size=9))
+        self.others_list = QVBoxLayout()
+        self.others_list.setSpacing(8)
+        self.others.body.addLayout(self.others_list)
+        row = QHBoxLayout()
+        self.take_all = button(tr("store_take_over_all"), icon_name="plus", on_click=self._take_over)
+        row.addWidget(self.take_all)
+        row.addStretch()
+        self.others.body.addLayout(row)
+        self._others: list = []
         lay.addWidget(self.others)
         lay.addStretch()
         self.refresh()
@@ -88,7 +96,36 @@ class AccountPage(QWidget):
         self.look.setEnabled(not store.refreshing)
         found = store.found_elsewhere() if signed_in else {}
         self.others.setVisible(bool(found))
-        self.others_text.setText(tr("store_found_elsewhere", count=len(found)))
+        now = [(key, entry["title"], entry["path"], entry.get("by") or "", store.adding(key)) for key, entry in found.items()]
+        if now != self._others:
+            self._others = now
+            self._list_others()
+
+    def _list_others(self) -> None:
+        """Which games they are, whose they are, and a button for each."""
+        while self.others_list.count():
+            old = self.others_list.takeAt(0).widget()
+            old.hide()
+            old.deleteLater()
+        for key, title, path, by, adding in self._others:
+            row = QWidget()
+            line = QHBoxLayout(row)
+            line.setContentsMargins(0, 0, 0, 0)
+            line.setSpacing(12)
+            words = QVBoxLayout()
+            words.setSpacing(0)
+            words.addWidget(label(title))
+            home = str(Path.home())
+            short = "~" + path[len(home):] if path.startswith(home + "/") else path
+            words.addWidget(label(f"{by}  ·  {short}" if by else short, "faint", wrap=True, size=8.5))
+            line.addLayout(words, 1)
+            add = button(tr("store_taking_over" if adding else "store_take_over"), on_click=lambda _=False, k=key, p=path: self.store.take_over(k, Path(p)))
+            add.setEnabled(not adding)
+            line.addWidget(add)
+            self.others_list.addWidget(row)
+        waiting = [one for one in self._others if not one[4]]
+        self.take_all.setVisible(len(self._others) > 1)
+        self.take_all.setEnabled(bool(waiting))
 
     def _folder_chosen(self) -> None:
         self.store.config.set("folder", self.folder.text())
@@ -172,7 +209,7 @@ def store_pages(store, game, record: dict | None) -> list:
     if (record.get("platform") or "windows") == "windows":
         pages.append((tr("prop_tab_compat"), lambda _g, parent: CompatPage(
             store.launch_entry(game.id), store.default_prefix(game),
-            lambda values: store.save_launch_entry(game.id, values), parent)))
+            lambda values: store.save_launch_entry(game.id, values), parent, name=game.title, folder=(store.record(game.id) or record)["path"])))
     pages.append((tr("prop_tab_launch"), lambda _g, parent: LaunchPage(_Launcher(store, game.id), parent)))
     return pages
 

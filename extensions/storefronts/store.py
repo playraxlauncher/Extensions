@@ -159,7 +159,10 @@ class Store(Extension):
         return []
 
     def elsewhere(self) -> dict:
-        """Games another launcher has installed from this store: ``{id: {"path", "platform"}}``."""
+        """Games another launcher has installed from this store: ``{id: {"path", "platform", "by"}}``.
+
+        ``by`` is what that launcher is called.
+        """
         return {}
 
     # ── for the store: more of its own ──
@@ -178,6 +181,7 @@ class Store(Extension):
         self.known = self.api.storage.store("details.json")         # {id: what the games database says}
         self.box = ToolBox(self.api.storage.path("tools", "x").parent)
         self._looking: set[str] = set()
+        self._adding: set[str] = set()
         self._refreshing = False
         self._problem = ""
         self._runners: dict = {}
@@ -203,8 +207,9 @@ class Store(Extension):
                 self.api.ui.notice(f"{self.id}.sign_in", tr("store_hello_title", store=self.store_name),
                                    tr("store_hello_text", store=self.store_name), kind="info",
                                    action=(tr("store_signin"), self.sign_in))
-        elif time.time() - float(self.library.peek().get("fetched_at") or 0) > LIBRARY_AGE:
-            self.refresh(quiet=True)
+        elif time.time() - float(self.library.peek().get("fetched_at") or 0) > LIBRARY_AGE or \
+                any(isinstance(r, dict) and r.get("imported") and not r.get("set_up") for r in self.records.peek().values()):
+            self.refresh(quiet=True)                       # also after a copy was added that never got ready: it may not be what it was taken for
 
     def _closing(self) -> None:
         """Playrax is closing. A download it cuts off goes on without its window the next time."""
@@ -715,33 +720,57 @@ class Store(Extension):
 
     def take_over(self, key: str, folder: Path) -> bool:
         """Put a copy that is on the disk already in the library."""
-        game, there = self.game(key), self.api.games.find(key)
-        if game is None or there is None:
+        game = self.game(key)
+        if game is None:
             return False
+        # It is not in the library yet when what is not installed is kept out of there.
+        there = self.api.games.find(key) or f"{self.id}.{key}"
 
         def work(progress: Progress) -> None:
             self.ensure_tools(progress)
             record = self.adopt(game, folder, progress)
             self.remember(key, {"platform": "windows", "installed_at": time.time(), "set_up": False, "imported": True, **record})
+            try:
+                old = key in self.fetch_updates({key: self.record(key)})
+            except Exception as exc:                       # noqa: BLE001 – it is found out the next time the store is asked
+                self.log.info("whether %s is the newest: %s", game.title, exc)
+                old = False
+            with self.library.edit() as data:
+                data["updates"] = sorted({*(k for k in data.get("updates") or [] if k != key), *([key] if old else [])})
             self.do_set_up(game, progress)
 
+        def over(error: str = "") -> None:
+            self._adding.discard(key)
+            self.changed()
+            self._tell_page()
+            if error:
+                alert(self.api.window, game.title, error, kind="error")
+
         title = tr("store_importing", name=game.title)
-        return self.api.jobs.start(there, title, [Step(title, work)], queue=QUEUE, on_success=self.changed,
-                                   on_error=lambda exc: alert(self.api.window, game.title, str(exc), kind="error"))
+        started = self.api.jobs.start(there, title, [Step(title, work)], queue=QUEUE, on_success=over, on_error=lambda exc: over(str(exc)))
+        if started:
+            self._adding.add(key)
+            self._tell_page()
+        return started
+
+    def adding(self, key: str) -> bool:
+        """Whether a copy of a game is being put in the library right now."""
+        return key in self._adding
 
     def found_elsewhere(self) -> dict:
-        """The games another launcher installed that are not in here yet."""
+        """The games another launcher installed that are not in here yet, by title, each with its ``title``."""
         try:
             found = self.elsewhere()
         except (OSError, ValueError, KeyError, TypeError) as exc:
             self.log.info("looking for another launcher's games: %s", exc)
             return {}
         records, mine = self.records.peek(), self.games_known()
-        return {k: v for k, v in found.items() if k in mine and k not in records and Path(v["path"]).is_dir()}
+        there = {k: {**v, "title": mine[k].title} for k, v in found.items() if k in mine and k not in records and Path(v["path"]).is_dir()}
+        return dict(sorted(there.items(), key=lambda one: one[1]["title"].lower()))
 
     def take_over_all(self) -> int:
         found = self.found_elsewhere()
-        return sum(bool(self.take_over(key, Path(entry["path"]))) for key, entry in found.items())
+        return sum(bool(self.take_over(key, Path(entry["path"]))) for key, entry in found.items() if not self.adding(key))
 
     # ── playing ──────────────────────────────────────────────────────────
     def play(self, there) -> None:

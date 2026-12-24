@@ -1,10 +1,10 @@
 {
   "id": "emulation",
   "name": "Emulation",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "api": 3,
   "kind": "runner",
-  "description": "Play games from 62 older consoles, handhelds and computers. Playrax shows you step by step what a console needs, installs the program that plays its games, and puts your games in the library with names and box art. Nintendo, PlayStation, Sega, Xbox, arcade and more. It offers no games and no BIOS files.",
+  "description": "Play games from 62 older consoles, handhelds and computers. Playrax shows you step by step what a console needs, installs the program that plays its games, and puts your games in the library with names and box art. Nintendo, PlayStation, Sega, Xbox, arcade and more. It offers no games. A file from the console itself is only fetched where its maker gives it to everybody, or where there is a free one that does the same.",
   "author": "Playrax",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/playraxlauncher/Extensions",

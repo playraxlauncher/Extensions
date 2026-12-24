@@ -394,29 +394,56 @@ class ConsoleWindow(PlayraxDialog):
         self.bios.setVisible(bool(wants))
         if not wants:
             return
-        needed, there, names, folder, inside = wants["needed"], wants["here"], wants["names"], wants["folder"], wants["inside"]
-        if there:
+        if wants["here"]:
             self.bios.show_state(True, tr("emu_bios_here"))
             return
-        files = either(names)
-        called = tr("emu_bios_like" if wants["like"] else "emu_bios_called", files=files)
-        if not needed:
-            text, hint = tr("emu_bios_optional", system=system.name), called
-        elif wants["public"]:
-            text, hint = tr("emu_bios_public", system=system.name), tr("emu_bios_public_how", file=files, name=name)
-        else:
-            text, hint = tr("emu_bios_text", system=system.name), called + " " + tr("emu_bios_whose", maker=system.maker)
-        if inside:
-            hint += "" if wants["public"] else " " + tr("emu_bios_inside", name=name)
-            put = [(tr("emu_open_emulator", name=name), "primary", "", lambda: ext.open_emulator(way))] if ext.ready(way) else []
-        else:
-            hint += " " + tr("emu_bios_folder", folder=short(folder))
-            put = [(tr("emu_bios_open"), "primary" if needed else "", "folder", lambda: ext.open_bios_folder(folder))] if ext.ready(way) else []
-        if not ext.ready(way):
+        needed, free, folder, ready = wants["needed"], wants["free"], wants["folder"], ext.ready(way)
+        files, where = either(wants["names"]), short(folder)
+        text, hint = self._bios_words(wants, files, where, name)
+        busy = free is not None and ext.api.jobs.running(f"{ext.id}.bios.{free.id}")
+        if busy:
+            hint = tr("emu_bios_getting")
+        elif not ready:
             hint = tr("emu_bios_later", name=name)
-        elif needed and system.id not in (ext.config.get("bios_ignored") or []):
-            put.append((tr("emu_bios_anyway"), "", "", lambda: (ext.ignore_bios(system.id), self.refresh())))
-        self.bios.show_state(False, text, hint, "", put)
+        buttons = []
+        if free is not None:
+            original = free.id == "openbios" and ready and ext.ps1_in_ps3() is not None
+            if original:
+                buttons.append((tr("emu_ps1_take"), "primary", "check", lambda: (ext.take_ps1(folder), self.refresh())))
+            if free.fetched and ready and not busy:
+                buttons.append((tr("emu_bios_get_free" if free.id == "openbios" else "emu_bios_get", who=free.who), "" if original else "primary", "download",
+                                lambda: (ext.fetch_bios(way, free.id), self.refresh())))
+            buttons.append((tr("emu_bios_page", who=free.who), "", "external", lambda: ext.api.ui.open_url(free.page)))
+        if wants["guide"]:
+            buttons.append((tr("emu_bios_guide", name=name), "", "external", lambda: ext.api.ui.open_url(wants["guide"])))
+        if ready and not busy:
+            first = "primary" if needed and not (free and free.fetched) else ""
+            if wants["inside"]:
+                buttons.append((tr("emu_open_emulator", name=name), first, "", lambda: ext.open_emulator(way)))
+            else:
+                buttons.append((tr("emu_bios_open"), first, "folder", lambda: ext.open_bios_folder(folder)))
+            if needed and system.id not in (ext.config.get("bios_ignored") or []):
+                buttons.append((tr("emu_bios_anyway"), "", "", lambda: (ext.ignore_bios(system.id), self.refresh())))
+        self.bios.show_state(False, text, hint, "", buttons)
+
+    def _bios_words(self, wants: dict, files: str, where: str, name: str) -> tuple[str, str]:
+        """What is said of a file that is missing: whether somebody gives it away, and if not, that it is the person's to get."""
+        system, free, own = self.system, wants["free"], wants["own"]
+        called = tr("emu_bios_like" if wants["like"] else "emu_bios_called", files=files)
+        goes = tr("emu_bios_inside", name=name) if wants["inside"] else tr("emu_bios_folder", folder=where)
+        if not wants["needed"]:
+            more = tr(f"emu_free_{free.id}_how") if free else ""
+            return tr("emu_bios_optional", system=system.name), " ".join(filter(None, (called, more, goes)))
+        whose = tr("emu_bios_whose", maker=system.maker)
+        if free is None:
+            return tr("emu_bios_text", system=system.name), f"{called} {whose} {goes}"
+        original = tr("emu_ps1_in_ps3" if self.ext.ps1_in_ps3() is None else "emu_ps1_is_in_ps3") if free.id == "openbios" else ""
+        hint = tr(f"emu_free_{free.id}_how", name=name, files=files, folder=where, original=original)
+        if own:                                         # one is given away and another is not
+            hint += " " + tr("emu_bios_also", files=either(own)) + f" {whose} {goes}"
+        elif not free.fetched:
+            hint += f" {called} {goes}"
+        return tr(f"emu_free_{free.id}", system=system.name), hint
 
 
 __all__ = ["BOARDS", "ChooseConsole", "ConsoleWindow", "HowItWorks", "HowTo", "base", "either", "keys_of", "playing", "short", "what_a_game_is"]
