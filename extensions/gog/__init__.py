@@ -53,6 +53,10 @@ class Gog(stores.Store):
     gamesdb_store = "gog"
     tools = (GOGDL,)
     home = "https://www.gog.com/"
+    shop_search = "https://www.gog.com/en/games?query={}"          # without the language it forgets what was looked for
+    shop_schemes = ("goggalaxy",)
+    shop_page = r"gog\.com/(?:\w\w/)?game/([^/?#]+)"
+    shop_bought = r"gog\.com/(?:\w\w/)?(?:checkout|order|cart|redeem|account)|/giveaway/claim"
 
     # ── gogdl ────────────────────────────────────────────────────────────
     @property

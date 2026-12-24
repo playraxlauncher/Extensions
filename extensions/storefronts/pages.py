@@ -36,9 +36,8 @@ class AccountPage(QWidget):
         row.addWidget(self.sign_in)
         row.addWidget(self.look)
         row.addWidget(self.sign_out)
-        if store.home:
-            row.addWidget(button(tr("store_open_website"), icon_name="external",
-                                 on_click=lambda: store.api.ui.open_url(store.home)))
+        if store.shop_home:
+            row.addWidget(button(tr("store_open_website"), icon_name="bag", on_click=lambda: store.open_shop()))
         self.card.body.addLayout(row)
         lay.addWidget(self.card)
 

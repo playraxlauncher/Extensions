@@ -10,12 +10,15 @@ game and what starts it.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import threading
 import time
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 from playrax.api import ArtworkProvider, Extension, GameProvider, on_gui, paths, tr
 from playrax.api.run import (Progress, Step, StepError, apply_wrappers, build_windows_plan, format_size, resolve,
@@ -23,13 +26,21 @@ from playrax.api.run import (Progress, Step, StepError, apply_wrappers, build_wi
 from playrax.api.ui import alert, confirm
 
 from . import gamesdb, windows
+from .shop import shops
 from .signin import SignIn, SignInPage
 from .tools import Tool, ToolBox
+from .web import Session
 
 #: How long the list of games is believed before the store is asked again.
 LIBRARY_AGE = 12 * 3600
 #: The queue every store's downloads share.
 QUEUE = "downloads"
+
+
+def plain(title: str) -> str:
+    """A title with nothing left of it but letters and digits, as it can be compared with one out of an address."""
+    text = unicodedata.normalize("NFKD", title.replace("™", " ").replace("®", " ").replace("’", "").replace("'", "")).encode("ascii", "ignore").decode()
+    return "".join(word for word in re.findall(r"[a-z0-9]+", text.lower()) if word != "and")
 
 
 @dataclass
@@ -96,6 +107,12 @@ class Store(Extension):
     can_import = True
     can_verify = True
     home = ""                                        # the store's own website
+    shop = ""                                        # the front page of its shop, where that is not ``home``
+    shop_search = ""                                 # its search, with {} where what is looked for goes
+    shop_page = ""                                   # a game's page there: a pattern, with the game's name in the address as its group
+    shop_bought = ""                                 # and one for the addresses at which something is bought or claimed
+    shop_signs_in = True                             # whoever signs in for the library is signed in at the shop as well
+    shop_schemes: tuple = ()                         # what the addresses for the store's own launcher begin with, as in ``steam://``
     shop_art = False                                 # its pictures are made for its shop: GOG's database is better
     art_of = 1                                       # raised when the pictures fetched so far are not worth keeping
 
@@ -105,6 +122,35 @@ class Store(Extension):
 
     def forget_account(self) -> None:
         """Sign out: with the store, and of what is kept here."""
+
+    # ── for the store: its shop ──
+    def shop_game(self, address: str) -> StoreGame | None:
+        """The game a page of the shop is about, if it is in the library."""
+        found = re.search(self.shop_page, address) if self.shop_page else None
+        name = plain(unquote(found[1])) if found else ""
+        return next((g for g in self.games_known().values() if name and plain(g.title) == name), None)
+
+    def shop_also(self, address: str) -> list:
+        """Where else a page of the shop can be opened, as ``[(what to call it, what does it)]``."""
+        return []
+
+    def app_link(self, address: str) -> bool:
+        """A page wants the store's own launcher, to install a game or to start it. Playrax is that here, and shows the game.
+
+        Nothing is started for a page: whoever made it may be anybody.
+        """
+        if address.startswith(("mailto:", "tel:")):
+            self.api.ui.open_url(address)
+            return True
+        known = self.games_known()
+        key = next((part for part in re.split(r"[/?&=:]+", unquote(address)) if part in known), "")
+        if key:
+            self.show_in_library(key)
+        return bool(key)
+
+    #: Told about every cookie of the shop's, for a store that is its website; and the ones its shop begins with.
+    web_cookie = None
+    web_cookies = None
 
     # ── for the store: the library ── (all of these off the interface thread)
     def fetch_games(self, progress: Progress) -> list[StoreGame]:
@@ -187,6 +233,8 @@ class Store(Extension):
         self._runners: dict = {}
         self._cache: tuple = (None, {})
         self._lock = threading.Lock()
+        self._over = None                                  # the window a sign-in goes over, when it is not Playrax's
+        self.web = Session(self.api, cookie=self.web_cookie, seed=self.web_cookies, download=self._download, schemes=self.shop_schemes)
         self.api.games.provide(GameProvider(games=self._games, id=self.id, refresh=lambda: self.refresh(), source=self.store_name, icon=self.icon))
         # Last: SteamGridDB's are drawn for a library. A store's own are made for its shop window, with prices and
         # borders to go round them, and are what is left where nobody has drawn anything.
@@ -195,6 +243,8 @@ class Store(Extension):
         self.on("app_started", self._started)
         self.on("app_quit", self._closing)
         self.on("game_selected", self._selected)
+        if shops() is not None:
+            shops().add(self)
 
     def _started(self) -> None:
         if int(self.config.get("art_of") or 1) < self.art_of:
@@ -230,13 +280,21 @@ class Store(Extension):
 
     def sign_in(self) -> bool:
         """Open the store's sign-in page. ``True`` once somebody has signed in."""
-        dialog = SignIn(self.api, self.sign_in_page(), self.api.window)
+        dialog = SignIn(self.api, self.sign_in_page(), self._over or self.api.window, self.web)
         if not dialog.exec() or not dialog.account:
             return False
         self.set_account(dialog.account)
         self.api.ui.withdraw(f"{self.id}.sign_in")
         self.refresh()
         return True
+
+    def sign_in_from(self, window) -> bool:
+        """The same, over another window than Playrax's."""
+        self._over = window
+        try:
+            return self.sign_in()
+        finally:
+            self._over = None
 
     def sign_out(self) -> None:
         """Forget the account. What is installed stays, and stays in the library."""
@@ -249,7 +307,37 @@ class Store(Extension):
         with self.library.edit() as data:
             data.update({"account": "", "fetched_at": 0})
         self.api.jobs.run_async(work)
+        self.web.forget()
+        if shops() is not None:
+            shops().signed_out(self)
         self.changed()
+
+    # ── its shop ─────────────────────────────────────────────────────────
+    @property
+    def shop_home(self) -> str:
+        return self.shop or self.home
+
+    def open_shop(self, address: str = "") -> None:
+        there = shops()
+        if there is None:
+            self.api.ui.open_url(address or self.shop_home)
+        else:
+            there.open(self.id, address)
+
+    def show_in_library(self, key: str) -> None:
+        """Bring Playrax to the front, with this game."""
+        game = self.api.games.find(key)
+        if game is not None:
+            self.api.ui.select_game(game)
+        window = self.api.window
+        if window is not None:
+            window.show()
+            window.raise_()
+            window.activateWindow()
+
+    def _download(self, wanted) -> None:
+        if shops() is not None:
+            shops().download(wanted)
 
     def ensure_tools(self, progress: Progress | None = None) -> None:
         for tool in self.tools:
@@ -299,9 +387,12 @@ class Store(Extension):
         def done(answer) -> None:
             self._refreshing = False
             games, updates = answer
+            before = set(self.games_known()) if self.library.peek().get("fetched_at") else None
             self._keep(games, updates)
             self.changed()
             self._tell_page()
+            if before is not None and shops() is not None:
+                shops().arrived(self, [g for g in games if g.id not in before])
 
         def failed(exc) -> None:
             self._refreshing = False
@@ -453,7 +544,7 @@ class Store(Extension):
         elif self.can_import:
             out.append((tr("store_import"), lambda _g: self.ask_import(key)))
         if game.url:
-            out.append((tr("store_page_in_store", store=self.store_name), lambda _g: self.api.ui.open_url(game.url)))
+            out.append((tr("store_page_in_store", store=self.store_name), lambda _g: self.open_shop(game.url)))
         return [*out, *self.more_actions(game, record)]
 
     def _pages(self, game: StoreGame, record: dict | None) -> list:

@@ -51,6 +51,10 @@ class Amazon(stores.Store):
     umu_store = "amazon"
     tools = (NILE,)
     home = "https://luna.amazon.com/claims/home"
+    # What is claimed there may be for another store, and the address says so: "-epic", "-gog". These are Amazon's own.
+    shop_schemes = ("amazon-games",)
+    shop_page = r"/claims/([^/?#]+?)-aga/dp/"
+    shop_bought = r"amazon\.com/claims/[^?#]*/dp/"
 
     @property
     def home_dir(self) -> Path:

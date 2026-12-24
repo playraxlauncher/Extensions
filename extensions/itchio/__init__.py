@@ -43,6 +43,9 @@ class Itch(stores.Store):
     store_name = "itch.io"
     tools = (BUTLER,)
     home = "https://itch.io/"
+    shop_search = "https://itch.io/search?q={}"
+    shop_schemes = ("itch",)
+    shop_bought = r"itch\.io/(?:[^?#]*/)?(?:purchase|download|checkout|claim|bundle|b|s)(?:[/?#]|$)|itch\.io/my-"
 
     def activate(self) -> None:
         super().activate()
@@ -113,6 +116,12 @@ class Itch(stores.Store):
         if self.profile:
             self.butler().call("Profile.Forget", profileId=self.profile)
         self.config.set("profile", 0)
+
+    # ── its shop ─────────────────────────────────────────────────────────
+    def shop_game(self, address: str):
+        """Every game has an address of its own here, and paying and downloading are below it."""
+        there = address.split("?")[0].split("#")[0].rstrip("/") + "/"
+        return next((g for g in self.games_known().values() if g.url and there.startswith(g.url.rstrip("/") + "/")), None)
 
     # ── the library ──────────────────────────────────────────────────────
     def fetch_games(self, progress: Progress) -> list:

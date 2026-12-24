@@ -1,7 +1,7 @@
 {
   "id": "humble_bundle",
   "name": "Humble Bundle",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "api": 3,
   "kind": "source",
   "description": "The DRM-free games in your Humble library, in Playrax. Sign in on Humble's own page, then install, update, move and play them, Windows and Linux builds alike. Keys for other stores stay on Humble's site: redeem them in the store they are for.",

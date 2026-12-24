@@ -60,6 +60,10 @@ class Epic(stores.Store):
     gamesdb_store = "epic"
     tools = (LEGENDARY,)
     home = "https://store.epicgames.com/"
+    shop_search = "https://store.epicgames.com/browse?q={}&sortBy=relevancy"
+    shop_schemes = ("com.epicgames.launcher",)
+    shop_page = r"store\.epicgames\.com/(?:[\w-]+/)?p/([^/?#]+?)(?:-[0-9a-f]{6})?(?:[/?#]|$)"
+    shop_bought = r"epicgames\.com/(?:[\w-]+/)?(?:purchase|cart|order|download|account|redeem)|payment-website"
     shop_art = True
     art_of = 2                                       # 1.0 took Epic's shop banners, in shapes that fit nothing here
 

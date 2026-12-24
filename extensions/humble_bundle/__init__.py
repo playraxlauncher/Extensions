@@ -14,6 +14,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtNetwork import QNetworkCookie
 from PySide6.QtWidgets import QComboBox
 
 from playrax.api import require
@@ -38,11 +40,20 @@ class Humble(stores.Store):
     store_name = "Humble Bundle"
     umu_store = "humble"
     home = "https://www.humblebundle.com/home/library"
+    shop = "https://www.humblebundle.com/store"
+    shop_search = "https://www.humblebundle.com/search?query={}"
+    shop_page = r"humblebundle\.com/store/([^/?#]+)"
+    shop_bought = r"humblebundle\.com/(?:home|checkout|cart|receipt|downloads|membership|order|games/|software/|books/)"
     can_import = False
 
     def activate(self) -> None:
-        super().activate()
         self.site = Site(self.api.storage.path("session", "x").parent, self.log)
+        self._newer: dict = {}                               # cookies the shop has changed, not written down yet
+        self._writing = QTimer()
+        self._writing.setSingleShot(True)
+        self._writing.setInterval(2000)
+        self._writing.timeout.connect(self._write_down)
+        super().activate()
 
     # ── the account ──────────────────────────────────────────────────────
     def sign_in_page(self):
@@ -57,6 +68,30 @@ class Humble(stores.Store):
     def _cookie(self, cookie) -> None:
         self.site.keep_cookie(bytes(cookie.name()).decode("latin-1"), bytes(cookie.value()).decode("latin-1"),
                               cookie.domain(), cookie.path() or "/")
+
+    def web_cookies(self) -> list:
+        """What the shop begins with: the session the library has already, so that nobody signs in for it again."""
+        out = []
+        for kept in self.site.cookies():
+            cookie = QNetworkCookie(kept["name"].encode("latin-1"), kept["value"].encode("latin-1"))
+            cookie.setPath(kept["path"])
+            cookie.setSecure(True)
+            if kept["domain"].startswith("."):
+                cookie.setDomain(kept["domain"])
+            out.append((cookie, QUrl("https://" + kept["domain"].lstrip("."))))
+        return out
+
+    def web_cookie(self, cookie) -> None:
+        """Humble renews its session now and then, in the shop as well, and the library goes by the same one."""
+        name, domain = bytes(cookie.name()).decode("latin-1"), cookie.domain()
+        value, path = bytes(cookie.value()).decode("latin-1"), cookie.path() or "/"
+        if self.account and self.site.is_newer(name, value, domain, path):
+            self._newer[name, domain, path] = value
+            self._writing.start()
+
+    def _write_down(self) -> None:
+        newer, self._newer = self._newer, {}
+        self.api.jobs.run_async(lambda: [self.site.keep_cookie(name, value, domain, path) for (name, domain, path), value in newer.items()])
 
     def _signed_in(self, _code: str) -> str:
         for _again in range(8):                             # the last of the cookies may be a moment behind the page

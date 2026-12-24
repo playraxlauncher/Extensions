@@ -134,8 +134,7 @@ launcher to be played.
 So everything that window would offer is a Playrax page instead, in the
 game's **Properties**:
 
-* the Microsoft account — both sign-ins, one to download from the Store and
-  one to play online
+* the Microsoft account, to download the game and to play online
 * which build to install, from Microsoft's own catalogue of releases and
   previews
 * the builds already downloaded, with their sizes, and removing one
@@ -155,11 +154,12 @@ it calls `sys.exit` on fatal errors, and it brings its own dependencies. Work
 job with its output in the job log. Playing runs `play`, tracked like any
 other game.
 
-**Sign-in.** Twice, the first time: once for the Store, which is what
-downloads the game, and once for Xbox Live, which is what plays it online.
-Both are Microsoft's own pages — Playrax shows the address and the code to
-type there and waits to be told it worked. No password is ever typed into
-Playrax, and none could be. Minecraft itself is downloaded from the Store
+**Sign-in.** Once, on Microsoft's own page, in a window BedrockOnLinux opens.
+It covers playing online, and downloading as well. If the download alone wants
+the account again, the page has a second button for that. Playrax never sees
+the password. BedrockOnLinux would also like to read the computer's serial
+number, which needs the administrator's password; Playrax answers no to that
+for it, and nothing is lost. Minecraft itself is downloaded from the Store
 with your own account, which has to own the game; neither BedrockOnLinux nor
 Playrax ships any Minecraft files.
 

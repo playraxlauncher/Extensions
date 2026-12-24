@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -69,6 +70,10 @@ class SteamLibrary(stores.Store):
     gamesdb_store = "steam"
     tools = (AURELIA,)
     home = "https://store.steampowered.com/"
+    shop_search = "https://store.steampowered.com/search/?term={}"
+    shop_schemes = ("steam",)
+    shop_signs_in = False                            # the library is Aurelia's, and the shop is a website
+    shop_bought = r"steampowered\.com/(?:cart|checkout|account|freelicense)|checkout\.steampowered\.com"
     can_import = False                               # what is in a Steam library is in Playrax already
 
     def activate(self) -> None:
@@ -145,6 +150,36 @@ class SteamLibrary(stores.Store):
 
     def forget_account(self) -> None:
         self.ask("logout", timeout=60)
+
+    # ── its shop ─────────────────────────────────────────────────────────
+    def shop_game(self, address: str):
+        found = re.search(r"steampowered\.com/(?:agecheck/)?app/(\d+)", address)
+        if found is None:
+            return None
+        known, there = self.games_known().get(found[1]), self.api.library.get(f"steam:{found[1]}")
+        return known or (stores.StoreGame(id=found[1], title=there.name) if there is not None else None)
+
+    def shop_also(self, address: str) -> list:
+        if not self.api.steam.available:
+            return []
+        return [(self.tr("steamlib_open_in_steam"), lambda: self.api.ui.open_url(f"steam://openurl/{address}"))]
+
+    def app_link(self, address: str) -> bool:
+        """What is not about a game in the library is for Steam itself, which is the program it is meant for."""
+        found = re.match(r"steam://(?:install|run|rungameid|launch)/(\d+)", address)
+        if found and self.shop_game(f"https://store.steampowered.com/app/{found[1]}") is not None:
+            self.show_in_library(found[1])
+            return True
+        if address.startswith("steam://") and self.api.steam.available:
+            self.api.ui.open_url(address)
+            return True
+        return super().app_link(address)
+
+    def show_in_library(self, key: str) -> None:
+        """One that is installed in Steam is in the library as Steam's, and not as one of these."""
+        if self.api.games.find(key) is None and self.api.library.get(f"steam:{key}") is not None:
+            self.api.ui.select_game(f"steam:{key}")
+        super().show_in_library(key)
 
     # ── the library ──────────────────────────────────────────────────────
     def fetch_games(self, progress: Progress) -> list:

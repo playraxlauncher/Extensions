@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Callable
 
 from PySide6.QtCore import QTimer, QUrl, Qt
@@ -21,10 +20,9 @@ from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QStackedWidget, QVBoxLayou
 from playrax.api import tr
 from playrax.api.ui import PlayraxDialog, Spinner, button, field, label
 
-log = logging.getLogger("playrax.ext.storefronts")
+from .web import claim, plain_agent
 
-#: Qt adds its own name to what the browser says it is, and some sign-in pages turn away what they do not know.
-_QT_TOKEN = "QtWebEngine"
+log = logging.getLogger("playrax.ext.storefronts")
 
 
 @dataclass
@@ -45,7 +43,6 @@ class SignInPage:
     caught: Callable[[str], str] = lambda address: ""
     read: Callable[[str, str], str] | None = None
     agent: str = ""                       # what the browser says it is, where a store wants something particular
-    keep: Path | None = None              # where the session is kept, for a store that is its website
     paste: str = ""                       # what that looks like, for the way through another browser
     paste_address: str = ""               # the page to open there, where it is another one than here
     scheme: str = ""                      # ``itch`` when the way back is an ``itch://…`` that no page is at
@@ -62,20 +59,10 @@ def web_available() -> bool:
     return True
 
 
-def plain_agent(agent: str) -> str:
-    return " ".join(part for part in agent.split(" ") if not part.startswith(_QT_TOKEN))
-
-
 def make_profile(page: SignInPage, parent):
-    """A browser session: gone with the window, or kept in ``page.keep``."""
+    """A browser session that is gone with the window. A store that has a shop here has one that lasts, see ``web.py``."""
     from PySide6.QtWebEngineCore import QWebEngineProfile
-    if page.keep is None:
-        profile = QWebEngineProfile(parent)
-    else:
-        profile = QWebEngineProfile(f"playrax-{page.store}", parent)
-        profile.setPersistentStoragePath(str(page.keep / "web"))
-        profile.setCachePath(str(page.keep / "web-cache"))
-        profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
+    profile = QWebEngineProfile(parent)
     profile.setHttpUserAgent(page.agent or plain_agent(profile.httpUserAgent()))
     return profile
 
@@ -85,10 +72,11 @@ class SignIn(PlayraxDialog):
 
     SIZE = (560, 740)
 
-    def __init__(self, api, page: SignInPage, parent=None):
+    def __init__(self, api, page: SignInPage, parent=None, session=None):
         super().__init__(tr("store_signin_title", store=page.store), parent, size=self.SIZE,
                          subtitle=tr("store_signin_sub"))
         self.api, self.page = api, page
+        self.session = session                   # the store's lasting one, which its shop is open in as well
         self.account = ""
         self.view = self.profile = None
         self._closing = self._done = False
@@ -171,21 +159,18 @@ class SignIn(PlayraxDialog):
         self.stack.setCurrentWidget(self.view)
 
     def _make_view(self) -> None:
-        self.profile = make_profile(self.page, self)
-        if self.page.scheme:
-            # Qt drops an address nobody has claimed without a word. Claimed,
-            # it is asked about like any other, and that is where it is caught.
-            from PySide6.QtWebEngineCore import QWebEngineUrlRequestJob, QWebEngineUrlSchemeHandler
-
-            class Nothing(QWebEngineUrlSchemeHandler):
-                def requestStarted(self, job):             # noqa: N802 – Qt
-                    job.fail(QWebEngineUrlRequestJob.Error.RequestAborted)
-            self._claimed = Nothing(self.profile)
-            self.profile.installUrlSchemeHandler(self.page.scheme.encode(), self._claimed)
+        self.profile = self.session.profile() if self.session is not None else make_profile(self.page, self)
+        self._claimed = claim(self.profile, self.page.scheme) if self.page.scheme else None
         if self.page.cookie is not None:
-            self.profile.cookieStore().cookieAdded.connect(lambda cookie: self.page.cookie(cookie))
+            cookies = self.profile.cookieStore()
+            cookies.cookieAdded.connect(self._cookie)
+            cookies.loadAllCookies()             # and those of a shop somebody is signed in to already
         self.view = self._new_view(first=True)
         self.stack.addWidget(self.view)
+
+    def _cookie(self, cookie) -> None:
+        if not self._closing:
+            self.page.cookie(cookie)
 
     def _new_view(self, first: bool = False):
         from PySide6.QtWebEngineCore import QWebEnginePage
@@ -358,6 +343,12 @@ class SignIn(PlayraxDialog):
                 view.deleteLater()
             except RuntimeError:
                 pass
-        if self.profile is not None:
-            self.profile.deleteLater()
-            self.profile = None
+        profile, self.profile = self.profile, None
+        if profile is None:
+            return
+        if self._claimed is not None:
+            profile.removeUrlSchemeHandler(self._claimed)
+        if self.page.cookie is not None:
+            profile.cookieStore().cookieAdded.disconnect(self._cookie)
+        if self.session is None:
+            profile.deleteLater()

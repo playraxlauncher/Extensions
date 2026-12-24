@@ -1,10 +1,11 @@
 {
   "id": "storefronts",
   "name": "Storefronts",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "api": 3,
   "kind": "library",
-  "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. A library: it adds nothing on its own, and the stores that need it bring it along.",
+  "entry": "__init__.py:Shops",
+  "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. Also the window with their shops, where games are bought. The stores that need it bring it along.",
   "author": "Playrax",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/playraxlauncher/Extensions",

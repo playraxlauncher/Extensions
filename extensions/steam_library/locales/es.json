@@ -53,5 +53,6 @@
   "steamlib_soon": "Se está instalando {busy}. Al terminar, Steam se cierra y se vuelve a abrir, lo que cerraría {name}.",
   "steamlib_soon_ok": "Iniciarlo de todos modos",
   "steamlib_step_steam": "Esperando a Steam",
-  "steamlib_how": "¿Cómo quieres iniciar sesión?"
+  "steamlib_how": "¿Cómo quieres iniciar sesión?",
+  "steamlib_open_in_steam": "Abrir en Steam"
 }

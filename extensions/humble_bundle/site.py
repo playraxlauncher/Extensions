@@ -105,6 +105,15 @@ class Site:
             self._file.chmod(0o600)
             self._session = None
 
+    def cookies(self) -> list[dict]:
+        with self._lock:
+            return list((read_json(self._file, {}) or {}).values())
+
+    def is_newer(self, name: str, value: str, domain: str, path: str) -> bool:
+        """Whether this is one of the session's cookies, with something else in it than what is kept."""
+        kept = next((c for c in self.cookies() if (c["name"], c["domain"], c["path"]) == (name, domain, path)), None)
+        return kept is not None and kept["value"] != value
+
     def forget(self) -> None:
         with self._lock:
             self._file.unlink(missing_ok=True)

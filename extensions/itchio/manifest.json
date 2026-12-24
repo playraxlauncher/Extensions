@@ -1,7 +1,7 @@
 {
   "id": "itchio",
   "name": "itch.io",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "api": 3,
   "kind": "source",
   "description": "Your itch.io games in Playrax: what you bought, what is in your bundles, and free games from your collections. Sign in, then install, update, move and play them, Windows and Linux builds alike. Uses butler, itch.io's own tool.",

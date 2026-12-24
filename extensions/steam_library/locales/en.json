@@ -53,5 +53,6 @@
   "steamlib_soon": "{busy} is being installed. When that is done, Steam closes and opens again, which would end {name}.",
   "steamlib_soon_ok": "Start it anyway",
   "steamlib_step_steam": "Waiting for Steam",
-  "steamlib_how": "How do you want to sign in?"
+  "steamlib_how": "How do you want to sign in?",
+  "steamlib_open_in_steam": "Open in Steam"
 }
