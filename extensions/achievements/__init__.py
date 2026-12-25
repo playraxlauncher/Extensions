@@ -1253,15 +1253,22 @@ class Achievements(Extension):
         newest = sorted(earned, key=lambda k: states[k].earned_at or 0, reverse=True)
         pictures = [path for path in (self.icon_path(game, schema.get(k), schema.appid) for k in newest[:5]) if path]
         note = f"Latest: {schema.get(newest[0]).label}" if newest else "None unlocked yet"
-        return HomeCard("Achievements", note, f"{len(earned)} / {len(keys)}", len(earned) / len(keys), "trophy", pictures, rows=lambda: self.home_rows(game))
+        return HomeCard("Achievements", note, f"{len(earned)} / {len(keys)}", len(earned) / len(keys), "trophy", pictures, page=lambda: self.home_page(game))
 
-    def home_rows(self, game) -> list:
-        """All of them: what is new first, then what is left, the easiest at the top."""
-        from playrax.api.types import HomeRow
-        out = []
-        for heading, rows in self.parts(game):
-            out += [HomeRow(heading, head=True), *rows]
-        return out
+    def home_page(self, game):
+        """All of them as a wall of badges: what is new first, and what is left with the easiest at the top. The one that is chosen says what it is for."""
+        from playrax.api.types import ConsolePage, ConsoleRow
+        parts = self.parts(game, dates=True)
+        if not parts:
+            return None
+        many = {heading: len(rows) for heading, rows in parts}
+        have = next((n for heading, n in many.items() if heading.startswith("Unlocked")), 0)
+        whole = sum(many.values())
+
+        def badges(rows) -> list:
+            return [ConsoleRow(r.words, r.hint, r.value, r.icon, r.picture, r.share, r.dim, look="badge") for r in rows]
+        return ConsolePage("Achievements", f"{100 * have // whole} % done" if have < whole else "All of them unlocked", value=f"{have} / {whole}", share=have / whole,
+                           tabs=[(heading, lambda rows=rows: badges(rows)) for heading, rows in parts])
 
     def parts(self, game, *, dates: bool = False) -> list[tuple[str, list]]:
         """What somebody has and what is left, each under its heading. A secret one keeps its secret."""

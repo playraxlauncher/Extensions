@@ -1492,12 +1492,14 @@ def test_the_home_menu_has_how_far_somebody_is(manager, monkeypatch):
     monkeypatch.setattr(ext, "icon_path", lambda *_a: "")
     card = ext.home_card(game)
     assert (card.title, card.note, card.value) == ("Achievements", "Latest: First", "1 / 3"), "one nobody can earn any more does not count"
-    rows = card.rows()
-    assert [r.words for r in rows] == ["Unlocked · 1", "First", "Still locked · 2", "Second", "Hidden one"]
-    assert rows[3].share == 0.4 and rows[3].dim and not rows[1].dim and "butler" not in rows[4].hint
+    page = card.page()
+    assert (page.value, page.note, [words for words, _rows in page.tabs]) == ("1 / 3", "33 % done", ["Unlocked · 1", "Still locked · 2"])
+    have, left = (rows() for _words, rows in page.tabs)
+    assert [r.words for r in have] == ["First"] and [r.words for r in left] == ["Second", "Hidden one"] and {r.look for r in have + left} == {"badge"}
+    assert left[0].share == 0.4 and left[0].dim and not have[0].dim and "butler" not in left[1].hint
     assert ext.home_card(None) is None
     monkeypatch.setattr(ext, "state_for", lambda _g: None)
-    assert ext.home_card(game) is None and ext.home_rows(game) == []
+    assert ext.home_card(game) is None and ext.home_page(game) is None
 
 
 def test_console_mode_has_them_for_one_game_and_for_all(manager, monkeypatch):

@@ -6,7 +6,7 @@
     {
       "id": "achievements",
       "name": "Achievements",
-      "version": "2.12.0",
+      "version": "2.13.0",
       "kind": "tool",
       "summary": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux.",
       "description": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux. Reads what a Steam emulator writes – Goldberg, GSE, CODEX, RUNE, TENOKE or Online-Fix – finding which one a game uses from its own folder, and for real Steam games reads Steam's own cached files, so a list appears with Steam closed and nothing asked for. Names, icons and how rare each one is come from Steam when a game needs them. Can unlock and re-lock achievements by hand, for Steam games and emulated ones alike.",
@@ -20,10 +20,10 @@
       ],
       "icon": "extensions/achievements/assets/icon.png",
       "banner": "extensions/achievements/assets/banner.png",
-      "playrax": ">=2.8",
-      "download": "dist/achievements-2.12.0.zip",
-      "sha256": "204097c7ee147ff541d9241de75d5f837bf62399d148d3f6ad0b17c2218b411d",
-      "size": 137747
+      "playrax": ">=2.29",
+      "download": "dist/achievements-2.13.0.zip",
+      "sha256": "2d8c2208f1b395e02bbd71237669359cc68c184ae9caf477978b9c31c8b136f8",
+      "size": 137945
     },
     {
       "id": "amazon_games",

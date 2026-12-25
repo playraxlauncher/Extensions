@@ -133,7 +133,7 @@ def words(report: Report, where: str, entry: dict, themes: bool) -> None:
         report.bad(where, f"{entry.get('version')!r} is not a version like 1.0.0")
     if not entry.get("tags"):
         report.bad(where, "has no tags")
-    kinds = ("launcher", "console") if themes else ("game", "tool", "library", "metadata", "artwork", "runner", "source",
+    kinds = ("launcher", "console", "menu") if themes else ("game", "tool", "library", "metadata", "artwork", "runner", "source",
                                                     "theme", "other")
     if entry.get("kind") not in kinds:
         report.bad(where, f"its kind is one of {', '.join(kinds)}, not {entry.get('kind')!r}")
