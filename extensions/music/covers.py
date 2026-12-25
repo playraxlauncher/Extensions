@@ -104,6 +104,8 @@ class Covers(QObject):
         if ref.startswith("/"):
             self._files[ref] = ref if os.path.isfile(ref) else ""
             return self._files[ref]
+        if time.monotonic() - self._asked.get(ref, -REST) < REST:
+            return ""                                    # it is said when it has come, and the disk is not asked for it until then
         path = self.folder / f"{hashlib.sha1(ref.encode()).hexdigest()}.jpg"
         if path.is_file():
             self._files[ref] = str(path)

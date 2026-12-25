@@ -52,6 +52,9 @@ class Hub(QObject):
         self.api = api
         self._sources: dict[str, Source] = {}
         self.current: Source | None = None
+        self._ready: tuple[float, list[Source]] = (-1.0, [])
+        self.stocked.connect(self._anew)                 # before anybody else hears of it
+        self.changed.connect(self._anew)
         self._was: dict[str, bool] = {}                  # whether each source was playing when it was last heard of
         self._answers: dict[tuple, Found] = {}
         self._wanted: Source | None = None               # what somebody here has just asked to play
@@ -114,7 +117,14 @@ class Hub(QObject):
         return sorted((s for s in self._sources.values() if s.browsed), key=lambda s: (s.order, s.name))
 
     def ready(self) -> list[Source]:
-        return [s for s in self.sources() if s.ready]
+        """Those that can be asked. Remembered for a moment: a page of a thousand songs wants to know it for each of them."""
+        now = time.monotonic()
+        if now - self._ready[0] > 0.2:
+            self._ready = (now, [s for s in self.sources() if s.ready])
+        return list(self._ready[1])
+
+    def _anew(self) -> None:
+        self._ready = (-1.0, [])
 
     # ── all of them together ──
     def recent(self) -> list[Thing]:
