@@ -36,7 +36,7 @@ class Service:
         return tr(f"chats_about_{self.ext_id}")
 
 
-SERVICES = (Service("matrix", "Matrix", "M", "#0b9e74"),)
+SERVICES = (Service("matrix", "Matrix", "M", "#0b9e74"), Service("xmpp", "XMPP", "X", "#d9752b"), Service("irc", "IRC", "#", "#5b78c7"))
 
 _here: "Chats | None" = None
 

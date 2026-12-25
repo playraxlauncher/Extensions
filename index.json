@@ -154,7 +154,7 @@
     {
       "id": "chats",
       "name": "Chats",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "kind": "tool",
       "summary": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call.",
       "description": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call. Matrix, XMPP and IRC are extensions of their own that you add from in here.",
@@ -169,9 +169,9 @@
       "icon": "extensions/chats/assets/icon.png",
       "banner": "extensions/chats/assets/banner.png",
       "playrax": ">=2.35",
-      "download": "dist/chats-1.0.0.zip",
-      "sha256": "6343e255e4a6f9c52084e0db90ebd9312e50fe87c8be61260a1482fd0e5adbaa",
-      "size": 226197
+      "download": "dist/chats-1.1.0.zip",
+      "sha256": "1bdeacca1d4fa08870382be4c6f1db414aa75385f2234dfe0738c89540dc0bb5",
+      "size": 226448
     },
     {
       "id": "deezer",
@@ -469,6 +469,31 @@
       "download": "dist/hytale-1.0.3.zip",
       "sha256": "266201941fa9543abc1dfa6b60a37bd588ba418a5ea130d4c08f3bce68f1f057",
       "size": 1552590
+    },
+    {
+      "id": "irc",
+      "name": "IRC",
+      "version": "1.0.0",
+      "kind": "tool",
+      "summary": "IRC for Chats: Libera.Chat, OFTC, Twitch chat and any other network, in the window, in console mode and over a game.",
+      "description": "IRC for Chats: Libera.Chat, OFTC, Twitch chat and any other network, in the window, in console mode and over a game. Several networks at once, with your registered nickname, earlier messages where a network keeps them, and a notice when somebody writes to you or names you. IRC is not encrypted from end to end: the network can read what you write.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Social",
+        "Quality of life"
+      ],
+      "icon": "extensions/irc/assets/icon.png",
+      "banner": "extensions/irc/assets/banner.png",
+      "playrax": ">=2.35",
+      "requires": [
+        "chats"
+      ],
+      "download": "dist/irc-1.0.0.zip",
+      "sha256": "2106ef50f2f1bf75b88d5087bdca9b654660114e8797fed549d2807c24dfe4a8",
+      "size": 91707
     },
     {
       "id": "itchio",
@@ -929,6 +954,31 @@
       "download": "dist/vintage_story-3.4.1.zip",
       "sha256": "19b78118e4ad1b555e5fca59dbd4a8c825d49d39be1be903b4aded3cb4dc6f0b",
       "size": 1940946
+    },
+    {
+      "id": "xmpp",
+      "name": "XMPP",
+      "version": "1.0.0",
+      "kind": "tool",
+      "summary": "XMPP, also called Jabber, for Chats: your contacts, who is there, and rooms on any server, in the window, in console mode and over a game.",
+      "description": "XMPP, also called Jabber, for Chats: your contacts, who is there, and rooms on any server, in the window, in console mode and over a game. With earlier messages, replies, reactions, edits and files. Messages are encrypted on the way to the servers but not from end to end, and what others encrypt with OMEMO cannot be read here.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Social",
+        "Quality of life"
+      ],
+      "icon": "extensions/xmpp/assets/icon.png",
+      "banner": "extensions/xmpp/assets/banner.png",
+      "playrax": ">=2.35",
+      "requires": [
+        "chats"
+      ],
+      "download": "dist/xmpp-1.0.0.zip",
+      "sha256": "87e9b28e4eef5975a0db4a12af3d6330adf65e6441d988733df4e1847cddf244",
+      "size": 92106
     },
     {
       "id": "yandere_simulator",

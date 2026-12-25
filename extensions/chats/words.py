@@ -107,7 +107,7 @@ def folded(messages: list, opened=()) -> list:
 def locked(message) -> str:
     """Why somebody cannot read something."""
     why = message.why
-    kind = {"soon": "soon", "HISTORICAL_MESSAGE_NO_KEY_BACKUP": "before", "HISTORICAL_MESSAGE_BACKUP_UNCONFIGURED": "prove", "HISTORICAL_MESSAGE_WORKING_BACKUP": "before", "HISTORICAL_MESSAGE_USER_NOT_JOINED": "away",
+    kind = {"soon": "soon", "omemo": "omemo", "HISTORICAL_MESSAGE_NO_KEY_BACKUP": "before", "HISTORICAL_MESSAGE_BACKUP_UNCONFIGURED": "prove", "HISTORICAL_MESSAGE_WORKING_BACKUP": "before", "HISTORICAL_MESSAGE_USER_NOT_JOINED": "away",
             "MEGOLM_KEY_WITHHELD_FOR_UNVERIFIED_DEVICE": "withheld", "MEGOLM_KEY_WITHHELD": "withheld", "SENDER_IDENTITY_PREVIOUSLY_VERIFIED": "changed", "UNSIGNED_SENDER_DEVICE": "unsigned", "UNKNOWN_SENDER_DEVICE": "unsigned"}.get(why, "wait")
     return tr(f"chats_locked_{kind}")
 

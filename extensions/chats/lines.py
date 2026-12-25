@@ -462,7 +462,8 @@ class Lines(QAbstractScrollArea):
 
     def file(self, message: Message, *, thumb: bool = False) -> str:
         much = (message.file or {}).get("size") or 0
-        return self.account.file(self.view.chat, message, thumb=thumb, wanted=thumb or much < 12 << 20)
+        # What is on a server neither of them has anything to do with is only fetched when it is pressed: its owner would see who looks.
+        return self.account.file(self.view.chat, message, thumb=thumb, wanted=not (message.file or {}).get("away") and (thumb or much < 12 << 20))
 
     # ── what is on it ──
     def show_view(self, view: View | None) -> None:

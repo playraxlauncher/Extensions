@@ -1,0 +1,45 @@
+{
+  "id": "xmpp",
+  "name": "XMPP",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "tool",
+  "entry": "__init__.py:XmppExtension",
+  "description": "XMPP, also called Jabber, for Chats: your contacts, who is there, and rooms on any server, in the window, in console mode and over a game. With earlier messages, replies, reactions, edits and files. Messages are encrypted on the way to the servers but not from end to end, and what others encrypt with OMEMO cannot be read here.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Social",
+    "Quality of life"
+  ],
+  "keywords": [
+    "xmpp",
+    "jabber",
+    "chat",
+    "friends",
+    "contacts",
+    "rooms",
+    "muc"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.35",
+  "requires": [
+    {
+      "id": "chats",
+      "version": ">=1.1"
+    }
+  ],
+  "capabilities": [
+    "network",
+    "filesystem",
+    "ui"
+  ],
+  "default_enabled": true,
+  "status": "working"
+}

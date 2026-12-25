@@ -134,6 +134,7 @@
   "chats_poll_hidden": "results at the end",
   "chats_votes": "{count} votes",
   "chats_locked": "Encrypted message",
+  "chats_locked_omemo": "Encrypted with OMEMO, which Playrax cannot read.",
   "chats_locked_soon": "Decrypting…",
   "chats_locked_wait": "This message cannot be read yet. Its key has not arrived.",
   "chats_locked_before": "Written before you signed in here. The key is not in your backup.",
@@ -362,5 +363,6 @@
   "chats_wrong_fetch": "What is needed for this could not be downloaded.",
   "chats_wrong_broken": "The part that does this did not start.",
   "chats_wrong_unknown": "This service cannot do that.",
+  "chats_wrong_noupload": "Your server does not take files.",
   "chats_wrong_disk": "Nothing can be saved on the disk."
 }

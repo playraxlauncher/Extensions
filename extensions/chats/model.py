@@ -129,7 +129,7 @@ class Message:
     why: str = ""                                 # of one that cannot be read: what is missing
     about: dict | None = None                     # of something that happened: what, whom, name, more
     poll: dict | None = None
-    file: dict | None = None                      # name, size, type, wide, tall, long, thumb, voice, wave
+    file: dict | None = None                      # name, size, type, wide, tall, long, thumb, voice, wave, and away for one that is only fetched when somebody asks for it
     place: str = ""
     by: str = ""
 

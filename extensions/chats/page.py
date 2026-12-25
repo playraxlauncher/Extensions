@@ -70,7 +70,7 @@ class Me(QWidget):
         p.drawText(QRectF(56, 7, self.width() - 90, 19), Qt.AlignmentFlag.AlignVCenter, a.me.name or a.name)
         p.setFont(theme.font(8.8))
         p.setPen(t.c("text_faint"))
-        p.drawText(QRectF(56, 25, self.width() - 90, 17), Qt.AlignmentFlag.AlignVCenter, tr(f"chats_how_{a.how}") if a.how != "on" else a.me.id)
+        p.drawText(QRectF(56, 25, self.width() - 90, 17), Qt.AlignmentFlag.AlignVCenter, tr(f"chats_how_{a.how}") if a.how != "on" else a.me.note or a.me.id)
         p.drawPixmap(self.width() - 32, 17, icons.pixmap("gear", 16, t.c("text_muted")))
 
     def mouseReleaseEvent(self, _):                              # noqa: N802

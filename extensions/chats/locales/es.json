@@ -134,6 +134,7 @@
   "chats_poll_hidden": "resultados al final",
   "chats_votes": "{count} votos",
   "chats_locked": "Mensaje cifrado",
+  "chats_locked_omemo": "Cifrado con OMEMO, que Playrax no puede leer.",
   "chats_locked_soon": "Descifrando…",
   "chats_locked_wait": "Este mensaje aún no se puede leer. Su clave no ha llegado.",
   "chats_locked_before": "Escrito antes de que iniciaras sesión aquí. La clave no está en tu copia de seguridad.",
@@ -362,5 +363,6 @@
   "chats_wrong_fetch": "No se pudo descargar lo necesario.",
   "chats_wrong_broken": "La parte que hace esto no se inició.",
   "chats_wrong_unknown": "Este servicio no puede hacer eso.",
+  "chats_wrong_noupload": "Tu servidor no acepta archivos.",
   "chats_wrong_disk": "No se puede guardar nada en el disco."
 }

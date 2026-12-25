@@ -215,7 +215,7 @@ class Pages:
                 before = None
             words, image = self._words(m), ""
             if m.kind in ("image", "sticker") or m.kind == "video" and (m.file or {}).get("thumb"):
-                image = account.file(view.chat, m, thumb=bool((m.file or {}).get("thumb")))
+                image = account.file(view.chat, m, thumb=bool((m.file or {}).get("thumb")), wanted=not (m.file or {}).get("away"))
             answers = f"↪ {line(m.answers, named=True)}" if m.answers and m.answers.get("name") else ""
             under = "   ".join(filter(None, [*(f"{like['key']} {like['count']}" for like in m.likes), many("chats_answers", m.thread["count"]) if m.thread else "", tr("chats_edited") if m.edited else "", tr("chats_failed") if m.status == "failed" else "", shield(m)[1] if m.shield.split(":")[-1] in SERIOUS else ""]))
             joined = before is not None and before.who == m.who and m.time - before.time < TOGETHER and not answers and before.kind not in QUIET

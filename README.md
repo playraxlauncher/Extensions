@@ -61,6 +61,7 @@ is safe.
 | 🔧 | **Discord** | Your chats, servers and calls in the window, in console mode and over a game. Uses the Discord app that is installed. |
 | 🔧 | **Game Roulette** | A dice in the toolbar that picks something to play. |
 | 🔧 | **HowLongToBeat** | How long each game takes, over its artwork. |
+| 🔧 | **IRC** | For Chats. Libera.Chat, OFTC, Twitch chat and any other network, several at once. |
 | 🔧 | **Jellyfin** | The music on your Jellyfin server, for Music. |
 | 🔧 | **Matrix** | For Chats. Rooms, spaces and people on any Matrix server, encrypted from end to end, with encrypted voice and video calls through Element Call. |
 | 🔧 | **Music** | All your music in one place, in the window, in console mode and over a game, with an overlay that shows what is playing. Files and radio are in it, and every service is an extension that you add from in there. |
@@ -68,6 +69,7 @@ is safe.
 | 🔧 | **SoundCloud** | For Music. Needs an account, and a free one is enough. |
 | 🔧 | **Spotify** | Your playlists, search and likes, for Music. Plays in Playrax itself, best with Premium, or through the Spotify that is installed. |
 | 🔧 | **Tidal** | For Music. Needs a subscription. |
+| 🔧 | **XMPP** | For Chats. Contacts and rooms on any XMPP (Jabber) server. Not encrypted from end to end. |
 | 🔧 | **YouTube Music** | For Music. Works without an account, with adverts. |
 | 📚 | **3dmigoto Mods** | The mod loader and Mods tab the five HoYoverse-style games share. |
 | 📚 | **Storefronts** | What the stores share: signing in, the library, their shops as parts of Playrax's store, downloads, and running Windows games under Proton. |
