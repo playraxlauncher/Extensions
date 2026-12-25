@@ -158,6 +158,7 @@ self.api.ui.settings_page("My Extension", self.settings)
 self.api.ui.sidebar_item("Browser", self.screen, icon="grid")       # a whole screen
 self.api.ui.store_section("My shop", self.shop, catalogue=Shelves(), web=True)
 self.api.ui.home_card(self.card, id="progress")                      # on the home button's menu
+self.api.ui.console_page("Quests", self.quests, games=True)          # a page in console mode
 ```
 
 `game_tab` and `game_page` apply to any game, including Steam's — an extension
@@ -189,6 +190,40 @@ already, and call `self.api.ui.home_changed()` when there is news. Pictures are
 paths of files, because the menu over a game is drawn by a process of its own.
 It takes on the look of the console theme by itself. Playrax has this since
 2.24: check `hasattr(self.api.ui, "home_card")`, or ask for `"playrax": ">=2.24"`.
+
+### A page in console mode
+
+Say what is on the page, and Playrax paints it in the console theme and lets
+people get about in it with a controller:
+
+```python
+from playrax.api.types import ConsolePage, ConsoleRow
+
+self.api.ui.console_page("Quests", self.quests, icon="list", games=True,
+                         predicate=self.knows, value=lambda game: self.count(game))
+
+def quests(self, game):
+    return ConsolePage(game.name, "3 of 10 done", share=0.3, tabs=[
+        ("Open", lambda: [ConsoleRow("The Well", "Find the key", run=self.go)]),
+        ("Done", lambda: [ConsoleRow("The Gate", dim=True)])])
+```
+
+With `games=True` the page is in the options of every game `predicate` says yes
+to, and `make` is given that game. Without it the page is in console mode's own
+menu, and `make` is given `None`. `value` is a word or two, as in "3 / 10", which
+themes write beside the time played.
+
+A page has `rows`, or `tabs` with rows of their own. `cards=True` makes it a wall
+of pictures. A row can have a `picture`, a bar (`share`), something to do when it
+is pressed (`run`), another page behind it (`page`) and a list for the options
+button (`more`). A page is asked for about once a second while it is open, on the
+interface thread, so answer from what is known already. `home_changed()` has it
+asked again at once.
+
+For what cannot be said as a list, return a widget. It is shown as it is, with a
+pointer that the controller moves. The tabs a game has in the window are in its
+options in console mode that way without your doing anything. Playrax has this
+since 2.25: check `hasattr(self.api.ui, "console_page")`.
 
 ### A shop
 
@@ -422,6 +457,10 @@ board = Board(self.order, lambda: [Card(i.id, i.name, i.version) for i in self.i
               new_text="New instance", state=lambda: (self.selected().id, self.running()))
 board.play_clicked.connect(self.play)
 ```
+
+Console mode reads the board and shows it as a list. When the board is the
+game's `default_tab`, pressing the game there asks what to play first. What it
+does then is what `activated` and `menu_requested` are connected to.
 
 Call `board.refresh()` when something has changed. A tile nobody has put
 anywhere is loose, and there is a section for those only while there are any.

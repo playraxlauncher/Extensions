@@ -190,6 +190,10 @@ class Achievements(Extension):
             self.api.ui.home_card(self.home_card, id="achievements", order=10)
             self._bridge.state.connect(lambda _game: self.api.ui.home_changed())
             self._bridge.icons.connect(self.api.ui.home_changed)
+        # And in console mode itself, for one game and for all of them. Since 2.25.
+        if hasattr(self.api.ui, "console_page"):
+            self.api.ui.console_page("Achievements", self.console_game, icon="trophy", games=True, predicate=self.known_to_have, value=self.console_count, id="game", order=10)
+            self.api.ui.console_page("Achievements", self.console_games, icon="trophy", id="games", order=10)
         self.api.commands.add("refresh", "Re-read achievements for the selected game",
                               self.refresh_selected, shortcut="Ctrl+Shift+A")
 
@@ -1252,30 +1256,97 @@ class Achievements(Extension):
         return HomeCard("Achievements", note, f"{len(earned)} / {len(keys)}", len(earned) / len(keys), "trophy", pictures, rows=lambda: self.home_rows(game))
 
     def home_rows(self, game) -> list:
-        """All of them: what is new first, then what is left, the easiest at the top. A secret one keeps its secret."""
+        """All of them: what is new first, then what is left, the easiest at the top."""
+        from playrax.api.types import HomeRow
+        out = []
+        for heading, rows in self.parts(game):
+            out += [HomeRow(heading, head=True), *rows]
+        return out
+
+    def parts(self, game, *, dates: bool = False) -> list[tuple[str, list]]:
+        """What somebody has and what is left, each under its heading. A secret one keeps its secret."""
         from playrax.api.types import HomeRow
 
-        from .page import groups_for, listed
+        from .page import _when, groups_for, listed
         data = self.state_for(game)
         if data is None:
             return []
         schema, states, _where = data
         keys, earned = listed(schema, states)
-        parts = dict(groups_for("progress", schema, states, keys, earned))
-        out = []
+        found = dict(groups_for("progress", schema, states, keys, earned))
+        parts = []
         for part, heading in (("unlocked", "Unlocked"), ("locked", "Still locked")):
-            some = parts.get(part) or []
-            if some:
-                out.append(HomeRow(f"{heading} \u00b7 {len(some)}", head=True))
+            some = found.get(part) or []
+            if not some:
+                continue
+            out = []
+            parts.append((f"{heading} \u00b7 {len(some)}", out))
             for key in some:
                 about, state, locked = schema.get(key), states.get(key), part == "locked"
                 secret = locked and about.hidden
                 target = (getattr(state, "target", 0) or about.target) if locked else 0
                 so_far = getattr(state, "progress", 0) or 0
                 out.append(HomeRow(about.label, "A secret one. What it is for shows once you have it." if secret else about.description,
-                                   f"{about.percent:.0f} %" if about.percent is not None else "", "trophy", self.icon_path(game, about, schema.appid),
+                                   "  \u00b7  ".join(filter(None, (_when(getattr(state, "earned_at", 0) or 0) if dates and not locked else "",
+                                                               f"{about.percent:.0f} %" if about.percent is not None else ""))), "trophy", self.icon_path(game, about, schema.appid),
                                    min(1.0, so_far / target) if target and so_far else -1.0, dim=locked))
-        return out
+        return parts
+
+    # ── in console mode ──
+    def known_to_have(self, game) -> bool:
+        """The same as :meth:`handles`, without waiting for anything: it is asked while somebody goes along a shelf."""
+        known = self._index.get(getattr(game, "id", ""))
+        if known is None or known.get("total") is None:
+            self.look_at(game, first=True)
+        return bool(known and known.get("total"))
+
+    def console_count(self, game) -> str:
+        """How many of how many, from what was last read."""
+        from .page import listed
+        kept = self._snapshots.get(getattr(game, "id", ""))
+        if kept is None or kept.data is None:
+            return ""
+        keys, earned = listed(kept.data[0], kept.data[1])
+        return f"{len(earned)} / {len(keys)}" if keys else ""
+
+    def console_game(self, game):
+        """The achievements of one game, as a page there."""
+        from playrax.api.types import ConsolePage
+
+        from .page import listed
+        data = self.state_for(game) if game is not None else None
+        if data is None:
+            return None
+        keys, earned = listed(data[0], data[1])
+        if not keys:
+            return None
+        parts = self.parts(game, dates=True)
+        return ConsolePage(game.name, f"{len(earned)} of {len(keys)} unlocked  \u00b7  {100 * len(earned) // len(keys)} %", share=len(earned) / len(keys),
+                           tabs=[(heading, lambda rows=rows: rows) for heading, rows in parts])
+
+    def console_games(self, _game=None):
+        """Every game with achievements, what was played last first."""
+        from playrax.api.types import ConsolePage, ConsoleRow
+
+        from .page import listed
+        some, all_of_them = [], 0
+        for game_id, kept in list(self._snapshots.items()):
+            game = self.api.library.get(game_id) if kept.data is not None else None
+            if game is None:
+                continue
+            schema, states, _where = kept.data
+            keys, earned = listed(schema, states)
+            if not keys:
+                continue
+            all_of_them += len(earned)
+            newest = max(earned, key=lambda k: states[k].earned_at or 0, default=None)
+            picture = self.api.artwork.path(game, "hero") or self.api.artwork.path(game, "cover") or ""
+            row = ConsoleRow(game.name, f"Latest: {schema.get(newest).label}" if newest else "None unlocked yet", f"{len(earned)} / {len(keys)}", picture=str(picture),
+                             share=len(earned) / len(keys), id=game.id, page=lambda game=game: self.console_game(game))
+            some.append((self.api.library.last_played(game) or 0, len(earned), row))
+        some.sort(key=lambda one: (-one[0], -one[1], one[2].words.lower()))
+        rows = [row for _when_, _many, row in some] or [ConsoleRow("Nothing yet", "Games with achievements show up here once they have been looked at.")]
+        return ConsolePage("Achievements", f"{all_of_them} unlocked in {len(some)} games" if some else "", rows, cards=bool(some))
 
     # ── what it puts on the screen ──
     def tab(self, game, parent):

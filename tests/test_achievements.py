@@ -1498,3 +1498,39 @@ def test_the_home_menu_has_how_far_somebody_is(manager, monkeypatch):
     assert ext.home_card(None) is None
     monkeypatch.setattr(ext, "state_for", lambda _g: None)
     assert ext.home_card(game) is None and ext.home_rows(game) == []
+
+
+def test_console_mode_has_them_for_one_game_and_for_all(manager, monkeypatch):
+    import sys
+    ext = manager.extensions["achievements"].instance
+    package = type(ext).__module__
+    schema_mod, sources = sys.modules[package + ".schema"], sys.modules[package + ".sources"]
+    made = schema_mod.Schema(appid="7", entries={
+        "a": schema_mod.Definition("a", "First", "Begin", percent=80.0), "b": schema_mod.Definition("b", "Second", "Go on", percent=40.0),
+        "c": schema_mod.Definition("c", "Hidden one", "The butler did it", percent=2.0, hidden=True)})
+    states = {"a": sources.Unlocked("a", True, int(time.time()) - 3 * 86400)}
+    games = {f"x:{i}": SimpleNamespace(id=f"x:{i}", name=name) for i, name in enumerate(("Seven", "Eight", "None at all"))}
+    looked = []
+    monkeypatch.setattr(ext, "look_at", lambda game, first=False: looked.append(game.id))
+    monkeypatch.setattr(ext, "icon_path", lambda *_a: "")
+    monkeypatch.setattr(ext, "state_for", lambda game: (made, states if game.id == "x:0" else {}, "") if game.id != "x:2" else None)
+    monkeypatch.setattr(ext, "_index", {"x:0": {"total": 3}, "x:1": {"total": 0}})
+    monkeypatch.setattr(ext, "_snapshots", {key: SimpleNamespace(data=ext.state_for(game)) for key, game in games.items()})
+    library = type(ext.api.library)
+    monkeypatch.setattr(library, "get", lambda _s, key: games.get(key))
+    monkeypatch.setattr(library, "last_played", lambda _s, game: 5 if game.id == "x:1" else 0)
+    monkeypatch.setattr(type(ext.api.artwork), "path", lambda *_a: "")
+
+    page = ext.console_game(games["x:0"])
+    assert (page.title, page.note, round(page.share, 2)) == ("Seven", "1 of 3 unlocked  ·  33 %", 0.33)
+    parts = {heading: rows() for heading, rows in page.tabs}
+    assert list(parts) == ["Unlocked · 1", "Still locked · 2"]
+    assert parts["Unlocked · 1"][0].value == "3 days ago  ·  80 %" and "butler" not in parts["Still locked · 2"][1].hint
+    assert ext.console_game(None) is None and ext.console_game(games["x:2"]) is None
+
+    whole = ext.console_games()
+    assert [(r.words, r.value) for r in whole.rows] == [("Eight", "0 / 3"), ("Seven", "1 / 3")] and whole.cards and whole.note == "1 unlocked in 2 games"
+    assert whole.rows[1].page().title == "Seven"
+
+    assert ext.console_count(games["x:0"]) == "1 / 3" and ext.console_count(games["x:2"]) == ""
+    assert [ext.known_to_have(g) for g in games.values()] == [True, False, False] and looked == ["x:2"], "one nobody knows about is looked at beside everything else"

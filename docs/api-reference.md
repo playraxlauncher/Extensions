@@ -127,7 +127,8 @@ ordinary case.
 | `sidebar_item(title, factory, *, icon, id, order, badge)` | A whole screen, reached from the main window. |
 | `store_section(title, factory, *, icon, id, order, catalogue, web)` | A shop in Playrax's store, beside Extensions and Themes. |
 | `home_card(make, *, id, order)` | A card on the menu of the controller's home button. `make(game)` returns a `HomeCard` or `None`. Since 2.24. |
-| `home_changed()` | A `home_card` has something else to say. Safe from any thread. |
+| `console_page(title, make, *, icon, games, predicate, value, id, order)` | A page in console mode. `make(game)` returns a `ConsolePage` or a widget. Since 2.25. |
+| `home_changed()` | A `home_card` or a `console_page` has something else to say. Safe from any thread. |
 | `open_store(id, address)` | Open the store, at a section of yours and an address in it. |
 | `region(slot, factory, *, id, order, predicate, replace)` | Something of yours in a named place of Playrax's own window. `playrax.api.SLOTS` lists the places. |
 

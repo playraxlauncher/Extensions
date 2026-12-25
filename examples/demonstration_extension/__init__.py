@@ -91,6 +91,10 @@ class Demonstration(Extension):
         # ── 5. a whole screen of our own ────────────────────────────────
         self.api.ui.sidebar_item("Demo", self.screen, icon="puzzle", id="screen")
 
+        # And one in console mode, which Playrax paints in its theme. Since 2.25.
+        if hasattr(self.api.ui, "console_page"):
+            self.api.ui.console_page("Demo", self.console_page, id="console")
+
         # ── 6. named actions, with shortcuts ────────────────────────────
         self.api.commands.add("hello", "Demo: say hello", self.hello, shortcut="Ctrl+Shift+D",
                               description="Counts what is on screen and says so.")
@@ -218,6 +222,14 @@ class Demonstration(Extension):
         lay.addWidget(card)
         lay.addStretch()
         return page
+
+    def console_page(self, _game):
+        """The same for console mode: what is on it, and not how it looks."""
+        from playrax.api.types import ConsolePage, ConsoleRow
+        games = sorted(self.api.library.all(), key=self.api.library.last_played, reverse=True)[:12]
+        return ConsolePage("Demonstration", f"{len(games)} games", [
+            ConsoleRow(game.name, value=f"{self.api.library.playtime(game) / 3600:.1f} h", picture=self.api.artwork.path(game, "icon") or "", id=game.id,
+                       run=lambda game=game: self.api.ui.select_game(game)) for game in games])
 
     def screen(self, parent) -> QWidget:
         """A screen of the extension's own – it gets the whole main area."""
