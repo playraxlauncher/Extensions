@@ -155,7 +155,7 @@ self.api.ui.game_tab("Mods", self.mods_tab, predicate=self.knows)   # on ANY gam
 self.api.ui.tabs_changed()                                          # knows() answers differently now
 self.api.ui.game_page("My Game", self.page)                         # in Properties
 self.api.ui.settings_page("My Extension", self.settings)
-self.api.ui.sidebar_item("Browser", self.screen, icon="grid")       # a whole screen
+self.api.ui.sidebar_item("Browser", self.screen, icon="grid")       # a whole screen; with corner_buttons() it has buttons beside the bell
 self.api.ui.store_section("My shop", self.shop, catalogue=Shelves(), web=True)
 self.api.ui.home_card(self.card, id="progress")                      # on the home button's menu
 self.api.ui.console_page("Quests", self.quests, games=True)          # a page in console mode
@@ -300,6 +300,53 @@ has to offer. `library` is what is somebody's own, all of it, and goes by the `k
 things: `playlist`, `album`, `artist`, `track` or `station`. Left out, it is what `home` says.
 `music.Server` is a `Streamed` with an account, and `music.ServerSettings` the page to
 enter it on. A program that plays by itself is a `music.Remote`.
+
+A service that is played by its own website is a `music.Web`. Say where the page is and which
+script knows its way about it, and make the extension a `music.WebExtension`:
+
+```python
+class Mine(music.Web):
+    id, name, letter, colour = "mine", "My service", "M", "#4455cc"
+    site = "https://music.example.com/"
+    script = Path(__file__).parent / "mine.js"
+
+class MyExtension(music.WebExtension):
+    source = Mine
+```
+
+The page stays out of sight, and people sign in on it themselves. The script fills in `px.ask`
+(`home`, `library`, `open`, `search`), `px.tell` (`play`, `pause`, `next` …), `px.now()` for
+what is playing and `px.who()` for whoever is signed in, and ends with `hello(() => …)`, which
+is true once the page is there. `extensions/deezer` is a short one to read. Music starts a song
+again when a page gets stuck, so say `loading: true` while one is not to be heard yet, and
+`{ broken: "why" }` when the page itself has given up. Never get round what a service asks of
+people, adverts and subscriptions included, and leave the name of the browser as it is.
+
+### Something that stays over a game
+
+`screen_layer` keeps a small picture of yours over whatever fills the screen. A file of yours
+has a class that paints it, and runs in a small process beside Playrax:
+
+```python
+# overlay.py
+from playrax.api.layer import Layer
+
+class Clock(Layer):
+    def wanted(self):                                    # how large it is
+        return 160, 50
+    def paint(self, p):
+        p.setFont(self.lettering(26, bold=True))
+        p.setPen(self.colour("text"))
+        p.drawText(20, 34, self.said["words"])
+
+# __init__.py
+self.layer = self.api.ui.screen_layer("overlay.py:Clock")
+self.layer.tell(show=True, at="top-right", margin=(24, 24), words="12:30")
+```
+
+It takes no clicks and no keys, and goes when the extension does. Whatever is painted over a
+game costs the game a little, so only say something when there is something new. `available`
+is `False` on a desktop where it cannot be done. Needs Playrax 2.31.
 
 ### A shop
 

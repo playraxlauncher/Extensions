@@ -9,7 +9,7 @@ from collections.abc import Callable
 import shiboken6
 from PySide6.QtCore import QObject, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
+from PySide6.QtWidgets import QAbstractButton, QSizePolicy, QToolTip, QWidget
 
 from playrax.api import icons, theme, tr
 
@@ -129,13 +129,42 @@ def cover(p: QPainter, box: QRectF, thing: Thing | None, pictures: Pictures, rad
     return seen < 1.0
 
 
-def round_play(p: QPainter, middle: QPointF, size: float, *, pause: bool = False) -> None:
+def mark(p: QPainter, middle: QPointF, size: float, source) -> None:
+    """Whose something is: a letter or two on the source's colour."""
+    colour = QColor(source.colour) if source.colour else theme.current().c("accent")
+    p.save()
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(colour)
+    p.drawEllipse(middle, size / 2, size / 2)
+    font = theme.font(9, QFont.Weight.Bold)
+    font.setPixelSize(max(6, round(size * (0.58 if len(source.mark) == 1 else 0.44))))
+    p.setFont(font)
+    p.setPen(QColor("#ffffff"))
+    p.drawText(QRectF(middle.x() - size, middle.y() - size, size * 2, size * 2), Qt.AlignmentFlag.AlignCenter, source.mark)
+    p.restore()
+
+
+def wheel(p: QPainter, middle: QPointF, size: float, colour: QColor, thick: float) -> None:
+    """Something is on its way: a part of a ring that goes round. Whoever paints it has to go on doing so."""
+    at = time.monotonic()
+    pen = QPen(colour, thick)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p.setPen(pen)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawArc(QRectF(middle.x() - size / 2, middle.y() - size / 2, size, size), round(-at * 330 % 360 * 16), round((95 + 55 * math.sin(at * 2.6)) * 16))
+
+
+def round_play(p: QPainter, middle: QPointF, size: float, *, pause: bool = False, busy: bool = False) -> None:
+    """``busy`` has a wheel in it in place of the two bars: it was pressed, and is not to be heard yet."""
     if size < 4:
         return
     t = theme.current()
     p.setPen(Qt.PenStyle.NoPen)
     p.setBrush(t.c("accent"))
     p.drawEllipse(middle, size / 2, size / 2)
+    if busy:
+        wheel(p, middle, size * 0.50, QColor(t.on_accent), max(1.8, size * 0.066))
+        return
     sign = icons.pixmap("pause" if pause else "play", round(size * 0.5), QColor(t.on_accent))
     side = sign.deviceIndependentSize()
     p.drawPixmap(QPointF(middle.x() - side.width() / 2, middle.y() - side.height() / 2), sign)
@@ -152,9 +181,13 @@ class _Painted(QWidget):
     played = Signal(object)                       # its play button was
     asked = Signal(object, object)                # its menu, and where
 
+    #: Whether every cover says whose it is, with a mark, and in words. Where all of it is one source's that is known.
+    marks = named = True
+
     def __init__(self, things: list[Thing], pictures: Pictures, hub, parent=None):
         super().__init__(parent)
         self.things, self.pictures, self.hub = things, pictures, hub
+        self.marks = hub.api.config.get("marks") is not False
         self.over, self.at = -1, -1
         self._near: dict[int, float] = {}
         self._coming = False                             # a cover is still coming up
@@ -322,6 +355,9 @@ class _Painted(QWidget):
         """A cover, and what it is under it."""
         t, thing, near = theme.current(), self.things[i], self.near(i)
         plays, round_ = self.plays(thing), thing.kind == "artist"
+        now = self.hub.now
+        busy = plays and now.loading and now.playing
+        self._coming = self._coming or busy
         art = QRectF(box.left(), box.top(), side, side)
         out = 3 * near
         grown = art.adjusted(-out, -out, out, out)
@@ -335,11 +371,14 @@ class _Painted(QWidget):
                 middle = self.play_at(i)
                 was = p.opacity()
                 p.setOpacity(was * near)
-                round_play(p, middle + QPointF(0, 6 * (1 - near)), 40, pause=plays and self.hub.now.playing)
+                round_play(p, middle + QPointF(0, 6 * (1 - near)), 40, pause=plays and now.playing, busy=busy)
                 p.setOpacity(was)
                 self._more(p, self.more_at(i), near, dark=True)
         elif plays:
-            round_play(p, self.play_at(i), 30, pause=self.hub.now.playing)
+            round_play(p, self.play_at(i), 30, pause=now.playing, busy=busy)
+        source = self.hub.marked(thing) if self.marks else None
+        if source is not None and not round_:
+            mark(p, QPointF(grown.left() + 18, grown.top() + 18), 22, source)
         if i == self.at and self.hasFocus():
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.setPen(QPen(t.c("accent"), 2))
@@ -351,7 +390,7 @@ class _Painted(QWidget):
         p.drawText(QRectF(box.left(), art.bottom() + 8, side, 19), align, QFontMetrics(bold).elidedText(thing.title, Qt.TextElideMode.ElideRight, round(side)))
         p.setFont(small)
         p.setPen(t.c("text_muted"))
-        p.drawText(QRectF(box.left(), art.bottom() + 27, side, 17), align, QFontMetrics(small).elidedText(self.hub.tag(thing), Qt.TextElideMode.ElideRight, round(side)))
+        p.drawText(QRectF(box.left(), art.bottom() + 27, side, 17), align, QFontMetrics(small).elidedText(self.hub.tag(thing) if self.named else thing.line, Qt.TextElideMode.ElideRight, round(side)))
 
 
 class Row(_Painted):
@@ -566,6 +605,9 @@ class Quick(_Painted):
             p.drawRoundedRect(box, r, r)
             art = QRectF(box.left(), box.top(), box.height(), box.height())
             self._coming = cover(p, art, thing, self.pictures, r) or self._coming
+            source = self.hub.marked(thing) if self.marks else None
+            if source is not None:
+                mark(p, QPointF(art.left() + 13, art.top() + 13), 18, source)
             x, right = art.right() + 14, box.right() - (56 if near > 0.01 or plays else 14)
             p.setFont(bold)
             p.setPen(t.c("accent") if plays else t.c("text"))
@@ -575,7 +617,9 @@ class Quick(_Painted):
             p.drawText(QRectF(x, box.top() + 32, right - x, 18), LEFT, QFontMetrics(small).elidedText(self.hub.tag(thing), Qt.TextElideMode.ElideRight, round(right - x)))
             if near > 0.01 or plays:
                 p.setOpacity(max(near, 1.0 if plays else 0.0))
-                round_play(p, self.play_at(i), 36, pause=plays and self.hub.now.playing)
+                busy = plays and self.hub.now.loading and self.hub.now.playing
+                self._coming = self._coming or busy
+                round_play(p, self.play_at(i), 36, pause=plays and self.hub.now.playing, busy=busy)
                 p.setOpacity(1.0)
         if self._coming:
             self.go_on()
@@ -635,6 +679,8 @@ class Songs(_Painted):
                 ink = t.c("accent")
             x = 8.0
             playing = plays and self.hub.now.playing
+            busy = playing and self.hub.now.loading
+            self._coming = self._coming or busy
             if self.covers:
                 art = QRectF(x, box.center().y() - 20, 40, 40)
                 self._coming = cover(p, art, thing, self.pictures, t.round(6)) or self._coming
@@ -643,20 +689,28 @@ class Songs(_Painted):
                     path.addRoundedRect(art, t.round(6), t.round(6))
                     p.setOpacity(1.0 if plays else near)
                     p.fillPath(path, QColor(0, 0, 0, 135))
-                    p.drawPixmap(QPointF(art.center().x() - 9, art.center().y() - 9), icons.pixmap("pause" if playing and near > 0.5 else "volume" if playing else "play", 18, QColor("#ffffff")))
+                    if busy:
+                        wheel(p, art.center(), 18, QColor("#ffffff"), 2.2)
+                    else:
+                        p.drawPixmap(QPointF(art.center().x() - 9, art.center().y() - 9), icons.pixmap("pause" if playing and near > 0.5 else "volume" if playing else "play", 18, QColor("#ffffff")))
                     p.setOpacity(1.0)
                 x += 54
             else:
                 p.setFont(small)
                 p.setPen(t.c("text_faint"))
-                if near > 0.4 or plays:
+                if busy:
+                    wheel(p, QPointF(x + 12, box.center().y()), 15, ink, 2.0)
+                elif near > 0.4 or plays:
                     p.drawPixmap(QPointF(x + 5, box.center().y() - 7), icons.pixmap("pause" if playing and near > 0.4 else "volume" if playing else "play", 14, ink))
                 else:
                     p.drawText(QRectF(x, box.top(), 26, box.height()), Qt.AlignmentFlag.AlignCenter, str(i + 1))
                 x += 40
             end = wide - 140
             room = (end - x) * (0.58 if album else 1.0) - 12
-            line = self.hub.tag(thing) if self.tagged else thing.line
+            line = self.hub.tag(thing) if self.tagged and self.named else thing.line
+            source = self.hub.marked(thing) if self.tagged and self.marks and self.covers else None
+            if source is not None:
+                mark(p, QPointF(art.right() - 1, art.bottom() - 1), 16, source)
             p.setFont(bold)
             p.setPen(ink)
             p.drawText(QRectF(x, box.top() + (8 if line else 0), room, 20 if line else box.height()), LEFT, QFontMetrics(bold).elidedText(thing.title, Qt.TextElideMode.ElideRight, round(room)))
@@ -838,8 +892,48 @@ class Tabs(QWidget):
             p.drawText(box, Qt.AlignmentFlag.AlignCenter, words)
 
 
+class MarkChip(QAbstractButton):
+    """A choice with the mark of a source on it, or with one of Playrax's icons."""
+
+    def __init__(self, words: str, source=None, icon: str = "", parent=None):
+        super().__init__(parent)
+        self.setText(words)
+        self.source, self.icon_name = source, icon
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setFixedHeight(32)
+
+    def _font(self) -> QFont:
+        return theme.font(9.4, QFont.Weight.DemiBold)
+
+    def sizeHint(self) -> QSize:                                 # noqa: N802 – Qt
+        return QSize(QFontMetrics(self._font()).horizontalAdvance(self.text()) + (46 if self.source is not None or self.icon_name else 28), 32)
+
+    minimumSizeHint = sizeHint                                   # noqa: N815
+
+    def paintEvent(self, _e):                                    # noqa: N802
+        t, p = theme.current(), QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        on, near = self.isChecked(), self.underMouse() or self.hasFocus()
+        r = min(16.0, t.round(16))
+        p.setPen(QPen(t.c("accent") if on or self.hasFocus() else t.c("text", 0.14), 1))
+        p.setBrush(t.c("accent", 0.22) if on else t.c("text", 0.09 if near else 0.04))
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), r, r)
+        x = 14.0
+        if self.source is not None:
+            mark(p, QPointF(18, 16), 19, self.source)
+            x = 33
+        elif self.icon_name:
+            p.drawPixmap(QPointF(11, 8.5), icons.pixmap(self.icon_name, 15, t.c("text") if on else t.c("text_muted")))
+            x = 32
+        p.setFont(self._font())
+        p.setPen(t.c("text") if on or near else t.c("text_muted"))
+        p.drawText(QRectF(x, 0, self.width() - x - 4, 32), LEFT, self.text())
+
+
 def empty_words(found) -> str:
     return found.trouble or tr("music_nothing_here")
 
 
-__all__ = ["Line", "Pictures", "Quick", "Row", "SIGNS", "Songs", "Tabs", "Wall", "cover", "empty_words", "round_play"]
+__all__ = ["Line", "MarkChip", "Pictures", "Quick", "Row", "SIGNS", "Songs", "Tabs", "Wall", "cover", "empty_words", "mark", "round_play", "wheel"]

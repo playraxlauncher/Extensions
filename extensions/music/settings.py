@@ -1,23 +1,89 @@
-"""The page in Settings: where the music on this computer is, what happens while a game runs, and what else is listed."""
+"""Music's page in Settings: what is about all of it, and what is shown over a game. Every service has a page of its own beside it."""
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QGuiApplication, QLinearGradient, QPainter, QPainterPath
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QSizePolicy, QSlider, QVBoxLayout, QWidget
 
-from playrax.api import tr
-from playrax.api.ui import Card, FormRow, IconButton, ToggleRow, button, label
+from playrax.api import theme, tr
+from playrax.api.layer import PLACES
+from playrax.api.ui import Card, Chip, FlowLayout, FormRow, IconButton, Segmented, ToggleRow, button, discard, label
+
+from .over import USUAL
+from .overlay import LOOKS, PARTS, NowPlaying
+from .widgets import MarkChip
 
 
 class MusicSettings(QWidget):
     def __init__(self, extension, parent=None):
         super().__init__(parent)
+        self.ext, self.hub = extension, extension.hub
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 10, 20, 14)
+        lay.setSpacing(12)
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        self.chips: dict[str, MarkChip] = {}
+        for key, words, icon in self.parts():
+            chip = self.chips[key] = MarkChip(words, None, icon)
+            chip.clicked.connect(lambda _on=False, key=key: self.to(key))
+            row.addWidget(chip)
+        row.addStretch()
+        lay.addLayout(row)
+        self._holder = QVBoxLayout()
+        self._holder.setContentsMargins(0, 0, 0, 0)
+        lay.addLayout(self._holder)
+        lay.addStretch()
+        self._part: QWidget | None = None
+        self.at = ""
+        self.to(extension.settings_at)
+
+    @staticmethod
+    def parts() -> list[tuple[str, str, str]]:
+        """``(key, what it is called, icon)`` of the two there are."""
+        return [("music", tr("music_general"), "music"), ("over", tr("music_over"), "gamepad")]
+
+    def to(self, at: str) -> None:
+        """Go to one of the parts."""
+        at = at if at in self.chips else "music"
+        for key, chip in self.chips.items():
+            chip.setChecked(key == at)
+        if at == self.at:
+            return
+        self.at = self.ext.settings_at = at
+        old, self._part = self._part, General(self.ext) if at == "music" else OverSettings(self.ext)
+        if old is not None:
+            self._holder.removeWidget(old)
+            discard(old)
+        self._holder.addWidget(self._part)
+
+
+class General(QWidget):
+    """What is about all of it, and the music on this computer."""
+
+    def __init__(self, extension, parent=None):
+        super().__init__(parent)
         self.ext, self.local = extension, extension.local
         config = extension.config
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(20, 14, 20, 14)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(14)
+        card = Card()
+        self.how = QComboBox()
+        for key in ("keep", "quiet", "pause"):
+            self.how.addItem(tr(f"music_in_games_{key}"), key)
+        self.how.setCurrentIndex(max(0, self.how.findData(config.get("in_games") or "keep")))
+        self.how.currentIndexChanged.connect(lambda _i: config.set("in_games", self.how.currentData()))
+        card.add(FormRow(tr("music_in_games"), self.how))
+        for key, title, hint in (("bar", "music_bar", "music_bar_hint"), ("marks", "music_marks", "music_marks_hint"), ("radio", "music_radio_on", "music_radio_on_hint"), ("others", "music_others_on", "music_others_on_hint")):
+            toggle = ToggleRow(tr(title), tr(hint), config.get(key, True) is not False)
+            toggle.toggled.connect(lambda on, key=key: config.set(key, bool(on)))
+            card.add(toggle)
+        lay.addWidget(card)
 
         card = Card()
         card.add(label(tr("music_folders"), bold=True))
@@ -33,26 +99,18 @@ class MusicSettings(QWidget):
         lay.addWidget(card)
 
         card = Card()
-        self.how = QComboBox()
-        for key in ("keep", "quiet", "pause"):
-            self.how.addItem(tr(f"music_in_games_{key}"), key)
-        self.how.setCurrentIndex(max(0, self.how.findData(config.get("in_games") or "keep")))
-        self.how.currentIndexChanged.connect(lambda _i: config.set("in_games", self.how.currentData()))
-        card.add(FormRow(tr("music_in_games"), self.how))
-        for key, usual, title, hint in (("say_songs", False, "music_say_songs", "music_say_songs_hint"), ("bar", True, "music_bar", "music_bar_hint"), ("radio", True, "music_radio_on", "music_radio_on_hint"),
-                                        ("others", True, "music_others_on", "music_others_on_hint")):
-            toggle = ToggleRow(tr(title), tr(hint), config.get(key, usual))
-            toggle.toggled.connect(lambda on, key=key: config.set(key, bool(on)))
-            card.add(toggle)
+        card.add(label(tr("music_services"), bold=True))
+        card.add(label(tr("music_services_where"), "muted", wrap=True, size=9))
+        row = QHBoxLayout()
+        row.addWidget(button(tr("music_services_open"), icon_name="plus", on_click=lambda: extension.show_part("services")))
+        row.addStretch()
+        card.body.addLayout(row)
         lay.addWidget(card)
-        lay.addStretch()
         self._list()
 
     def _list(self) -> None:
         while self.folders.count():
-            old = self.folders.takeAt(0).widget()
-            old.hide()
-            old.deleteLater()
+            discard(self.folders.takeAt(0).widget())
         for folder in self.local.folders():
             row = QWidget()
             line = QHBoxLayout(row)
@@ -75,4 +133,274 @@ class MusicSettings(QWidget):
         self._list()
 
 
-__all__ = ["MusicSettings"]
+# ── what is shown over a game ────────────────────────────────────────────────
+class Preview(QWidget):
+    """A game's screen, small, with the overlay in it where it is going to be and as large as it is going to be."""
+
+    #: What stands in for a song where nothing plays.
+    SONG = {"song": "one", "title": "Midnight Drive", "by": "The Night Shift", "album": "Neon Roads", "source": "Spotify", "cover_": "", "tint": "#7a4fd0", "playing": True, "loading": False, "length": 214.0, "next": "Afterglow  ·  The Night Shift"}
+
+    def __init__(self, over, parent=None):
+        super().__init__(parent)
+        self.over = over
+        self.picture = NowPlaying()                      # it is never shown: only what it paints is
+        self.picture.setParent(self)
+        self.picture.hide()
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self._then = time.time() - 74
+        self._tick = QTimer(self)
+        self._tick.setInterval(500)
+        self._tick.timeout.connect(self.update)
+        over.config.on_change(self._changed)
+        over.hub.changed.connect(self.update)
+
+    def _changed(self, _values, _changed) -> None:
+        import shiboken6
+        if shiboken6.isValid(self):
+            self.update()
+
+    def sizeHint(self) -> QSize:                                 # noqa: N802 – Qt
+        return QSize(560, 315)
+
+    def resizeEvent(self, e):                                    # noqa: N802
+        super().resizeEvent(e)
+        self.setFixedHeight(round(min(self.width(), 640) * 9 / 16))
+
+    def showEvent(self, e):                                      # noqa: N802
+        super().showEvent(e)
+        self._tick.start()
+
+    def hideEvent(self, e):                                      # noqa: N802
+        super().hideEvent(e)
+        self._tick.stop()
+
+    def paintEvent(self, _e):                                    # noqa: N802
+        t, p = theme.current(), QPainter(self)
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        wide = min(self.width(), 640)
+        box = QRectF((self.width() - wide) / 2, 0, wide, wide * 9 / 16)
+        path = QPainterPath()
+        path.addRoundedRect(box, t.round(12), t.round(12))
+        p.setClipPath(path)
+        self._scene(p, box)
+        screen = QGuiApplication.primaryScreen()
+        share = box.width() / (screen.geometry().width() if screen is not None else 1920)
+        about, look = self.over.about(), self.over.look()
+        if about["song"] is None:
+            about = {**self.SONG, "at_": 74.0, "when": self._then + 74}
+        else:
+            about |= {"at_": self.over.hub.now.position, "when": time.time()}
+        colours = {n: getattr(t, n) for n in ("elevated", "text", "accent")}
+        self.picture.said = {**about, **look, "show": True, "colours": colours, "fonts": t.families()}
+        self.picture._way = {"paused": (0, 0 if about["playing"] else 1, 0, 0), "loading": (0, 1 if about["loading"] else 0, 0, 0)}
+        large, tall = self.picture.wanted()
+        across, down = look["margin"]
+        at = look["at"]
+        x = across if "left" in at else box.width() / share - large - across if "right" in at else (box.width() / share - large) / 2
+        y = down if "top" in at else box.height() / share - tall - down if "bottom" in at else (box.height() / share - tall) / 2
+        p.save()
+        p.translate(box.topLeft())
+        p.scale(share, share)
+        p.translate(x, y)
+        p.setOpacity(1.0 if self.over.on else 0.45)
+        self.picture.paint(p)
+        p.restore()
+
+    @staticmethod
+    def _scene(p: QPainter, box: QRectF) -> None:
+        """An evening in some game or other."""
+        g = QLinearGradient(box.topLeft(), box.bottomLeft())
+        for at, colour in ((0.0, "#26335f"), (0.45, "#8a5a86"), (0.72, "#e79a6a"), (1.0, "#f3c58a")):
+            g.setColorAt(at, QColor(colour))
+        p.fillRect(box, g)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(255, 236, 200, 230))
+        p.drawEllipse(QPointF(box.left() + box.width() * 0.62, box.top() + box.height() * 0.60), box.width() * 0.045, box.width() * 0.045)
+        for colour, base, some in (("#6d4a78", 0.70, (0.10, 0.02, 0.13, 0.05, 0.11, 0.03, 0.09)), ("#3d3358", 0.80, (0.02, 0.10, 0.04, 0.13, 0.05, 0.09, 0.01)), ("#1b1a30", 0.92, (0.05, 0.02, 0.08, 0.03, 0.05, 0.07, 0.04))):
+            hills = QPainterPath(QPointF(box.left(), box.bottom()))
+            hills.lineTo(box.left(), box.top() + box.height() * (base - some[0]))
+            step = box.width() / (len(some) - 1)
+            for i in range(1, len(some)):
+                x, y = box.left() + step * i, box.top() + box.height() * (base - some[i])
+                before = box.top() + box.height() * (base - some[i - 1])
+                hills.cubicTo(x - step / 2, before, x - step / 2, y, x, y)
+            hills.lineTo(box.right(), box.bottom())
+            p.setBrush(QColor(colour))
+            p.drawPath(hills)
+
+
+class PlacePicker(QWidget):
+    """The edges and corners of a screen, to press on one."""
+
+    chosen = Signal(str)
+    CELLS = ("top-left", "top", "top-right", "left", "", "right", "bottom-left", "bottom", "bottom-right")
+
+    def __init__(self, at: str, parent=None):
+        super().__init__(parent)
+        self.at, self._over = at, -1
+        self.setFixedSize(148, 84)
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def _box(self, i: int) -> QRectF:
+        wide, tall = self.width() / 3, self.height() / 3
+        return QRectF(i % 3 * wide, i // 3 * tall, wide, tall).adjusted(5, 5, -5, -5)
+
+    def put(self, at: str) -> None:
+        if at in PLACES and at != self.at:
+            self.at = at
+            self.update()
+            self.chosen.emit(at)
+
+    def mouseMoveEvent(self, e):                                 # noqa: N802
+        self._over = next((i for i in range(9) if self._box(i).adjusted(-5, -5, 5, 5).contains(e.position())), -1)
+        self.update()
+
+    def leaveEvent(self, _e):                                    # noqa: N802
+        self._over = -1
+        self.update()
+
+    def mouseReleaseEvent(self, e):                              # noqa: N802
+        if self._over >= 0 and e.button() == Qt.MouseButton.LeftButton:
+            self.put(self.CELLS[self._over])
+
+    def keyPressEvent(self, e):                                  # noqa: N802
+        way = {Qt.Key.Key_Left: -1, Qt.Key.Key_Right: 1, Qt.Key.Key_Up: -3, Qt.Key.Key_Down: 3}.get(e.key())
+        if way is None:
+            super().keyPressEvent(e)
+            return
+        i = self.CELLS.index(self.at) + way
+        self.put(self.CELLS[i + way if i == 4 else i] if 0 <= (i + way if i == 4 else i) < 9 else self.at)
+
+    def paintEvent(self, _e):                                    # noqa: N802
+        t, p = theme.current(), QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(t.c("accent", 0.8) if self.hasFocus() else t.c("text", 0.16))
+        p.setBrush(t.c("text", 0.04))
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), t.round(8), t.round(8))
+        p.setPen(Qt.PenStyle.NoPen)
+        for i, name in enumerate(self.CELLS):
+            if name:
+                p.setBrush(t.c("accent") if name == self.at else t.c("text", 0.30 if i == self._over else 0.13))
+                p.drawRoundedRect(self._box(i), 4, 4)
+
+
+class OverSettings(QWidget):
+    def __init__(self, extension, parent=None):
+        super().__init__(parent)
+        self.ext, self.over = extension, extension.over
+        config, get = extension.config, self.over.get
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(14)
+
+        card = Card()
+        toggle = ToggleRow(tr("music_over_on"), tr("music_over_on_hint"), self.over.on)
+        toggle.toggled.connect(self._on)
+        card.add(toggle)
+        self.preview = Preview(self.over)
+        card.add(self.preview)
+        row = QHBoxLayout()
+        row.addStretch()
+        self.test = button(tr("music_over_try"), icon_name="play", on_click=self.over.try_it)
+        row.addWidget(self.test)
+        row.addWidget(button(tr("music_over_usual"), icon_name="refresh", on_click=self._usual))
+        row.addStretch()
+        card.body.addLayout(row)
+        if not self.over.layer.available:
+            self.test.setEnabled(False)
+            card.add(label(tr("music_over_not_here"), "muted", wrap=True, size=9))
+        lay.addWidget(card)
+
+        def choice(card: Card, key: str, words: str, some: list[tuple[str, str]], hint: str = "") -> None:
+            picks = QComboBox()
+            for name, said in some:
+                picks.addItem(said, name)
+            picks.setCurrentIndex(max(0, picks.findData(get(key))))
+            picks.currentIndexChanged.connect(lambda _i: config.set(key, picks.currentData()))
+            card.add(FormRow(tr(words), picks, hint))
+
+        def slider(card: Card, key: str, words: str, least: int, most: int, unit: str, step: int = 1) -> None:
+            holder = QWidget()
+            line = QHBoxLayout(holder)
+            line.setContentsMargins(0, 0, 0, 0)
+            slide = QSlider(Qt.Orientation.Horizontal)
+            slide.setRange(least // step, most // step)
+            slide.setValue(round(float(get(key)) / step))
+            slide.setMinimumWidth(180)
+            slide.wheelEvent = lambda e: e.ignore()              # the page is what a wheel is for
+            said = label(f"{round(float(get(key)))}{unit}", "muted")
+            said.setFixedWidth(52)
+            said.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
+            def moved(value: int) -> None:
+                said.setText(f"{value * step}{unit}")
+                config.set(key, value * step)
+            slide.valueChanged.connect(moved)
+            line.addWidget(slide, 1)
+            line.addWidget(said)
+            card.add(FormRow(tr(words), holder, control_stretch=1))
+
+        card = Card()
+        looks = Segmented([(name, tr(f"music_over_look_{name}")) for name in LOOKS])
+        looks.set_value(get("over_look"))
+        looks.changed.connect(lambda name: config.set("over_look", name))
+        card.add(label(tr("music_over_look"), bold=True))
+        card.add(looks)
+        slider(card, "over_size", "music_over_size", 60, 220, " %", 5)
+        choice(card, "over_colours", "music_over_colours", [(k, tr(f"music_over_colours_{k}")) for k in ("cover", "theme", "dark", "light")])
+        slider(card, "over_solid", "music_over_solid", 0, 100, " %", 2)
+        slider(card, "over_round", "music_over_round", 0, 100, " %", 5)
+        glass = ToggleRow(tr("music_over_glass"), tr("music_over_glass_hint"), bool(get("over_glass")))
+        glass.toggled.connect(lambda on: config.set("over_glass", bool(on)))
+        card.add(glass)
+        lay.addWidget(card)
+
+        card = Card()
+        card.add(label(tr("music_over_parts"), bold=True))
+        holder = QWidget()
+        flow = FlowLayout(holder, h_spacing=6, v_spacing=6)
+        flow.setContentsMargins(0, 0, 0, 0)
+        for part in PARTS:
+            chip = Chip(tr(f"music_over_part_{part}"))
+            chip.setCheckable(True)
+            chip.setChecked(part in get("over_parts"))
+            chip.toggled.connect(lambda on, part=part: config.set("over_parts", [p for p in PARTS if (on if p == part else p in get("over_parts"))]))
+            flow.addWidget(chip)
+        card.add(holder)
+        lay.addWidget(card)
+
+        card = Card()
+        self.places = PlacePicker(get("over_at"))
+        self.places.chosen.connect(lambda at: config.set("over_at", at))
+        card.add(FormRow(tr("music_over_at"), self.places))
+        slider(card, "over_x", "music_over_x", 0, 400, " px", 4)
+        slider(card, "over_y", "music_over_y", 0, 400, " px", 4)
+        screens = QGuiApplication.screens()
+        if len(screens) > 1:
+            choice(card, "over_screen", "music_over_screen", [("", tr("music_over_screen_game")), *((s.name(), s.name()) for s in screens)])
+        lay.addWidget(card)
+
+        card = Card()
+        choice(card, "over_when", "music_over_when", [("always", tr("music_over_when_always")), ("songs", tr("music_over_when_songs"))])
+        slider(card, "over_seconds", "music_over_seconds", 3, 30, " s")
+        choice(card, "over_where", "music_over_where", [("games", tr("music_over_where_games")), ("everywhere", tr("music_over_where_everywhere"))])
+        choice(card, "over_paused", "music_over_paused", [("show", tr("music_over_paused_show")), ("hide", tr("music_over_paused_hide"))])
+        lay.addWidget(card)
+
+    def _on(self, on: bool) -> None:
+        self.ext.config.set("over_on", bool(on))
+        self.preview.update()
+
+    def _usual(self) -> None:
+        self.ext.config.update({key: value for key, value in USUAL.items() if key != "over_on"})
+        page = self.parentWidget()
+        while page is not None and not isinstance(page, MusicSettings):
+            page = page.parentWidget()
+        if page is not None:                             # all of its sliders are somewhere else now
+            page.at = ""
+            QTimer.singleShot(0, lambda: page.to("over"))
+
+
+__all__ = ["General", "MusicSettings", "OverSettings", "PlacePicker", "Preview"]

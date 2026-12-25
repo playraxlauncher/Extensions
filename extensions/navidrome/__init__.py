@@ -18,7 +18,7 @@ WRONG = (40, 41, 42, 43, 44, 50)
 
 
 class Navidrome(music.Server):
-    id, name, icon, order = "navidrome", "Navidrome", "globe", 30
+    id, name, icon, order, letter, colour = "navidrome", "Navidrome", "globe", 30, "N", "#2f7fd6"
     example = "http://192.168.1.20:4533"
 
     def __init__(self, hub, api):
@@ -149,7 +149,7 @@ class NavidromeExtension(Extension):
             return self.source
         self._make = make
         music.add(make)
-        self.api.ui.settings_page("Navidrome", lambda parent: music.ServerSettings(self.source, parent), icon="globe", id="navidrome")
+        self.api.ui.settings_page("Navidrome", lambda parent: self.source.settings(parent), icon="globe", id="navidrome")
 
     def deactivate(self) -> None:
         music.remove("navidrome", self._make)

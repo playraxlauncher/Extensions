@@ -1,7 +1,8 @@
 """Music in Playrax: in the window, in console mode and on the menu over a game.
 
-What is on this computer and radio stations are in here. Spotify, Navidrome
-and Jellyfin are extensions of their own, and bring a source each::
+What is on this computer and radio stations are in here. Everything else –
+Spotify, YouTube Music, a server of one's own – is an extension of its own
+that brings a source along::
 
     from playrax.api import require
     music = require("music")
@@ -15,6 +16,8 @@ and Jellyfin are extensions of their own, and bring a source each::
 
 :class:`~.source.Source` says what there is to fill in. A source that Playrax
 plays itself is a :class:`~.source.Streamed`, and only says where a song is.
+One that is played by a website is a :class:`~.web.Web`, with a script that
+knows its way about there.
 """
 
 from __future__ import annotations
@@ -30,10 +33,12 @@ from .hub import Hub
 from .local import Local
 from .model import Now, Shelf, Thing, clock, songs
 from .mpris import Player, Remote
+from .over import Over
 from .radio import Radio
 from .server import Server, ServerSettings, addresses
+from .services import SERVICES
 from .source import Source, Streamed, Trouble
-from .web import SERVICES, Web, prepare
+from .web import Web, WebExtension, prepare
 
 _running: "Music | None" = None
 _waiting: list[Callable[[Hub], Source]] = []
@@ -53,6 +58,11 @@ def remove(source_id: str, make: Callable[[Hub], Source]) -> None:
         _running.hub.remove(source_id)
 
 
+def source(source_id: str) -> Source | None:
+    """One that is there, by its name."""
+    return _running.hub.source(source_id) if _running is not None else None
+
+
 class Music(Extension):
     def activate(self) -> None:
         global _running
@@ -63,8 +73,7 @@ class Music(Extension):
         self.console = Console(self)
         self.local = Local(hub)
         hub.add(self.local)
-        for service in SERVICES:
-            hub.add(service(hub))
+        self.settings_at = "music"                       # which part of the page in Settings was looked at last
         self._usual()
         hub.said.connect(self._say)
 
@@ -80,7 +89,8 @@ class Music(Extension):
         api.ui.console_page(tr("music_title"), self.console.page, icon="music", id="music", order=-10)
         api.ui.home_card(self.console.card, id="music", order=-10)
         api.ui.settings_page(tr("music_title"), self._settings, icon="music", id="music")
-        for name, run in (("toggle", hub.toggle), ("next", hub.next), ("previous", hub.previous)):
+        self.over = Over(self)
+        for name, run in (("toggle", hub.toggle), ("next", hub.next), ("previous", hub.previous), ("overlay", self.over.switch)):
             api.commands.add(name, tr(f"music_command_{name}"), run)
         api.events.on("game_started", hub.game_started)
         api.events.on("game_stopped", lambda game, *_: hub.game_stopped(game))
@@ -89,11 +99,13 @@ class Music(Extension):
         for make in list(_waiting):
             hub.add(make(hub))
         hub.start()
+        self.api.events.on("app_started", self._moved_out)
 
     def deactivate(self) -> None:
         global _running
         _running = None
         self._soon.stop()
+        self.over.close()
         self.hub.close()
 
     @property
@@ -115,7 +127,8 @@ class Music(Extension):
 
     def _settings(self, parent):
         from .settings import MusicSettings
-        return MusicSettings(self, parent)
+        self._settled = MusicSettings(self, parent)
+        return self._settled
 
     def _show(self, what: str) -> None:
         self.api.ui.show_page("music")
@@ -123,8 +136,52 @@ class Music(Extension):
         if page is not None and what == "now":
             page.show_now()
 
-    def open_settings(self) -> None:
+    def open_settings(self, at: str = "music") -> None:
+        """Music's page in Settings, at ``"over"`` for what is shown over a game, or the page of a source by its name."""
+        import shiboken6
+        source = self.hub.source(at)
+        if source is not None and source.has_settings:
+            self.api.ui.open_settings(f"ext:{source.own.id}:{source.id}")
+            return
+        self.settings_at = at
+        page = getattr(self, "_settled", None)
+        if page is not None and shiboken6.isValid(page):
+            page.to(at)
         self.api.ui.open_settings("ext:music:music")
+
+    def show_part(self, what: str) -> None:
+        """One of the parts of the page."""
+        self.api.ui.show_page("music")
+        page = getattr(self, "_shown", None)
+        if page is not None:
+            page.to(what)
+
+    # ── services that are not here yet ──
+    def offers(self) -> list:
+        """The ones there is an extension for that nobody has added."""
+        return [s for s in SERVICES if self.hub.source(s.id) is None]
+
+    def fetch(self, *services) -> None:
+        """Add them, because somebody has pressed a button that says so."""
+        for service in services:
+            if not self.api.extensions.fetch(service.ext_id):
+                break
+        self.hub.stocked.emit()
+
+    def _moved_out(self) -> None:
+        """Until 3.0 six of them were in here. Whoever had one switched on is asked whether they want it back."""
+        had = [s for s in SERVICES if self.config.get(f"web_{s.id}")]
+        gone = [s for s in had if not self.api.extensions.installed(s.ext_id)]
+        for service in had:
+            if service not in gone:
+                self.config.set(f"web_{service.id}", None)
+        if gone:
+            names = ", ".join(s.name for s in gone)
+
+            def back() -> None:
+                self.api.ui.withdraw("moved")
+                self.fetch(*gone)
+            self.api.ui.notice("moved", tr("music_moved", names=names), tr("music_moved_text"), kind="update", action=(tr("music_get"), back), standing=True)
 
     def _say(self, words: str) -> None:
         self.api.ui.toast(words)
@@ -177,4 +234,4 @@ class Music(Extension):
             self.hub.changed.emit()
 
 
-__all__ = ["Music", "Now", "Player", "Remote", "Server", "ServerSettings", "Shelf", "Source", "Streamed", "Thing", "Trouble", "Web", "add", "addresses", "clock", "remove", "songs"]
+__all__ = ["Music", "Now", "Player", "Remote", "Server", "ServerSettings", "Shelf", "Source", "Streamed", "Thing", "Trouble", "Web", "WebExtension", "add", "addresses", "clock", "remove", "songs", "source"]

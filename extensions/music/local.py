@@ -33,7 +33,7 @@ def natural(words: str) -> list:
 
 
 class Local(Streamed):
-    id, icon, order = "local", "folder", 20
+    id, icon, order, letter, colour = "local", "folder", 20, "PC", "#5b6b8c"
 
     def __init__(self, hub):
         super().__init__(hub)

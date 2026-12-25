@@ -1,0 +1,41 @@
+{
+  "id": "amazon_music",
+  "name": "Amazon Music",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "tool",
+  "entry": "__init__.py:AmazonMusicExtension",
+  "description": "Amazon Music in Playrax: search, albums, playlists and your library, in the window, in console mode and over a game. Picking any song you like needs Music Unlimited: with Prime, or with no plan, Amazon mostly shuffles. It is played by Amazon Music's own page, out of sight.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Music",
+    "Quality of life"
+  ],
+  "keywords": [
+    "amazon music",
+    "prime music",
+    "music",
+    "playlist"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.31",
+  "requires": [
+    {
+      "id": "music",
+      "version": ">=3.0"
+    }
+  ],
+  "capabilities": [
+    "network",
+    "ui"
+  ],
+  "default_enabled": true,
+  "status": "working"
+}

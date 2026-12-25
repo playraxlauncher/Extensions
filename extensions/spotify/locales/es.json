@@ -37,5 +37,16 @@
   "spotify_connected": "Conectado",
   "spotify_not_connected": "Sin conectar",
   "spotify_connected_text": "Playrax muestra tus listas y controla lo que suena. Para eso Spotify tiene que estar abierto.",
-  "spotify_about": "Listas, búsqueda y favoritos con el Spotify de este equipo. Basta con una cuenta gratuita."
+  "spotify_about": "Listas, búsqueda y favoritos con el Spotify de este equipo. Basta con una cuenta gratuita.",
+  "spotify_ways": "Cómo suena Spotify",
+  "spotify_way_web": "En Playrax",
+  "spotify_way_program": "Con el programa de Spotify",
+  "spotify_way_web_text": "Sin instalar nada: inicias sesión una vez y Playrax suena con el reproductor web de Spotify, fuera de la vista. Mejor con Premium. Una cuenta gratuita también suena, con anuncios, y Spotify limita qué canciones puedes elegir.",
+  "spotify_way_program_text": "Para una cuenta gratuita, o para calidad sin pérdida y descargas. El programa de Spotify tiene que estar instalado, y Playrax le pone un pequeño complemento con Spicetify.",
+  "spotify_web_about": "Inicia sesión con tu cuenta de Spotify. Mejor con Premium; una cuenta gratuita funciona con anuncios.",
+  "spotify_web_premium": "Tu cuenta Premium suena directamente en Playrax, sin el programa de Spotify.",
+  "spotify_web_free": "Tienes una cuenta gratuita: Spotify pone anuncios y limita qué canciones puedes elegir.",
+  "spotify_ways_new": "Spotify ya puede sonar en el propio Playrax",
+  "spotify_ways_new_text": "Sin el programa de Spotify. Mejor con Premium.",
+  "spotify_ways_look": "Ver"
 }

@@ -1,0 +1,40 @@
+{
+  "id": "deezer",
+  "name": "Deezer",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "tool",
+  "entry": "__init__.py:DeezerExtension",
+  "description": "Deezer in Playrax: search, albums, playlists and your favourites, in the window, in console mode and over a game. It needs Deezer Premium: with a free account you only hear 30 seconds of the songs you pick. It is played by Deezer's own page, out of sight.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Music",
+    "Quality of life"
+  ],
+  "keywords": [
+    "deezer",
+    "music",
+    "playlist"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.31",
+  "requires": [
+    {
+      "id": "music",
+      "version": ">=3.0"
+    }
+  ],
+  "capabilities": [
+    "network",
+    "ui"
+  ],
+  "default_enabled": true,
+  "status": "working"
+}

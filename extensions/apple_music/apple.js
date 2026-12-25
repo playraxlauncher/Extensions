@@ -65,7 +65,7 @@ px.now = () => {
   const m = kit(), i = m?.nowPlayingItem;
   if (!i) return null;
   const n = m.nowPlayingItemIndex;
-  return { track: item(i), playing: m.isPlaying, at: m.currentPlaybackTime, length: m.currentPlaybackDuration, volume: m.volume, shuffle: m.shuffleMode === 1, repeat: ["off", "one", "all"][m.repeatMode] || "off", of, next: n + 1 < m.queue.length || m.repeatMode === 2,
+  return { track: item(i), playing: m.isPlaying || [1, 6, 8, 9].includes(m.playbackState), loading: [1, 6, 8, 9].includes(m.playbackState), at: m.currentPlaybackTime, length: m.currentPlaybackDuration, volume: m.volume, shuffle: m.shuffleMode === 1, repeat: ["off", "one", "all"][m.repeatMode] || "off", of, next: n + 1 < m.queue.length || m.repeatMode === 2,
            up: m.queue.items.slice(n + 1, n + 41).map(item) };
 };
 hello(() => kit()?.api);

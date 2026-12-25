@@ -1,14 +1,23 @@
-"""Spotify in Playrax, through the Spotify that is installed.
+"""Spotify in Playrax, one of two ways.
 
-No Premium and no key are needed for it: Spotify's own program goes on
-playing, with whatever the account has – adverts and all – and Playrax shows
-what is in it and tells it what to play. Without the connection it can still
-be seen and paused, over MPRIS, like any other player.
+In Playrax itself (:class:`SpotifyWeb`)
+    Spotify's own web player plays, out of sight, signed in to by whoever has
+    an account. Nothing has to be installed. It is what there is for Premium,
+    and it plays for a free account as well, with adverts and with Spotify's
+    own limits on what can be picked.
+
+Through Spotify's program (:class:`Spotify`)
+    The Spotify that is installed goes on playing, with whatever the account
+    has, and Playrax shows what is in it and tells it what to play. An add-on
+    that Spicetify loads is the connection.
+
+Both have the same things in them: :file:`core.js` is the same in both.
 """
 
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
 from PySide6.QtCore import QTimer
 
@@ -25,13 +34,141 @@ WINDOW = "spotify"
 STARTED = "started.json"
 #: How long Spotify may take to be there and connected after it was started, in seconds.
 PATIENCE = 45.0
+HERE = Path(__file__).parent
+#: Which way it plays.
+WEB, PROGRAM = "web", "program"
 
 
-class Spotify(music.Remote):
-    id, name, icon, order, colour = "spotify", "Spotify", "music", 10, "#1a9e4b"
+class Catalogue:
+    """What both ways have in common: what is asked of Spotify, and what is made of the answers. ``_ask(what, **args)`` is how each asks."""
+
+    _likes: dict[str, bool]
+
+    def _some(self, said: list, names: dict[str, str] | None = None) -> list:
+        return [music.Shelf((names or {}).get(s["title"], s["title"]), [self._thing(t) for t in s["things"]]) for s in said or []]
+
+    def home(self):
+        return [s for s in self._some(self._ask("home")) if s.things]
+
+    def library(self):
+        library = self._ask("library")
+        mine = [self._thing(t) for t in library["things"]]
+        liked = music.Thing(LIKED, "playlist", tr("music_liked"), note=music.songs(library["liked"]), source=self.id)
+        out = [music.Shelf(tr("music_playlists"), [*([liked] if library["liked"] else []), *(t for t in mine if t.kind == "playlist")])]
+        out += [music.Shelf(tr(title), [t for t in mine if t.kind == kind]) for title, kind in (("music_albums", "album"), ("music_artists", "artist"), ("spotify_shows", "show"))]
+        return [s for s in out if s.things]
+
+    def open(self, thing):
+        names = {"top": tr("spotify_top"), "albums": tr("music_albums"), "singles": tr("spotify_singles")}
+        found = self._some(self._ask("open", uri=thing.id), names)
+        self._ask_likes([t.id for s in found for t in s.things if t.kind == "track"])
+        return found
+
+    def search(self, words: str):
+        names = {"track": tr("music_all_songs"), "album": tr("music_albums"), "artist": tr("music_artists"), "playlist": tr("music_playlists"), "show": tr("spotify_shows")}
+        found = self._some(self._ask("search", words=words), names)
+        self._ask_likes([t.id for s in found for t in s.things if t.kind == "track"])
+        return found
+
+    def _ask_likes(self, uris: list[str]) -> None:
+        wanted = [u for u in dict.fromkeys(uris) if u not in self._likes][:500]
+        if not wanted or not self.known:
+            return
+        try:
+            self._likes.update(zip(wanted, map(bool, self._ask("liked", uris=wanted)), strict=False))
+        except (music.Trouble, TypeError) as exc:
+            self.own.log.info("what is liked is not known: %s", exc)
+
+    @staticmethod
+    def _order(things, at: int, of, shuffle: bool) -> dict:
+        """What Spotify is told to play something with."""
+        track = things[at] if things and at < len(things) else None
+        args = {"uri": track.id if track is not None else of.id}
+        if of is not None and of.id.startswith("spotify:") and track is not None:
+            args.update(of=of.id, uid=track.data.get("uid") or "")
+        if shuffle:
+            args["shuffle"] = True
+        return args
+
+    def can_like(self, thing) -> bool:
+        return self.known and thing.kind == "track" and thing.id.startswith("spotify:track:")
+
+
+class SpotifyWeb(Catalogue, music.Web):
+    """Spotify's web player, out of sight."""
+
+    id, name, icon, order, letter, colour = "spotify", "Spotify", "music", 10, "S", "#1a9e4b"
+    site = "https://open.spotify.com/"
+    login = "https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F"
+    needs, protected = "free", True
+    plays_alone = False
+
+    def __init__(self, hub, ext):
+        super().__init__(hub, ext.api)
+        self.ext = ext
+        self.plan = str((ext.api.storage.load("plan.json", {}) or {}).get("plan") or "")         # "premium", "free" or what else Spotify calls it
+        hub.others.claimed.add("spotify")
+
+    @property
+    def about(self) -> str:
+        return tr("spotify_web_free" if self.signed_in and self.plan and self.plan != "premium" else "spotify_web_premium" if self.signed_in and self.plan else "spotify_web_about")
+
+    @property
+    def known(self) -> bool:
+        return self.signed_in
+
+    @property
+    def ready(self) -> bool:
+        """Without an account there is only what anybody can look at, and none of it plays."""
+        return self.signed_in
+
+    def words(self) -> str:
+        return (HERE / "web.js").read_text(encoding="utf-8").replace("/*CORE*/", (HERE / "core.js").read_text(encoding="utf-8"))
+
+    def settings(self, parent=None):
+        from .page import SpotifySettings
+        return SpotifySettings(self.ext, parent)
+
+    def _said(self, said: dict) -> None:
+        if "plan" in said:
+            self.plan = str(said["plan"] or "")
+            self.own.storage.save("plan.json", {"plan": self.plan})
+            self.stocked.emit()
+        elif said.get("stocked"):
+            self.stocked.emit()
+        else:
+            super()._said(said)
+
+    def _ask(self, what: str, **args):
+        return self.ask(what, **args)
+
+    def _send_play(self, things, at, of, shuffle) -> None:
+        self.tell("play", **self._order(things, at, of, shuffle))
+
+    def like(self, thing, on) -> None:
+        self._likes[thing.id] = on
+        self.tell("like", uri=thing.id, on=on)
+
+    def enqueue(self, thing) -> bool:
+        if self.now.track is None:
+            return False
+        self.tell("enqueue", uri=thing.id)
+        return True
+
+    def close(self) -> None:
+        self.hub.others.claimed.discard("spotify")
+        super().close()
+
+
+
+class Spotify(Catalogue, music.Remote):
+    """The Spotify that is installed."""
+
+    id, name, icon, order, letter, colour = "spotify", "Spotify", "music", 10, "S", "#1a9e4b"
 
     def __init__(self, hub, ext):
         super().__init__(hub)
+        self.own = ext.api
         self.ext, self.bridge, self.setup = ext, ext.bridge, ext.setup
         self.about = tr("spotify_about")
         self._up: list = []
@@ -56,9 +193,15 @@ class Spotify(music.Remote):
     def ready(self) -> bool:
         return self.bridge.connected
 
+    known = ready
+
     @property
     def running(self) -> bool:
         return self.player is not None or self.bridge.connected
+
+    def settings(self, parent=None):
+        from .page import SpotifySettings
+        return SpotifySettings(self.ext, parent)
 
     @property
     def starting(self) -> bool:
@@ -150,7 +293,7 @@ class Spotify(music.Remote):
         volume = said.get("volume")
         self.now = music.Now(track, bool(said.get("playing")), float(said.get("at") or 0), length=float(said.get("length") or 0), shuffle=said.get("shuffle"), repeat=said.get("repeat"),
                              volume=float(volume) if volume is not None else None, liked=said.get("liked"), of=str(said.get("of") or ""), seeks=bool(said.get("seeks", True)),
-                             skips=bool(said.get("next", True)), returns=bool(said.get("previous", True)), advert=bool(said.get("advert")))
+                             skips=bool(said.get("next", True)), returns=bool(said.get("previous", True)), advert=bool(said.get("advert")), loading=bool(said.get("loading")))
         self.changed.emit()
 
     def _failed(self, what: str, said: str) -> None:
@@ -165,50 +308,9 @@ class Spotify(music.Remote):
             self.api.log.warning("Spotify did not answer %s: %s", what, exc)
             raise music.Trouble(tr("spotify_no_answer")) from exc
 
-    def _shelves(self, said: list, names: dict[str, str] | None = None) -> list:
-        return [music.Shelf((names or {}).get(s["title"], s["title"]), [self._thing(t) for t in s["things"]]) for s in said]
-
-    def home(self):
-        return [s for s in self._shelves(self._ask("home")) if s.things]
-
-    def library(self):
-        library = self._ask("library")
-        mine = [self._thing(t) for t in library["things"]]
-        liked = music.Thing(LIKED, "playlist", tr("music_liked"), note=music.songs(library["liked"]), source=self.id)
-        out = [music.Shelf(tr("music_playlists"), [*([liked] if library["liked"] else []), *(t for t in mine if t.kind == "playlist")])]
-        out += [music.Shelf(tr(title), [t for t in mine if t.kind == kind]) for title, kind in (("music_albums", "album"), ("music_artists", "artist"), ("spotify_shows", "show"))]
-        return [s for s in out if s.things]
-
-    def open(self, thing):
-        names = {"top": tr("spotify_top"), "albums": tr("music_albums"), "singles": tr("spotify_singles")}
-        found = self._shelves(self._ask("open", uri=thing.id), names)
-        self._ask_likes([t.id for s in found for t in s.things if t.kind == "track"])
-        return found
-
-    def search(self, words: str):
-        names = {"track": tr("music_all_songs"), "album": tr("music_albums"), "artist": tr("music_artists"), "playlist": tr("music_playlists"), "show": tr("spotify_shows")}
-        found = self._shelves(self._ask("search", words=words), names)
-        self._ask_likes([t.id for s in found for t in s.things if t.kind == "track"])
-        return found
-
-    def _ask_likes(self, uris: list[str]) -> None:
-        wanted = [u for u in dict.fromkeys(uris) if u not in self._likes][:500]
-        if wanted:
-            try:
-                self._likes.update(zip(wanted, map(bool, self.bridge.ask("liked", uris=wanted, patience=8)), strict=False))
-            except (Refused, TypeError) as exc:
-                self.api.log.info("what is liked is not known: %s", exc)
-
     # ── telling. Without the connection what the desktop knows has to do ──
     def play(self, things, at=0, of=None, *, shuffle=False) -> None:
-        track = things[at] if things and at < len(things) else None
-        whole = of is not None and of.id.startswith("spotify:")
-        args = {"uri": track.id if track is not None else of.id}
-        if whole and track is not None:
-            args.update(of=of.id, uid=track.data.get("uid") or "")
-        if shuffle:
-            args["shuffle"] = True
-        self.bridge.tell("play", **args)
+        self.bridge.tell("play", **self._order(things, at, of, shuffle))
 
     def pause(self) -> None:
         self.bridge.tell("pause") if self.ready else super().pause()
@@ -247,9 +349,6 @@ class Spotify(music.Remote):
         self.now = self.now.but(**changes)
         self.changed.emit()
 
-    def can_like(self, thing) -> bool:
-        return self.ready and thing.kind == "track" and thing.id.startswith("spotify:track:")
-
     def liked(self, thing):
         return self._likes.get(thing.id)
 
@@ -274,35 +373,82 @@ class SpotifyExtension(Extension):
     def activate(self) -> None:
         self.setup = Setup(self.api)
         self.bridge = Bridge(self.setup.mine, self.setup.theirs, self.log)
-        self.bridge.listen()
         self.put = False                                 # whether Spotify has what is needed, as far as was looked
         self.working = False
         # Whether it was Playrax that started the Spotify that runs, also when that was a Playrax before this one.
         kept = self.api.storage.load(STARTED, {}) or {}
         self.began_it = bool(kept) and running().get(kept.get("pid")) == kept.get("since")
-        self.source: Spotify | None = None
+        self.source: Spotify | SpotifyWeb | None = None
+        self._listens = False
 
         def make(hub):
-            self.source = Spotify(hub, self)
+            self.source = Spotify(hub, self) if self.through == PROGRAM else SpotifyWeb(hub, self)
             return self.source
         self._make = make
+        if self.through == PROGRAM:
+            self._listen()
         music.add(make)
-        self.api.ui.settings_page("Spotify", self._settings, icon="music", id="spotify")
-        self.look()
-        if self.config.get("with_playrax"):
-            self.api.events.on("app_started", lambda: self.source.start() if self.source is not None and self.put and not self.source.running else None)
+        self.api.ui.settings_page("Spotify", lambda parent: self.source.settings(parent), icon="music", id="spotify")
+        self.api.events.on("app_started", self._began)
+        if self.through == PROGRAM:
+            self.look()
 
     def deactivate(self) -> None:
-        source = self.source
-        if source is not None:
-            for signal, slot in ((source.bus.changed, source._seen), (source.bus.gone, source._seen)):
-                signal.disconnect(slot)
-            source.hub.others.claimed.discard("spotify")
-        if self.began_it:                                # nobody would find its window, and it would go on playing
-            end(running())
-            self.mine(False)
+        self._let_go()
         self.bridge.close()
         music.remove("spotify", self._make)
+
+    # ── which way it plays ──
+    @property
+    def through(self) -> str:
+        """In Playrax itself, unless somebody chose otherwise, or had the program connected before there was a choice."""
+        chosen = self.config.get("through")
+        return chosen if chosen in (WEB, PROGRAM) else PROGRAM if self.setup.was_put else WEB
+
+    def go_through(self, way: str) -> None:
+        self.api.ui.withdraw("ways")
+        if way == self.through and self.config.get("through") == way:
+            return
+        same = way == self.through
+        self.config.set("through", way)
+        if same:
+            return
+        self._let_go()
+        music.remove("spotify", self._make)
+        if way == PROGRAM:
+            self._listen()
+        music.add(self._make)
+        if way == PROGRAM:
+            self.look()
+        self._changed()
+
+    def _listen(self) -> None:
+        if not self._listens:
+            self._listens = self.bridge.listen()
+
+    def _let_go(self) -> None:
+        """Of Spotify's program: nobody would find its window, and it would go on playing."""
+        source = self.source
+        if isinstance(source, Spotify):
+            for signal, slot in ((source.bus.changed, source._seen), (source.bus.gone, source._seen)):
+                signal.disconnect(slot)
+            for signal in (self.bridge.joined, self.bridge.left, self.bridge.now, self.bridge.stocked, self.bridge.failed):
+                signal.disconnect()
+            source.hub.others.claimed.discard("spotify")
+        if self.began_it:
+            end(running())
+            self.mine(False)
+        self.api.ui.withdraw("lost")
+
+    def _began(self) -> None:
+        if self.through == PROGRAM and self.config.get("through") is None:
+            self.api.ui.notice("ways", tr("spotify_ways_new"), tr("spotify_ways_new_text"), action=(tr("spotify_ways_look"), self._look_at_ways), standing=True)
+        if self.config.get("with_playrax") and isinstance(self.source, Spotify) and self.put and not self.source.running:
+            self.source.start()
+
+    def _look_at_ways(self) -> None:
+        self.api.ui.withdraw("ways")
+        self.api.ui.open_settings("ext:spotify:spotify")
 
     def mine(self, yes: bool) -> None:
         """Whether the Spotify that runs is Playrax's to close."""
@@ -391,9 +537,5 @@ class SpotifyExtension(Extension):
         if not self.api.process.show_window(WINDOW) and source is not None and source.player is not None:
             source.bus.bring_up(source.player)
 
-    def _settings(self, parent):
-        from .page import SpotifySettings
-        return SpotifySettings(self, parent)
 
-
-__all__ = ["Spotify", "SpotifyExtension"]
+__all__ = ["PROGRAM", "WEB", "Spotify", "SpotifyExtension", "SpotifyWeb"]

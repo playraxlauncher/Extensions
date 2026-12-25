@@ -1,0 +1,40 @@
+{
+  "id": "tidal",
+  "name": "Tidal",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "tool",
+  "entry": "__init__.py:TidalExtension",
+  "description": "Tidal in Playrax: search, albums, playlists and your collection, in the window, in console mode and over a game. It needs a subscription. It is played by Tidal's own page, out of sight.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Music",
+    "Quality of life"
+  ],
+  "keywords": [
+    "tidal",
+    "music",
+    "playlist"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.31",
+  "requires": [
+    {
+      "id": "music",
+      "version": ">=3.0"
+    }
+  ],
+  "capabilities": [
+    "network",
+    "ui"
+  ],
+  "default_enabled": true,
+  "status": "working"
+}

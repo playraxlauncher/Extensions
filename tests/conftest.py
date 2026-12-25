@@ -85,6 +85,8 @@ def manager():
     for ext_id in list(mgr.extensions):
         mgr.set_enabled(ext_id, True)
     mgr.load_all()
+    # No test opens a website. Those that need the page of a service bring one along that only says what they have it say.
+    __import__("playrax_ext_music.web", fromlist=["Web"]).Web._open = lambda _self: None
     return mgr
 
 

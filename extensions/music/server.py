@@ -69,6 +69,9 @@ class Server(Streamed):
     def ways(self):
         return [(tr("music_sign_in"), "user", lambda: self.own.ui.open_settings(f"ext:{self.own.id}:{self.id}"))] if not self.account else []
 
+    def settings(self, parent=None):
+        return ServerSettings(self, parent)
+
     def _keep(self, account: dict) -> None:
         self.account = account
         path = self.own.storage.path(ACCOUNT)

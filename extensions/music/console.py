@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from playrax.api import tr
+from playrax.api.layer import PLACES
 from playrax.api.types import ConsolePage, ConsolePlayer, ConsoleRow, Control, HomeCard, HomeRow
 
 from .hub import PARTS
 from .model import Shelf, Thing, clock, songs as counted
+from .overlay import LOOKS
 from .widgets import SIGNS
 
 #: How far the bar goes with every push, in seconds.
@@ -20,12 +22,13 @@ class Console:
         self.ext, self.hub = extension, extension.hub
         self.words = ""                                  # what was looked for last
         self.part = "playlists"                          # which part of the library is open
+        self.only = ""                                   # and the one source that is looked in, where somebody chose one
 
     # ── buttons ──
     def controls(self) -> list[Control]:
         now, hub = self.hub.now, self.hub
         out = [Control("previous", tr("music_previous"), hub.previous, live=now.returns),
-               Control("pause" if now.playing else "play", tr("music_pause" if now.playing else "music_play"), hub.toggle, main=True),
+               Control("pause" if now.playing else "play", tr("music_loading" if now.loading else "music_pause" if now.playing else "music_play"), hub.toggle, main=True, busy=now.loading and now.playing),
                Control("next", tr("music_next"), hub.next, live=now.skips)]
         if now.shuffle is not None:
             out.insert(0, Control("shuffle", tr("music_shuffle_on" if now.shuffle else "music_shuffle"), hub.shuffle, on=bool(now.shuffle)))
@@ -99,7 +102,7 @@ class Console:
             return []
         long = now.length > 0
         out: list = [ConsolePlayer(tr("music_advert") if now.advert else track.title, track.line, picture=hub.covers.of(track), icon=SIGNS.get(track.kind, "music"), id="player", share=now.share if long else -1.0,
-                                   ends=(clock(now.position), clock(now.length)), small=now.of if now.of and now.of != track.album else hub.current.name, under=track.album,
+                                   ends=(clock(now.position), clock(now.length)), small="  ·  ".join(filter(None, [hub.current.name, now.of if now.of and now.of != track.album else ""])), under=now.asks or track.album,
                                    turn=(lambda way: hub.seek(hub.now.position + way * STEP)) if long and now.seeks else None, controls=self.controls())]
         if now.volume is not None:
             out.append(ConsoleRow(tr("music_volume"), value=f"{round(now.volume * 100)} %", icon="volume", share=now.volume, turn=hub.louder, id="volume"))
@@ -117,15 +120,16 @@ class Console:
     def listen(self) -> list:
         """What plays, what was played, what is somebody's own, and then what each source has to offer."""
         hub, out = self.hub, self.player()
-        ready = hub.ready()
+        out += self.sources(all_=True)
+        ready = [s for s in hub.ready() if not self.only or s.id == self.only]
 
         def shelf(title: str, things: list[Thing]) -> None:
             if things:
                 out.append(HomeRow(title, head=True))
                 out.extend(self.row(t, things, tagged=True, look="cover") for t in things[:30])
-        shelf(tr("music_recent"), hub.recent())
-        shelf(tr("music_playlists"), hub.library("playlists")[0])
-        shelf(tr("music_stations_liked"), hub.library("stations")[0])
+        shelf(tr("music_recent"), [t for t in hub.recent() if not self.only or t.source == self.only])
+        shelf(tr("music_playlists"), hub.library("playlists", self.only)[0])
+        shelf(tr("music_stations_liked"), hub.library("stations", self.only)[0])
         busy, own = False, {tr("music_playlists"), tr("music_stations_liked"), tr("music_liked"), tr("music_artists"), tr("music_all_songs")}
         for source in ready:
             source.looked_at()
@@ -135,24 +139,40 @@ class Console:
             out += self.shelves([Shelf(f"{source.name}  ·  {s.title}" if len(ready) > 1 else s.title, s.things, s.more) for s in some], covers=True)
         if busy:
             out.append(HomeRow(tr("music_loading"), dim=True))
-        elif len(ready) < 2 and not any(s.id != "radio" for s in ready):
+        elif len(ready) < 2 and not self.only and not any(s.id != "radio" for s in ready):
             out = [*out, HomeRow(tr("music_add_yours"), head=True), *self.services()]
         return out
 
     def library(self) -> list:
         hub = self.hub
-        there = {part: hub.library(part) for part in PARTS}
+        choose = self.sources()
+        there = {part: hub.library(part, self.only) for part in PARTS}
         parts = [part for part in PARTS if there[part][0]]
         if not parts:
-            return [HomeRow(tr("music_loading") if any(busy for _t, busy in there.values()) else tr("music_nothing_here"), dim=True), *self.services()]
+            return [*choose, HomeRow(tr("music_loading") if any(busy for _t, busy in there.values()) else tr("music_nothing_here"), dim=True), *self.services()]
         if self.part not in parts:
             self.part = parts[0]
 
         def pick(part: str) -> None:
             self.part = part
         things = there[self.part][0]
-        out: list = [ConsoleRow(tr(f"music_part_{part}"), look="pill", id=f"part {part}", strong=part == self.part, run=lambda part=part: pick(part)) for part in parts]
+        out: list = [*choose, *([HomeRow("", head=True)] if choose else []), *self.parts(parts, pick)]
         return out + [self.row(t, things, tagged=True, look="line" if self.part == "songs" else "cover") for t in things[:600]]
+
+    def parts(self, parts: list[str], pick) -> list:
+        return [ConsoleRow(tr(f"music_part_{part}"), look="pill", id=f"part {part}", strong=part == self.part, run=lambda part=part: pick(part)) for part in parts]
+
+    def sources(self, *, all_: bool = False) -> list:
+        """Which source is looked in, where there is more than one."""
+        some = [s for s in self.hub.ready() if s.searched or all_]
+        if self.only not in [s.id for s in some]:
+            self.only = ""
+        if len(some) < 2:
+            return []
+
+        def pick(key: str) -> None:
+            self.only = key
+        return [ConsoleRow(words, look="pill", id=f"only {key}", strong=key == self.only, run=lambda key=key: pick(key)) for key, words in [("", tr("music_everywhere")), *((s.id, s.name) for s in some)]]
 
     def searching(self) -> list:
         def write(words: str) -> None:
@@ -160,20 +180,22 @@ class Console:
         out: list = [ConsoleRow(tr("music_search"), icon="search", write=write, text=self.words, id="search")]
         if len(self.words) < 2:
             return out
-        found, busy, troubles = self.hub.find(self.words)
+        out += self.sources()
+        start = len(out)
+        found, busy, troubles = self.hub.find(self.words, self.only)
         for part, things in found.items():
             out.append(HomeRow(tr(f"music_part_{part}"), head=True))
             some = things[:12] if part == "songs" else things[:30]
             out += [self.row(t, some, tagged=True) for t in some]
         if busy:
             out.append(HomeRow(tr("music_loading"), dim=True))
-        elif len(out) == 1:
+        elif len(out) == start:
             out.append(HomeRow(troubles[0] if troubles else tr("music_not_found", words=self.words), dim=True))
         return out
 
     def services(self) -> list:
-        """Where music can come from, and what is to be done for each."""
-        out = []
+        """Where music can come from, what is to be done for each, and which there are to be had."""
+        out: list = [HomeRow(tr("music_services_here"), head=True)]
         for source in self.hub.sources():
             ways = source.ways()
             words, icon, run = ways[0] if ways else ("", "", None)
@@ -181,14 +203,23 @@ class Console:
             out.append(ConsoleRow(source.name, source.about if source.ready else source.waiting or source.about, state or words, source.icon, id=f"service {source.id}",
                                   run=run if not good else None, on=True if good else None,
                                   more=(lambda ways=ways: [ConsoleRow(w, icon=i, run=r) for w, i, r in ways]) if ways else None))
+        offers = self.ext.offers()
+        if offers:
+            out.append(HomeRow(tr("music_services_more"), head=True))
+            out += [ConsoleRow(s.name, s.about, tr("music_add"), "plus", id=f"offer {s.id}", run=lambda s=s: self.ext.fetch(s)) for s in offers]
         return out
 
     def choices(self) -> list[ConsoleRow]:
         """What the options button has: the few settings that are about playing on a console."""
         ext = self.ext
         how = ext.config.get("in_games") or "keep"
-        return [HomeRow(tr("music_in_games"), head=True), *(ConsoleRow(tr(f"music_in_games_{k}"), on=how == k, run=lambda k=k: ext.config.set("in_games", k)) for k in ("keep", "quiet", "pause")),
-                HomeRow(tr("music_title"), head=True), ConsoleRow(tr("music_say_songs"), on=bool(ext.config.get("say_songs")), run=lambda: ext.config.set("say_songs", not ext.config.get("say_songs")))]
+        over = ext.over
+        looks = [ConsoleRow(tr("music_over_on"), on=over.on, run=over.switch)]
+        if over.on:
+            looks += [ConsoleRow(tr("music_over_look"), value=tr(f"music_over_look_{over.get('over_look')}"), run=lambda: ext.config.set("over_look", LOOKS[(LOOKS.index(over.get("over_look")) + 1) % len(LOOKS)])),
+                      ConsoleRow(tr("music_over_at"), value=tr(f"music_place_{over.get('over_at')}"), run=lambda: ext.config.set("over_at", PLACES[(PLACES.index(over.get("over_at")) + 1) % len(PLACES)])),
+                      ConsoleRow(tr("music_over_when_songs"), on=over.get("over_when") == "songs", run=lambda: ext.config.set("over_when", "always" if over.get("over_when") == "songs" else "songs"))]
+        return [HomeRow(tr("music_over"), head=True), *looks, HomeRow(tr("music_in_games"), head=True), *(ConsoleRow(tr(f"music_in_games_{k}"), on=how == k, run=lambda k=k: ext.config.set("in_games", k)) for k in ("keep", "quiet", "pause"))]
 
     # ── over a game ──
     def card(self, _game=None) -> HomeCard | None:
@@ -200,7 +231,7 @@ class Console:
 
     def over(self) -> ConsolePage:
         now = self.hub.now.track
-        return ConsolePage(tr("music_title"), tabs=[(tr("music_listen"), self.listen), (tr("music_library"), self.library), (tr("music_find"), self.searching)], tint=self.hub.covers.of(now) if now is not None else "")
+        return ConsolePage(tr("music_title"), tabs=[(tr("music_listen"), self.listen), (tr("music_library"), self.library), (tr("music_find"), self.searching)], menu=self.choices, tint=self.hub.covers.of(now) if now is not None else "")
 
 
 __all__ = ["Console"]

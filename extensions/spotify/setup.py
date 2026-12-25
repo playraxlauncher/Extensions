@@ -133,7 +133,7 @@ class Setup:
 
     def script(self) -> str:
         words = (Path(__file__).parent / SCRIPT).read_text(encoding="utf-8")
-        for mark, value in (("PORTS", ", ".join(map(str, PORTS))), ("MINE", self.mine), ("THEIRS", self.theirs), ("VERSION", self.api.version)):
+        for mark, value in (("CORE", (Path(__file__).parent / "core.js").read_text(encoding="utf-8")), ("PORTS", ", ".join(map(str, PORTS))), ("MINE", self.mine), ("THEIRS", self.theirs), ("VERSION", self.api.version)):
             words = words.replace(f"/*{mark}*/", value)
         return words
 

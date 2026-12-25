@@ -5,7 +5,7 @@ const thing = (e) => {
   const path = e.getAttribute("primary-href") || one("a", e)?.getAttribute("href") || "", what = kind(path);
   if (!what) return null;
   const by = e.getAttribute("secondary-text") || e.getAttribute("secondary-text-1") || "";
-  return { id: path, kind: what, title: e.getAttribute("primary-text") || "", by: by || "", album: what === "track" ? e.getAttribute("secondary-text-2") || "" : "", cover: (e.getAttribute("image-src") || "").replace(/\._[^/]*_\./, "._SX600_SY600_."), seconds: seconds(words(".col4, music-link[title*=':']", e)) };
+  return { id: path, kind: what, title: (e.getAttribute("primary-text") || "").replace(what === "track" ? /^\d+\.\s+/ : /^$/, ""), by: by || "", album: what === "track" ? e.getAttribute("secondary-text-2") || "" : "", cover: (e.getAttribute("image-src") || "").replace(/\._[^/]*_\./, "._SX600_SY600_."), seconds: seconds(words(".col4, music-link[title*=':']", e)) };
 };
 const inside = () => all(`music-shoveler :is(${CARDS}), music-container :is(${CARDS})`).filter((e) => e.getClientRects().length);
 const sign = () => inside().slice(0, 6).map((e) => e.getAttribute("primary-text")).join("|") + words("music-detail-header");

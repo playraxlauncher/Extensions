@@ -20,7 +20,7 @@ PATIENCE = 300
 
 
 class Jellyfin(music.Server):
-    id, name, icon, order = "jellyfin", "Jellyfin", "globe", 35
+    id, name, icon, order, letter, colour = "jellyfin", "Jellyfin", "globe", 35, "J", "#8d4fc0"
     example = "http://192.168.1.20:8096"
 
     def __init__(self, hub, api):
@@ -170,15 +170,16 @@ class JellyfinExtension(Extension):
     def activate(self) -> None:
         def make(hub):
             self.source = Jellyfin(hub, self.api)
+            self.source.settings = self._settings        # with the button for a code from another device
             return self.source
         self._make = make
         music.add(make)
-        self.api.ui.settings_page("Jellyfin", self._settings, icon="globe", id="jellyfin")
+        self.api.ui.settings_page("Jellyfin", lambda parent: self.source.settings(parent), icon="globe", id="jellyfin")
 
     def deactivate(self) -> None:
         music.remove("jellyfin", self._make)
 
-    def _settings(self, parent):
+    def _settings(self, parent=None):
         source = self.source
 
         def extra(page, row) -> None:

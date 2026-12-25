@@ -51,6 +51,31 @@
       "size": 67125
     },
     {
+      "id": "amazon_music",
+      "name": "Amazon Music",
+      "version": "1.0.0",
+      "kind": "tool",
+      "summary": "Amazon Music in Playrax: search, albums, playlists and your library, in the window, in console mode and over a game.",
+      "description": "Amazon Music in Playrax: search, albums, playlists and your library, in the window, in console mode and over a game. Picking any song you like needs Music Unlimited: with Prime, or with no plan, Amazon mostly shuffles. It is played by Amazon Music's own page, out of sight.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Music",
+        "Quality of life"
+      ],
+      "icon": "extensions/amazon_music/assets/icon.png",
+      "banner": "extensions/amazon_music/assets/banner.png",
+      "playrax": ">=2.31",
+      "requires": [
+        "music"
+      ],
+      "download": "dist/amazon_music-1.0.0.zip",
+      "sha256": "24dab523a7cff2c71170d6c2a8ad1725b3170a5e7d177caca35ec52ca553f32a",
+      "size": 112156
+    },
+    {
       "id": "anime_games",
       "name": "Anime Game Launcher",
       "version": "1.0.2",
@@ -73,6 +98,31 @@
       "download": "dist/anime_games-1.0.2.zip",
       "sha256": "f44044691da65746ea5399eb2500a92a792e4c0b2d8fa06c43c33d1bdf7c5ebf",
       "size": 80564
+    },
+    {
+      "id": "apple_music",
+      "name": "Apple Music",
+      "version": "1.0.0",
+      "kind": "tool",
+      "summary": "Apple Music in Playrax: search, albums, playlists, stations and your library, in the window, in console mode and over a game.",
+      "description": "Apple Music in Playrax: search, albums, playlists, stations and your library, in the window, in console mode and over a game. It needs a subscription. It is played by Apple Music's own page, out of sight.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Music",
+        "Quality of life"
+      ],
+      "icon": "extensions/apple_music/assets/icon.png",
+      "banner": "extensions/apple_music/assets/banner.png",
+      "playrax": ">=2.31",
+      "requires": [
+        "music"
+      ],
+      "download": "dist/apple_music-1.0.0.zip",
+      "sha256": "f271a00855d2bf1326ba61936afe33140aaf479e12edc1a8e5488fd33d9a8e33",
+      "size": 103915
     },
     {
       "id": "arknights_endfield",
@@ -100,6 +150,31 @@
       "download": "dist/arknights_endfield-4.0.1.zip",
       "sha256": "025424f96a05eabff2b96b9cf15703cf96db6681ee7e390272e7b2077acd4c17",
       "size": 5309771
+    },
+    {
+      "id": "deezer",
+      "name": "Deezer",
+      "version": "1.0.0",
+      "kind": "tool",
+      "summary": "Deezer in Playrax: search, albums, playlists and your favourites, in the window, in console mode and over a game.",
+      "description": "Deezer in Playrax: search, albums, playlists and your favourites, in the window, in console mode and over a game. It needs Deezer Premium: with a free account you only hear 30 seconds of the songs you pick. It is played by Deezer's own page, out of sight.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Music",
+        "Quality of life"
+      ],
+      "icon": "extensions/deezer/assets/icon.png",
+      "banner": "extensions/deezer/assets/banner.png",
+      "playrax": ">=2.31",
+      "requires": [
+        "music"
+      ],
+      "download": "dist/deezer-1.0.0.zip",
+      "sha256": "169d8f2ddc592f9e6d6f59361bcc0e83a94afabf9f9512a07b38059a04f4fd86",
+      "size": 109014
     },
     {
       "id": "emulation",
@@ -379,7 +454,7 @@
     {
       "id": "jellyfin",
       "name": "Jellyfin",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "kind": "tool",
       "summary": "The music on your Jellyfin server in Playrax: playlists, albums, search and favourites, in the window, in console mode and over a game.",
       "description": "The music on your Jellyfin server in Playrax: playlists, albums, search and favourites, in the window, in console mode and over a game. Sign in with a password, or with a code from a device where you are signed in already.",
@@ -393,13 +468,13 @@
       ],
       "icon": "extensions/jellyfin/assets/icon.png",
       "banner": "extensions/jellyfin/assets/banner.png",
-      "playrax": ">=2.30",
+      "playrax": ">=2.31",
       "requires": [
         "music"
       ],
-      "download": "dist/jellyfin-1.1.0.zip",
-      "sha256": "775520d71b5ed65bf40fc6df9ab8b8d9cb30664bf649fcd615b3caff091a777d",
-      "size": 120003
+      "download": "dist/jellyfin-1.2.0.zip",
+      "sha256": "e72099fe61e77042a59c1c0ac323a35b568d8dfd2c9cb5dbcd1543a7347dfd46",
+      "size": 120071
     },
     {
       "id": "luanti",
@@ -522,10 +597,10 @@
     {
       "id": "music",
       "name": "Music",
-      "version": "2.0.1",
+      "version": "3.0.0",
       "kind": "tool",
-      "summary": "All your music in one place: in the window, in console mode and on the menu over a game.",
-      "description": "All your music in one place: in the window, in console mode and on the menu over a game. Plays the files on this computer, radio stations, YouTube Music without an account, and Deezer, SoundCloud, Tidal, Apple Music and Amazon Music with yours. It also controls whatever else plays, like a browser. Spotify, Navidrome and Jellyfin are extensions that add to it.",
+      "summary": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing.",
+      "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, Navidrome and Jellyfin are extensions of their own that you add from in here.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -536,15 +611,15 @@
       ],
       "icon": "extensions/music/assets/icon.png",
       "banner": "extensions/music/assets/banner.png",
-      "playrax": ">=2.30",
-      "download": "dist/music-2.0.1.zip",
-      "sha256": "d9fc506b983d655d4f7680c0f4918c260a3264f34dcaf4acd9e636f97dc87016",
-      "size": 176003
+      "playrax": ">=2.31",
+      "download": "dist/music-3.0.0.zip",
+      "sha256": "90aca0e3211903aa09026b58be5ef160f8d50de8d5635e8383fac5f24ec5a79d",
+      "size": 182668
     },
     {
       "id": "navidrome",
       "name": "Navidrome",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "kind": "tool",
       "summary": "Music from your own server in Playrax: playlists, albums, search and likes, in the window, in console mode and over a game.",
       "description": "Music from your own server in Playrax: playlists, albums, search and likes, in the window, in console mode and over a game. For Navidrome, and for others that speak Subsonic: Gonic, Airsonic, Funkwhale, Nextcloud Music.",
@@ -558,13 +633,13 @@
       ],
       "icon": "extensions/navidrome/assets/icon.png",
       "banner": "extensions/navidrome/assets/banner.png",
-      "playrax": ">=2.30",
+      "playrax": ">=2.31",
       "requires": [
         "music"
       ],
-      "download": "dist/navidrome-1.1.0.zip",
-      "sha256": "ee236c4f4cc67b76257adb0578f0d207327ce30ae4425bc1b5f67b311165b8c9",
-      "size": 116305
+      "download": "dist/navidrome-1.2.0.zip",
+      "sha256": "3bc7198de406d2df2a8c027b0820072dd7601d8f70bea2f18b0027d6b70254ec",
+      "size": 116321
     },
     {
       "id": "neverness_to_everness",
@@ -641,12 +716,37 @@
       "size": 2885665
     },
     {
+      "id": "soundcloud",
+      "name": "SoundCloud",
+      "version": "1.0.0",
+      "kind": "tool",
+      "summary": "SoundCloud in Playrax: search, playlists and your likes, in the window, in console mode and over a game.",
+      "description": "SoundCloud in Playrax: search, playlists and your likes, in the window, in console mode and over a game. It needs an account, and a free one is enough. It is played by SoundCloud's own page, out of sight.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Music",
+        "Quality of life"
+      ],
+      "icon": "extensions/soundcloud/assets/icon.png",
+      "banner": "extensions/soundcloud/assets/banner.png",
+      "playrax": ">=2.31",
+      "requires": [
+        "music"
+      ],
+      "download": "dist/soundcloud-1.0.0.zip",
+      "sha256": "c42aa4b78d8763465a72564d731ec8de58678b8e26c55a2aa5702a3bbd214030",
+      "size": 100876
+    },
+    {
       "id": "spotify",
       "name": "Spotify",
-      "version": "1.1.0",
+      "version": "2.0.0",
       "kind": "tool",
       "summary": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game.",
-      "description": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game. Works with a free account. It goes through the Spotify that is installed, with an add-on that Spicetify loads into it, and Playrax sets that up when you ask for it.",
+      "description": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game. It plays in Playrax itself, through Spotify's own web player, and needs no other program. Best with Premium, and it works with a free account. If you would rather, it goes through the Spotify that is installed.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -657,13 +757,13 @@
       ],
       "icon": "extensions/spotify/assets/icon.png",
       "banner": "extensions/spotify/assets/banner.png",
-      "playrax": ">=2.30",
+      "playrax": ">=2.31",
       "requires": [
         "music"
       ],
-      "download": "dist/spotify-1.1.0.zip",
-      "sha256": "5ca13e7120ce86f56f3a29a71135977883d5b23550e823b02830b7f787a71b9b",
-      "size": 111909
+      "download": "dist/spotify-2.0.0.zip",
+      "sha256": "f14ebb768eef76675b7fd8219ced59e82e84079a8bbd09bd145716120cee9647",
+      "size": 116835
     },
     {
       "id": "steam_library",
@@ -713,6 +813,31 @@
       "size": 120193
     },
     {
+      "id": "tidal",
+      "name": "Tidal",
+      "version": "1.0.0",
+      "kind": "tool",
+      "summary": "Tidal in Playrax: search, albums, playlists and your collection, in the window, in console mode and over a game.",
+      "description": "Tidal in Playrax: search, albums, playlists and your collection, in the window, in console mode and over a game. It needs a subscription. It is played by Tidal's own page, out of sight.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Music",
+        "Quality of life"
+      ],
+      "icon": "extensions/tidal/assets/icon.png",
+      "banner": "extensions/tidal/assets/banner.png",
+      "playrax": ">=2.31",
+      "requires": [
+        "music"
+      ],
+      "download": "dist/tidal-1.0.0.zip",
+      "sha256": "a9b21db27d24817f71b2187715213f38e02d66d6ef0e45faca987b83ef75cba2",
+      "size": 118100
+    },
+    {
       "id": "vintage_story",
       "name": "Vintage Story",
       "version": "3.4.1",
@@ -758,6 +883,31 @@
       "download": "dist/yandere_simulator-2.2.1.zip",
       "sha256": "48c2f9de8771cef9ffa688ee00930188aa176e45b0c7deb06838af5a92d5a42f",
       "size": 4785803
+    },
+    {
+      "id": "youtube_music",
+      "name": "YouTube Music",
+      "version": "1.0.0",
+      "kind": "tool",
+      "summary": "YouTube Music in Playrax: search, albums, mixes and your own playlists, in the window, in console mode and over a game.",
+      "description": "YouTube Music in Playrax: search, albums, mixes and your own playlists, in the window, in console mode and over a game. Works without an account, with adverts. It is played by YouTube Music's own page, out of sight.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Music",
+        "Quality of life"
+      ],
+      "icon": "extensions/youtube_music/assets/icon.png",
+      "banner": "extensions/youtube_music/assets/banner.png",
+      "playrax": ">=2.31",
+      "requires": [
+        "music"
+      ],
+      "download": "dist/youtube_music-1.0.0.zip",
+      "sha256": "694dec88f092804a4e6ce914302220999508f26b3555875b2564778caf810ab1",
+      "size": 99613
     },
     {
       "id": "zenless_zone_zero",

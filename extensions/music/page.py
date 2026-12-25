@@ -6,19 +6,21 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, QVariantAnimation
-from PySide6.QtGui import QColor, QLinearGradient, QPainter
+from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPixmap
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from playrax.api import icons, theme, tr
-from playrax.api.ui import Chip, ElidedLabel, EmptyState, FlowLayout, IconButton, ScrollArea, SearchField, Spinner, button, label, make_menu
+from playrax.api import theme, tr
+from playrax.api.ui import Chip, ElidedLabel, EmptyState, FlowLayout, IconButton, ScrollArea, SearchField, Spinner, button, discard, icon, label, make_menu, popup_below, turning
 
 from .bar import plain
 from .hub import PARTS
 from .model import Shelf, Thing, songs as counted
-from .widgets import Quick, Row, Songs, Tabs, Wall, cover
+from .widgets import MarkChip, Quick, Row, Songs, Tabs, Wall, cover, mark
 
-#: How many shelves of one source are on the first page.
-SHELVES = 5
+#: How many shelves of one source are on the first page, where all of them are, and where it is the only one.
+SHELVES, ALL = 3, 12
+#: The parts of the page, in the order they are beside each other.
+PARTED = ("listen", "library", "now", "services")
 
 
 @dataclass
@@ -45,35 +47,6 @@ class Body(QWidget):
         self.page.wash(self, self.page.scroll.y(), self.height())
 
 
-class Veil(QWidget):
-    """What was there before, going away over what is there now."""
-
-    def __init__(self, over: QWidget):
-        super().__init__(over)
-        self._picture = over.grab()
-        self._share = 1.0
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        self.setGeometry(over.rect())
-        self._run = QVariantAnimation(self)
-        self._run.setStartValue(1.0)
-        self._run.setEndValue(0.0)
-        self._run.setDuration(150)
-        self._run.valueChanged.connect(self._go)
-        self._run.finished.connect(self.deleteLater)
-        self.show()
-        self.raise_()
-        self._run.start()
-
-    def _go(self, share) -> None:
-        self._share = float(share)
-        self.update()
-
-    def paintEvent(self, _e):                                    # noqa: N802
-        p = QPainter(self)
-        p.setOpacity(self._share)
-        p.drawPixmap(0, 0, self._picture)
-
-
 class Head(QWidget):
     """The top of an album, a playlist or an artist: its cover, what it is, and the buttons to play it."""
 
@@ -86,7 +59,8 @@ class Head(QWidget):
         lay.setContentsMargins(232, 8, 0, 8)
         lay.setSpacing(3)
         lay.addStretch()
-        lay.addWidget(label(tr(f"music_kind_{thing.kind}"), "muted", size=9.5))
+        source = page.hub.source(thing.source)
+        lay.addWidget(label("  ·  ".join(filter(None, [tr(f"music_kind_{thing.kind}"), source.name if source is not None else ""])), "muted", size=9.5))
         lay.addWidget(ElidedLabel(thing.title, size=24, bold=True))
         self.note = ElidedLabel("", role="muted", size=10.5)
         lay.addWidget(self.note)
@@ -117,7 +91,7 @@ class Playing(QWidget):
         super().__init__()
         self.hub, self.pictures = page.hub, page.pictures
         self.setFixedWidth(340)
-        self.setFixedHeight(470)
+        self.setFixedHeight(496)
         page.pictures.came.connect(self.update)
         page.hub.changed.connect(self.update)
 
@@ -128,6 +102,13 @@ class Playing(QWidget):
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
         cover(p, QRectF(0, 0, 340, 340), now.track, self.pictures, t.round(14))
         y = 356.0
+        source = self.hub.current
+        if source is not None:
+            mark(p, QPointF(11, y + 11), 21, source)
+            p.setFont(theme.font(9.5))
+            p.setPen(t.c("text_muted"))
+            p.drawText(QRectF(30, y, 310, 22), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, now.asks or tr("music_loading_from" if now.loading else "music_playing_from", name=source.name))
+            y += 30
         for words, size, weight, ink in ((tr("music_advert") if now.advert else now.track.title, 16, 700, "text"), (now.track.by, 11.5, 500, "text"), (now.track.album, 10, 400, "text_muted"),
                                          (tr("music_from", name=now.of) if now.of and now.of != now.track.album else "", 9.5, 400, "text_faint")):
             if not words:
@@ -142,41 +123,94 @@ class Playing(QWidget):
 
 
 class Service(QWidget):
-    """One place music can come from: what it is, how it stands, and what is to be done."""
+    """One place music can come from: whose it is, how it stands, and what is to be done."""
 
-    def __init__(self, source, parent=None):
+    def __init__(self, source, ext, parent=None):
         super().__init__(parent)
         self.source = source
-        self.setFixedHeight(76)
+        self.setFixedHeight(74)
         row = QHBoxLayout(self)
         row.setContentsMargins(66, 8, 4, 8)
         row.setSpacing(8)
         words = QVBoxLayout()
         words.setSpacing(1)
         words.addStretch()
-        words.addWidget(label(source.name, size=11.5, bold=True))
-        said = source.about if source.ready else source.waiting or source.about
-        self.words = label(said, "muted", wrap=True, size=9.2)
+        top = QHBoxLayout()
+        top.setSpacing(8)
+        top.addWidget(label(source.name, size=11.5, bold=True))
+        whose = tr("music_part_of") if source.own is ext.api else tr("music_extension", version=source.own.version)
+        top.addWidget(label(whose, "faint", size=8.8))
+        top.addStretch()
+        words.addLayout(top)
+        self.words = label(source.about if source.ready else source.waiting or source.about, "muted", wrap=True, size=9.2)
         words.addWidget(self.words)
         words.addStretch()
         row.addLayout(words, 1)
+        said, good = source.state
+        if said:
+            row.addWidget(label(said, "success" if good else "muted", size=9.5, bold=True))
         ways = source.ways()
-        words_, good = source.state
-        if words_:
-            row.addWidget(label(words_, "success" if good else "muted", size=9.5, bold=True))
         for i, (what, icon, run) in enumerate(ways[:2]):
-            row.addWidget(button(what, "primary" if not i and not source.ready else None, compact=True, icon_name=icon, on_click=lambda _=False, run=run: run()))
+            row.addWidget(button(what, "primary" if not i and not good else None, compact=True, icon_name=icon, on_click=lambda _=False, run=run: run()))
+        if source.has_settings:
+            gear = plain(IconButton("gear", tr("music_settings_of", name=source.name), 32, 16))
+            gear.clicked.connect(lambda: ext.open_settings(source.id))
+            row.addWidget(gear)
 
     def paintEvent(self, _e):                                    # noqa: N802
         t, p = theme.current(), QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        box = QRectF(6, self.height() / 2 - 22, 44, 44)
-        colour = QColor(getattr(self.source, "colour", "") or t.accent)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(colour if self.source.ready else theme.mix(colour.name(), t.base, 0.45) if hasattr(theme, "mix") else colour)
-        p.drawRoundedRect(box, t.round(11), t.round(11))
-        p.drawPixmap(QPointF(box.center().x() - 11, box.center().y() - 11), icons.pixmap(self.source.icon, 22, QColor("#ffffff")))
+        mark(p, QPointF(28, self.height() / 2), 42, self.source)
         p.fillRect(QRectF(66, self.height() - 1, self.width() - 66, 1), t.c("text", 0.07))
+
+
+class Offer(QWidget):
+    """A service nobody has added yet. It is an extension of its own, which is fetched by a press on the button."""
+
+    def __init__(self, service, ext, parent=None):
+        super().__init__(parent)
+        self.service = service
+        self.setFixedHeight(74)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(66, 8, 4, 8)
+        row.setSpacing(12)
+        words = QVBoxLayout()
+        words.setSpacing(1)
+        words.addStretch()
+        words.addWidget(label(service.name, size=11.5, bold=True))
+        words.addWidget(label(service.about, "muted", wrap=True, size=9.2))
+        words.addStretch()
+        row.addLayout(words, 1)
+        row.addWidget(button(tr("music_add"), compact=True, icon_name="plus", on_click=lambda: ext.fetch(service)))
+
+    def paintEvent(self, _e):                                    # noqa: N802
+        t, p = theme.current(), QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setOpacity(0.55)
+        mark(p, QPointF(28, self.height() / 2), 42, self.service)
+        p.setOpacity(1.0)
+        p.fillRect(QRectF(66, self.height() - 1, self.width() - 66, 1), t.c("text", 0.07))
+
+
+class Titled(QWidget):
+    """A heading, with whose it is before it where that is not known."""
+
+    def __init__(self, words: str, source=None, more: Callable[[], None] | None = None, *, large: bool = False):
+        super().__init__()
+        self.source, self.large = source, large
+        row = QHBoxLayout(self)
+        row.setContentsMargins(34 if source is not None else 0, 30 if large else 18, 0, 0 if large else 8)
+        row.addWidget(label(words, size=17 if large else 13.5, bold=True))
+        row.addStretch()
+        if more is not None:
+            row.addWidget(button(tr("music_show_all"), "ghost", compact=True, on_click=lambda: more()))
+
+    def paintEvent(self, _e):                                    # noqa: N802
+        if self.source is not None:
+            p = QPainter(self)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            edges = self.layout().contentsMargins()
+            mark(p, QPointF(12, edges.top() + (self.height() - edges.top() - edges.bottom()) / 2), 24, self.source)
 
 
 class MusicPage(QWidget):
@@ -190,9 +224,11 @@ class MusicPage(QWidget):
         self._shown: list[str] = []
         self._about: Thing | None = None                 # what the colour at the top is of
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 14, 0, 0)
-        lay.setSpacing(6)
-        top = QHBoxLayout()
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.head = QWidget()                            # as tall as that of the store and of Settings, with the bell in the middle of it
+        self.head.setFixedHeight(66)
+        self._top = top = QHBoxLayout(self.head)
         top.setContentsMargins(26, 0, 26, 0)
         top.setSpacing(8)
         self.back = plain(IconButton("chevron_left", tr("music_back"), 34, 18))
@@ -212,11 +248,7 @@ class MusicPage(QWidget):
         self.search.textChanged.connect(lambda _t: self._typed.start())
         self.search.returnPressed.connect(self._look_for)
         top.addWidget(self.search, 2)
-        gear = plain(IconButton("gear", tr("music_settings"), 34, 17))
-        gear.clicked.connect(extension.open_settings)
-        top.addWidget(gear)
-        top.addSpacing(24)                               # the bell is in that corner
-        lay.addLayout(top)
+        lay.addWidget(self.head)
         self.scroll = ScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(ScrollArea.Shape.NoFrame)
@@ -225,6 +257,10 @@ class MusicPage(QWidget):
         self.scroll.setWidget(self.body)
         lay.addWidget(self.scroll, 1)
         self.here = Place("listen")
+        self._tint: QColor | None = None                 # the colour at the top as it is painted, on its way to another
+        self._tinting = QVariantAnimation(self)
+        self._tinting.setDuration(420)
+        self._tinting.valueChanged.connect(self._tinted)
         self._soon = QTimer(self)
         self._soon.setSingleShot(True)
         self._soon.setInterval(40)
@@ -234,17 +270,61 @@ class MusicPage(QWidget):
         self.pictures.came.connect(self.update)
         self.refresh()
 
+    # ── the corner ──
+    def set_room(self, room: int) -> None:
+        """How much of the top right is the bell's, and that of the button beside it."""
+        self._top.setContentsMargins(26, 0, max(26, room + 14), 0)
+
+    def corner_buttons(self) -> list:
+        return [("gear", tr("music_settings"), self._settings)]
+
+    def _settings(self, under: QWidget) -> None:
+        """What there is to set, with whose it is. What is being looked at comes first."""
+        ext, hub = self.ext, self.hub
+        about = self.here.about.source if isinstance(self.here.about, Thing) else self.only
+        some = sorted(hub.settled(), key=lambda s: s.id != about)
+        menu = make_menu(self)
+
+        def add(words: str, sign: str, run: Callable[[], None]) -> None:
+            menu.addAction(icon(sign, 16), words).triggered.connect(lambda _=False: run())
+
+        def of(source) -> None:
+            menu.addAction(self._badge(source), source.name).triggered.connect(lambda _=False: ext.open_settings(source.id))
+        if about and some and some[0].id == about:
+            of(some.pop(0))
+            menu.addSeparator()
+        add(tr("music_settings"), "music", lambda: ext.open_settings("music"))
+        add(tr("music_over"), "gamepad", lambda: ext.open_settings("over"))
+        if some:
+            menu.addSeparator()
+            for source in some:
+                of(source)
+        menu.addSeparator()
+        add(tr("music_services_open"), "plus", lambda: self.to("services"))
+        popup_below(menu, under)
+
+    def _badge(self, source) -> QIcon:
+        dpr = self.devicePixelRatioF()
+        pix = QPixmap(round(18 * dpr), round(18 * dpr))
+        pix.setDevicePixelRatio(dpr)
+        pix.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pix)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        mark(p, QPointF(9, 9), 17, source)
+        p.end()
+        return QIcon(pix)
+
     # ── getting about ──
     def go(self, place: Place) -> None:
         self.here.at = self.scroll.verticalScrollBar().value()
         if (place.what, place.about) == (self.here.what, self.here.about):
             return
         self.trail = [*self.trail[-30:], self.here]
-        self._enter(place)
+        self._enter(place, (1, 0))
 
     def go_back(self) -> None:
         if self.trail:
-            self._enter(self.trail.pop())
+            self._enter(self.trail.pop(), (-1, 0))
 
     def to(self, what: str) -> None:
         """One of the parts. That is a new beginning: there is no way back from there."""
@@ -252,16 +332,20 @@ class MusicPage(QWidget):
             return
         self._quietly("")
         self.trail.clear()
-        self._enter(Place(what))
+        before = self.here.what
+        on = before not in PARTED or what not in PARTED or PARTED.index(what) > PARTED.index(before)
+        self._enter(Place(what), (1 if on else -1, 0))
 
-    def _enter(self, place: Place) -> None:
-        if self.isVisible():
-            Veil(self.scroll.viewport())
-        self.here = place
-        if place.what == "search":
-            self._quietly(str(place.about))
-        self._put_away()
-        self.refresh()
+    def _enter(self, place: Place, way: tuple[int, int]) -> None:
+        """Only what is under the head is another page. The head stays, and its light goes to the part that is open."""
+        with turning(self.scroll, way):
+            self.here = place
+            if place.what == "search":
+                self._quietly(str(place.about))
+            self._put_away()
+            self.refresh()
+            self.body.adjustSize()
+            self.scroll.verticalScrollBar().setValue(place.at)
         QTimer.singleShot(0, lambda: self.scroll.verticalScrollBar().setValue(place.at))
 
     def _quietly(self, words: str) -> None:
@@ -303,20 +387,40 @@ class MusicPage(QWidget):
         else:
             super().mousePressEvent(e)
 
-    def tint(self) -> QColor | None:
-        return self.pictures.tint(self._about) if self._about is not None else None
+    def _retint(self) -> None:
+        """Have the colour at the top go to that of what the page is about now."""
+        to = self.pictures.tint(self._about) if self._about is not None else None
+        if self._about is not None and to is None:
+            return                                       # it is not known yet, and until then it stays as it is
+        to = QColor(to) if to is not None else QColor(0, 0, 0, 0)
+        if to == self._tinting.endValue():
+            return
+        start = self._tint if self._tint is not None else QColor(to.red(), to.green(), to.blue(), 0)
+        self._tinting.stop()
+        self._tinting.setStartValue(start)
+        self._tinting.setEndValue(to)
+        self._tinting.start()
 
-    def wash(self, on: QWidget, down: int, tall: int) -> None:
-        """The colour of what the page is about, from the very top of it. ``down`` is how far ``on`` is from there, and ``tall`` how much of that is painted."""
+    def _tinted(self, colour) -> None:
+        self._tint = QColor(colour)
+        self.update()
+        self.body.update(0, 0, self.body.width(), 480)
+
+    def tint(self) -> QColor | None:
+        return self._tint if self._tint is not None and self._tint.alpha() else None
+
+    def wash(self, on: QWidget, down: int, tall: int, left: int = 0) -> None:
+        """The colour of what the page is about, from the very top of it. ``down`` is how far ``on`` is from there, ``tall`` how much of that is painted,
+        and ``left`` where that begins."""
         tint, whole = self.tint(), 480
         if tint is None:
             return
         g = QLinearGradient(0, -down, 0, whole - down)
         for at, share in ((0.0, 0.46), (0.5, 0.16), (1.0, 0.0)):
             c = QColor(tint)
-            c.setAlphaF(share)
+            c.setAlphaF(share * tint.alphaF())
             g.setColorAt(at, c)
-        QPainter(on).fillRect(QRectF(0, 0, on.width(), min(tall, whole - down)), g)
+        QPainter(on).fillRect(QRectF(left, 0, on.width() - left, min(tall, whole - down)), g)
 
     def paintEvent(self, _e):                                    # noqa: N802
         self.wash(self, 0, self.scroll.y())
@@ -327,9 +431,8 @@ class MusicPage(QWidget):
     # others are put between them: making all of it anew at every cover that arrived made it flicker and stand still.
     def _put_away(self) -> None:
         for _sign, widget in self._made.values():
-            widget.hide()
             self.body.lay.removeWidget(widget)
-            widget.deleteLater()
+            discard(widget)
         self._made.clear()
         self._shown = []
 
@@ -342,9 +445,8 @@ class MusicPage(QWidget):
         names = [name for name, *_rest in parts]
         for name in [n for n in self._made if n not in names]:
             _sign, widget = self._made.pop(name)
-            widget.hide()
             self.body.lay.removeWidget(widget)
-            widget.deleteLater()
+            discard(widget)
         for i, (name, sign, make, change) in enumerate(parts):
             was, widget = self._made.get(name, (None, None))
             if widget is not None and was != sign:
@@ -352,8 +454,7 @@ class MusicPage(QWidget):
                     change(widget)
                 else:
                     self.body.lay.removeWidget(widget)
-                    widget.hide()
-                    widget.deleteLater()
+                    discard(widget)
                     widget = None
             if widget is None:
                 widget = make()
@@ -361,37 +462,32 @@ class MusicPage(QWidget):
             if self.body.lay.indexOf(widget) != i:
                 self.body.lay.insertWidget(i, widget)
         self._shown = names
+        self._retint()
         self.update()
 
     @staticmethod
     def _signed(things: list[Thing]) -> tuple:
         return tuple((t.source, t.id, t.title, t.cover) for t in things)
 
-    def _heading(self, parts: list, words: str, more: Callable[[], None] | None = None, name: str = "") -> None:
-        def make() -> QWidget:
-            holder = QWidget()
-            row = QHBoxLayout(holder)
-            row.setContentsMargins(0, 24, 0, 8)
-            row.addWidget(label(words, size=14, bold=True))
-            row.addStretch()
-            if more is not None:
-                row.addWidget(button(tr("music_show_all"), "ghost", compact=True, on_click=lambda: more()))
-            return holder
-        parts.append((f"head {name or words}", (words, more is not None), make, None))
+    def _heading(self, parts: list, words: str, more: Callable[[], None] | None = None, name: str = "", source=None, *, large: bool = False) -> None:
+        parts.append((f"head {name or words}", (words, more is not None, source.id if source is not None else ""), lambda: Titled(words, source, more, large=large), None))
 
-    def _wired(self, widget, of: Thing | None = None, *, alone: bool = False):
-        """``alone`` is for things that have nothing to do with each other: pressing a song there plays that and nothing after it."""
+    def _wired(self, widget, of: Thing | None = None, *, alone: bool = False, marked: bool = True):
+        """``alone`` is for things that have nothing to do with each other: pressing a song there plays that and nothing after it.
+        ``marked`` is off where it is known already whose all of it is."""
+        widget.named = marked and not self.only
+        widget.marks = widget.marks and widget.named
         widget.opened.connect(lambda t: self.open(t, [t] if alone else widget.things, of))
         widget.played.connect(self._play)
         widget.asked.connect(self._menu)
         return widget
 
-    def _row_of(self, parts: list, words: str, things: list[Thing], more: Thing | None = None, *, name: str = "", alone: bool = False) -> None:
+    def _row_of(self, parts: list, words: str, things: list[Thing], more: Thing | None = None, *, name: str = "", alone: bool = False, marked: bool = True) -> None:
         if not things:
             return
         name = name or words
         self._heading(parts, words, (lambda: self.go(Place("open", more))) if more is not None else None, name)
-        parts.append((f"row {name}", self._signed(things), lambda: self._wired(Row(things, self.pictures, self.hub), alone=alone), lambda w: w.put(things)))
+        parts.append((f"row {name}", self._signed(things), lambda: self._wired(Row(things, self.pictures, self.hub), alone=alone, marked=marked), lambda w: w.put(things)))
 
     def _songs_of(self, parts: list, things: list[Thing], of: Thing | None = None, *, name: str = "songs", covers: bool = True, tagged: bool = False) -> None:
         def make() -> QWidget:
@@ -422,27 +518,45 @@ class MusicPage(QWidget):
     # ── its parts ──
     def _listen(self, parts: list) -> None:
         hub, ready = self.hub, self.hub.ready()
-        recent = hub.recent()
+        self._sources(parts, all_=True)
+        mine = [s for s in ready if not self.only or s.id == self.only]
+        recent = [t for t in hub.recent() if not self.only or t.source == self.only]
         if recent:
             self._about = recent[0]
-            parts.append(("recent head", None, lambda: self._spaced(label(tr("music_recent"), size=14, bold=True), 6, 10), None))
+            parts.append(("recent head", None, lambda: self._spaced(label(tr("music_recent"), size=13.5, bold=True), 10, 10), None))
             parts.append(("recent", self._signed(recent[:8]), lambda: self._wired(Quick(recent[:8], self.pictures, hub), alone=True), lambda w: w.put(recent[:8])))
-        self._row_of(parts, tr("music_playlists"), hub.library("playlists")[0][:40], name="playlists")
-        self._row_of(parts, tr("music_stations_liked"), hub.library("stations")[0], name="stations", alone=True)
+        self._row_of(parts, tr("music_playlists"), hub.library("playlists", self.only)[0][:40], name="playlists")
+        self._row_of(parts, tr("music_stations_liked"), hub.library("stations", self.only)[0], name="stations", alone=True)
         own, busy = {tr("music_playlists"), tr("music_stations_liked"), tr("music_liked"), tr("music_artists"), tr("music_all_songs")}, False
-        for source in ready:
+        for source in mine:
             source.looked_at()
             found = hub.look(source)
             busy = busy or found.busy and not found.asked
-            some = [s for s in found.shelves if s.title not in own and any(t.kind != "folder" for t in s.things)][:SHELVES]
+            some = [s for s in found.shelves if s.title not in own and any(t.kind != "folder" for t in s.things)][:SHELVES if len(mine) > 1 else ALL]
+            if some and len(mine) > 1:                   # whose it is once, over all that is its
+                self._heading(parts, source.name, (lambda source=source: self._pick(source.id)) if source.searched else None, f"of {source.id}", source, large=True)
             for shelf in some:
-                words = f"{source.name}  ·  {shelf.title}" if len(ready) > 1 else shelf.title
-                self._row_of(parts, words, shelf.things, shelf.more, name=f"{source.id} {shelf.title}")
+                self._row_of(parts, shelf.title, shelf.things, shelf.more, name=f"{source.id} {shelf.title}", marked=False)
+            if found.trouble and not found.shelves:
+                self._heading(parts, source.name, None, f"of {source.id}", source, large=True)
+                parts.append((f"trouble {source.id}", found.trouble, lambda words=found.trouble: self._spaced(label(words, "muted", wrap=True, size=9.5), 2, 6), None))
         if busy:
             self._busy(parts)
         elif not any(s.id != "radio" for s in ready):
             self._heading(parts, tr("music_add_yours"))
             self._service_rows(parts)
+
+    def _pick(self, key: str) -> None:
+        """Look at one source only, or at all of them."""
+        if key == self.only:
+            return
+        some = ["", *(s.id for s in self.hub.ready())]
+        on = self.only not in some or key not in some or some.index(key) > some.index(self.only)
+        with turning(self.scroll, (1 if on else -1, 0)):
+            self.only = key
+            self._put_away()
+            self.refresh()
+            self.scroll.verticalScrollBar().setValue(0)
 
     @staticmethod
     def _spaced(widget: QWidget, over: int, under: int) -> QWidget:
@@ -465,16 +579,25 @@ class MusicPage(QWidget):
             return holder
         parts.append((name, (tuple(some), on), make, None))
 
-    def _sources(self, parts: list) -> None:
-        """Which source is looked in, where there is more than one."""
-        some = [(s.id, s.name) for s in self.hub.ready() if s.searched]
-        if self.only not in [key for key, _n in some]:
+    def _sources(self, parts: list, *, all_: bool = False) -> None:
+        """Which source is looked in, where there is more than one. ``all_`` has those as well that cannot be searched."""
+        some = [s for s in self.hub.ready() if s.searched or all_]
+        if self.only not in [s.id for s in some]:
             self.only = ""
-        if len(some) > 1:
-            def pick(key: str) -> None:
-                self.only = key
-                self.refresh()
-            self._chips(parts, "sources", [("", tr("music_everywhere")), *some], self.only, pick)
+        if len(some) < 2:
+            return
+
+        def make() -> QWidget:
+            holder = QWidget()
+            row = FlowLayout(holder, h_spacing=6, v_spacing=6)
+            row.setContentsMargins(0, 4, 0, 8)
+            for key, words, source in [("", tr("music_everywhere"), None), *((s.id, s.name, s) for s in some)]:
+                chip = MarkChip(words, source)
+                chip.setChecked(key == self.only)
+                chip.clicked.connect(lambda _on, key=key: self._pick(key))
+                row.addWidget(chip)
+            return holder
+        parts.append(("sources", (tuple(s.id for s in some), self.only), make, None))
 
     def _library(self, parts: list) -> None:
         there = {part: self.hub.library(part, self.only) for part in PARTS}
@@ -590,12 +713,20 @@ class MusicPage(QWidget):
         parts.append(("playing", self._signed(up), make, change))
 
     def _services(self, parts: list) -> None:
-        parts.append(("title", None, lambda: self._spaced(label(tr("music_services_text"), "muted", wrap=True, size=10), 8, 10), None))
+        parts.append(("title", None, lambda: self._spaced(label(tr("music_services_text"), "muted", wrap=True, size=10), 8, 2), None))
         self._service_rows(parts)
 
     def _service_rows(self, parts: list) -> None:
+        self._heading(parts, tr("music_services_here"))
         for source in self.hub.sources():
-            parts.append((f"service {source.id}", (source.state, source.waiting, tuple(w[0] for w in source.ways())), lambda source=source: Service(source), None))
+            sign = (source.name, source.state, source.waiting, source.own.version, tuple(w[0] for w in source.ways()))
+            parts.append((f"service {source.id}", sign, lambda source=source: Service(source, self.ext), None))
+        offers = self.ext.offers()
+        if offers:
+            self._heading(parts, tr("music_services_more"))
+            parts.append(("more text", None, lambda: self._spaced(label(tr("music_services_more_text"), "muted", wrap=True, size=9.2), 0, 4), None))
+        for service in offers:
+            parts.append((f"offer {service.id}", None, lambda service=service: Offer(service, self.ext), None))
 
     # ── doing something ──
     def play_all(self, thing: Thing, shuffle: bool) -> None:

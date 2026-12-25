@@ -33,10 +33,14 @@ class Source(QObject):
     browsed = True
     searched = True
     order = 0
+    #: What it is told apart by wherever things of several sources are beside each other: a letter or two on its colour.
+    letter = ""
+    colour = ""
 
     def __init__(self, hub):
         super().__init__()
         self.hub, self.api = hub, hub.api
+        self.own = hub.api                        # the extension it is of
         self.now = Now()
 
     # ── how it stands ──
@@ -58,6 +62,18 @@ class Source(QObject):
     def ways(self) -> list[tuple[str, str, object]]:
         """``(what it says, icon, what it does)`` for whatever can be done to get it going, or about it."""
         return []
+
+    @property
+    def mark(self) -> str:
+        return self.letter or self.name[:1].upper()
+
+    def settings(self, parent=None):
+        """Its page in Settings, as a widget. Left out where there is nothing to set."""
+        return None
+
+    @property
+    def has_settings(self) -> bool:
+        return type(self).settings is not Source.settings
 
     def looked_at(self) -> None:
         """Somebody has opened its page."""

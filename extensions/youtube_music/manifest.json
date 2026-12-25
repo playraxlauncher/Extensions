@@ -1,0 +1,41 @@
+{
+  "id": "youtube_music",
+  "name": "YouTube Music",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "tool",
+  "entry": "__init__.py:YouTubeMusicExtension",
+  "description": "YouTube Music in Playrax: search, albums, mixes and your own playlists, in the window, in console mode and over a game. Works without an account, with adverts. It is played by YouTube Music's own page, out of sight.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Music",
+    "Quality of life"
+  ],
+  "keywords": [
+    "youtube",
+    "youtube music",
+    "music",
+    "playlist"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.31",
+  "requires": [
+    {
+      "id": "music",
+      "version": ">=3.0"
+    }
+  ],
+  "capabilities": [
+    "network",
+    "ui"
+  ],
+  "default_enabled": true,
+  "status": "working"
+}

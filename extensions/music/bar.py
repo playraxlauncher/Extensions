@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
@@ -10,7 +10,7 @@ from playrax.api import theme, tr
 from playrax.api.ui import ElidedLabel, IconButton, label
 
 from .model import clock
-from .widgets import Line, cover, round_play
+from .widgets import Line, cover, mark, round_play
 
 
 class CoverOf(QWidget):
@@ -34,8 +34,12 @@ class CoverOf(QWidget):
         p = QPainter(self)
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
         side = min(self.width(), self.height())
-        if cover(p, QRectF(0, 0, side, side), self.hub.now.track, self.pictures, theme.current().round(7 if side < 100 else 12)):
+        track = self.hub.now.track
+        if cover(p, QRectF(0, 0, side, side), track, self.pictures, theme.current().round(7 if side < 100 else 12)):
             QTimer.singleShot(12, self.update)           # it is still coming up
+        source = self.hub.marked(track) if track is not None and self.hub.api.config.get("marks") is not False else None
+        if source is not None:
+            mark(p, QPointF(side - 11, side - 11), 18, source)
 
 
 class PlayButton(QWidget):
@@ -62,7 +66,11 @@ class PlayButton(QWidget):
     def paintEvent(self, _e):                                    # noqa: N802
         p = QPainter(self)
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
-        round_play(p, QRectF(self.rect()).center(), 38 if self.underMouse() or self.hasFocus() else 35, pause=self.hub.now.playing)
+        now = self.hub.now
+        busy = now.playing and now.loading
+        round_play(p, QRectF(self.rect()).center(), 38 if self.underMouse() or self.hasFocus() else 35, pause=now.playing, busy=busy)
+        if busy:
+            QTimer.singleShot(16, self.update)           # it goes round for as long as it has to be waited for
 
 
 def plain(button: IconButton) -> IconButton:
@@ -172,7 +180,7 @@ class Bar(QWidget):
             self._clock.stop()
             return
         track = now.track
-        for words, said in ((self.title, tr("music_advert") if now.advert else track.title), (self.by, track.line or now.of)):
+        for words, said in ((self.title, tr("music_advert") if now.advert else track.title), (self.by, now.asks or self.hub.tag(track) or now.of)):
             if words.fullText() != said:
                 words.setText(said)
         self.words.setMaximumWidth(max(w.fontMetrics().horizontalAdvance(w.fullText()) for w in (self.title, self.by)) + 14)
@@ -189,6 +197,7 @@ class Bar(QWidget):
         if now.volume is not None and not self.volume.dragging:
             self.volume.put(now.volume)
         self.play.update()
+        self.play.setToolTip(tr("music_loading") if now.loading else tr("music_pause" if now.playing else "music_play"))
         self.cover.update()
         self._tick()
         self._clock.start() if now.playing else self._clock.stop()

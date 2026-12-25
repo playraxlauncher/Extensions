@@ -37,7 +37,7 @@ def hub(music):
     """The one that runs, with nothing of an earlier test in it."""
     it = music._running
     hub = it.hub
-    for key in ("in_games", "say_songs", "folders"):
+    for key in ("in_games", "folders", *(k for k in it.config.all() if k.startswith("over_"))):
         if it.config.get(key) is not None:
             it.config.set(key, None)
     hub.engine.stop()
@@ -49,6 +49,7 @@ def hub(music):
     hub._games.clear()
     hub._was.clear()
     hub._answers.clear()
+    hub._kept.clear()
     yield hub
     hub.engine.stop()
 
@@ -299,7 +300,11 @@ def test_the_console_has_a_player_shelves_and_a_search(qapp, music, hub, shelf):
     assert until(qapp, lambda: hub.library("albums")[0])
     console.part = "albums"
     rows = console.library()
-    assert [r.words for r in rows if r.look == "pill"] == ["Playlists", "Albums", "Songs"] and next(r for r in rows if r.words == "Albums").strong
+    pills = [r.words for r in rows if getattr(r, "look", "") == "pill"]
+    assert pills[0] == "Everywhere" and {"This computer", "Radio"} < set(pills) and pills[-3:] == ["Playlists", "Albums", "Songs"] and next(r for r in rows if r.words == "Albums").strong, "where it is from first, and then what it is"
+    next(r for r in rows if r.words == "Radio").run()
+    assert not any(r.words == "Album One" for r in console.library()) and console.only == "radio"
+    console.only = ""
     album = next(r for r in rows if r.words == "Album One")
     assert album.look == "cover"
     assert until(qapp, lambda: len(album.page().rows) == 5), "play, shuffle and three songs"
@@ -307,7 +312,7 @@ def test_the_console_has_a_player_shelves_and_a_search(qapp, music, hub, shelf):
     assert [r.look for r in inside.rows] == ["pill", "pill", "line", "line", "line"] and inside.title == "Album One"
     inside.rows[3].run()
     player = console.listen()[0]
-    assert player.words == "Second" and player.small == "This computer" and [c.main for c in player.controls].count(True) == 1 and player.under == "Album One"
+    assert player.words == "Second" and player.small == "This computer" and not next(c for c in player.controls if c.main).busy and [c.main for c in player.controls].count(True) == 1 and player.under == "Album One"
     assert album.page().rows[3].value == "Playing"
     assert [t.title for t in hub.recent()][:1] == ["Album One"], "what it was from is gone back to, and not the song"
     assert any(r.head and r.words == "Jump back in" for r in console.listen())
@@ -322,7 +327,8 @@ def test_the_console_has_a_player_shelves_and_a_search(qapp, music, hub, shelf):
     assert until(qapp, lambda: any(r.words == "Tenth" for r in console.searching()))
     search.write("")
     services = {r.words: r for r in console.services()}
-    assert services["This computer"].on and services["This computer"].run is None and services["YouTube Music"].run is not None
+    assert services["This computer"].on and services["This computer"].run is None
+    assert services["Tidal"].value == "Not signed in" and services["Tidal"].run is not None
 
 
 def test_what_has_no_cover_gets_one_that_is_always_the_same(qapp, music, hub, tmp_path):
@@ -337,8 +343,9 @@ def test_what_has_no_cover_gets_one_that_is_always_the_same(qapp, music, hub, tm
 
 # ── services with a player on their website ──────────────────────────────────
 @pytest.fixture
-def service(hub, monkeypatch):
+def service(hub, manager, monkeypatch):
     """One of them with a page that only says what a test has it say."""
+    manager.require("youtube_music")
     source, heard = hub.source("youtube"), []
 
     class Page:
@@ -348,47 +355,66 @@ def service(hub, monkeypatch):
         def deleteLater(self):                                   # noqa: N802
             pass
 
+    pages = []
+
     def open_():
-        if source.page is None and source.on:
+        if source.page is None:
             source.page = Page()
+            pages.append(source.page)
     monkeypatch.setattr(source, "_open", open_)
-    source.api.config.set("web_youtube", True)
-    yield SimpleNamespace(source=source, heard=heard, say=source._said)
-    source.api.config.set("web_youtube", False)
+    source._closed = True                                        # whoever still waits for the page in an earlier test gives up
+    time.sleep(0.25)
+    source._closed = False
+    yield SimpleNamespace(source=source, heard=heard, say=source._said, pages=pages)
     source.shut()
+    source._is(None)
+    source._song, source._before, source._again, source._refused = None, "", [], ""
 
 
-def test_a_service_is_off_until_somebody_wants_it(hub):
-    from playrax_ext_music.web import SERVICES
-    for kind in SERVICES:
-        source = hub.source(kind.id)
-        assert not source.ready and source.page is None and source.about and source.ways()[0][0] == "Turn on" and source not in hub.ready()
-        assert (pathlib.Path(kind.__module__ and __import__(kind.__module__, fromlist=["x"]).__file__).parent / f"{kind.id}.js").is_file()
+SONG = {"id": "v1", "kind": "track", "title": "One", "by": "Somebody", "seconds": 100, "data": {"list": "L"}}
+
+
+def test_every_service_is_an_extension_of_its_own(hub, manager, music):
+    from playrax_ext_music.services import SERVICES
+    for service in SERVICES:
+        manager.require(service.ext_id)
+        source = hub.source(service.id)
+        assert source is not None and source.name == service.name and source.mark == service.letter and source.own.id == service.ext_id, service.ext_id
+        assert source.has_settings and source.about and service.about and source in hub.settled()
+        if isinstance(source, music.Web) and service.id != "spotify":
+            assert source.page is None and source.site.startswith("https://") and source.script.is_file() and "px.now" in source.words()
+    assert not music._running.offers(), "and one that is there is not on offer any more"
+    assert "30 seconds" in hub.source("deezer").about and hub.source("deezer").needs == "paid"
+    before = hub.source("tidal")
+    manager.unload("tidal")
+    assert hub.source("tidal") is None and before._closed and [s.id for s in music._running.offers()] == ["tidal"]
+    assert music._running.console.services()[-1].words == "Tidal" and music._running.console.services()[-1].value == "Add"
+    manager.require("tidal")
+    manager.enable("tidal")
 
 
 def test_a_service_is_asked_and_told_once_its_page_is_there(qapp, hub, service, music):
     source, heard, say = service.source, service.heard, service.say
-    song = {"id": "v1", "kind": "track", "title": "One", "by": "Somebody", "seconds": 100, "data": {"list": "L"}}
     found = hub.look(source)
     assert found.busy and not heard
     say({"hello": 1})
     assert until(qapp, lambda: heard) and heard[0]["ask"] == "home"
-    say({"id": heard[0]["id"], "found": [{"title": "For you", "things": [song, {"id": "", "title": "nothing"}]}, {"title": "songs", "things": [song]}, {"title": "Empty", "things": []}]})
+    say({"id": heard[0]["id"], "found": [{"title": "For you", "things": [SONG, {"id": "", "title": "nothing"}]}, {"title": "songs", "things": [SONG]}, {"title": "Empty", "things": []}]})
     assert until(qapp, lambda: not found.busy) and [(s.title, len(s.things)) for s in found.shelves] == [("For you", 1), ("Songs", 1)]
     hub.play(found.things, 0)
-    assert heard[-1]["tell"] == "play" and heard[-1]["with"]["things"][0]["data"] == {"list": "L"} and hub.now.track.title == "One" and not hub.now.playing
+    assert heard[-1]["tell"] == "play" and heard[-1]["with"]["things"][0]["data"] == {"list": "L"} and hub.now.track.title == "One" and hub.now.loading and hub.now.position == 0
     say({"now": None})
     assert hub.now.track is not None, "it is on its way to it"
-    say({"now": {"track": song, "playing": True, "at": 10, "length": 100, "volume": 0.5, "repeat": "off", "up": [{**song, "id": "v2", "title": "Two"}], "advert": False, "of": ""}})
-    assert hub.current is source and hub.now.playing and 9.9 < hub.now.position < 11 and [t.title for t in source.upcoming()] == ["Two"]
+    say({"now": {"track": SONG, "playing": True, "at": 10, "length": 100, "volume": 0.5, "repeat": "off", "up": [{**SONG, "id": "v2", "title": "Two"}], "advert": False, "of": ""}})
+    assert hub.current is source and hub.now.playing and not hub.now.loading and 9.9 < hub.now.position < 11 and [t.title for t in source.upcoming()] == ["Two"]
     assert hub._voice() is source.now, "and the desktop's own controls are told about it"
     hub._commanded("Pause", None)
     assert heard[-1]["tell"] == "pause" and not hub.now.playing
-    say({"now": {"track": {**song, "title": "Something to buy"}, "playing": True, "at": 1, "length": 15, "advert": True, "next": False, "seeks": False}})
+    say({"now": {"track": {**SONG, "title": "Something to buy"}, "playing": True, "at": 1, "length": 15, "advert": True, "next": False, "seeks": False}})
     assert hub.now.advert and music._running.console.card().title == "Advert" and not hub.now.skips
     assert source.library() == [] and not source.can_like(found.things[0]), "nobody is signed in"
     say({"who": "Me"})
-    assert source.ways()[0][0] == "Signed in as Me" and source.can_like(found.things[0])
+    assert source.state == ("Signed in as Me", True) and source.can_like(found.things[0]) and source.own.storage.load("account.json") == {"who": "Me"}
 
 
 def test_what_was_asked_survives_a_page_that_is_loaded_anew(qapp, service):
@@ -425,6 +451,167 @@ def test_nobody_waits_for_a_page_that_is_not_coming(qapp, service):
     assert said == ["YouTube Music could not be reached."] and time.monotonic() - began < 1
 
 
+# ── a song that gets stuck ───────────────────────────────────────────────────
+@pytest.fixture
+def playing(hub, service, music, monkeypatch):
+    """A song from a service in its fourteenth second, and a clock that only goes on when a test says so."""
+    from playrax_ext_music import web
+    clock = SimpleNamespace(now=1000.0)
+    real = time.monotonic
+    monkeypatch.setattr(web.time, "monotonic", lambda: clock.now if threading.current_thread() is threading.main_thread() else real())
+    source, things = service.source, [music.Thing.unpack({**SONG, "id": f"v{i}", "title": f"Song {i}", "source": "youtube"}) for i in range(3)]
+    service.say({"hello": 1})
+    hub.play(things, 1)
+    source._watch.stop()                                         # the test looks after it by hand
+
+    def goes(at, i=1, **more):
+        service.say({"now": {"track": {**SONG, "id": f"v{i}", "title": f"Song {i}"}, "playing": True, "at": at, "length": 100, **more}})
+
+    def later(seconds):
+        for _n in range(round(seconds)):
+            clock.now += 1
+            source._look_after()
+    goes(14)
+    return SimpleNamespace(source=source, goes=goes, later=later, heard=service.heard, say=service.say, pages=service.pages, hub=hub, told=lambda: [h["tell"] for h in service.heard if "tell" in h])
+
+
+def test_a_song_that_stands_still_is_seen_to_and_got_going_again(playing):
+    """YouTube Music stopped in the middle of songs, and the button went on showing that it played."""
+    p = playing
+    for second in range(15, 20):
+        p.later(1)
+        p.say({"beat": second})
+    assert p.hub.now.playing and not p.hub.now.loading
+    p.later(4)
+    assert p.hub.now.loading and p.hub.now.playing and p.hub.now.position < 20, "it is said to be loading, and the clock stands still with it"
+    p.later(4)
+    assert p.told()[-1] == "resume"
+    p.later(7)
+    assert p.told()[-1] == "play" and p.heard[-1]["with"]["things"][p.heard[-1]["with"]["at"]]["id"] == "v1", "the same song"
+    p.later(10)
+    assert len(p.pages) == 2, "and then a new page for it"
+    p.say({"hello": 1})
+    assert p.told()[-1] == "play"
+    p.goes(0.4)
+    assert p.told()[-1] == "seek" and 10 < p.heard[-1]["with"]["to"] < 21, "from where it was"
+    assert p.hub.now.playing and not p.hub.now.loading and p.source._step == 0
+
+
+def test_one_that_does_not_come_back_is_given_up(playing):
+    p, said = playing, []
+    p.hub.said.connect(said.append)
+    p.later(70)
+    p.hub.said.disconnect(said.append)
+    assert not p.hub.now.playing and not p.hub.now.loading and p.hub.now.track is not None
+    assert len(said) == 1 and "YouTube Music" in said[0] and "Song 1" in said[0]
+
+
+def test_a_page_that_refuses_is_believed_the_second_time(playing):
+    p = playing
+    p.say({"now": {"broken": "Something went wrong"}})
+    assert len(p.pages) == 2 and p.hub.now.loading
+    p.say({"hello": 1})
+    p.goes(20)
+    p.source._step = 0
+    p.say({"now": {"broken": "Something went wrong"}})
+    assert len(p.pages) == 2 and not p.hub.now.playing
+
+
+def test_a_page_that_falls_over_comes_back_with_the_song(playing):
+    p = playing
+    p.source._fell_over("crashed", 11)
+    assert len(p.pages) == 2 and p.hub.now.track.title == "Song 1" and p.hub.now.loading
+    p.hub.toggle()
+    p.source._fell_over("crashed", 11)
+    assert p.source.page is None and p.hub.now.track.title == "Song 1", "nobody was listening: it is there when it is wanted"
+    p.hub.toggle()
+    assert len(p.pages) == 3 and p.hub.now.loading
+
+
+def test_a_page_left_alone_is_closed_and_the_song_stays(playing):
+    p = playing
+    p.hub.toggle()
+    from playrax_ext_music import web
+    p.later(web.IDLE * 60 + 5)
+    p.source._rest()
+    assert p.source.page is None and p.hub.now.track.title == "Song 1" and not p.hub.now.playing
+    p.hub.toggle()
+    p.say({"hello": 1})
+    p.goes(0.2)
+    assert p.told()[-1] == "seek" and p.heard[-1]["with"]["to"] >= 14
+
+
+def test_what_somebody_does_on_the_page_counts(playing):
+    p = playing
+    p.goes(20, playing=False)
+    assert not p.hub.now.playing and not p.source._wants, "it was paused there, and is not started again"
+    p.goes(20)
+    assert p.hub.now.playing and p.source._wants
+    p.goes(99, playing=False)
+    assert not p.source._wants
+    p.goes(20, playing=True, loading=True)
+    assert p.hub.now.loading and p.hub.now.playing
+
+
+def test_the_end_of_all_of_it_is_no_trouble(playing):
+    p = playing
+    p.goes(99)
+    p.later(9)
+    assert not p.hub.now.playing and "resume" not in p.told()
+
+
+def test_the_song_before_does_not_come_back_for_a_moment(playing):
+    p = playing
+    p.hub.play([p.hub.now.track.__class__.unpack({**SONG, "id": "v9", "title": "Nine", "source": "youtube"})])
+    p.goes(15)
+    assert p.hub.now.track.title == "Nine" and p.hub.now.loading
+    p.say({"now": {"track": {**SONG, "id": "v9", "title": "Nine"}, "playing": True, "at": 0.5, "length": 80}})
+    assert p.hub.now.track.title == "Nine" and not p.hub.now.loading
+
+
+def test_where_nothing_plays_without_an_account_one_is_asked_to_sign_in(hub, manager, music, monkeypatch):
+    manager.require("soundcloud")
+    source, said, shown = hub.source("soundcloud"), [], []
+    monkeypatch.setattr(source, "show", lambda: shown.append(1))
+    monkeypatch.setattr(source, "_open", lambda: None)
+    hub.said.connect(said.append)
+    hub.play([music.Thing("/a/b", "track", "One", source="soundcloud")])
+    hub.said.disconnect(said.append)
+    assert shown and said == ["Sign in to SoundCloud to play from it."] and not hub.now.playing
+
+
+def test_whoever_was_signed_in_before_it_was_an_extension_of_its_own_still_is(hub, service, tmp_path):
+    source = service.source
+    old = source.api.storage.path("web", "youtube", "Cookies")
+    old.write_text("kept")
+    source._take_over()
+    try:
+        assert (source.folder / "Cookies").read_text() == "kept" and not old.parent.exists()
+        (source.folder / "Cookies").write_text("newer")
+        old.parent.mkdir()
+        old.write_text("old")
+        source._take_over()
+        assert (source.folder / "Cookies").read_text() == "newer", "and nothing newer is lost to it"
+    finally:
+        for path in (source.folder / "Cookies", old):
+            path.unlink(missing_ok=True)
+
+
+def test_whoever_had_a_service_is_offered_it_back(music, manager, monkeypatch):
+    it, notices, fetched = music._running, [], []
+    monkeypatch.setattr(type(it.api.ui), "notice", lambda _ui, *said, **more: notices.append((said, more)))
+    monkeypatch.setattr(type(it.api.extensions), "installed", lambda _e, ext_id: ext_id != "deezer")
+    monkeypatch.setattr(type(it.api.extensions), "fetch", lambda _e, ext_id: fetched.append(ext_id) or True)
+    it.config.update({"web_deezer": True, "web_youtube": True})
+    try:
+        it._moved_out()
+        assert len(notices) == 1 and "Deezer" in notices[0][0][1] and "YouTube" not in notices[0][0][1] and it.config.get("web_youtube") is None
+        notices[0][1]["action"][1]()
+        assert fetched == ["deezer"]
+    finally:
+        it.config.update({"web_deezer": None, "web_youtube": None})
+
+
 def test_the_part_for_protected_music_is_looked_for_and_the_newest_is_taken(tmp_path, monkeypatch):
     from playrax_ext_music import web
     for version in ("4.10.99.0", "4.10.3112.0", "4.9.5000.1"):
@@ -444,11 +631,85 @@ def test_the_part_for_protected_music_is_looked_for_and_the_newest_is_taken(tmp_
 # ── Spotify ──────────────────────────────────────────────────────────────────
 @pytest.fixture
 def spotify(qapp, hub, manager):
+    """The way through its program."""
     manager.require("spotify")
     ext = hub.source("spotify").ext
+    ext.go_through("program")
     assert ext.bridge.port, "it listens"
     yield ext
     ext.bridge._lost()
+
+
+@pytest.fixture
+def player(hub, manager, monkeypatch):
+    """The way through its web player, with a page that only says what a test has it say."""
+    manager.require("spotify")
+    ext = hub.source("spotify").ext
+    ext.go_through("web")
+    source, heard = hub.source("spotify"), []
+    page = SimpleNamespace(runJavaScript=lambda words, _world: heard.append(json.loads(words.partition(".hear(")[2][:-1])), deleteLater=lambda: None)
+    monkeypatch.setattr(source, "_open", lambda: setattr(source, "page", source.page or page))
+    yield SimpleNamespace(ext=ext, source=source, heard=heard, say=source._said)
+    source.shut()
+    source._is(None)
+
+
+def test_spotify_plays_in_playrax_itself_and_needs_no_program(qapp, hub, player, music):
+    source, heard, say = player.source, player.heard, player.say
+    assert isinstance(source, music.Web) and not source.ready and source.ways()[0][0] == "Sign in" and "Premium" in source.about, "there is nothing to be had without an account"
+    source._there.set()
+    say({"who": "Me"})
+    say({"plan": "premium"})
+    assert source.ready and source.state == ("Signed in as Me", True) and "without the Spotify program" in source.about
+    say({"plan": "free"})
+    assert "adverts" in source.about
+    found = hub.look(source, "library")
+    assert until(qapp, lambda: heard) and heard[-1]["ask"] == "library"
+    say({"id": heard[-1]["id"], "found": {"liked": 3, "things": [{"id": "spotify:playlist:1", "kind": "playlist", "title": "Mine"}, {"id": "spotify:album:1", "kind": "album", "title": "An album"}]}})
+    assert until(qapp, lambda: not found.busy) and [[t.title for t in s.things] for s in found.shelves] == [["Songs you like", "Mine"], ["An album"]]
+    song = music.Thing("spotify:track:1", "track", "One", source="spotify", data={"uid": "u1"})
+    hub.play([song], 0, found.shelves[0].things[1])
+    assert heard[-1]["tell"] == "play" and heard[-1]["with"] == {"uri": "spotify:track:1", "of": "spotify:playlist:1", "uid": "u1"} and hub.now.loading
+    say({"now": {"track": {"id": "spotify:track:1", "kind": "track", "title": "One"}, "playing": True, "at": 1, "length": 200, "liked": True}})
+    assert hub.now.playing and not hub.now.loading and source.liked(song) and source.can_like(song)
+    source.like(song, False)
+    assert heard[-1]["with"] == {"uri": "spotify:track:1", "on": False}
+
+
+def test_both_ways_know_the_same_things_of_spotify(player, spotify):
+    """The same script is in both, so that what is mended in one is mended in the other."""
+    core = (pathlib.Path(__import__("playrax_ext_spotify").__file__).parent / "core.js").read_text()
+    assert core in spotify.setup.script() and "/*CORE*/" not in spotify.setup.script()
+    from playrax_ext_spotify import SpotifyWeb
+    words = SpotifyWeb.words(player.source)
+    assert core in words and "/*CORE*/" not in words
+
+
+def test_somebody_with_the_program_connected_keeps_it_until_they_choose(hub, manager, monkeypatch):
+    manager.require("spotify")
+    ext = hub.source("spotify").ext
+    ext.config.set("through", None)
+    assert ext.through == "web"
+    monkeypatch.setattr(type(ext.setup), "was_put", property(lambda _s: True))
+    assert ext.through == "program"
+    said = []
+    monkeypatch.setattr(type(ext.api.ui), "notice", lambda _ui, *words, **_more: said.append(words))
+    ext._began()
+    assert said and said[0][0] == "ways"
+    ext.config.set("through", "web")
+    ext._began()
+    assert ext.through == "web" and len(said) == 1
+
+
+def test_leaving_the_program_closes_the_one_playrax_started(hub, spotify, monkeypatch):
+    home, ended = __import__(type(spotify).__module__, fromlist=["x"]), []
+    monkeypatch.setattr(home, "running", lambda: {4242: "77"})
+    monkeypatch.setattr(home, "end", lambda pids, *_: ended.append(list(pids)))
+    spotify.began_it = True
+    spotify.go_through("web")
+    assert ended == [[4242]] and not spotify.began_it and hub.source("spotify").__class__.__name__ == "SpotifyWeb"
+    spotify.go_through("program")
+    assert hub.source("spotify").__class__.__name__ == "Spotify" and len(ended) == 1
 
 
 class Page:
@@ -838,24 +1099,184 @@ def test_a_shelf_goes_on_to_the_side(qapp, hub, music):
     row.deleteLater(), songs.deleteLater()
 
 
-def test_the_settings_pages(qapp, hub, music, manager):
+def test_the_settings(qapp, hub, music, manager):
+    from playrax_ext_music.settings import General, OverSettings
     ext = music._running
     page = ext._settings(None)
-    page.how.setCurrentIndex(2)
+    assert isinstance(page._part, General)
+    page._part.how.setCurrentIndex(2)
     assert ext.config.get("in_games") == "pause"
-    page.deleteLater()
-    for name in ("spotify", "navidrome", "jellyfin"):
-        manager.require(name)
+    for key, kind in (("over", OverSettings), ("music", General), ("nothing like it", General)):
+        page.to(key)
+        page.resize(700, 900)
+        page.grab()
+        assert isinstance(page._part, kind) and page.chips[page.at].isChecked() and [c.isChecked() for c in page.chips.values()].count(True) == 1
     ext.config.set("radio", False)
     assert hub.source("radio") is None
     ext.config.set("radio", True)
     assert hub.source("radio") is not None
+    page.deleteLater()
     for name in ("navidrome", "jellyfin"):
-        page = music.ServerSettings(hub.source(name))
+        manager.require(name)
+        page = hub.source(name).settings()
         page._enter()
         assert page.trouble.text()
-        page.grab()
         page.deleteLater()
-    page = hub.source("spotify").ext._settings(None)
-    page.grab()
+
+
+def test_every_service_has_a_page_of_its_own_in_settings_and_the_gear_goes_there(hub, manager, music, monkeypatch):
+    from playrax_ext_music.services import SERVICES
+    ext, opened = music._running, []
+    pages = {f"ext:{e.owner}:{e.value.id}": e.value for e in manager.registry.get("settings_pages")}
+    monkeypatch.setattr(type(ext.api.ui), "open_settings", lambda _ui, page=None: opened.append(page))
+    page = ext._settings(None)
+    ext.open_settings("over")
+    assert opened == ["ext:music:music"] and page.at == "over", "also when it is open already"
     page.deleteLater()
+    for service in SERVICES:
+        manager.require(service.ext_id)
+        ext.open_settings(service.id)
+        assert opened[-1] in pages, service.id
+        widget = pages[opened[-1]].factory(None)
+        widget.resize(700, 500)
+        widget.grab()
+        widget.deleteLater()
+
+
+# ── what is shown over a game ────────────────────────────────────────────────
+@pytest.fixture
+def over(music, hub, monkeypatch):
+    """The overlay, with a layer that only writes down what it is told."""
+    it, told = music._running.over, []
+    monkeypatch.setattr(it, "layer", SimpleNamespace(available=True, running=True, tell=lambda **said: told.append(said) or True, close=lambda: None))
+    it._last, it._song, it._since, it._tried, it._menu = {}, "", -1e9, -1e9, False
+    return SimpleNamespace(it=it, told=told, set=lambda **values: it.config.update({f"over_{k}": v for k, v in values.items()}))
+
+
+def test_the_overlay_is_only_there_when_it_is_wanted(hub, music, two, over):
+    one, _other, play = two
+    play(one)
+    over.it.refresh()
+    assert not over.told[-1]["show"], "it is off until somebody turns it on"
+    over.set(on=True)
+    over.it.refresh()
+    assert not over.told[-1]["show"], "and there is no game"
+    hub.game_started(SimpleNamespace(id="g"))
+    over.it.refresh()
+    said = over.told[-1]
+    assert said["show"] and said["title"] and said["at"] == "top-right" and said["playing"] and said["parts"] == ["cover", "by", "bar", "times"]
+    over.it._menu_is(True)
+    over.it.refresh()
+    assert not over.told[-1]["show"], "the menu over the game has the music in it already"
+    over.it._menu_is(False)
+    hub.toggle()
+    over.it.refresh()
+    assert over.told[-1]["show"] and not over.told[-1]["playing"]
+    over.set(paused="hide")
+    over.it.refresh()
+    assert not over.told[-1]["show"]
+    hub.game_stopped(SimpleNamespace(id="g"))
+    over.set(paused="show", where="everywhere")
+    over.it.refresh()
+    assert over.told[-1]["show"]
+
+
+def test_the_overlay_can_come_for_a_new_song_only(hub, music, two, over, monkeypatch):
+    from playrax_ext_music import over as module
+    one, _other, play = two
+    clock = SimpleNamespace(now=500.0)
+    monkeypatch.setattr(module.time, "monotonic", lambda: clock.now)
+    over.set(on=True, when="songs", where="everywhere", seconds=5)
+    play(one)
+    over.it.refresh()
+    assert over.told[-1]["show"] and over.told[-1]["anew"]
+    clock.now += 6
+    over.it.refresh()
+    assert not over.told[-1]["show"]
+    count = len(over.told)
+    over.it.refresh()
+    assert len(over.told) == count, "it is not told the same thing twice"
+    over.it.try_it()
+    assert over.told[-1]["show"], "somebody wants to see how it looks"
+
+
+def test_the_notice_for_a_new_song_became_the_overlay(music, monkeypatch):
+    from playrax_ext_music.over import Over
+    ext = music._running
+    ext.config.update({"say_songs": True, "over_on": None, "over_when": None})
+    try:
+        other = Over(ext)
+        assert other.on and other.get("over_when") == "songs"
+        other.close()
+    finally:
+        ext.config.update({"say_songs": None, "over_on": None, "over_when": None})
+
+
+def test_every_look_of_the_overlay_can_be_painted(qapp, tmp_path):
+    from PySide6.QtGui import QColor, QImage, QPainter
+
+    from playrax_ext_music.overlay import LOOKS, PARTS, NowPlaying
+    cover = tmp_path / "c.png"
+    art = QImage(300, 300, QImage.Format.Format_RGB32)
+    art.fill(QColor("#aa3355"))
+    art.save(str(cover))
+    song = {"song": "a", "title": "A title that is a good deal longer than there is room for in any of them", "by": "Somebody", "album": "Something", "source": "Spotify", "cover_": str(cover), "tint": "#aa3355", "playing": True, "length": 200, "at_": 50, "when": time.time(), "next": "Other"}
+    for look in LOOKS:
+        for at in ("top-left", "right", "bottom"):
+            for parts in (list(PARTS), ["by"], []):
+                for colours in ("cover", "theme", "dark", "light"):
+                    layer = NowPlaying()
+                    layer.said = {**song, "look": look, "at": at, "parts": parts, "colours_of": colours, "size": 100, "show": True}
+                    wide, tall = layer.wanted()
+                    assert 0 < wide < 700 and 0 < tall < 400
+                    picture = QImage(wide + 40, tall + 40, QImage.Format.Format_ARGB32_Premultiplied)
+                    picture.fill(0)
+                    p = QPainter(picture)
+                    p.translate(20, 20)
+                    layer.paint(p)
+                    p.end()
+                    outside = [(x, y) for x in range(0, wide + 40, 3) for y in (2, 8, tall + 30, tall + 37) if QColor.fromRgba(picture.pixel(x, y)).alpha()]
+                    assert not outside, (look, at, parts, "it paints over its own edges")
+                    layer.deleteLater()
+
+
+def test_a_preview_shows_a_song_where_nothing_plays(qapp, hub, music):
+    from playrax_ext_music.settings import PlacePicker, Preview
+    preview = Preview(music._running.over)
+    preview.resize(560, 315)
+    assert not preview.grab().isNull()
+    preview.deleteLater()
+    picker, chosen = PlacePicker("top"), []
+    picker.chosen.connect(chosen.append)
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    for key in (Qt.Key.Key_Down, Qt.Key.Key_Left, Qt.Key.Key_Up):
+        picker.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier))
+    assert chosen == ["bottom", "bottom-left", "left"], "there is nothing in the middle, and it is passed over"
+
+
+# ── whose something is ───────────────────────────────────────────────────────
+def test_things_say_whose_they_are_once_there_is_more_than_one_place(hub, music, monkeypatch):
+    thing = music.Thing("1", "track", "One", by="Somebody", source="local")
+    monkeypatch.setattr(hub, "ready", lambda: [hub.source("local")])
+    assert hub.marked(thing) is None and hub.tag(thing) == "Somebody"
+    monkeypatch.setattr(hub, "ready", lambda: [hub.source("local"), hub.source("radio")])
+    assert hub.marked(thing) is hub.source("local") and hub.tag(thing) == "Somebody  ·  This computer"
+
+
+def test_what_a_website_had_to_offer_is_there_the_next_time_without_opening_it(qapp, hub, service, music):
+    from playrax_ext_music.hub import Hub
+    source, say = service.source, service.say
+    say({"hello": 1})
+    found = hub.look(source)
+    assert until(qapp, lambda: service.heard)
+    say({"id": service.heard[-1]["id"], "found": [{"title": "For you", "things": [SONG]}]})
+    assert until(qapp, lambda: not found.busy)
+    hub._keep_answers()
+    kept = hub.api.storage.load("answers.json")
+    assert kept["youtube home"]["shelves"][0]["things"][0]["title"] == "One"
+    source._put_away()
+    again = SimpleNamespace(_kept=kept)
+    later = Hub._from_last_time(again, source, "home")
+    assert [t.title for t in later.things] == ["One"] and later.asked and time.monotonic() - later.when < 60
+    assert not Hub._from_last_time(again, hub.source("local"), "home").shelves, "what is quick to ask is asked"

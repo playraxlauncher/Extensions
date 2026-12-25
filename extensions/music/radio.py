@@ -12,7 +12,7 @@ GENRES = ("pop", "rock", "electronic", "lofi", "jazz", "classical", "hip hop", "
 
 
 class Radio(Streamed):
-    id, icon, order = "radio", "radio", 60
+    id, icon, order, letter, colour = "radio", "radio", 60, "R", "#b97f24"
 
     def __init__(self, hub):
         super().__init__(hub)

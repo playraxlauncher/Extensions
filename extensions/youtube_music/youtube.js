@@ -101,11 +101,11 @@ Object.assign(px.tell, {
     of = from?.title || "";
     if (t) go({ watchEndpoint: { videoId: (wanted = t.id), playlistId: list || `RDAMVM${t.id}`, ...(t.data?.set ? { playlistSetVideoId: t.data.set } : {}) } });
     else go({ watchPlaylistEndpoint: { playlistId: list } });
-    await until(() => player()?.getVideoData?.()?.video_id === wanted && (player().getPlayerState() === 1 || player().classList.contains("ad-showing")), 9000);
-    if (player()?.getPlayerState?.() === 2) player().playVideo();
+    const there = () => (!t || player()?.getVideoData?.()?.video_id === wanted) && (player()?.getPlayerState?.() === 1 || player()?.classList.contains("ad-showing"));
+    for (let n = 0; n < 4 && !(await until(there, 2500)); n++) if (![1, 3].includes(player()?.getPlayerState?.())) player()?.playVideo?.();
     if (shuffle) { await wait(700); one("ytmusic-player-bar .shuffle, ytmusic-player-bar [aria-label*=huffle]")?.click(); }
   },
-  pause: () => player().pauseVideo(), resume: () => player().playVideo(), next: () => (player().classList.contains("ad-showing") ? skip()?.click() : player().nextVideo()),
+  pause: () => player().pauseVideo(), resume: () => { const b = still(); if (b) b.click(); player().playVideo(); }, next: () => (player().classList.contains("ad-showing") ? skip()?.click() : player().nextVideo()),
   previous: () => (player().getCurrentTime() > 4 ? player().seekTo(0) : player().previousVideo()),
   seek: ({ to }) => player().seekTo(to, true), volume: ({ to }) => { player().unMute?.(); player().setVolume(Math.round(to * 100)); },
   repeat: async ({ how }) => { for (let n = 0; n < 3 && repeat() !== how; n++) { one("ytmusic-player-bar .repeat, ytmusic-player-bar [aria-label*=epeat]")?.click(); await wait(120); } },
@@ -120,21 +120,25 @@ Object.assign(px.tell, {
 const skip = () => all(".ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern", player() || document).find((b) => b.offsetParent);        // only there when YouTube offers it
 const items = () => all("ytmusic-player-queue #contents > ytmusic-player-queue-item, ytmusic-player-queue #contents ytmusic-playlist-panel-video-wrapper-renderer > #primary-renderer > ytmusic-player-queue-item");
 const at = () => items().findIndex((i) => i.hasAttribute("selected") || /^(playing|paused|loading)$/.test(i.getAttribute("play-button-state") || ""));
+// "Still listening?" is for whoever listens to answer, and pressing play in Playrax is an answer.
+const still = () => all("ytmusic-you-there-renderer button, ytmusic-you-there-renderer yt-button-renderer").find((b) => b.offsetParent);
+const refused = () => { const e = player() && one(".ytp-error", player()); return e?.offsetParent ? e.textContent.replace(/\s+/g, " ").trim() || "?" : ""; };
 const repeat = () => ({ ONE: "one", ALL: "all" })[one("ytmusic-player-bar")?.getAttribute("repeat-mode")] || "off";
 px.who = () => (window.ytcfg?.get("LOGGED_IN") ? one("ytmusic-settings-button img")?.alt?.replace(/^.*?:\s*/, "") || "YouTube" : "");
 px.now = () => {
-  const p = player(), about = p?.getVideoData?.(), state = p?.getPlayerState?.();
+  const p = player(), about = p?.getVideoData?.(), state = p?.getPlayerState?.(), no = refused();
+  if (no) return { broken: no };
   if (p?.classList.contains("ad-showing")) {                          // it is listened to like on the page, and said to be one
     const v = one("video", p);
-    return { track: { id: `advert ${about?.video_id}`, kind: "track", title: "YouTube Music", by: "" }, playing: !!v && !v.paused, at: v?.currentTime || 0, length: isFinite(v?.duration) ? v.duration : 0, volume: p.isMuted() ? 0 : p.getVolume() / 100,
+    return { track: { id: `advert ${about?.video_id}`, kind: "track", title: "YouTube Music", by: "" }, playing: !!v && !v.paused, loading: waits(v), at: v?.currentTime || 0, length: isFinite(v?.duration) ? v.duration : 0, volume: p.isMuted() ? 0 : p.getVolume() / 100,
              of, advert: true, seeks: false, next: !!skip(), previous: false, up: [] };
   }
   if (about?.video_id && !about.title) return undefined;              // between two songs
   if (!about?.video_id || state === undefined || state === -1 && !p.getCurrentTime()) return about?.video_id && state === -1 ? undefined : null;
-  const bar = one("ytmusic-player-bar"), art = [...(navigator.mediaSession?.metadata?.artwork || [])].pop()?.src || "";
+  const bar = one("ytmusic-player-bar") || document, art = [...(navigator.mediaSession?.metadata?.artwork || [])].pop()?.src || "";
   const by = [...all(".byline a", bar)].filter((a) => /channel|UC/.test(a.href)).map((a) => a.textContent).join(", ") || about.author || "", album = all(".byline a", bar).find((a) => /MPRE|browse/.test(a.href))?.textContent || "";
   const some = items(), here = at(), like = one("#like-button-renderer", bar)?.getAttribute("like-status");
-  return { track: { id: about.video_id, kind: "track", title: about.title, by, album, cover: art || `https://i.ytimg.com/vi/${about.video_id}/hqdefault.jpg`, seconds: p.getDuration() }, playing: state === 1 || state === 3, at: p.getCurrentTime(), length: p.getDuration(),
+  return { track: { id: about.video_id, kind: "track", title: about.title, by, album, cover: art || `https://i.ytimg.com/vi/${about.video_id}/hqdefault.jpg`, seconds: p.getDuration() }, playing: state === 1 || state === 3, loading: state === 3, asks: !!still(), at: p.getCurrentTime(), length: p.getDuration(),
            volume: p.isMuted() ? 0 : p.getVolume() / 100, repeat: repeat(), liked: ytcfg.get("LOGGED_IN") && like ? like === "LIKE" : null, of,
            up: some.slice(here + 1, here + 41).map((i) => ({ id: words(".song-title", i) + words(".byline", i), kind: "track", title: words(".song-title", i), by: words(".byline", i), seconds: seconds(words(".duration", i)), cover: one("img", i)?.src?.startsWith("http") ? one("img", i).src : "" })) };
 };

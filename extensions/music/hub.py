@@ -21,6 +21,8 @@ RECENT = 24
 PARTS = {"playlists": ("playlist", "show"), "albums": ("album",), "artists": ("artist",), "songs": ("track", "episode"), "stations": ("station",)}
 #: How long an answer is believed, in seconds, and how long one that failed is left alone.
 KEPT, FAILED = 300.0, 20.0
+#: And for how long one is that a website has to be opened for. That is a browser's worth of memory, and is not done only because somebody passes by.
+FROM_WEB = {"home": 4 * 3600.0, "library": 3600.0}
 
 
 @dataclass
@@ -57,11 +59,15 @@ class Hub(QObject):
         self.changed.connect(self._anew)
         self._was: dict[str, bool] = {}                  # whether each source was playing when it was last heard of
         self._answers: dict[tuple, Found] = {}
+        self._kept: dict[str, dict] = api.storage.load("answers.json", {}) or {}         # those of last time, by source and what was asked
+        self._keep = QTimer(self)
+        self._keep.setSingleShot(True)
+        self._keep.setInterval(3000)
+        self._keep.timeout.connect(self._keep_answers)
         self._wanted: Source | None = None               # what somebody here has just asked to play
         self._held: Source | None = None                 # what was paused for a game
         self._hushed: tuple[Source, float] | None = None
         self._games: set[str] = set()
-        self._song = ""
         self._recent = [Thing.unpack(t) for t in api.storage.load("recent.json", []) or []]
         self.bus = Bus()
         self.bus.voice, self.bus.command = self._voice, self._commanded
@@ -78,6 +84,9 @@ class Hub(QObject):
         self.bus.start()
 
     def close(self) -> None:
+        if self._keep.isActive():
+            self._keep.stop()
+            self._keep_answers()
         self.engine.stop()
         for source in list(self._sources.values()):
             source.close()
@@ -173,8 +182,16 @@ class Hub(QObject):
 
     def tag(self, thing: Thing) -> str:
         """What is written under something, with where it is from where that is not clear."""
-        source = self._sources.get(thing.source)
-        return "  ·  ".join(filter(None, [thing.line, source.name if source is not None and len(self.ready()) > 1 else ""]))
+        source = self.marked(thing)
+        return "  ·  ".join(filter(None, [thing.line, source.name if source is not None else ""]))
+
+    def marked(self, thing: Thing) -> Source | None:
+        """Where something is from, when there is more than one place it could be."""
+        return self._sources.get(thing.source) if len(self.ready()) > 1 else None
+
+    def settled(self) -> list[Source]:
+        """Those with a page in Settings."""
+        return [s for s in self.sources() if s.has_settings]
 
     # ── what is playing ──
     @property
@@ -196,19 +213,9 @@ class Hub(QObject):
         elif self.current is source and source.now.track is None:
             self.current = max((s for s in self._sources.values() if s.now.track is not None), key=lambda s: s.now.playing, default=None)
         if source is self.current:
-            self._new_song()
             self.changed.emit()
             if isinstance(source, Web):
                 self._announce()
-
-    def _new_song(self) -> None:
-        track = self.now.track
-        song = f"{track.source} {track.id}" if track is not None and self.now.playing else self._song
-        if song != self._song:
-            self._song = song
-            if self._games and self.api.config.get("say_songs") and not self.now.advert:
-                # Its cover may still be on its way.
-                QTimer.singleShot(700, lambda: self.api.ui.screen_notice(track.title, track.by, icon=self.covers.file(track.cover)))
 
     # ── telling whoever plays ──
     def play(self, things: list[Thing], at: int = 0, of: Thing | None = None, *, shuffle: bool = False) -> None:
@@ -238,7 +245,7 @@ class Hub(QObject):
                 self.play(songs, 0, thing, shuffle=shuffle)
             else:
                 self.said.emit(self.api.tr("music_nothing_in", title=thing.title))
-        self.api.jobs.run_async(source.open, thing, on_done=done, on_error=lambda exc: self.said.emit(self._words(source, exc)))
+        source.own.jobs.run_async(source.open, thing, on_done=done, on_error=lambda exc: self.said.emit(self._words(source, exc)))
 
     def _do(self, what: str, *args) -> None:
         if self.current is not None:
@@ -298,14 +305,29 @@ class Hub(QObject):
         if found is None:
             while len(self._answers) > 200:
                 self._answers.pop(next(iter(self._answers)))
-            found = self._answers[key] = Found()
+            found = self._answers[key] = self._from_last_time(source, what)
         age = time.monotonic() - found.when
-        if not found.busy and source.ready and age > (FAILED if found.trouble else KEPT):
+        lasts = FROM_WEB.get(what, KEPT) if isinstance(source, Web) and source.page is None else KEPT
+        if not found.busy and source.ready and age > (FAILED if found.trouble else lasts):
             found.busy = True
             args = () if what in ("home", "library") else (about,)
-            self.api.jobs.run_async(getattr(source, what), *args, on_done=lambda shelves: self._answered(key, found, shelves, ""),
+            # In the lane of the extension it is from: a website may take its time, and the covers are not to wait for it.
+            source.own.jobs.run_async(getattr(source, what), *args, on_done=lambda shelves: self._answered(key, found, shelves, ""),
                                     on_error=lambda exc: self._answered(key, found, None, self._words(source, exc)))
         return found
+
+    def _from_last_time(self, source: Source, what: str) -> Found:
+        kept = self._kept.get(f"{source.id} {what}") if isinstance(source, Web) and what in FROM_WEB else None
+        if not kept:
+            return Found()
+        try:
+            shelves = [Shelf(s["title"], [Thing.unpack(t) for t in s["things"]], Thing.unpack(s["more"]) if s.get("more") else None) for s in kept["shelves"]]
+            return Found(shelves, when=time.monotonic() - max(0.0, time.time() - float(kept["when"])), asked=True)
+        except (KeyError, TypeError, ValueError):
+            return Found()
+
+    def _keep_answers(self) -> None:
+        self.api.storage.save("answers.json", self._kept)
 
     def _words(self, source: Source, exc: Exception) -> str:
         if isinstance(exc, Trouble):
@@ -319,9 +341,14 @@ class Hub(QObject):
         found.busy, found.when, found.trouble, found.asked, found.again = False, -1e9 if found.again else time.monotonic(), trouble, True, False
         if shelves is not None:
             found.shelves = shelves
+            if key[1] in FROM_WEB and isinstance(self._sources.get(key[0]), Web):
+                self._kept[f"{key[0]} {key[1]}"] = {"when": time.time(), "shelves": [{"title": s.title, "things": [t.pack() for t in s.things[:120]], "more": s.more.pack() if s.more is not None else None} for s in shelves[:14]]}
+                self._keep.start()
         self.stocked.emit()
 
     def _restocked(self, source: Source) -> None:
+        for key in [k for k in self._kept if k.partition(" ")[0] == source.id]:
+            self._kept[key]["when"] = 0
         for (source_id, _what, _about), found in self._answers.items():
             if source_id == source.id:
                 found.when, found.again = -1e9, found.busy
@@ -336,7 +363,8 @@ class Hub(QObject):
         speaker = self._speaker()
         now = speaker.now if speaker is not None else None
         if now is not None and now.track is not None:
-            art = self.covers._files.get(now.track.cover, "") or (now.track.cover if now.track.cover.startswith("http") else "")
+            # As a file, once there is one: not everything that shows it can fetch one from the web.
+            art = self.covers.of(now.track) or (now.track.cover if now.track.cover.startswith("http") else "")
             now.track.data["art"] = art
         return now
 
@@ -366,9 +394,14 @@ class Hub(QObject):
             source.set_repeat({"None": "off", "Playlist": "all", "Track": "one"}.get(value, "off"))
 
     # ── games ──
+    @property
+    def in_game(self) -> bool:
+        return bool(self._games)
+
     def game_started(self, game) -> None:
         first = not self._games
         self._games.add(game.id)
+        self.changed.emit()                              # what is shown over a game wants to know
         how = self.api.config.get("in_games")
         if not first or self.current is None or not self.now.playing:
             return
@@ -381,6 +414,7 @@ class Hub(QObject):
 
     def game_stopped(self, game) -> None:
         self._games.discard(game.id)
+        self.changed.emit()
         if self._games:
             return
         held, self._held = self._held, None

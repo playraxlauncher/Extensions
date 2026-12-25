@@ -67,7 +67,7 @@ px.now = () => {
   const p = window.dzPlayer, s = p?.getCurrentSong?.();
   if (!s?.SNG_ID) return null;
   const i = p.getTrackListIndex(), advert = p.getMediaType?.() === "advertising" || !!p.audioAds?.playing;
-  return { track: song(s), playing: p.isPlaying(), at: Number(p.getPosition()) || 0, length: Number(p.getDuration()) || 0, volume: p.isMuted() ? 0 : p.getVolume(), shuffle: p.isShuffle(), repeat: ["off", "all", "one"][p.getRepeat()] || "off",
+  return { track: song(s), playing: p.isPlaying(), loading: p.isPlaying() && (!!p.isLoading?.() || !Number(p.getPosition())), at: Number(p.getPosition()) || 0, length: Number(p.getDuration()) || 0, volume: p.isMuted() ? 0 : p.getVolume(), shuffle: p.isShuffle(), repeat: ["off", "all", "one"][p.getRepeat()] || "off",
            of, advert, next: !!p.getNextSong?.(), up: (p.getTrackList() || []).slice(i + 1, i + 41).map(song) };
 };
 hello(() => window.dzPlayer?.control).then(account).catch((e) => say({ trouble: String(e) }));

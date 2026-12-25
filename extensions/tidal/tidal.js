@@ -77,7 +77,7 @@ px.now = () => {
   const now = session();
   if (!now) return null;
   const known = list_.findIndex((t) => t.title === now.track.title), like = here("footer-favorite-button");
-  return { ...now, track: { ...now.track, id: known >= 0 ? list_[known].id : now.track.id }, playing: !!foot("pause") || now.playing, of, repeat: repeat(), shuffle: foot("shuffle") ? foot("shuffle").getAttribute("aria-checked") === "true" : null,
+  return { ...now, track: { ...now.track, id: known >= 0 ? list_[known].id : now.track.id }, playing: !!foot("pause") || now.playing, loading: (!!foot("pause") || now.playing) && (now.loading || !!one('[data-test="progress-indicator"][class*=uffering], [class*=loadingSpinner]')), of, repeat: repeat(), shuffle: foot("shuffle") ? foot("shuffle").getAttribute("aria-checked") === "true" : null,
            liked: me.id && like ? like.getAttribute("aria-checked") === "true" : null, next: true, previous: true, up: known >= 0 ? list_.slice(known + 1, known + 41).map((t) => ({ ...t, by: "" })) : [] };
 };
 hello(() => (signs.authorization || signs["x-tidal-token"]) && here("main")).then(account);

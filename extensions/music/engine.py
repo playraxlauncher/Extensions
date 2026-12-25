@@ -94,10 +94,20 @@ class Engine(QObject):
         station = track is not None and track.kind == "station"
         self.source.now = Now(track, self._playing and track is not None, at, length=0.0 if station else self._length or (track.seconds if track is not None else 0.0), shuffle=self.shuffle,
                               repeat=self.repeat, volume=self.volume, liked=self.source.liked(track) if track is not None and self.source.can_like(track) else None, of=self.of,
-                              seeks=not station, skips=self._after() is not None, returns=track is not None)
+                              seeks=not station, skips=self._after() is not None, returns=track is not None, loading=self._playing and self._loads())
         self.source.changed.emit()
         self.changed.emit()
         self._keep.start()
+
+    def _loads(self) -> bool:
+        """Whether it is still being fetched, or has run out of what came over the network. A file is there at once."""
+        from PySide6.QtMultimedia import QMediaPlayer
+        if not self._players:
+            return False
+        player, kinds = self._players[self._turn][0], QMediaPlayer.MediaStatus
+        if player.source().isLocalFile():
+            return False
+        return player.mediaStatus() in (kinds.LoadingMedia, kinds.StalledMedia) or player.mediaStatus() == kinds.BufferingMedia and player.position() == 0
 
     def upcoming(self) -> list[Thing]:
         return [self.queue[i] for i in self.order[self.at + 1:self.at + 101]]
@@ -194,6 +204,8 @@ class Engine(QObject):
         elif status in (QMediaPlayer.MediaStatus.BufferedMedia, QMediaPlayer.MediaStatus.LoadedMedia):
             self._to_place()
             self._tell()                                 # the clock begins when it is heard, and not when it was asked for
+        elif status in (QMediaPlayer.MediaStatus.LoadingMedia, QMediaPlayer.MediaStatus.BufferingMedia, QMediaPlayer.MediaStatus.StalledMedia) and self._playing:
+            self._tell()
 
     def _error(self, n: int, words: str) -> None:
         if n != self._turn:

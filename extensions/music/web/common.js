@@ -38,21 +38,25 @@ const session = () => {
   if (!said?.title) return null;
   const cover = [...(said.artwork || [])].pop()?.src || "";
   return { track: { id: `${said.title} ${said.artist}`, kind: "track", title: said.title, by: said.artist, album: said.album || "", cover, seconds: isFinite(m?.duration) ? m.duration : 0 },
-           playing: !!m && !m.paused, at: m?.currentTime || 0, length: isFinite(m?.duration) ? m.duration : 0, volume: m ? m.volume : null, next: !!acts.nexttrack, previous: !!acts.previoustrack };
+           playing: !!m && !m.paused, loading: waits(m), at: m?.currentTime || 0, length: isFinite(m?.duration) ? m.duration : 0, volume: m ? m.volume : null, next: !!acts.nexttrack, previous: !!acts.previoustrack };
 };
 Object.assign(px.tell, {
   pause: () => act("pause") || media()?.pause(), resume: () => act("play") || media()?.play(), next: () => act("nexttrack"), previous: () => act("previoustrack"),
   seek: ({ to }) => { act("seekto", { seekTime: to }) || (media() && (media().currentTime = to)); }, volume: ({ to }) => { if (media()) media().volume = to; }, look: () => {},
 });
 
-let last = "", then = 0, whom = null;
+// Whether something that is to play cannot be heard for the moment: more of it is still on its way.
+const waits = (m = media()) => !!m && !m.paused && !m.ended && m.readyState < 3;
+
+let last = "", then = 0, whom = null, beat = 0, wrong = "";
 const look = () => {
-  let now = null;
-  try { now = px.now(); } catch (e) { say({ trouble: String(e) }); }
+  let now;
+  try { now = px.now(); } catch (e) { if (String(e) !== wrong) say({ trouble: (wrong = String(e)) }); }          // not to know is not the same as nothing
   try { const who = px.who() || ""; if (who !== whom) say({ who: (whom = who) }); } catch { /* not there yet */ }
   if (now === undefined) return;
   const { at, ...rest } = now || {};
   const sign = JSON.stringify(rest), about = now?.playing ? at - Date.now() / 1000 : at || 0;
+  if (now?.playing && Date.now() - beat > 900) say({ beat: at, when: (beat = Date.now()) });
   if (sign === last && Math.abs(about - then) < 1.2) return;          // nothing new, and the time went on as it does
   [last, then] = [sign, about];
   say({ now });

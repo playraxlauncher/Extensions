@@ -60,7 +60,7 @@ class Now:
     track: Thing | None = None
     playing: bool = False
     at: float = 0.0                               # seconds, as they were at ``since``
-    since: float = field(default_factory=time.monotonic)
+    since: float = field(default_factory=lambda: time.monotonic())
     length: float = 0.0
     shuffle: bool | None = None
     repeat: str | None = None                     # "off", "all" or "one"
@@ -71,10 +71,12 @@ class Now:
     skips: bool = True
     returns: bool = True                          # whether there is a way back to the one before
     advert: bool = False
+    loading: bool = False                         # it was told to play, and is not to be heard yet
+    asks: str = ""                                # what has to be answered before it goes on, in a few words
 
     @property
     def position(self) -> float:
-        at = self.at + (time.monotonic() - self.since if self.playing else 0.0)
+        at = self.at + (time.monotonic() - self.since if self.playing and not self.loading else 0.0)
         return max(0.0, min(at, self.length) if self.length > 0 else at)
 
     @property

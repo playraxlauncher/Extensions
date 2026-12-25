@@ -1,0 +1,40 @@
+{
+  "id": "soundcloud",
+  "name": "SoundCloud",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "tool",
+  "entry": "__init__.py:SoundCloudExtension",
+  "description": "SoundCloud in Playrax: search, playlists and your likes, in the window, in console mode and over a game. It needs an account, and a free one is enough. It is played by SoundCloud's own page, out of sight.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Music",
+    "Quality of life"
+  ],
+  "keywords": [
+    "soundcloud",
+    "music",
+    "playlist"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.31",
+  "requires": [
+    {
+      "id": "music",
+      "version": ">=3.0"
+    }
+  ],
+  "capabilities": [
+    "network",
+    "ui"
+  ],
+  "default_enabled": true,
+  "status": "working"
+}

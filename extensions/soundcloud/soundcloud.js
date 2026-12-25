@@ -85,7 +85,7 @@ px.now = () => {
   if (!t) return null;
   const id = new URL(t.href).pathname, m = media(), known = list.findIndex((x) => x.id === id), art = one(".playbackSoundBadge__avatar span[style*=url]")?.style.backgroundImage.match(/url\("?([^")]+)/)?.[1] || "";
   const length = seconds(one(".playbackTimeline__duration span:last-child")?.textContent), like = one(".playbackSoundBadge__like");
-  return { track: { id, kind: "track", title: t.title || t.textContent.trim(), by: one(".playbackSoundBadge__lightLink")?.title || "", cover: art.replace(/-t\d+x\d+\./, "-t500x500."), seconds: length }, playing: plays(), at: seconds(one(".playbackTimeline__timePassed span:last-child")?.textContent), length,
+  return { track: { id, kind: "track", title: t.title || t.textContent.trim(), by: one(".playbackSoundBadge__lightLink")?.title || "", cover: art.replace(/-t\d+x\d+\./, "-t500x500."), seconds: length }, playing: plays(), loading: plays() && waits(m), at: seconds(one(".playbackTimeline__timePassed span:last-child")?.textContent), length,
            volume: m ? m.volume : null, shuffle: one(".shuffleControl")?.classList.contains("m-shuffling") ?? null, repeat: repeat(), liked: me.id && like ? like.classList.contains("sc-button-selected") : null, of,
            next: !one(".playControls__next")?.classList.contains("disabled"), up: known >= 0 ? list.slice(known + 1, known + 41).map((x) => ({ ...x, by: "" })) : [] };
 };

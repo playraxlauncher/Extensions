@@ -54,12 +54,18 @@ is safe.
 | 🎮 | **Vintage Story** | Instances and mods. |
 | 🎮 | **Yandere Simulator** | The developer's own build, kept up to date, under Proton. |
 | 🔧 | **Achievements** | Steam-style achievements for games that are not on Steam – Windows or native Linux – read from Goldberg, GSE, CODEX, RUNE, TENOKE or Online-Fix. |
+| 🔧 | **Amazon Music** | For Music. Picking any song you like needs Music Unlimited. |
+| 🔧 | **Apple Music** | For Music. Needs a subscription. |
+| 🔧 | **Deezer** | For Music. Needs Deezer Premium for whole songs. |
 | 🔧 | **Game Roulette** | A dice in the toolbar that picks something to play. |
 | 🔧 | **HowLongToBeat** | How long each game takes, over its artwork. |
 | 🔧 | **Jellyfin** | The music on your Jellyfin server, for Music. |
-| 🔧 | **Music** | All your music in one place, in the window, in console mode and on the menu over a game: files, radio, YouTube Music, and Deezer, SoundCloud, Tidal, Apple Music and Amazon Music with your account. |
+| 🔧 | **Music** | All your music in one place, in the window, in console mode and over a game, with an overlay that shows what is playing. Files and radio are in it, and every service is an extension that you add from in there. |
 | 🔧 | **Navidrome** | Music from your own server, for Music. Also Gonic, Airsonic, Funkwhale and others that speak Subsonic. |
-| 🔧 | **Spotify** | Your playlists, search and likes, for Music. Works with a free account, through the Spotify that is installed. |
+| 🔧 | **SoundCloud** | For Music. Needs an account, and a free one is enough. |
+| 🔧 | **Spotify** | Your playlists, search and likes, for Music. Plays in Playrax itself, best with Premium, or through the Spotify that is installed. |
+| 🔧 | **Tidal** | For Music. Needs a subscription. |
+| 🔧 | **YouTube Music** | For Music. Works without an account, with adverts. |
 | 📚 | **3dmigoto Mods** | The mod loader and Mods tab the five HoYoverse-style games share. |
 | 📚 | **Storefronts** | What the stores share: signing in, the library, their shops as parts of Playrax's store, downloads, and running Windows games under Proton. |
 | 📚 | **Anime Games** | What the four HoYoverse games share: their launcher helper, set-up page and updates. |

@@ -280,7 +280,57 @@ STORES = {"epic_games": ("E", SILVER), "gog": ("G", PLUM), "amazon_games": ("A",
           "itchio": ("i", CORAL), "humble_bundle": ("H", RED)}
 
 
-BANNERS = {achievements: AMBER, howlongtobeat: BLUE, game_roulette: VIOLET,
+#: Where music comes from: the letters on the record, and its colour.
+MUSIC = {"spotify": ("S", "#1ed760"), "navidrome": ("N", "#4da3ff"), "jellyfin": ("J", "#b06be0"), "youtube_music": ("YT", "#ff4e45"), "soundcloud": ("SC", "#ff7a2f"), "deezer": ("D", "#a86bff"),
+         "tidal": ("T", "#7fd1de"), "apple_music": ("A", "#ff5c7c"), "amazon_music": ("AM", "#2fc4e6")}
+
+
+def record(p: QPainter, at: QPointF, s: float, colour: QColor, letters: str) -> None:
+    """A record, with whose it is on the label."""
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#121217"))
+    p.drawEllipse(at, s / 2, s / 2)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(QPen(faint(QColor("white"), 0.13), s * 0.008))
+    for ring in (0.445, 0.4, 0.355, 0.31, 0.27):
+        p.drawEllipse(at, s * ring, s * ring)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(colour)
+    p.drawEllipse(at, s * 0.25, s * 0.25)
+    font = QFont("Noto Sans")
+    font.setWeight(QFont.Weight.Black)
+    font.setPixelSize(round(s * (0.3 if len(letters) == 1 else 0.215)))
+    p.setFont(font)
+    p.setPen(QColor("#121217"))
+    p.drawText(QRectF(at.x() - s / 4, at.y() - s / 4, s / 2, s / 2), Qt.AlignmentFlag.AlignCenter, letters)
+
+
+def music_banner(name: str, letters: str):
+    def note(at: QPointF, s: float, colour: QColor) -> None:
+        stroke(p_, colour, s * 0.09)
+        p_.drawLine(QPointF(at.x() - s * 0.16, at.y() + s * 0.22), QPointF(at.x() - s * 0.16, at.y() - s * 0.2))
+        p_.drawLine(QPointF(at.x() + s * 0.22, at.y() + s * 0.14), QPointF(at.x() + s * 0.22, at.y() - s * 0.28))
+        p_.drawLine(QPointF(at.x() - s * 0.16, at.y() - s * 0.2), QPointF(at.x() + s * 0.22, at.y() - s * 0.28))
+        p_.setPen(Qt.PenStyle.NoPen)
+        p_.setBrush(colour)
+        for x, y in ((-0.25, 0.24), (0.13, 0.16)):
+            p_.drawEllipse(QPointF(at.x() + s * x, at.y() + s * y), s * 0.12, s * 0.1)
+    p_ = None
+
+    def paint(p, c):
+        nonlocal p_
+        p_ = p
+        for at, i, side in along(3, 152):
+            at = QPointF(at.x() + side * 54, at.y())
+            size = 116 - i * 13
+            cover(p, at, size, mix(TILE, c, 0.42 - i * 0.12), side * 3)
+            note(at, size * 0.5, mix(TILE, c, 0.8 - i * 0.2))
+        record(p, MID, 192, c, letters)
+    paint.__name__ = name
+    return paint
+
+
+BANNERS = {**{music_banner(name, letters): QColor(colour) for name, (letters, colour) in MUSIC.items()}, achievements: AMBER, howlongtobeat: BLUE, game_roulette: VIOLET,
            demonstration_extension: GREEN, migoto_mods: PINK, anime_games: TEAL,
            storefronts: BLUE, emulation: GREEN,
            **{store_banner(name, letter): colour for name, (letter, colour) in STORES.items()}}
@@ -299,7 +349,17 @@ def icon_demonstration(p, c):
     p.drawLine(QPointF(142, 74), QPointF(114, 182))
 
 
-ICONS = {"storefronts": lambda p, c: shop(p, QPointF(128, 130), 172, c), "emulation": lambda p, c: pad(p, QPointF(128, 128), 206, c),
+def music_icon(p, c, letters: str) -> None:
+    g = QLinearGradient(0, 0, 256, 256)
+    g.setColorAt(0, mix(DARK, c, 0.36))
+    g.setColorAt(1, mix(DARK, c, 0.12))
+    path = QPainterPath()
+    path.addRoundedRect(QRectF(0, 0, 256, 256), 64, 64)
+    p.fillPath(path, g)
+    record(p, QPointF(128, 128), 204, c, letters)
+
+
+ICONS = {**{name: (lambda p, c, letters=letters: music_icon(p, c, letters)) for name, (letters, _c) in MUSIC.items()}, "storefronts": lambda p, c: shop(p, QPointF(128, 130), 172, c), "emulation": lambda p, c: pad(p, QPointF(128, 128), 206, c),
          **{name: (lambda p, c, letter=letter: shop(p, QPointF(128, 130), 172, c, letter)) for name, (letter, _c) in STORES.items()},
          "game_roulette": icon_roulette, "demonstration_extension": icon_demonstration,
          "migoto_mods": lambda p, c: layers(p, QPointF(128, 134), 184, [mix(DARK, c, 0.42), mix(DARK, c, 0.7), c]),
