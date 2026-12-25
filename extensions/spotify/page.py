@@ -38,7 +38,7 @@ class SpotifySettings(QWidget):
         source, ext = self.source, self.ext
         ways = [(words, run) for words, _icon, run in source.ways()] if not source.ready else []
         if source.running:
-            ways.append((tr("spotify_show"), ext.show))
+            ways += [(tr("spotify_show"), ext.show), (tr("spotify_quit"), ext.quit)]
         if ext.put and not ext.working:
             ways.append((tr("spotify_disconnect"), ext.disconnect))
         now = (source.ready, source.waiting, tuple(w[0] for w in ways))

@@ -643,7 +643,7 @@
     {
       "id": "spotify",
       "name": "Spotify",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "tool",
       "summary": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game.",
       "description": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game. Works with a free account. It goes through the Spotify that is installed, with an add-on that Spicetify loads into it, and Playrax sets that up when you ask for it.",
@@ -661,9 +661,9 @@
       "requires": [
         "music"
       ],
-      "download": "dist/spotify-1.0.0.zip",
-      "sha256": "372ec6c7092e15849b7137235159de8e4fb6e476b9f899c730ce0e5bea11ef63",
-      "size": 111100
+      "download": "dist/spotify-1.0.1.zip",
+      "sha256": "986ed53a9f0164d1ca0ebfb85bb49ba6706ee2473b51e663bda37aeeeba50a7d",
+      "size": 111853
     },
     {
       "id": "steam_library",

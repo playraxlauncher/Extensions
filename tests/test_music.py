@@ -357,6 +357,49 @@ class Page:
         return [(s["tell"], s["with"]) for s in self.said if "tell" in s]
 
 
+def test_the_spotify_playrax_started_goes_with_it(qapp, spotify, monkeypatch):
+    """Its window is out of sight, so nobody could stop the music. That is not asked for through Music, which may be gone by then."""
+    home, ended = __import__(type(spotify).__module__, fromlist=["x"]), []
+    monkeypatch.setattr(home, "running", lambda: {4242: "77"})
+    monkeypatch.setattr(home, "end", lambda pids, *_: ended.append(list(pids)))
+    spotify.mine(True)
+    spotify.note()
+    assert spotify.api.storage.load("started.json") == {"pid": 4242, "since": "77"}, "for the next Playrax, when this one does not get to it"
+    monkeypatch.setattr(spotify.source.hub.bus, "quit", lambda _player: pytest.fail("Music may be gone by then"))
+    try:
+        spotify.deactivate()
+        assert ended == [[4242]] and not spotify.api.storage.load("started.json")
+        spotify.activate()
+        assert not spotify.began_it
+        spotify.deactivate()
+        assert len(ended) == 1, "one that somebody has open is left alone"
+    finally:
+        spotify.activate()
+
+
+def test_only_the_program_itself_is_ended(tmp_path, spotify):
+    """Its helpers come back when they are ended, so ending those did nothing."""
+    import shutil
+    import subprocess
+    setup = __import__(f"{type(spotify).__module__}.setup", fromlist=["x"])
+    program = tmp_path / "spotify"
+    shutil.copy(shutil.which("sleep"), program)
+    main = subprocess.Popen([str(program), "60"])
+    helper = subprocess.Popen(["bash", "-c", f"exec -a 'spotify --type=renderer' {program} 60"])
+    try:
+        import time
+        time.sleep(0.4)
+        there = setup.running()
+        assert main.pid in there and helper.pid not in there
+        setup.end([main.pid], 2)
+        assert main.wait(5) == -15 and helper.poll() is None
+        assert main.pid not in setup.running()
+    finally:
+        for one in (main, helper):
+            one.kill()
+            one.wait()
+
+
 def test_only_spotify_with_the_key_gets_in(qapp, spotify):
     for page in (Page(qapp, spotify, origin="https://evil.example"), Page(qapp, spotify, key="guess"), Page(qapp, spotify, key="")):
         assert until(qapp, lambda: page.closed or page.socket.error() and page.socket.state().value == 0)

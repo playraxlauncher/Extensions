@@ -8,7 +8,6 @@ be seen and paused, over MPRIS, like any other player.
 
 from __future__ import annotations
 
-import subprocess
 import time
 
 from PySide6.QtCore import QTimer
@@ -17,12 +16,13 @@ from playrax.api import Extension, require, tr
 from playrax.api.run import Progress, Step
 
 from .bridge import Bridge, Refused
-from .setup import Setup, find_spotify
+from .setup import Setup, end, find_spotify, running
 
 music = require("music")
 
 LIKED = "spotify:collection:tracks"
 WINDOW = "spotify"
+STARTED = "started.json"
 #: How long Spotify may take to be there and connected after it was started, in seconds.
 PATIENCE = 45.0
 
@@ -101,7 +101,7 @@ class Spotify(music.Remote):
         if not self.api.process.run_aside(list(self._program.cmd), WINDOW, seconds=PATIENCE):
             self._starting = -1e9
         else:
-            self.ext.began_it = True
+            self.ext.mine(True)
         QTimer.singleShot(round(PATIENCE * 1000) + 200, self._late)
         self.stocked.emit()
 
@@ -113,6 +113,7 @@ class Spotify(music.Remote):
     # ── what Spotify says ──
     def _joined(self) -> None:
         self._starting = -1e9
+        self.ext.note()
         self.api.ui.withdraw("lost")
         if self.bridge.version != self.api.version:
             self.ext.renew()
@@ -276,7 +277,9 @@ class SpotifyExtension(Extension):
         self.bridge.listen()
         self.put = False                                 # whether Spotify has what is needed, as far as was looked
         self.working = False
-        self.began_it = False
+        # Whether it was Playrax that started the Spotify that runs, also when that was a Playrax before this one.
+        kept = self.api.storage.load(STARTED, {}) or {}
+        self.began_it = bool(kept) and running().get(kept.get("pid")) == kept.get("since")
         self.source: Spotify | None = None
 
         def make(hub):
@@ -295,10 +298,23 @@ class SpotifyExtension(Extension):
             for signal, slot in ((source.bus.changed, source._seen), (source.bus.gone, source._seen)):
                 signal.disconnect(slot)
             source.hub.others.claimed.discard("spotify")
-            if self.began_it and source.player is not None:
-                self._quit()                             # nobody would find its window, and it would go on playing
+        if self.began_it:                                # nobody would find its window, and it would go on playing
+            end(running())
+            self.mine(False)
         self.bridge.close()
         music.remove("spotify", self._make)
+
+    def mine(self, yes: bool) -> None:
+        """Whether the Spotify that runs is Playrax's to close."""
+        self.began_it = yes
+        if not yes and self.api.storage.load(STARTED, {}):
+            self.api.storage.save(STARTED, {})
+
+    def note(self) -> None:
+        """Write down which one it is, for the Playrax after one that did not get to close it."""
+        pid, since = next(iter(running().items()), (0, ""))
+        if self.began_it and pid:
+            self.api.storage.save(STARTED, {"pid": pid, "since": since})
 
     def look(self, then=None) -> None:
         """Find out whether Spotify has the add-on. It is on the disk, so not here."""
@@ -356,32 +372,22 @@ class SpotifyExtension(Extension):
         self.restart()
 
     # ── Spotify's program ──
-    def _quit(self) -> None:
-        source = self.source
-        if source is not None and source.player is not None:
-            source.bus.quit(source.player)
+    def quit(self) -> None:
+        """Close Spotify, for somebody who cannot see its window."""
+        self.mine(False)
+        self.api.jobs.run_async(lambda: end(running()), on_done=lambda _n: self._changed())
 
     def restart(self, only_if_running: bool = False) -> None:
         """What Spotify has loaded it only loads as it starts."""
         source = self.source
         if source is None or only_if_running and not source.running:
             return
-        self._quit()
-
-        def gone() -> None:
-            until = time.monotonic() + 8
-            while subprocess.run(["pgrep", "-x", "spotify"], capture_output=True).returncode == 0:
-                if time.monotonic() > until:             # it was asked, and does not go
-                    subprocess.run(["pkill", "-x", "spotify"], capture_output=True)
-                    time.sleep(1.5)
-                    return
-                time.sleep(0.25)
-        self.api.jobs.run_async(gone, on_done=lambda _n: source.start())
+        self.api.jobs.run_async(lambda: end(running(), 8), on_done=lambda _n: source.start())
 
     def show(self) -> None:
         """Bring Spotify's own window up."""
         source = self.source
-        self.began_it = False                            # it can be seen now, and is closed by whoever sees it
+        self.mine(False)                                 # it can be seen now, and is closed by whoever sees it
         if not self.api.process.show_window(WINDOW) and source is not None and source.player is not None:
             source.bus.bring_up(source.player)
 

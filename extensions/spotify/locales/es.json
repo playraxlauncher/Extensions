@@ -17,6 +17,7 @@
   "spotify_restart": "Reiniciar Spotify",
   "spotify_start": "Iniciar Spotify",
   "spotify_show": "Mostrar la ventana de Spotify",
+  "spotify_quit": "Cerrar Spotify",
   "spotify_disconnect": "Quitar la conexión",
   "spotify_lost": "Spotify ha perdido la conexión",
   "spotify_failed": "Spotify no lo hizo.",

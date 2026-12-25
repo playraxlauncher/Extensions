@@ -13,7 +13,9 @@ import platform
 import re
 import secrets
 import shutil
+import signal
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -53,6 +55,39 @@ def find_spotify() -> Program | None:
         return Program((found,), next((f for f in (beside, Path("/opt/spotify"), Path("/usr/share/spotify"), Path("/usr/lib/spotify")) if (f / "Apps").is_dir()), None))
     folder = _flatpak_folder()
     return Program(("flatpak", "run", FLATPAK), folder) if folder is not None and shutil.which("flatpak") else None
+
+
+def running() -> dict[int, str]:
+    """Spotify's main process, and when it began. Ending one of its helpers does nothing: it starts another."""
+    out = {}
+    for place in Path("/proc").iterdir():
+        if not place.name.isdigit():
+            continue
+        try:
+            if (place / "comm").read_text().strip() != "spotify" or place.stat().st_uid != os.getuid():
+                continue
+            said = (place / "cmdline").read_bytes()          # nothing for one that has ended and is only not cleared away
+            if said and b"--type=" not in said and b"crashpad" not in said:
+                out[int(place.name)] = (place / "stat").read_text().rsplit(")", 1)[1].split()[19]
+        except (OSError, IndexError):                       # it is gone again
+            continue
+    return out
+
+
+def end(pids, patience: float = 3.0) -> None:
+    """Close Spotify, and make sure of it. Without asking anybody on the way: this has to work while Playrax is closing."""
+    left = set(pids)
+    for number, until in ((signal.SIGTERM, time.monotonic() + patience), (signal.SIGKILL, time.monotonic() + patience + 1)):
+        for pid in left:
+            try:
+                os.kill(pid, number)
+            except OSError:
+                pass
+        while left and time.monotonic() < until:
+            left &= set(running())
+            time.sleep(0.05 if left else 0)
+        if not left:
+            return
 
 
 class Setup:
@@ -192,4 +227,4 @@ class Setup:
         self.api.storage.save("connection.json", {"mine": self.mine, "theirs": self.theirs})
 
 
-__all__ = ["Program", "SCRIPT", "Setup", "find_spotify"]
+__all__ = ["Program", "SCRIPT", "Setup", "end", "find_spotify", "running"]
