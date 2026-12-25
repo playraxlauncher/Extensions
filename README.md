@@ -57,6 +57,7 @@ is safe.
 | 🔧 | **Amazon Music** | For Music. Picking any song you like needs Music Unlimited. |
 | 🔧 | **Apple Music** | For Music. Needs a subscription. |
 | 🔧 | **Deezer** | For Music. Needs Deezer Premium for whole songs. |
+| 🔧 | **Discord** | Your chats, servers and calls in the window, in console mode and over a game. Uses the Discord app that is installed. |
 | 🔧 | **Game Roulette** | A dice in the toolbar that picks something to play. |
 | 🔧 | **HowLongToBeat** | How long each game takes, over its artwork. |
 | 🔧 | **Jellyfin** | The music on your Jellyfin server, for Music. |

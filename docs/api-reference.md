@@ -127,7 +127,9 @@ ordinary case.
 | `sidebar_item(title, factory, *, icon, id, order, badge)` | A whole screen, reached from the main window. |
 | `store_section(title, factory, *, icon, id, order, catalogue, web)` | A shop in Playrax's store, beside Extensions and Themes. |
 | `home_card(make, *, id, order)` | A place on the menu of the controller's home button. `make(game)` returns a `HomeCard` or `None`. Since 2.24. A `cover`, `controls` and lists in its list: since 2.28. A whole `page`: since 2.29. |
-| `console_page(title, make, *, icon, games, predicate, value, id, order)` | A page in console mode. `make(game)` returns a `ConsolePage` or a widget. Since 2.25. `ConsolePlayer`, square covers, sliders and text to type: since 2.28. Shelves, badges, pills, a `picture` and a `value`: since 2.30. |
+| `console_page(title, make, *, icon, games, predicate, value, id, order)` | A page in console mode. `make(game)` returns a `ConsolePage` or a widget. Since 2.25. `ConsolePlayer`, square covers, sliders and text to type: since 2.28. Shelves, badges, pills, a `picture` and a `value`: since 2.30. `ConsoleMessage` for what people wrote, `ends`, and `write` for a page that can be written on: since 2.33. |
+| `game_key(id, title, down, *, up, keys, anywhere, when)` | Keys that are heard while a game has the keyboard. They are in Settings → Controls and can be changed there. `when()` says whether they do anything now, and until then the game keeps them. Since 2.33. |
+| `game_keys_changed()` | Have every `when` asked again. Safe from any thread. |
 | `home_changed()` | A `home_card` or a `console_page` has something else to say. Safe from any thread. |
 | `open_store(id, address)` | Open the store, at a section of yours and an address in it. |
 | `screen_layer(painter, *, id)` | Something small of yours that stays over a game. `painter` is a file and a class in it: see `playrax.api.layer`. Since 2.31. |

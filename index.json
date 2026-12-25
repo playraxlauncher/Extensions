@@ -177,6 +177,28 @@
       "size": 109014
     },
     {
+      "id": "discord",
+      "name": "Discord",
+      "version": "1.0.0",
+      "kind": "tool",
+      "summary": "Your Discord chats, servers and calls in Playrax: in the window, in console mode and over a game.",
+      "description": "Your Discord chats, servers and calls in Playrax: in the window, in console mode and over a game. Read and write, join voice channels, mute yourself, watch streams, and see who is speaking while you play. It uses the Discord app that is installed on this computer and does not ask for your password. Playrax is not made or endorsed by Discord.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Quality of life",
+        "Social"
+      ],
+      "icon": "extensions/discord/assets/icon.png",
+      "banner": "extensions/discord/assets/banner.png",
+      "playrax": ">=2.34",
+      "download": "dist/discord-1.0.0.zip",
+      "sha256": "ea95ff3bceaaab9744e35d0002a64c7821cfe6cc300082319e012546a7912bb0",
+      "size": 98718
+    },
+    {
       "id": "emulation",
       "name": "Emulation",
       "version": "1.2.0",
