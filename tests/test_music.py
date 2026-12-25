@@ -1165,6 +1165,7 @@ def test_the_overlay_is_only_there_when_it_is_wanted(hub, music, two, over):
     over.it.refresh()
     said = over.told[-1]
     assert said["show"] and said["title"] and said["at"] == "top-right" and said["playing"] and said["parts"] == ["cover", "by", "bar", "times"]
+    assert said["stay"], "a game waits when something over it is taken away"
     over.it._menu_is(True)
     over.it.refresh()
     assert not over.told[-1]["show"], "the menu over the game has the music in it already"
@@ -1178,7 +1179,22 @@ def test_the_overlay_is_only_there_when_it_is_wanted(hub, music, two, over):
     hub.game_stopped(SimpleNamespace(id="g"))
     over.set(paused="show", where="everywhere")
     over.it.refresh()
-    assert over.told[-1]["show"]
+    assert over.told[-1]["show"] and not over.told[-1]["stay"]
+
+
+def test_the_overlay_paints_nothing_while_nobody_can_see_it(qapp, music, monkeypatch):
+    from playrax_ext_music.overlay import NowPlaying
+    layer, painted = NowPlaying(), []
+    monkeypatch.setattr(layer, "isVisible", lambda: True)
+    monkeypatch.setattr(layer, "update", lambda *_a: painted.append(1))
+    layer.said = {"song": "a", "show": False, "playing": True, "length": 100, "at_": 1, "when": time.time() - 5}
+    layer._tick()
+    assert not painted
+    layer.said["show"] = True
+    layer._tick()
+    layer._tick()
+    assert len(painted) == 1, "and once for every second or pixel where they can"
+    layer.deleteLater()
 
 
 def test_the_overlay_can_come_for_a_new_song_only(hub, music, two, over, monkeypatch):

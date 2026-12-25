@@ -345,7 +345,9 @@ self.layer.tell(show=True, at="top-right", margin=(24, 24), words="12:30")
 ```
 
 It takes no clicks and no keys, and goes when the extension does. Whatever is painted over a
-game costs the game a little, so only say something when there is something new. `available`
+game costs the game a little, so only say something when there is something new. While a game
+runs, say `stay=True`: then `show=False` only makes it invisible. Some desktops hold a game up
+for half a second whenever something over it is taken away. `available`
 is `False` on a desktop where it cannot be done. Needs Playrax 2.31.
 
 ### A shop

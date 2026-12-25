@@ -107,11 +107,11 @@ class Over(QObject):
             self._song, self._since = song, time.monotonic()
         show = self.wanted(song)
         if song is None:                                 # what was there goes as it was, and not empty
-            if self._last.get("show"):
+            if self._last.get("show") or self._last.get("stay") and not self.hub.in_game:
                 self._last = {**self._last, "show": False}
-                self.layer.tell(show=False)
+                self.layer.tell(show=False, stay=self.hub.in_game)
             return
-        said = {**about, **self.look(), "show": show}
+        said = {**about, **self.look(), "show": show, "stay": self.hub.in_game}         # a game waits whenever it comes or goes, so it only goes out of sight
         if self.get("over_screen"):
             said["screen"] = self.get("over_screen")
         at = now.position

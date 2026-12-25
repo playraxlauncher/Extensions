@@ -78,7 +78,7 @@ class NowPlaying(Layer):
 
     def _tick(self) -> None:
         """Whether there is anything to paint anew: the bar a pixel further, or another second."""
-        if not self.isVisible():
+        if not self.isVisible() or not self.said.get("show"):
             return
         sign = (round(self.share * 260 * self.k * self.devicePixelRatioF()) if self.has("bar") else 0, int(self.position) if self.has("times") else 0, self.said.get("loading") and round(time.time() * 4))
         if sign != self._sign:
