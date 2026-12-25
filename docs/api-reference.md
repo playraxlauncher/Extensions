@@ -124,7 +124,8 @@ ordinary case.
 | `tabs_changed()` | A tab's `predicate` answers differently now: ask again. |
 | `game_page(title, factory, *, predicate, icon, id, order)` | A page in a game's Properties. |
 | `settings_page(title, factory, *, icon, id, order)` | A page in Settings. |
-| `sidebar_item(title, factory, *, icon, id, order, badge)` | A whole screen, reached from the main window. |
+| `sidebar_item(title, factory, *, icon, id, order, badge, web)` | A whole screen, reached from the main window. `web` says that there will be a browser in it: since 2.35. |
+| `badges_changed()` | Have every `badge` asked again. Safe from any thread. Since 2.35. |
 | `store_section(title, factory, *, icon, id, order, catalogue, web)` | A shop in Playrax's store, beside Extensions and Themes. |
 | `home_card(make, *, id, order)` | A place on the menu of the controller's home button. `make(game)` returns a `HomeCard` or `None`. Since 2.24. A `cover`, `controls` and lists in its list: since 2.28. A whole `page`: since 2.29. |
 | `console_page(title, make, *, icon, games, predicate, value, id, order)` | A page in console mode. `make(game)` returns a `ConsolePage` or a widget. Since 2.25. `ConsolePlayer`, square covers, sliders and text to type: since 2.28. Shelves, badges, pills, a `picture` and a `value`: since 2.30. `ConsoleMessage` for what people wrote, `ends`, and `write` for a page that can be written on: since 2.33. |

@@ -1,0 +1,22 @@
+{
+  "id": "chats",
+  "name": "Chats",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "tool",
+  "entry": "__init__.py:Chats",
+  "description": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call. Matrix, XMPP and IRC are extensions of their own that you add from in here.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": ["Social", "Quality of life"],
+  "keywords": ["chat", "friends", "messages", "matrix", "xmpp", "jabber", "irc", "voice", "call", "overlay"],
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png",
+  "platforms": ["linux"],
+  "playrax": ">=2.35",
+  "capabilities": ["network", "filesystem", "ui"],
+  "default_enabled": true,
+  "status": "working"
+}

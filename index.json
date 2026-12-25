@@ -152,6 +152,28 @@
       "size": 5309771
     },
     {
+      "id": "chats",
+      "name": "Chats",
+      "version": "1.0.0",
+      "kind": "tool",
+      "summary": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call.",
+      "description": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call. Matrix, XMPP and IRC are extensions of their own that you add from in here.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Social",
+        "Quality of life"
+      ],
+      "icon": "extensions/chats/assets/icon.png",
+      "banner": "extensions/chats/assets/banner.png",
+      "playrax": ">=2.35",
+      "download": "dist/chats-1.0.0.zip",
+      "sha256": "6343e255e4a6f9c52084e0db90ebd9312e50fe87c8be61260a1482fd0e5adbaa",
+      "size": 226197
+    },
+    {
       "id": "deezer",
       "name": "Deezer",
       "version": "1.0.0",
@@ -522,6 +544,32 @@
       "download": "dist/luanti-1.2.1.zip",
       "sha256": "15ddcfb280f4080d5da289537ec2549ec016decec0c0b7d388b78e791767ea5a",
       "size": 783227
+    },
+    {
+      "id": "matrix",
+      "name": "Matrix",
+      "version": "1.0.0",
+      "kind": "tool",
+      "summary": "Matrix in Playrax: chats, rooms and spaces on any server, encrypted from end to end, in the window, in console mode and over a game.",
+      "description": "Matrix in Playrax: chats, rooms and spaces on any server, encrypted from end to end, in the window, in console mode and over a game. With voice and video calls through Element Call, which are encrypted as well, sharing your screen, threads, polls, voice messages and comparing keys. It fetches about 16 MB from npm once: the Matrix foundation's own library and Element Call. Playrax is not made by the Matrix foundation or by Element.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Social",
+        "Quality of life"
+      ],
+      "icon": "extensions/matrix/assets/icon.png",
+      "banner": "extensions/matrix/assets/banner.png",
+      "playrax": ">=2.35",
+      "requires": [
+        "chats"
+      ],
+      "install_size": "50 MB",
+      "download": "dist/matrix-1.0.0.zip",
+      "sha256": "660bbdf3cb5b0cddc3ea4431be0f7210f81d015986dc68cbfc2f0368dd9ed0f5",
+      "size": 128680
     },
     {
       "id": "migoto_mods",

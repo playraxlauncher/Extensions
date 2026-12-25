@@ -280,6 +280,73 @@ STORES = {"epic_games": ("E", SILVER), "gog": ("G", PLUM), "amazon_games": ("A",
           "itchio": ("i", CORAL), "humble_bundle": ("H", RED)}
 
 
+def bubble(p: QPainter, at: QPointF, wide: float, tall: float, colour: QColor, left: bool = True) -> None:
+    """What somebody says, with its tail to one side."""
+    box = QRectF(at.x() - wide / 2, at.y() - tall / 2, wide, tall)
+    path = QPainterPath()
+    path.addRoundedRect(box, tall * 0.3, tall * 0.3)
+    x, way = (box.left() + wide * 0.2, 1) if left else (box.right() - wide * 0.2, -1)
+    tail = QPainterPath(QPointF(x, box.bottom() - 2))
+    tail.lineTo(x - way * wide * 0.04, box.bottom() + tall * 0.26)
+    tail.lineTo(x + way * wide * 0.2, box.bottom() - 2)
+    tail.closeSubpath()
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(colour)
+    p.drawPath(path.united(tail))
+
+
+def words(p: QPainter, at: QPointF, wide: float, colour: QColor, lines=(1.0, 0.62), gap: float = 26, thick: float = 11) -> None:
+    stroke(p, colour, thick)
+    for i, share in enumerate(lines):
+        y = (i - (len(lines) - 1) / 2) * gap
+        p.drawLine(QPointF(at.x() - wide / 2, at.y() + y), QPointF(at.x() - wide / 2 + wide * share, at.y() + y))
+
+
+def sign(p: QPainter, at: QPointF, size: float, colour: QColor, letters: str) -> None:
+    font = QFont("Noto Sans")
+    font.setPixelSize(round(size))
+    font.setWeight(QFont.Weight.Bold)
+    p.setFont(font)
+    p.setPen(colour)
+    p.drawText(QRectF(at.x() - 200, at.y() - 200, 400, 400), Qt.AlignmentFlag.AlignCenter, letters)
+
+
+#: What is in the bubble of each service: a padlock, or a sign.
+TALK = {"matrix": ("lock", "#22c995"), "xmpp": ("X", "#ff9a4d"), "irc": ("#", "#7f9bf0")}
+
+
+def inside(p: QPainter, at: QPointF, s: float, what: str) -> None:
+    padlock(p, at, s * 0.62, DARK, QColor("#ffffff"), False) if what == "lock" else sign(p, at, s * 0.8, DARK, what)
+
+
+def talk_banner(name: str, what: str):
+    def drawn(p, c):
+        for x, y, w, left in ((-330, -46, 170, True), (-250, 60, 130, True), (320, -30, 190, False), (250, 72, 120, False)):
+            bubble(p, QPointF(MID.x() + x, MID.y() + y), w, 66, faint(c, 0.26 if abs(x) > 300 else 0.16), left)
+        bubble(p, QPointF(MID.x(), MID.y() - 8), 236, 176, c)
+        inside(p, QPointF(MID.x(), MID.y() - 8), 150, what)
+    drawn.__name__ = name
+    return drawn
+
+
+def chats(p, c):
+    for x, y, w, left, colour in ((-330, 20, 180, True, TEAL), (-168, -52, 170, True, ORANGE), (186, 60, 170, False, PINK), (338, -34, 190, False, GREEN)):
+        bubble(p, QPointF(MID.x() + x, MID.y() + y), w, 84, faint(colour, 0.5), left)
+    bubble(p, QPointF(MID.x(), MID.y() - 6), 250, 160, c)
+    words(p, QPointF(MID.x(), MID.y() - 6), 146, DARK, (1.0, 1.0, 0.55), 34, 13)
+
+
+def talk_icon(p, c, what: str) -> None:
+    bubble(p, QPointF(128, 116), 196, 150, c)
+    inside(p, QPointF(128, 116), 128, what)
+
+
+def icon_chats(p, c):
+    bubble(p, QPointF(152, 92), 150, 104, faint(c, 0.45), False)
+    bubble(p, QPointF(112, 142), 170, 112, c)
+    words(p, QPointF(112, 142), 100, DARK, (1.0, 0.6), 32, 13)
+
+
 #: Where music comes from: the letters on the record, and its colour.
 MUSIC = {"spotify": ("S", "#1ed760"), "navidrome": ("N", "#4da3ff"), "jellyfin": ("J", "#b06be0"), "youtube_music": ("YT", "#ff4e45"), "soundcloud": ("SC", "#ff7a2f"), "deezer": ("D", "#a86bff"),
          "tidal": ("T", "#7fd1de"), "apple_music": ("A", "#ff5c7c"), "amazon_music": ("AM", "#2fc4e6")}
@@ -330,7 +397,7 @@ def music_banner(name: str, letters: str):
     return paint
 
 
-BANNERS = {**{music_banner(name, letters): QColor(colour) for name, (letters, colour) in MUSIC.items()}, achievements: AMBER, howlongtobeat: BLUE, game_roulette: VIOLET,
+BANNERS = {**{talk_banner(name, what): QColor(colour) for name, (what, colour) in TALK.items()}, chats: VIOLET, **{music_banner(name, letters): QColor(colour) for name, (letters, colour) in MUSIC.items()}, achievements: AMBER, howlongtobeat: BLUE, game_roulette: VIOLET,
            demonstration_extension: GREEN, migoto_mods: PINK, anime_games: TEAL,
            storefronts: BLUE, emulation: GREEN,
            **{store_banner(name, letter): colour for name, (letter, colour) in STORES.items()}}
@@ -359,7 +426,7 @@ def music_icon(p, c, letters: str) -> None:
     record(p, QPointF(128, 128), 204, c, letters)
 
 
-ICONS = {**{name: (lambda p, c, letters=letters: music_icon(p, c, letters)) for name, (letters, _c) in MUSIC.items()}, "storefronts": lambda p, c: shop(p, QPointF(128, 130), 172, c), "emulation": lambda p, c: pad(p, QPointF(128, 128), 206, c),
+ICONS = {**{name: (lambda p, c, what=what: talk_icon(p, c, what)) for name, (what, _c) in TALK.items()}, "chats": icon_chats, **{name: (lambda p, c, letters=letters: music_icon(p, c, letters)) for name, (letters, _c) in MUSIC.items()}, "storefronts": lambda p, c: shop(p, QPointF(128, 130), 172, c), "emulation": lambda p, c: pad(p, QPointF(128, 128), 206, c),
          **{name: (lambda p, c, letter=letter: shop(p, QPointF(128, 130), 172, c, letter)) for name, (letter, _c) in STORES.items()},
          "game_roulette": icon_roulette, "demonstration_extension": icon_demonstration,
          "migoto_mods": lambda p, c: layers(p, QPointF(128, 134), 184, [mix(DARK, c, 0.42), mix(DARK, c, 0.7), c]),

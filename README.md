@@ -56,11 +56,13 @@ is safe.
 | 🔧 | **Achievements** | Steam-style achievements for games that are not on Steam – Windows or native Linux – read from Goldberg, GSE, CODEX, RUNE, TENOKE or Online-Fix. |
 | 🔧 | **Amazon Music** | For Music. Picking any song you like needs Music Unlimited. |
 | 🔧 | **Apple Music** | For Music. Needs a subscription. |
+| 🔧 | **Chats** | All your chats in one place, in the window, in console mode and over a game. Every service is an extension that you add from in there. |
 | 🔧 | **Deezer** | For Music. Needs Deezer Premium for whole songs. |
 | 🔧 | **Discord** | Your chats, servers and calls in the window, in console mode and over a game. Uses the Discord app that is installed. |
 | 🔧 | **Game Roulette** | A dice in the toolbar that picks something to play. |
 | 🔧 | **HowLongToBeat** | How long each game takes, over its artwork. |
 | 🔧 | **Jellyfin** | The music on your Jellyfin server, for Music. |
+| 🔧 | **Matrix** | For Chats. Rooms, spaces and people on any Matrix server, encrypted from end to end, with encrypted voice and video calls through Element Call. |
 | 🔧 | **Music** | All your music in one place, in the window, in console mode and over a game, with an overlay that shows what is playing. Files and radio are in it, and every service is an extension that you add from in there. |
 | 🔧 | **Navidrome** | Music from your own server, for Music. Also Gonic, Airsonic, Funkwhale and others that speak Subsonic. |
 | 🔧 | **SoundCloud** | For Music. Needs an account, and a free one is enough. |
