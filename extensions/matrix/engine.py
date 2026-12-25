@@ -114,8 +114,8 @@ class Engine(QObject):
             ears = QWebEngineScript()                          # says who is speaking in a call, from inside of it
             ears.setName("ears")
             ears.setSourceCode((Path(__file__).parent / "web" / "ears.js").read_text(encoding="utf-8"))
-            ears.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
-            ears.setWorldId(QWebEngineScript.ScriptWorldId.ApplicationWorld)
+            ears.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+            ears.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)      # it has to be there before the call has its connections
             ears.setRunsOnSubFrames(True)
             made.scripts().insert(ears)
             self.profile = made

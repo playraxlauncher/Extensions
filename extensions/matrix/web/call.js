@@ -97,9 +97,13 @@ export const tell = () => say("call", { call: state() });
 
 export function people(room) {
     const session = here.client.matrixRTC.getRoomSession(room), seen = new Map();
-    for (const m of session.memberships) if (!m.isExpired() && !seen.has(m.userId)) {
-        const member = room.getMember(m.userId);
-        seen.set(m.userId, { id: m.userId, name: member?.name ?? m.userId, picture: member?.getMxcAvatarUrl() ?? "" });
+    for (const m of session.memberships) {
+        if (m.isExpired()) continue;
+        if (!seen.has(m.userId)) {
+            const member = room.getMember(m.userId);
+            seen.set(m.userId, { id: m.userId, name: member?.name ?? m.userId, picture: member?.getMxcAvatarUrl() ?? "", heard: [] });
+        }
+        seen.get(m.userId).heard.push(...new Set([m.rtcBackendIdentity, ...(m.backendIdentities ?? []), `${m.userId}:${m.deviceId}`].filter(Boolean)));      // what each of their devices is called where the sound comes from
     }
     return [...seen.values()];
 }

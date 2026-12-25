@@ -14,20 +14,27 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import os
 import secrets
 import shutil
+import struct
 import sys
 import tempfile
 import time
 import types
 import urllib.request
+import wave
 from pathlib import Path
 
 HOME = tempfile.mkdtemp(prefix="playrax-matrix-real-")
 atexit.register(shutil.rmtree, HOME, ignore_errors=True)
 os.environ.update(PLAYRAX_HOME=HOME, XDG_CACHE_HOME=f"{HOME}/.cache", PLAYRAX_SILENT="1", QT_QPA_PLATFORM="offscreen", DBUS_SESSION_BUS_ADDRESS=f"unix:path={HOME}/none",
                   QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu --mute-audio --use-fake-device-for-media-stream --use-fake-ui-for-media-stream")
+with wave.open(f"{HOME}/talk.wav", "wb") as _talk:                          # what everybody says: in syllables and with pauses, or it is taken for a noise and left out
+    _talk.setparams((1, 2, 48000, 0, "NONE", ""))
+    _talk.writeframes(b"".join(struct.pack("<h", round(8000 * (i < 96000) * (0.55 + 0.45 * math.sin(math.tau * i / 12000)) * sum(math.sin(math.tau * 150 * k * i / 48000) / k for k in (1, 2, 3, 5)))) for i in range(144000)))
+os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] += f" --use-file-for-fake-audio-capture={HOME}/talk.wav"
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, os.environ.get("PLAYRAX_SRC") or str(REPO.parent / "Playrax" / "src"))
 
@@ -79,7 +86,7 @@ class One:
         self.name = name
         self.id = fetch(f"{SERVER}/_matrix/client/v3/register", {"auth": {"type": "m.login.dummy"}, "username": name, "password": PASSWORD, "inhibit_login": True})["user_id"] if new else ""
         self.engine = Engine(Path(HOME) / (folder or name), Path(HOME) / f"{folder or name}-cache", PARTS)
-        self.rooms, self.views, self.how, self.why, self.trust, self.compare, self.news, self.me, self.call, self.rings = {}, {}, "", "", {}, {}, [], {}, {}, []
+        self.rooms, self.views, self.how, self.why, self.trust, self.compare, self.news, self.me, self.call, self.rings, self.loud = {}, {}, "", "", {}, {}, [], {}, {}, [], set()
         self.engine.said.connect(self._heard)
         self.engine.open()
         wait(lambda: self.engine.ready, 12, "the page")
@@ -103,6 +110,8 @@ class One:
             setattr(self, what, m[what])
         elif what == "compare":
             self.compare = m
+        elif what == "speaking":
+            self.loud = set(m["who"])
         elif what in ("news", "ring"):
             (self.news if what == "news" else self.rings).append(m)
 
@@ -299,6 +308,9 @@ def call() -> None:
     if os.environ.get("LIVEKIT"):
         a.until(lambda: len(_tracks()) >= 4, "sound and picture of both", 15)
         right("LiveKit says that everything in it is encrypted", all(t.get("encryption") == "GCM" for t in _tracks()))
+    for one, other in ((a, b), (b, a)):
+        one.until(lambda one=one, other=other: any(one.loud & set(p["heard"]) for p in one.call["people"] if p["id"] == other.id), "hearing the other", 12)
+    right("both hear each other, and know who it is", True)
     a.ask("call.set", mic=False)
     right("muted", a.call["mic"] is False)
     a.ask("call.leave")

@@ -573,7 +573,7 @@
     {
       "id": "matrix",
       "name": "Matrix",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "tool",
       "summary": "Matrix in Playrax: chats, rooms and spaces on any server, encrypted from end to end, in the window, in console mode and over a game.",
       "description": "Matrix in Playrax: chats, rooms and spaces on any server, encrypted from end to end, in the window, in console mode and over a game. With voice and video calls through Element Call, which are encrypted as well, sharing your screen, threads, polls, voice messages and comparing keys. It fetches about 16 MB from npm once: the Matrix foundation's own library and Element Call. Playrax is not made by the Matrix foundation or by Element.",
@@ -592,9 +592,9 @@
         "chats"
       ],
       "install_size": "50 MB",
-      "download": "dist/matrix-1.0.0.zip",
-      "sha256": "660bbdf3cb5b0cddc3ea4431be0f7210f81d015986dc68cbfc2f0368dd9ed0f5",
-      "size": 128680
+      "download": "dist/matrix-1.0.1.zip",
+      "sha256": "9b6cc271e25d80016c7ee1e95634a1362566a7007b1444ecdfd963e60fdc28ed",
+      "size": 129949
     },
     {
       "id": "migoto_mods",

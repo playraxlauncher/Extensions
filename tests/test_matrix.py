@@ -198,6 +198,21 @@ def test_a_password_is_asked_for_when_the_server_wants_it(account):
     sheet.deleteLater()
 
 
+def test_who_is_speaking_is_known_by_whose_sound_it_is(account):
+    people = [{"id": "@swift:x", "name": "Swift", "heard": ["s1"]}, {"id": "@mika:x", "name": "Mika", "heard": ["m1", "@mika:x:PHONE"]}, {"id": "@tobi:x", "name": "Tobi", "heard": ["t1"]}]
+    account._said({"what": "call", "call": {"room": "!r:x", "there": True, "mic": True, "people": people}})
+    account._said({"what": "speaking", "who": ["", "@mika:x:PHONE"]})
+    assert account.speaking == {"Swift", "Mika"}
+    account.call.mic = False
+    account._said({"what": "speaking", "who": ["", "?"]})
+    assert account.speaking == set()                     # a microphone that is off, and somebody nobody knows
+    account._said({"what": "call", "call": {"room": "!r:x", "there": True, "mic": True, "people": people[:2]}})
+    account._said({"what": "speaking", "who": ["?"]})
+    assert account.speaking == {"Mika"}                  # there is nobody else it could be
+    account._said({"what": "call", "call": {"room": ""}})
+    assert not account.speaking and not account.call.room
+
+
 def test_links_lead_where_they_say(account):
     link = account.link("#games:example.org", "$abc")
     assert account.target(link) == "#games:example.org" and account.target("matrix:u/mika:x") == "@mika:x" and account.target("https://example.org/#/x") == ""

@@ -187,7 +187,10 @@ class Matrix(chats.Account):
                     self.engine.page.setAudioMuted(False)
             self.called.emit()
         elif what == "speaking":
-            self.speaking = set(said.get("names") or [])
+            loud, others = set(said.get("who") or []), [p for p in self.call.people if p["id"] != self.me.id]
+            self.speaking = {p["name"] for p in others if loud & set(p.get("heard") or []) or len(others) == 1 and loud - {""}}
+            if "" in loud and self.call.mic:                 # themselves
+                self.speaking.add(self.me.name)
             self.called.emit()
 
     # ── what is asked of it ──
