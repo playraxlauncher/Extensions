@@ -183,12 +183,12 @@ def card(self, game):
                     rows=lambda: [HomeRow("The Well", "Find the key", dim=True)])
 ```
 
-`rows` is asked for when the card is opened. A `HomeRow` with a `run` can be
+`rows` is asked for when somebody looks at it. A `HomeRow` with a `run` can be
 pressed, one without is only to be read. The card is asked for on the interface
 thread every few seconds while the menu is open, so answer from what is known
 already, and call `self.api.ui.home_changed()` when there is news. Pictures are
 paths of files, because the menu over a game is drawn by a process of its own.
-It takes on the look of the console theme by itself. Playrax has this since
+It takes on the look of the menu's theme by itself. Playrax has this since
 2.24: check `hasattr(self.api.ui, "home_card")`, or ask for `"playrax": ">=2.24"`.
 
 Since 2.28 a card can have a square `cover` and buttons of its own. Left and right go
@@ -206,6 +206,15 @@ HomeCard(song.title, song.artist, share=0.4, cover="/path/of/cover.jpg", control
 
 A `HomeRow` can open another list (`rows`), have a tick (`on`), and be a slider: give it
 a `share` and a `turn`, which is called with -1 or 1.
+
+Since 2.29 a card can have a `page` in place of `rows`: the same kind of page as in console
+mode, with parts, shelves of covers and something that plays. `name` is what the place is
+called then, and `title` what is on just now:
+
+```python
+HomeCard(song.title, song.artist, name="My player", icon="music", cover=song.cover, share=0.4,
+         playing=True, page=self.quests)
+```
 
 ### A page in console mode
 
@@ -255,6 +264,12 @@ pointer that the controller moves. The tabs a game has in the window are in its
 options in console mode that way without your doing anything. Playrax has this
 since 2.25: check `hasattr(self.api.ui, "console_page")`.
 
+A row's `look` says how it is shown. Since 2.30 there are `line`, `cover` for a square picture,
+`card` for a wide one, `badge` for a small one whose words are written under the wall of them,
+and `pill` for a button beside others (`strong=True` for the one most people want). Covers
+and cards under a heading are a shelf that goes on to the side. A page with a `picture` has it
+large beside its title, and its colour in the background.
+
 ### A source of music
 
 The Music extension takes more sources than it comes with. Ask for `music` in your
@@ -280,7 +295,9 @@ class MyExtension(Extension):
         music.remove("mine", Mine)
 ```
 
-It is then in the window, in console mode, on the home menu and in the search.
+It is then in the window, in console mode, on the home menu and in the search. `home` is what it
+has to offer. `library` is what is somebody's own, all of it, and goes by the `kind` of the
+things: `playlist`, `album`, `artist`, `track` or `station`. Left out, it is what `home` says.
 `music.Server` is a `Streamed` with an account, and `music.ServerSettings` the page to
 enter it on. A program that plays by itself is a `music.Remote`.
 

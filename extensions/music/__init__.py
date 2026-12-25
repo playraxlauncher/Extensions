@@ -33,6 +33,7 @@ from .mpris import Player, Remote
 from .radio import Radio
 from .server import Server, ServerSettings, addresses
 from .source import Source, Streamed, Trouble
+from .web import SERVICES, Web, prepare
 
 _running: "Music | None" = None
 _waiting: list[Callable[[Hub], Source]] = []
@@ -56,11 +57,14 @@ class Music(Extension):
     def activate(self) -> None:
         global _running
         api = self.api
+        prepare()
         self.hub = hub = Hub(api)
         self._pictures = None
         self.console = Console(self)
         self.local = Local(hub)
         hub.add(self.local)
+        for service in SERVICES:
+            hub.add(service(hub))
         self._usual()
         hub.said.connect(self._say)
 
@@ -173,4 +177,4 @@ class Music(Extension):
             self.hub.changed.emit()
 
 
-__all__ = ["Music", "Now", "Player", "Remote", "Server", "ServerSettings", "Shelf", "Source", "Streamed", "Thing", "Trouble", "add", "addresses", "clock", "remove", "songs"]
+__all__ = ["Music", "Now", "Player", "Remote", "Server", "ServerSettings", "Shelf", "Source", "Streamed", "Thing", "Trouble", "Web", "add", "addresses", "clock", "remove", "songs"]

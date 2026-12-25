@@ -9,14 +9,56 @@ import time
 from pathlib import Path
 
 import requests
-from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QImage
+from PySide6.QtCore import QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter
+
+from .model import Thing
 
 #: The largest a cover is kept, in pixels, and how much room all of them may take.
 SIDE = 640
 ROOM = 300 * 1024 * 1024
 #: How long one that could not be had is left alone, in seconds.
 REST = 600.0
+#: What a cover is drawn in for something that has none. Which two is always the same for the same name.
+PAIRS = (("#5b4bd6", "#b04fc8"), ("#0e7c86", "#3fc1a1"), ("#c2410c", "#f0a03c"), ("#1d4ed8", "#38a3e8"), ("#9d174d", "#f0628a"), ("#166534", "#7fb83f"),
+         ("#4338ca", "#4fb3d9"), ("#7c2d12", "#d9655b"), ("#334e8a", "#8a6fd1"), ("#0f5a6b", "#6ab7c9"), ("#6b2170", "#e0708c"), ("#53590f", "#d1a93a"))
+
+
+def initials(words: str) -> str:
+    """One or two letters for a name: of its first word and its last."""
+    some = [w for w in "".join(c if c.isalnum() or c.isspace() else " " for c in words).split() if w]
+    if not some:
+        return "♪"
+    first, last = some[0], some[-1]
+    return (first[:3] if first.isdigit() and len(some) == 1 else first[0] + (last[0] if len(some) > 1 else "")).upper()
+
+
+def drawn(title: str, side: int = 480) -> QImage:
+    """A cover for something without one: two colours and the letters it begins with, so that a wall of them can be told apart."""
+    n = int(hashlib.sha1(title.casefold().encode()).hexdigest()[:8], 16)
+    one, two = PAIRS[n % len(PAIRS)]
+    img = QImage(side, side, QImage.Format.Format_RGB32)
+    p = QPainter(img)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    g = QLinearGradient(0, 0, side, side)
+    g.setColorAt(0.0, QColor(one))
+    g.setColorAt(1.0, QColor(two))
+    p.fillRect(img.rect(), g)
+    p.setPen(Qt.PenStyle.NoPen)
+    turn = n // 97 % 4
+    corner = QPointF(side if turn & 1 else 0, side if turn & 2 else 0)
+    for size, share in ((0.92, 0.07), (0.66, 0.08), (0.40, 0.10)):
+        p.setBrush(QColor(255, 255, 255, round(255 * share)))
+        p.drawEllipse(corner, side * size, side * size)
+    font = QFont("Noto Sans")
+    letters = initials(title)
+    font.setPixelSize(round(side * (0.40 if len(letters) < 3 else 0.30)))
+    font.setWeight(QFont.Weight.Bold)
+    p.setFont(font)
+    p.setPen(QColor(255, 255, 255, 235))
+    p.drawText(QRectF(img.rect()), Qt.AlignmentFlag.AlignCenter, letters)
+    p.end()
+    return img
 
 
 class Covers(QObject):
@@ -35,6 +77,7 @@ class Covers(QObject):
         self.folder.mkdir(parents=True, exist_ok=True)
         self._files: dict[str, str] = {}
         self._asked: dict[str, float] = {}
+        self._failed: set[str] = set()
         self._lock = threading.Lock()
         self._soon = QTimer(self)                        # many come at once, and each would have everything painted anew
         self._soon.setSingleShot(True)
@@ -43,6 +86,15 @@ class Covers(QObject):
         self._web = requests.Session()
         self._web.headers["User-Agent"] = "Playrax"
         hub.api.jobs.run_async(self._tidy)
+
+    def of(self, thing: Thing | None) -> str:
+        """The picture of a thing, and one that is drawn where it has none or its own could not be had."""
+        if thing is None or not thing.title:
+            return ""
+        return self.file(thing.cover) or ("" if self._on_its_way(thing.cover) else self.file(f"drawn:{thing.title[:80]}"))
+
+    def _on_its_way(self, ref: str) -> bool:
+        return bool(ref) and ref in self._asked and ref not in self._failed and time.monotonic() - self._asked[ref] < 12
 
     def file(self, ref: str) -> str:
         if not ref:
@@ -58,15 +110,28 @@ class Covers(QObject):
             return str(path)
         if time.monotonic() - self._asked.get(ref, -REST) >= REST:
             self._asked[ref] = time.monotonic()
-            self.hub.api.jobs.run_async(self._fetch, ref, path, on_done=lambda ok: self._came(ref, path, ok), on_error=lambda exc: self.hub.api.log.debug("cover %s: %s", ref[:80], exc))
+            self._failed.discard(ref)
+
+            def failed(exc) -> None:
+                self.hub.api.log.debug("cover %s: %s", ref[:80], exc)
+                self._came(ref, path, False)
+            self.hub.api.jobs.run_async(self._fetch, ref, path, on_done=lambda ok: self._came(ref, path, ok), on_error=failed)
         return ""
 
     def _came(self, ref: str, path: Path, ok: bool) -> None:
         if ok:
             self._files[ref] = str(path)
-            self._soon.start()
+        else:
+            self._failed.add(ref)
+        self._soon.start()
 
     def _fetch(self, ref: str, path: Path) -> bool:
+        if ref.startswith("drawn:"):
+            part = path.with_suffix(f".{threading.get_ident()}.part")
+            if not drawn(ref[6:]).save(str(part), "JPG", 92):
+                return False
+            os.replace(part, path)
+            return True
         if ref.startswith("own:"):
             _own, source_id, what = ref.split(":", 2)
             source = self.hub.source(source_id)
@@ -84,7 +149,6 @@ class Covers(QObject):
         if img.hasAlphaChannel():                        # a station's sign on nothing would be a sign on black
             plain = QImage(img.size(), QImage.Format.Format_RGB32)
             plain.fill(Qt.GlobalColor.white)
-            from PySide6.QtGui import QPainter
             p = QPainter(plain)
             p.drawImage(0, 0, img)
             p.end()
@@ -113,4 +177,4 @@ class Covers(QObject):
             size -= much
 
 
-__all__ = ["Covers"]
+__all__ = ["Covers", "drawn", "initials"]

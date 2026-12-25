@@ -91,6 +91,12 @@ class Navidrome(music.Server):
                music.Shelf(tr("music_artists"), artists[:14], self._more(tr("music_artists"), "all:artists") if len(artists) > 14 else None)]
         return [s for s in out if s.things]
 
+    def library(self):
+        liked, lists, albums, artists = self.at_once(self._starred, self._playlists, lambda: self._albums("alphabeticalByName", 500), self._artists)
+        likes = [music.Thing("all:liked", "playlist", tr("music_liked"), cover=liked[0].cover, note=music.songs(len(liked)), source=self.id)] if liked else []
+        out = [music.Shelf(tr("music_playlists"), [*likes, *lists]), music.Shelf(tr("music_albums"), albums), music.Shelf(tr("music_artists"), artists), music.Shelf(tr("music_all_songs"), liked)]
+        return [s for s in out if s.things]
+
     def open(self, thing):
         if thing.id == "all:liked":
             return [music.Shelf("", self._starred())]

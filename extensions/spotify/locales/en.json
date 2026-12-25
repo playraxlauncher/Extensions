@@ -36,5 +36,6 @@
   "spotify_with_playrax_hint": "On Hyprland its window stays out of the way.",
   "spotify_connected": "Connected",
   "spotify_not_connected": "Not connected",
-  "spotify_connected_text": "Playrax shows your playlists and controls what plays. Spotify has to be running for that."
+  "spotify_connected_text": "Playrax shows your playlists and controls what plays. Spotify has to be running for that.",
+  "spotify_about": "Playlists, search and likes through the Spotify on this computer. A free account is enough."
 }

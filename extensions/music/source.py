@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from PySide6.QtCore import QObject, Signal
 
+from playrax.api import tr
+
 from .model import Now, Shelf, Thing
 
 
@@ -25,6 +27,8 @@ class Source(QObject):
     id = ""
     name = ""
     icon = "music"
+    #: What it is, in a line, for whoever does not have it yet.
+    about = ""
     #: Whether there is anything to look through. One that only shows what is playing has nothing.
     browsed = True
     searched = True
@@ -46,6 +50,11 @@ class Source(QObject):
         """What it is waiting for while it is not ready, as a sentence."""
         return ""
 
+    @property
+    def state(self) -> tuple[str, bool]:
+        """How it stands in a word or two, and whether that is all there is to want."""
+        return (tr("music_service_on"), True) if self.ready else ("", False)
+
     def ways(self) -> list[tuple[str, str, object]]:
         """``(what it says, icon, what it does)`` for whatever can be done to get it going, or about it."""
         return []
@@ -56,6 +65,10 @@ class Source(QObject):
     # ── asking, on a worker ──
     def home(self) -> list[Shelf]:
         return []
+
+    def library(self) -> list[Shelf]:
+        """What is somebody's own: playlists, albums, artists, songs and stations, all of them. What it is goes by the kind of the things."""
+        return self.home()
 
     def open(self, thing: Thing) -> list[Shelf]:
         """What is in it. One shelf without a title for a list of songs."""

@@ -115,6 +115,14 @@ class Jellyfin(music.Server):
                music.Shelf(tr("jellyfin_some"), albums, self._more(tr("music_albums"), "all:albums")), music.Shelf(tr("music_artists"), artists, self._more(tr("music_artists"), "all:artists") if len(artists) >= 14 else None)]
         return [s for s in out if s.things]
 
+    def library(self):
+        liked, lists, albums, artists = self.at_once(
+            lambda: self._items("Audio", filters="IsFavorite", sortBy="SortName", limit=500), lambda: self._items("Playlist", sortBy="SortName", limit=200),
+            lambda: self._items("MusicAlbum", sortBy="SortName", limit=2000), lambda: self._items("", "Artists/AlbumArtists", sortBy="SortName", limit=2000))
+        likes = [music.Thing("all:liked", "playlist", tr("music_liked"), cover=liked[0].cover, note=music.songs(len(liked)), source=self.id)] if liked else []
+        out = [music.Shelf(tr("music_playlists"), [*likes, *lists]), music.Shelf(tr("music_albums"), albums), music.Shelf(tr("music_artists"), artists), music.Shelf(tr("music_all_songs"), liked)]
+        return [s for s in out if s.things]
+
     def open(self, thing):
         if thing.id == "all:liked":
             return [music.Shelf("", self._items("Audio", filters="IsFavorite", sortBy="SortName", limit=2000))]

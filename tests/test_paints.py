@@ -24,6 +24,8 @@ def drawn(qapp, manager):
     complaints: list[str] = []
 
     def collect(mode, context, message):
+        if "propagateSizeHints" in message:                      # the screen that is not one, about a window: nothing was drawn wrongly
+            return
         if mode in (QtMsgType.QtWarningMsg, QtMsgType.QtCriticalMsg, QtMsgType.QtFatalMsg) \
                 or "Error calling Python override" in message:
             complaints.append(message)

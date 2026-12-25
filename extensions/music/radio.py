@@ -17,6 +17,7 @@ class Radio(Streamed):
     def __init__(self, hub):
         super().__init__(hub)
         self.name = self.api.tr("music_radio")
+        self.about = self.api.tr("music_radio_about")
         self._web = requests.Session()
         self._web.headers["User-Agent"] = "Playrax"
         self._server = 0
@@ -50,6 +51,9 @@ class Radio(Streamed):
         out = [Shelf(self.api.tr("music_stations_liked"), list(self._likes)), Shelf(self.api.tr("music_stations_popular"), self._stations(limit=28)), Shelf(self.api.tr("music_genres"), genres),
                Shelf(self.api.tr("music_countries"), [Thing("countries", "folder", self.api.tr("music_countries"), source=self.id)])]
         return [s for s in out if s.things]
+
+    def library(self) -> list[Shelf]:
+        return [Shelf(self.api.tr("music_stations_liked"), list(self._likes))] if self._likes else []
 
     def open(self, thing: Thing) -> list[Shelf]:
         kind, _colon, what = thing.id.partition(":")

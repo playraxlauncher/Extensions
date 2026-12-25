@@ -38,6 +38,7 @@ class Local(Streamed):
     def __init__(self, hub):
         super().__init__(hub)
         self.name = self.api.tr("music_local")
+        self.about = self.api.tr("music_local_about")
         self._lock = threading.Lock()
         self._files: dict[str, dict] = {}
         self._albums: dict[str, dict] = {}
@@ -131,6 +132,9 @@ class Local(Streamed):
                 if folder in tops:                       # loose ones are only among the songs
                     continue
                 f["album"] = os.path.basename(folder)    # nobody says what it is from, and so its folder does
+                above = os.path.dirname(folder)          # and the one that is in tells it from others of that name
+                name = os.path.basename(above)
+                f["above"] = name if above not in tops and folder not in tops and name.casefold() not in ("albums", "music", "songs", "downloads", "mp3", "flac") else ""
             whose = f.get("albumartist") or folder
             key = f"{f['album'].casefold()}\n{whose.casefold()}"
             one = albums.setdefault(key, {"title": f["album"], "by": f.get("albumartist", ""), "paths": [], "added": 0, "year": f.get("year", "")})
@@ -141,6 +145,7 @@ class Local(Streamed):
             if not one["by"]:
                 by = {self._files[p].get("artist", "") for p in one["paths"]}
                 one["by"] = by.pop() if len(by) == 1 else self.api.tr("music_various") if any(by) else ""
+                one["by"] = one["by"] or next((above for p in one["paths"] if (above := self._files[p].get("above"))), "")
         self._albums = albums
 
     # ── what is in it, as things ──
@@ -198,6 +203,13 @@ class Local(Streamed):
             out.append(self._shelf("music_new", new[:SOME], "all:new"))
         out += [self._shelf("music_albums", self._all_albums(), "all:albums"), self._shelf("music_artists", self._artists(), "all:artists"), self._shelf("music_all_songs", self._songs(), "all:songs")]
         return [s for s in out if s.things]
+
+    def library(self) -> list[Shelf]:
+        self._look()
+        liked = self._liked_ones()
+        mine = [Thing("all:liked", "playlist", self.api.tr("music_liked"), cover=next((t.cover for t in liked if t.cover), ""), note=counted(len(liked)), source=self.id)] if liked else []
+        return [s for s in (Shelf(self.api.tr("music_playlists"), [*mine, *self._playlists()]), Shelf(self.api.tr("music_albums"), self._all_albums()), Shelf(self.api.tr("music_artists"), self._artists()),
+                            Shelf(self.api.tr("music_all_songs"), self._songs())) if s.things]
 
     def open(self, thing: Thing) -> list[Shelf]:
         self._look()

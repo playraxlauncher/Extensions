@@ -1257,7 +1257,7 @@ class Achievements(Extension):
 
     def home_page(self, game):
         """All of them as a wall of badges: what is new first, and what is left with the easiest at the top. The one that is chosen says what it is for."""
-        from playrax.api.types import ConsolePage, ConsoleRow
+        from playrax.api.types import ConsolePage
         parts = self.parts(game, dates=True)
         if not parts:
             return None
@@ -1265,10 +1265,13 @@ class Achievements(Extension):
         have = next((n for heading, n in many.items() if heading.startswith("Unlocked")), 0)
         whole = sum(many.values())
 
-        def badges(rows) -> list:
-            return [ConsoleRow(r.words, r.hint, r.value, r.icon, r.picture, r.share, r.dim, look="badge") for r in rows]
         return ConsolePage("Achievements", f"{100 * have // whole} % done" if have < whole else "All of them unlocked", value=f"{have} / {whole}", share=have / whole,
-                           tabs=[(heading, lambda rows=rows: badges(rows)) for heading, rows in parts])
+                           tabs=[(heading, lambda rows=rows: self.badges(rows)) for heading, rows in parts])
+
+    @staticmethod
+    def badges(rows) -> list:
+        from playrax.api.types import ConsoleRow
+        return [ConsoleRow(r.words, r.hint, r.value, r.icon, r.picture, r.share, r.dim, look="badge") for r in rows]
 
     def parts(self, game, *, dates: bool = False) -> list[tuple[str, list]]:
         """What somebody has and what is left, each under its heading. A secret one keeps its secret."""
@@ -1329,7 +1332,7 @@ class Achievements(Extension):
             return None
         parts = self.parts(game, dates=True)
         return ConsolePage(game.name, f"{len(earned)} of {len(keys)} unlocked  \u00b7  {100 * len(earned) // len(keys)} %", share=len(earned) / len(keys),
-                           tabs=[(heading, lambda rows=rows: rows) for heading, rows in parts])
+                           tabs=[(heading, lambda rows=rows: self.badges(rows)) for heading, rows in parts])
 
     def console_games(self, _game=None):
         """Every game with achievements, what was played last first."""

@@ -34,7 +34,8 @@ class CoverOf(QWidget):
         p = QPainter(self)
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
         side = min(self.width(), self.height())
-        cover(p, QRectF(0, 0, side, side), self.hub.now.track, self.pictures, theme.current().round(7 if side < 100 else 12))
+        if cover(p, QRectF(0, 0, side, side), self.hub.now.track, self.pictures, theme.current().round(7 if side < 100 else 12)):
+            QTimer.singleShot(12, self.update)           # it is still coming up
 
 
 class PlayButton(QWidget):
@@ -84,17 +85,23 @@ class Bar(QWidget):
         self.cover.setToolTip(tr("music_now"))
         self.cover.pressed.connect(lambda: show("now"))
         row.addWidget(self.cover)
-        words = QVBoxLayout()
+        self.words = QWidget()                            # as wide as what it says, for the heart to be beside that
+        words = QVBoxLayout(self.words)
+        words.setContentsMargins(0, 0, 0, 0)
         words.setSpacing(1)
         words.addStretch()
         self.title, self.by = ElidedLabel("", size=10.5, bold=True), ElidedLabel("", role="muted", size=9)
         words.addWidget(self.title)
         words.addWidget(self.by)
         words.addStretch()
-        row.addLayout(words, 3)
+        left = QHBoxLayout()
+        left.setSpacing(6)
+        left.addWidget(self.words, 100)
         self.heart = IconButton("heart", tr("music_like"), 32, 17)
         self.heart.clicked.connect(hub.like)
-        row.addWidget(self.heart)
+        left.addWidget(self.heart)
+        left.addStretch(1)
+        row.addLayout(left, 3)
 
         middle = QVBoxLayout()
         middle.setSpacing(0)
@@ -168,6 +175,7 @@ class Bar(QWidget):
         for words, said in ((self.title, tr("music_advert") if now.advert else track.title), (self.by, track.line or now.of)):
             if words.fullText() != said:
                 words.setText(said)
+        self.words.setMaximumWidth(max(w.fontMetrics().horizontalAdvance(w.fullText()) for w in (self.title, self.by)) + 14)
         self.heart.setVisible(now.liked is not None)
         self._sign(self.heart, "heart_filled" if now.liked else "heart", bool(now.liked))
         self.shuffle.setVisible(now.shuffle is not None and self.width() > 760)

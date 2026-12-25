@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import pathlib
 import struct
 import sys
 import threading
@@ -292,29 +293,152 @@ def test_other_players_are_seen_once_they_play(music, hub):
 # ── on the console ───────────────────────────────────────────────────────────
 def test_the_console_has_a_player_shelves_and_a_search(qapp, music, hub, shelf):
     console = music._running.console
-    assert console.card() is not None and not console.card().controls and [r.words for r in console.lists()][:1]
+    assert console.card().title == "Music" and console.card().page is not None
     page = console.page()
-    assert [t[0] for t in page.tabs][0] == "Now playing" and page.tabs[-1][0] == "Search"
-    assert until(qapp, lambda: [r for r in console.found(shelf) if r.head])
-    rows = console.found(shelf)
+    assert [t[0] for t in page.tabs] == ["Listen", "Your music", "Search", "Services"] and [t[0] for t in console.over().tabs] == ["Listen", "Your music", "Search"]
+    assert until(qapp, lambda: hub.library("albums")[0])
+    console.part = "albums"
+    rows = console.library()
+    assert [r.words for r in rows if r.look == "pill"] == ["Playlists", "Albums", "Songs"] and next(r for r in rows if r.words == "Albums").strong
     album = next(r for r in rows if r.words == "Album One")
     assert album.look == "cover"
     assert until(qapp, lambda: len(album.page().rows) == 5), "play, shuffle and three songs"
     inside = album.page()
+    assert [r.look for r in inside.rows] == ["pill", "pill", "line", "line", "line"] and inside.title == "Album One"
     inside.rows[3].run()
-    player = console.playing()[0]
+    player = console.listen()[0]
     assert player.words == "Second" and player.small == "This computer" and [c.main for c in player.controls].count(True) == 1 and player.under == "Album One"
     assert album.page().rows[3].value == "Playing"
+    assert [t.title for t in hub.recent()][:1] == ["Album One"], "what it was from is gone back to, and not the song"
+    assert any(r.head and r.words == "Jump back in" for r in console.listen())
     card = console.card()
-    assert card.title == "Second" and [c.icon for c in card.controls] == ["previous", "pause", "next", "heart", "list"]
-    names = [r.words for r in card.controls[-1].rows()]
-    assert names[:4] == ["Music volume", "Shuffle", "Repeat", "Up next"] and "This computer" in names
+    assert card.title == "Second" and card.name == "Music" and card.playing and card.share >= 0
+    names = [r.words for r in console.listen()]
+    assert names[1:3] == ["Music volume", "Up next"] and console.coming().rows[0].words == hub.current.upcoming()[0].title
     next(c for c in player.controls if c.icon == "heart").run()
     assert hub.now.liked
     search = console.searching()[0]
     search.write("tenth")
     assert until(qapp, lambda: any(r.words == "Tenth" for r in console.searching()))
     search.write("")
+    services = {r.words: r for r in console.services()}
+    assert services["This computer"].on and services["This computer"].run is None and services["YouTube Music"].run is not None
+
+
+def test_what_has_no_cover_gets_one_that_is_always_the_same(qapp, music, hub, tmp_path):
+    from playrax_ext_music.covers import drawn, initials
+    assert [initials(w) for w in ("Tiny Red Spots", "179", "cube", "(???)", "2 Many")] == ["TS", "179", "C", "♪", "2M"]
+    assert drawn("One", 60) == drawn("one", 60) != drawn("Two", 60)
+    none, gone = music.Thing("1", "album", "No cover", source="local"), music.Thing("2", "album", "Gone", cover="own:nobody:x", source="local")
+    for thing in (none, gone):
+        assert until(qapp, lambda thing=thing: hub.covers.of(thing).endswith(".jpg")), "also when its own cannot be had"
+    assert hub.covers.of(none) != hub.covers.of(gone) and hub.covers.of(None) == ""
+
+
+# ── services with a player on their website ──────────────────────────────────
+@pytest.fixture
+def service(hub, monkeypatch):
+    """One of them with a page that only says what a test has it say."""
+    source, heard = hub.source("youtube"), []
+
+    class Page:
+        def runJavaScript(self, words, _world):                  # noqa: N802
+            heard.append(json.loads(words.partition(".hear(")[2][:-1]))
+
+        def deleteLater(self):                                   # noqa: N802
+            pass
+
+    def open_():
+        if source.page is None and source.on:
+            source.page = Page()
+    monkeypatch.setattr(source, "_open", open_)
+    source.api.config.set("web_youtube", True)
+    yield SimpleNamespace(source=source, heard=heard, say=source._said)
+    source.api.config.set("web_youtube", False)
+    source.shut()
+
+
+def test_a_service_is_off_until_somebody_wants_it(hub):
+    from playrax_ext_music.web import SERVICES
+    for kind in SERVICES:
+        source = hub.source(kind.id)
+        assert not source.ready and source.page is None and source.about and source.ways()[0][0] == "Turn on" and source not in hub.ready()
+        assert (pathlib.Path(kind.__module__ and __import__(kind.__module__, fromlist=["x"]).__file__).parent / f"{kind.id}.js").is_file()
+
+
+def test_a_service_is_asked_and_told_once_its_page_is_there(qapp, hub, service, music):
+    source, heard, say = service.source, service.heard, service.say
+    song = {"id": "v1", "kind": "track", "title": "One", "by": "Somebody", "seconds": 100, "data": {"list": "L"}}
+    found = hub.look(source)
+    assert found.busy and not heard
+    say({"hello": 1})
+    assert until(qapp, lambda: heard) and heard[0]["ask"] == "home"
+    say({"id": heard[0]["id"], "found": [{"title": "For you", "things": [song, {"id": "", "title": "nothing"}]}, {"title": "songs", "things": [song]}, {"title": "Empty", "things": []}]})
+    assert until(qapp, lambda: not found.busy) and [(s.title, len(s.things)) for s in found.shelves] == [("For you", 1), ("Songs", 1)]
+    hub.play(found.things, 0)
+    assert heard[-1]["tell"] == "play" and heard[-1]["with"]["things"][0]["data"] == {"list": "L"} and hub.now.track.title == "One" and not hub.now.playing
+    say({"now": None})
+    assert hub.now.track is not None, "it is on its way to it"
+    say({"now": {"track": song, "playing": True, "at": 10, "length": 100, "volume": 0.5, "repeat": "off", "up": [{**song, "id": "v2", "title": "Two"}], "advert": False, "of": ""}})
+    assert hub.current is source and hub.now.playing and 9.9 < hub.now.position < 11 and [t.title for t in source.upcoming()] == ["Two"]
+    assert hub._voice() is source.now, "and the desktop's own controls are told about it"
+    hub._commanded("Pause", None)
+    assert heard[-1]["tell"] == "pause" and not hub.now.playing
+    say({"now": {"track": {**song, "title": "Something to buy"}, "playing": True, "at": 1, "length": 15, "advert": True, "next": False, "seeks": False}})
+    assert hub.now.advert and music._running.console.card().title == "Advert" and not hub.now.skips
+    assert source.library() == [] and not source.can_like(found.things[0]), "nobody is signed in"
+    say({"who": "Me"})
+    assert source.ways()[0][0] == "Signed in as Me" and source.can_like(found.things[0])
+
+
+def test_what_was_asked_survives_a_page_that_is_loaded_anew(qapp, service):
+    source, heard, say = service.source, service.heard, service.say
+    source.tell("play", things=[], at=0)
+    assert not heard
+    say({"hello": 1})
+    assert [h["tell"] for h in heard] == ["play"]
+    say({"hello": 1})
+    assert [h["tell"] for h in heard] == ["play", "play"]
+    say({"did": heard[0]["n"]})
+    say({"hello": 1})
+    assert len(heard) == 2, "and is not done again once it is done"
+
+
+def test_nobody_waits_for_a_page_that_is_not_coming(qapp, service):
+    """Playrax waits for its workers when it closes, and one of them waited for a page for as long as pages may take."""
+    source, said = service.source, []
+
+    def work():
+        try:
+            source.search("something")
+        except Exception as exc:                                 # noqa: BLE001
+            said.append(str(exc))
+    worker = threading.Thread(target=work)
+    worker.start()
+    assert until(qapp, lambda: source.page is not None) and not said
+    began = time.monotonic()
+    source._closed = True
+    try:
+        worker.join(3)
+    finally:
+        source._closed = False
+    assert said == ["YouTube Music could not be reached."] and time.monotonic() - began < 1
+
+
+def test_the_part_for_protected_music_is_looked_for_and_the_newest_is_taken(tmp_path, monkeypatch):
+    from playrax_ext_music import web
+    for version in ("4.10.99.0", "4.10.3112.0", "4.9.5000.1"):
+        (tmp_path / version).mkdir()
+        (tmp_path / version / "libwidevinecdm.so").write_text("")
+    monkeypatch.setattr(web, "WIDEVINE", (str(tmp_path / "*" / "libwidevinecdm.so"),))
+    monkeypatch.setenv("QTWEBENGINE_CHROMIUM_FLAGS", "--mute-audio")
+    web.prepare()
+    import os
+    assert os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] == f"--mute-audio --widevine-path={tmp_path}/4.10.3112.0/libwidevinecdm.so"
+    web.prepare()
+    assert os.environ["QTWEBENGINE_CHROMIUM_FLAGS"].count("--widevine-path") == 1
+    monkeypatch.setattr(web, "WIDEVINE", ())
+    assert web.widevine() == ""
 
 
 # ── Spotify ──────────────────────────────────────────────────────────────────
@@ -413,10 +537,11 @@ def test_what_is_in_spotify_and_what_it_is_told(qapp, hub, spotify, music):
     page.answers = {"library": {"liked": 2, "things": [{"id": "spotify:playlist:p", "kind": "playlist", "title": "Mine", "by": "Me"}]}, "home": [{"title": "For you", "things": [{"id": "spotify:album:a", "kind": "album", "title": "New"}]}],
                     "open": [{"title": "", "things": [song, {**song, "id": "spotify:track:2", "title": "Two", "data": {"uid": "u2"}}]}], "liked": [True, False]}
     assert until(qapp, lambda: source.ready) and page.known
-    found = hub.look(source)
-    assert until(qapp, lambda: found.shelves)
-    assert [(s.title, [t.title for t in s.things]) for s in found.shelves] == [("Playlists", ["Songs you like", "Mine"]), ("For you", ["New"])]
-    mine = found.shelves[0].things[1]
+    found, own = hub.look(source), hub.look(source, "library")
+    assert until(qapp, lambda: found.shelves and own.shelves)
+    assert [[(s.title, [t.title for t in s.things]) for s in f.shelves] for f in (found, own)] == [[("For you", ["New"])], [("Playlists", ["Songs you like", "Mine"])]]
+    assert [t.title for t in hub.library("playlists", "spotify")[0]] == ["Songs you like", "Mine"]
+    mine = own.shelves[0].things[1]
     inside = hub.look(source, "open", mine)
     assert until(qapp, lambda: inside.shelves) and source.liked(inside.things[0]) and source.liked(inside.things[1]) is False
     hub.play(inside.things, 1, mine)
@@ -644,32 +769,73 @@ def test_the_page_and_the_bar_are_painted_in_every_state(qapp, hub, shelf, music
     ext = music._running
     page, bar = ext._page(None), ext._bar(None)
     page.resize(1100, 700), bar.resize(1100, 74)
-    page.to_source("local")
+    page.to("library")
     page.grab(), bar.grab()
-    assert until(qapp, lambda: hub.look(shelf).shelves) and not bar.isVisibleTo(bar.parentWidget())
-    qapp.processEvents()
+    assert until(qapp, lambda: hub.library("albums")[0]) and not bar.isVisibleTo(bar.parentWidget())
+    page.part = "albums"
     page.refresh()
-    album = next(t for s in hub.look(shelf).shelves for t in s.things if t.kind == "album")
+    kept = page._made["library albums"][1]
+    page.refresh()
+    assert page._made["library albums"][1] is kept, "what says the same is not made anew"
+    page.grab()
+    album = next(t for t in hub.library("albums")[0] if t.title == "Album One")
     page.open(album, [album])
     assert until(qapp, lambda: hub.look(shelf, "open", album).shelves)
     page.refresh()
+    page.refresh()
+    assert "3 songs" in page._made["head of it"][1].note.fullText() and page.back.isVisibleTo(page)
     page.grab()
     hub.play(hub.look(shelf, "open", album).things, 0, album)
     page.show_now()
-    page.refresh()
     page.grab(), bar.grab()
     assert bar.title.fullText() == "First" and page.back.isVisibleTo(page)
     page.search.setText("second")
     page._look_for()
     assert until(qapp, lambda: hub.look(shelf, "search", "second").shelves)
     page.refresh()
+    assert page._made["found list"][1].things[0].title == "Second"
     page.grab()
     page.go_back(), page.go_back()
     assert page.here.what == "open"
+    page.to("listen")
+    page.refresh()
+    assert not page.trail and page._made["recent"][1].things[0].title == "Album One"
+    page.to("services")
+    assert {"service local", "service youtube", "service radio"} <= set(page._made)
     for wide in (420, 800, 1600):
-        bar.resize(wide, 74), page.resize(wide, 500)
-        page.grab(), bar.grab()
+        for what in ("services", "listen", "library", "now"):
+            page.to(what)
+            bar.resize(wide, 74), page.resize(wide, 500)
+            page.grab(), bar.grab()
     page.deleteLater(), bar.deleteLater()
+
+
+def test_a_shelf_goes_on_to_the_side(qapp, hub, music):
+    from playrax_ext_music.widgets import Row, Songs
+    ext = music._running
+    things = [music.Thing(str(n), "album", f"Album {n}", source="local") for n in range(30)]
+    row = Row(things, ext.pictures, hub)
+    row.resize(900, row.height())
+    row.fit()
+    assert row._arrow(-1) is None and row._arrow(1) is not None
+    row.go(1)
+    for _ in range(200):
+        row.pass_time(0.02)
+    assert row.shift == row._to > row.width() * 0.5 and abs(row.box(row.found(row.box(5).center())).left() - row.box(5).left()) < 1
+    for _ in range(20):
+        row.go(1)
+    assert row._to == row.most and row._arrow(1) is None
+    row.put(things[:3])
+    assert row.shift == 0 and row.most == 0
+    chosen, songs = [], Songs([music.Thing("a", "track", "A", source="local")], ext.pictures, hub)
+    songs.asked.connect(lambda t, _pos: chosen.append(t.title))
+    songs.resize(700, songs.height())
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    where = songs.more_at(0)
+    songs.mouseReleaseEvent(QMouseEvent(QEvent.Type.MouseButtonRelease, QPointF(where), QPointF(where), Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
+    assert chosen == ["A"]
+    row.deleteLater(), songs.deleteLater()
 
 
 def test_the_settings_pages(qapp, hub, music, manager):

@@ -57,7 +57,7 @@ is safe.
 | 🔧 | **Game Roulette** | A dice in the toolbar that picks something to play. |
 | 🔧 | **HowLongToBeat** | How long each game takes, over its artwork. |
 | 🔧 | **Jellyfin** | The music on your Jellyfin server, for Music. |
-| 🔧 | **Music** | A player in the window, in console mode and on the menu over a game: the music on your computer, radio stations, and controls for whatever else plays. |
+| 🔧 | **Music** | All your music in one place, in the window, in console mode and on the menu over a game: files, radio, YouTube Music, and Deezer, SoundCloud, Tidal, Apple Music and Amazon Music with your account. |
 | 🔧 | **Navidrome** | Music from your own server, for Music. Also Gonic, Airsonic, Funkwhale and others that speak Subsonic. |
 | 🔧 | **Spotify** | Your playlists, search and likes, for Music. Works with a free account, through the Spotify that is installed. |
 | 📚 | **3dmigoto Mods** | The mod loader and Mods tab the five HoYoverse-style games share. |

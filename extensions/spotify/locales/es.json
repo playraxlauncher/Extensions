@@ -36,5 +36,6 @@
   "spotify_with_playrax_hint": "En Hyprland su ventana no molesta.",
   "spotify_connected": "Conectado",
   "spotify_not_connected": "Sin conectar",
-  "spotify_connected_text": "Playrax muestra tus listas y controla lo que suena. Para eso Spotify tiene que estar abierto."
+  "spotify_connected_text": "Playrax muestra tus listas y controla lo que suena. Para eso Spotify tiene que estar abierto.",
+  "spotify_about": "Listas, búsqueda y favoritos con el Spotify de este equipo. Basta con una cuenta gratuita."
 }

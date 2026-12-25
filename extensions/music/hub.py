@@ -13,7 +13,12 @@ from .engine import Engine
 from .model import Now, Shelf, Thing
 from .mpris import Bus, Others
 from .source import Source, Streamed, Trouble
+from .web import Web
 
+#: How much of what was played is remembered, for going back to it.
+RECENT = 24
+#: What a library is sorted into, and which kinds of things are in each part.
+PARTS = {"playlists": ("playlist", "show"), "albums": ("album",), "artists": ("artist",), "songs": ("track", "episode"), "stations": ("station",)}
 #: How long an answer is believed, in seconds, and how long one that failed is left alone.
 KEPT, FAILED = 300.0, 20.0
 
@@ -54,6 +59,7 @@ class Hub(QObject):
         self._hushed: tuple[Source, float] | None = None
         self._games: set[str] = set()
         self._song = ""
+        self._recent = [Thing.unpack(t) for t in api.storage.load("recent.json", []) or []]
         self.bus = Bus()
         self.bus.voice, self.bus.command = self._voice, self._commanded
         self.covers = Covers(self)
@@ -107,6 +113,59 @@ class Hub(QObject):
         """Those there is something to look through in."""
         return sorted((s for s in self._sources.values() if s.browsed), key=lambda s: (s.order, s.name))
 
+    def ready(self) -> list[Source]:
+        return [s for s in self.sources() if s.ready]
+
+    # ── all of them together ──
+    def recent(self) -> list[Thing]:
+        """What was played last, the newest first: albums and playlists, and single songs where they were played alone."""
+        return [t for t in self._recent if (s := self._sources.get(t.source)) is not None and s.ready]
+
+    def _remember(self, first: Thing, of: Thing | None) -> None:
+        one = of if of is not None and of.kind in ("album", "playlist", "artist", "show") else first
+        self._recent = [one, *(t for t in self._recent if (t.source, t.id) != (one.source, one.id))][:RECENT]
+        self.api.storage.save("recent.json", [t.pack() for t in self._recent])
+
+    def library(self, part: str, only: str = "") -> tuple[list[Thing], bool]:
+        """All there is of a part in every source, or in one, and whether some of it is still on its way."""
+        out, busy, kinds = [], False, PARTS[part]
+        for source in self.ready():
+            if only and source.id != only:
+                continue
+            found = self.look(source, "library")
+            busy = busy or found.busy and not found.asked
+            seen = set()
+            for thing in found.things:
+                if thing.kind in kinds and thing.id not in seen:
+                    seen.add(thing.id)
+                    out.append(thing)
+        return out, busy
+
+    def find(self, words: str, only: str = "") -> tuple[dict[str, list[Thing]], bool, list[str]]:
+        """What was found, by part, a few of each source in turn; whether more is on its way; and what went wrong."""
+        out, busy, troubles = {}, False, []
+        some = [(s, self.look(s, "search", words)) for s in self.ready() if s.searched and (not only or s.id == only)]
+        for _source, found in some:
+            busy = busy or found.busy and not found.asked
+            if found.trouble:
+                troubles.append(found.trouble)
+        for part in ("songs", "albums", "artists", "playlists", "stations"):
+            kinds = PARTS[part]
+            each = [[t for t in found.things if t.kind in kinds] for _s, found in some]
+            mixed = []
+            while any(each):
+                for one in each:
+                    mixed += one[:3]
+                    del one[:3]
+            if mixed:
+                out[part] = mixed
+        return out, busy, troubles
+
+    def tag(self, thing: Thing) -> str:
+        """What is written under something, with where it is from where that is not clear."""
+        source = self._sources.get(thing.source)
+        return "  ·  ".join(filter(None, [thing.line, source.name if source is not None and len(self.ready()) > 1 else ""]))
+
     # ── what is playing ──
     @property
     def now(self) -> Now:
@@ -129,6 +188,8 @@ class Hub(QObject):
         if source is self.current:
             self._new_song()
             self.changed.emit()
+            if isinstance(source, Web):
+                self._announce()
 
     def _new_song(self) -> None:
         track = self.now.track
@@ -149,6 +210,7 @@ class Hub(QObject):
         if self.current is not None and self.current is not source and self.current.now.playing:
             self.current.pause()
         self.current = source
+        self._remember(first, of)
         source.play(things, at, of, shuffle=shuffle)
 
     def play_all(self, thing: Thing, *, shuffle: bool = False) -> None:
@@ -230,7 +292,7 @@ class Hub(QObject):
         age = time.monotonic() - found.when
         if not found.busy and source.ready and age > (FAILED if found.trouble else KEPT):
             found.busy = True
-            args = () if what == "home" else (about,)
+            args = () if what in ("home", "library") else (about,)
             self.api.jobs.run_async(getattr(source, what), *args, on_done=lambda shelves: self._answered(key, found, shelves, ""),
                                     on_error=lambda exc: self._answered(key, found, None, self._words(source, exc)))
         return found
@@ -256,8 +318,13 @@ class Hub(QObject):
         self.stocked.emit()
 
     # ── the desktop's own controls ──
+    def _speaker(self) -> Source | None:
+        """What is played by Playrax itself, and not by a program that is there for the desktop's controls already."""
+        return self.current if isinstance(self.current, Web) and self.current.now.track is not None else self.engine.source
+
     def _voice(self) -> Now | None:
-        now = self.engine.source.now if self.engine.source is not None else None
+        speaker = self._speaker()
+        now = speaker.now if speaker is not None else None
         if now is not None and now.track is not None:
             art = self.covers._files.get(now.track.cover, "") or (now.track.cover if now.track.cover.startswith("http") else "")
             now.track.data["art"] = art
@@ -270,7 +337,7 @@ class Hub(QObject):
         self._at = at
 
     def _commanded(self, what: str, value) -> None:
-        source = self.engine.source
+        source = self._speaker()
         if source is None:
             return
         now = source.now
@@ -314,4 +381,4 @@ class Hub(QObject):
             hushed[0].set_volume(hushed[1])              # unless somebody has turned it since
 
 
-__all__ = ["Found", "Hub"]
+__all__ = ["PARTS", "Found", "Hub"]

@@ -1,12 +1,14 @@
-"""The parts of the page and of the bar, painted by hand: walls of covers, lists of songs, and a line to drag along."""
+"""The parts of the page and of the bar, painted by hand: shelves and walls of covers, lists of songs, and a line to drag along."""
 
 from __future__ import annotations
 
+import math
+import time
 from collections.abc import Callable
 
 import shiboken6
-from PySide6.QtCore import QObject, QPointF, QRect, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPainterPath, QPixmap
+from PySide6.QtCore import QObject, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
 
 from playrax.api import icons, theme, tr
@@ -14,6 +16,28 @@ from playrax.api import icons, theme, tr
 from .model import Thing, clock
 
 SIGNS = {"track": "music", "episode": "music", "station": "radio", "album": "disc", "artist": "user", "playlist": "list", "show": "music", "folder": "folder"}
+LEFT = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+
+
+def colour_in(path: str) -> QColor:
+    """The strong colour there is most of in a picture. On a worker."""
+    img = QImage(path)
+    if img.isNull():
+        return QColor()
+    img = img.scaled(24, 24, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation).convertToFormat(QImage.Format.Format_RGB32)
+    found: dict[int, list[float]] = {}
+    for y in range(24):
+        for x in range(24):
+            c = QColor(img.pixel(x, y))
+            much = c.hsvSaturationF() ** 1.4 * (0.15 + c.valueF())
+            kept = found.setdefault(max(0, c.hsvHue()) // 24, [0.0, 0.0, 0.0, 0.0])
+            for i, part in enumerate((c.redF() * much, c.greenF() * much, c.blueF() * much, much)):
+                kept[i] += part
+    best = max(found.values(), key=lambda k: k[3])
+    if best[3] < 5:
+        return QColor("#5a6070")
+    c = QColor.fromRgbF(*(min(1.0, v / best[3]) for v in best[:3]))
+    return QColor.fromHslF(max(0.0, c.hslHueF()), min(0.75, max(0.3, c.hslSaturationF())), 0.45)
 
 
 class Pictures(QObject):
@@ -25,10 +49,32 @@ class Pictures(QObject):
         super().__init__()
         self.hub = hub
         self._made: dict[tuple, QPixmap | None] = {}
+        self._came: dict[tuple, float] = {}              # when each was read, for it to come up
+        self._tints: dict[str, QColor | None] = {}
         hub.covers.came.connect(self.came)               # what is painted asks again, and then it is there to be read
 
-    def get(self, ref: str, side: int, dpr: float) -> QPixmap | None:
-        path = self.hub.covers.file(ref)
+    def tint(self, thing: Thing | None) -> QColor | None:
+        """The colour of its cover, or ``None`` until that is known."""
+        path = self.hub.covers.of(thing)
+        if not path:
+            return None
+        if path not in self._tints:
+            self._tints[path] = None
+
+            def done(colour) -> None:
+                self._tints[path] = colour if colour.isValid() else None
+                if shiboken6.isValid(self):
+                    self.came.emit()
+            self.hub.api.jobs.run_async(colour_in, path, on_done=done)
+        return self._tints[path]
+
+    def shown(self, thing: Thing, side: int, dpr: float) -> float:
+        """How far a cover has come up since it was there, from 0 to 1."""
+        at = self._came.get((self.hub.covers.of(thing), max(1, round(side * dpr))))
+        return 1.0 if at is None else min(1.0, (time.monotonic() - at) / 0.22)
+
+    def get(self, thing: Thing | None, side: int, dpr: float) -> QPixmap | None:
+        path = self.hub.covers.of(thing)
         if not path:
             return None
         size = max(1, round(side * dpr))
@@ -44,7 +90,7 @@ class Pictures(QObject):
         if not img.isNull():
             pix = QPixmap.fromImage(img)
             pix.setDevicePixelRatio(dpr)
-            self._made[key] = pix
+            self._made[key], self._came[key] = pix, time.monotonic()
             if shiboken6.isValid(self):
                 self.came.emit()
 
@@ -57,26 +103,35 @@ class Pictures(QObject):
         return img.copy((img.width() - size) // 2, (img.height() - size) // 2, size, size)
 
 
-def cover(p: QPainter, box: QRectF, thing: Thing | None, pictures: Pictures, radius: float, *, round_: bool = False) -> None:
-    """A thing's picture, or a sign for what it is where it has none."""
+def cover(p: QPainter, box: QRectF, thing: Thing | None, pictures: Pictures, radius: float, *, round_: bool = False, side: float = 0.0) -> bool:
+    """A thing's picture, or a sign for what it is until that is there. ``side`` is the size it is made at, for one that grows. ``True`` while it is still coming up."""
     t = theme.current()
     path = QPainterPath()
     r = box.width() / 2 if round_ else radius
     path.addRoundedRect(box, r, r)
-    pix = pictures.get(thing.cover, round(box.width()), p.device().devicePixelRatioF()) if thing is not None else None
-    if pix is None:
+    size, dpr = round(side or box.width()), p.device().devicePixelRatioF()
+    pix = pictures.get(thing, size, dpr) if thing is not None else None
+    seen = pictures.shown(thing, size, dpr) if pix is not None else 0.0
+    if seen < 1.0:
         p.fillPath(path, t.c("text", 0.08))
         sign = icons.pixmap(SIGNS.get(thing.kind if thing is not None else "track", "music"), max(12, round(box.width() * 0.36)), t.c("text", 0.38))
         side = sign.deviceIndependentSize()
         p.drawPixmap(QPointF(box.center().x() - side.width() / 2, box.center().y() - side.height() / 2), sign)
-        return
+    if pix is None:
+        return False
+    was = p.opacity()
+    p.setOpacity(was * seen)
     p.save()
     p.setClipPath(path, Qt.ClipOperation.IntersectClip)
     p.drawPixmap(box, pix, QRectF(pix.rect()))
     p.restore()
+    p.setOpacity(was)
+    return seen < 1.0
 
 
 def round_play(p: QPainter, middle: QPointF, size: float, *, pause: bool = False) -> None:
+    if size < 4:
+        return
     t = theme.current()
     p.setPen(Qt.PenStyle.NoPen)
     p.setBrush(t.c("accent"))
@@ -87,7 +142,11 @@ def round_play(p: QPainter, middle: QPointF, size: float, *, pause: bool = False
 
 
 class _Painted(QWidget):
-    """What a wall and a list have in common: things in boxes, one under the pointer and one with the keyboard."""
+    """What shelves, walls and lists have in common: things in boxes, one under the pointer and one with the keyboard.
+
+    What lies under the pointer comes up and goes down again a little at a
+    time. Only while something does is there a clock running.
+    """
 
     opened = Signal(object)                       # it was pressed
     played = Signal(object)                       # its play button was
@@ -97,12 +156,70 @@ class _Painted(QWidget):
         super().__init__(parent)
         self.things, self.pictures, self.hub = things, pictures, hub
         self.over, self.at = -1, -1
+        self._near: dict[int, float] = {}
+        self._coming = False                             # a cover is still coming up
+        self._then = 0.0
+        self._clock = QTimer(self)
+        self._clock.setTimerType(Qt.TimerType.PreciseTimer)
+        self._clock.setInterval(8)
+        self._clock.timeout.connect(self._step)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        pictures.came.connect(self.update)
+        pictures.came.connect(self._pictured)
         hub.changed.connect(self.update)
 
+    def put(self, things: list[Thing]) -> None:
+        """Have other things in it."""
+        self.things = things
+        self.over, self.at = -1, min(self.at, len(things) - 1)
+        self._near.clear()
+        self.fit()
+        self.update()
+
+    def fit(self) -> None:
+        """Be as tall as it has to be."""
+
+    # ── what moves ──
+    def _pictured(self) -> None:
+        self._coming = True
+        self.go_on()
+        self.update()
+
+    def go_on(self) -> None:
+        if not self._clock.isActive() and self.isVisible():
+            self._then = time.monotonic()
+            self._clock.start()
+
+    def pass_time(self, seconds: float) -> bool:
+        """Move everything on. ``False`` once all of it has arrived."""
+        share, on = 1 - math.exp(-seconds * 16), False
+        for i in {*self._near, self.over} - {-1}:
+            to, now = 1.0 if i == self.over else 0.0, self._near.get(i, 0.0)
+            now += (to - now) * share
+            if abs(to - now) < 0.01:
+                now = to
+            else:
+                on = True
+            if now:
+                self._near[i] = now
+            else:
+                self._near.pop(i, None)
+        return on
+
+    def _step(self) -> None:
+        now = time.monotonic()
+        on = self.pass_time(min(0.05, now - self._then))
+        self._then = now
+        coming, self._coming = self._coming, False       # painting says whether there is more to come
+        self.update()
+        if not on and not coming:
+            self._clock.stop()
+
+    def near(self, i: int) -> float:
+        return max(self._near.get(i, 0.0), 1.0 if i == self.at and self.hasFocus() else 0.0)
+
+    # ── where everything is ──
     def box(self, i: int) -> QRectF:
         raise NotImplementedError
 
@@ -114,25 +231,42 @@ class _Painted(QWidget):
 
     def plays(self, thing: Thing) -> bool:
         now = self.hub.now.track
-        return now is not None and (now.source, now.id) == (thing.source, thing.id)
+        return now is not None and (now.source, now.id) == (thing.source, thing.id) or bool(self.hub.now.of) and self.hub.now.of == thing.title and not thing.played
 
-    def on_play(self, _i: int, _pos: QPointF) -> bool:
-        return False
+    def play_at(self, _i: int) -> QPointF | None:
+        """Where its play button is."""
+        return None
 
-    def mouseMoveEvent(self, e):                                 # noqa: N802 – Qt
-        over = self.found(e.position())
+    def more_at(self, _i: int) -> QPointF | None:
+        """And where the one for its menu is."""
+        return None
+
+    @staticmethod
+    def _on(pos: QPointF, middle: QPointF | None, reach: float) -> bool:
+        return middle is not None and (pos.x() - middle.x()) ** 2 + (pos.y() - middle.y()) ** 2 < reach ** 2
+
+    def _point(self, over: int) -> None:
         if over != self.over:
             self.over = over
+            self.go_on()
             self.update()
 
+    def mouseMoveEvent(self, e):                                 # noqa: N802 – Qt
+        self._point(self.found(e.position()))
+
     def leaveEvent(self, _e):                                    # noqa: N802
-        self.over = -1
-        self.update()
+        self._point(-1)
 
     def mouseReleaseEvent(self, e):                              # noqa: N802
         i = self.found(e.position())
-        if i >= 0 and e.button() == Qt.MouseButton.LeftButton:
-            (self.played if self.on_play(i, e.position()) else self.opened).emit(self.things[i])
+        if i < 0 or e.button() != Qt.MouseButton.LeftButton:
+            return
+        if self._on(e.position(), self.more_at(i), 16):
+            self.asked.emit(self.things[i], e.globalPosition().toPoint())
+        elif self._on(e.position(), self.play_at(i), 23):
+            self.played.emit(self.things[i])
+        else:
+            self.opened.emit(self.things[i])
 
     def contextMenuEvent(self, e):                               # noqa: N802
         i = self.found(QPointF(e.pos()))
@@ -158,7 +292,7 @@ class _Painted(QWidget):
             self.at += way
             self.update()
             self._see(self.at)
-        elif e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space) and 0 <= self.at < self.shown():
+        elif e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and 0 <= self.at < self.shown():
             self.opened.emit(self.things[self.at])
         elif e.key() == Qt.Key.Key_Menu and 0 <= self.at < self.shown():
             self.asked.emit(self.things[self.at], self.mapToGlobal(self.box(self.at).center().toPoint()))
@@ -173,90 +307,294 @@ class _Painted(QWidget):
             middle = self.mapTo(above.widget(), self.box(i).center().toPoint())
             above.ensureVisible(middle.x(), middle.y(), 40, round(self.box(i).height()))
 
+    # ── one of them ──
+    def _more(self, p: QPainter, middle: QPointF, near: float, *, dark: bool) -> None:
+        t, was = theme.current(), p.opacity()
+        p.setOpacity(was * near)
+        if dark:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(0, 0, 0, 150))
+            p.drawEllipse(middle, 14, 14)
+        p.drawPixmap(QPointF(middle.x() - 8, middle.y() - 8), icons.pixmap("more", 16, QColor("#ffffff") if dark else t.c("text_muted")))
+        p.setOpacity(was)
+
+    def tile(self, p: QPainter, box: QRectF, i: int, side: float) -> None:
+        """A cover, and what it is under it."""
+        t, thing, near = theme.current(), self.things[i], self.near(i)
+        plays, round_ = self.plays(thing), thing.kind == "artist"
+        art = QRectF(box.left(), box.top(), side, side)
+        out = 3 * near
+        grown = art.adjusted(-out, -out, out, out)
+        r = side / 2 if round_ else t.round(9)
+        self._coming = cover(p, grown, thing, self.pictures, r, round_=round_, side=side) or self._coming
+        if near > 0.01:
+            path = QPainterPath()
+            path.addRoundedRect(grown, grown.width() / 2 if round_ else r, grown.width() / 2 if round_ else r)
+            p.fillPath(path, QColor(0, 0, 0, round(70 * near)))
+            if thing.kind != "folder":
+                middle = self.play_at(i)
+                was = p.opacity()
+                p.setOpacity(was * near)
+                round_play(p, middle + QPointF(0, 6 * (1 - near)), 40, pause=plays and self.hub.now.playing)
+                p.setOpacity(was)
+                self._more(p, self.more_at(i), near, dark=True)
+        elif plays:
+            round_play(p, self.play_at(i), 30, pause=self.hub.now.playing)
+        if i == self.at and self.hasFocus():
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(t.c("accent"), 2))
+            p.drawRoundedRect(grown, r, r)
+        bold, small = theme.font(9.8, QFont.Weight.DemiBold), theme.font(8.7)
+        align = Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter if round_ else LEFT
+        p.setFont(bold)
+        p.setPen(t.c("accent") if plays else t.c("text"))
+        p.drawText(QRectF(box.left(), art.bottom() + 8, side, 19), align, QFontMetrics(bold).elidedText(thing.title, Qt.TextElideMode.ElideRight, round(side)))
+        p.setFont(small)
+        p.setPen(t.c("text_muted"))
+        p.drawText(QRectF(box.left(), art.bottom() + 27, side, 17), align, QFontMetrics(small).elidedText(self.hub.tag(thing), Qt.TextElideMode.ElideRight, round(side)))
+
+
+class Row(_Painted):
+    """Covers beside each other. What does not fit is to the side, and goes there smoothly."""
+
+    LEAST, GAP, WORDS = 152, 18, 48
+    MOST = 190
+
+    def __init__(self, things, pictures, hub, parent=None):
+        super().__init__(things, pictures, hub, parent)
+        self.shift = self._to = 0.0
+        self._pressed = 0                                # which of the arrows the pointer is on
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.fit()
+
+    @property
+    def side(self) -> float:
+        wide = max(self.width(), 320)
+        n = max(2, int((wide + self.GAP) // (self.LEAST + self.GAP)))
+        return min(self.MOST, (wide - self.GAP * (n - 1)) / n)
+
+    @property
+    def most(self) -> float:
+        return max(0.0, len(self.things) * (self.side + self.GAP) - self.GAP - self.width() + 6)
+
+    def box(self, i):
+        return QRectF(3 + i * (self.side + self.GAP) - self.shift, 4, self.side, self.side + self.WORDS)
+
+    def fit(self) -> None:
+        tall = round(self.side + self.WORDS + 8)
+        if tall != self.height():
+            self.setFixedHeight(tall)
+        self._to = max(0.0, min(self._to, self.most))
+        self.shift = max(0.0, min(self.shift, self.most))
+
+    def resizeEvent(self, e):                                    # noqa: N802
+        super().resizeEvent(e)
+        self.fit()
+
+    def play_at(self, i):
+        box = self.box(i)
+        return QPointF(box.left() + self.side - 28, box.top() + self.side - 28)
+
+    def more_at(self, i):
+        box = self.box(i)
+        return QPointF(box.left() + self.side - 22, box.top() + 22) if self.things[i].kind != "folder" else None
+
+    def pass_time(self, seconds):
+        on = super().pass_time(seconds)
+        self.shift += (self._to - self.shift) * (1 - math.exp(-seconds * 11))
+        if abs(self._to - self.shift) < 0.4:
+            self.shift = self._to
+            return on
+        return True
+
+    def go(self, way: int) -> None:
+        """A good part of what can be seen on to the side, and to where a cover begins."""
+        each = self.side + self.GAP
+        many = max(1, int(self.width() // each) - 1)
+        self._to = max(0.0, min(self.most, (round(self._to / each) + way * many) * each))
+        self.go_on()
+
+    def _arrow(self, way: int) -> QPointF | None:
+        there = self._to > 1 if way < 0 else self._to < self.most - 1
+        return QPointF(24 if way < 0 else self.width() - 24, 4 + self.side / 2) if there else None
+
+    def mouseMoveEvent(self, e):                                 # noqa: N802
+        pressed = next((way for way in (-1, 1) if self._on(e.position(), self._arrow(way), 22)), 0)
+        if pressed != self._pressed:
+            self._pressed = pressed
+            self.update()
+        super().mouseMoveEvent(e)
+
+    def mouseReleaseEvent(self, e):                              # noqa: N802
+        way = next((way for way in (-1, 1) if self._on(e.position(), self._arrow(way), 22)), 0)
+        if way and e.button() == Qt.MouseButton.LeftButton:
+            self.go(way)
+            return
+        super().mouseReleaseEvent(e)
+
+    def wheelEvent(self, e):                                     # noqa: N802
+        """Only what goes to the side. Up and down is the page's."""
+        by = e.pixelDelta().x() or e.angleDelta().x() * 0.9
+        if not by and e.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            by = e.angleDelta().y() * 0.9
+        if not by or self.most <= 0:
+            e.ignore()
+            return
+        self._to = max(0.0, min(self.most, self._to - by))
+        self.go_on()
+        e.accept()
+
+    def _see(self, i):
+        each = self.side + self.GAP
+        self._to = max(0.0, min(self.most, max(min(self._to, i * each), (i + 1) * each - self.width())))
+        self.go_on()
+        super()._see(i)
+
+    def paintEvent(self, _e):                                    # noqa: N802
+        t, p = theme.current(), QPainter(self)
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        for i in range(len(self.things)):
+            box = self.box(i)
+            if box.right() > -10 and box.left() < self.width() + 10:
+                self.tile(p, box, i, self.side)
+        if self.underMouse():
+            for way, name in ((-1, "chevron_left"), (1, "chevron_right")):
+                middle = self._arrow(way)
+                if middle is not None:
+                    p.setPen(QPen(t.c("text", 0.12), 1))
+                    p.setBrush(t.c("elevated"))
+                    p.drawEllipse(middle, 19, 19)
+                    p.drawPixmap(QPointF(middle.x() - 9, middle.y() - 9), icons.pixmap(name, 18, t.c("accent") if self._pressed == way else t.c("text")))
+        if self._coming:
+            self.go_on()
+
 
 class Wall(_Painted):
-    """Covers beside and under each other. ``rows`` of them, or all there are."""
+    """All of them, in lines under each other."""
 
-    LEAST, GAP, WORDS, UNDER = 138, 16, 48, 14
+    LEAST, GAP, WORDS, UNDER = 148, 18, 48, 16
 
-    def __init__(self, things, pictures, hub, parent=None, *, rows: int = 0):
+    def __init__(self, things, pictures, hub, parent=None):
         super().__init__(things, pictures, hub, parent)
-        self.rows = rows
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self._fit()
+        self.fit()
 
     def _across(self) -> int:
-        return max(2, (max(self.width(), 300) + self.GAP) // (self.LEAST + self.GAP))
+        return max(2, (max(self.width(), 320) + self.GAP) // (self.LEAST + self.GAP))
 
     @property
     def side(self) -> float:
         n = self._across()
-        return (max(self.width(), 300) - self.GAP * (n - 1)) / n
-
-    def shown(self) -> int:
-        return min(len(self.things), self._across() * self.rows) if self.rows else len(self.things)
+        return (max(self.width(), 320) - 6 - self.GAP * (n - 1)) / n
 
     def box(self, i):
         n, side = self._across(), self.side
-        return QRectF(i % n * (side + self.GAP), i // n * (side + self.WORDS + self.UNDER), side, side + self.WORDS)
+        return QRectF(3 + i % n * (side + self.GAP), 4 + i // n * (side + self.WORDS + self.UNDER), side, side + self.WORDS)
 
-    def _fit(self) -> None:
-        lines = -(-self.shown() // self._across())
-        tall = max(0, round(lines * (self.side + self.WORDS + self.UNDER) - self.UNDER))
+    def fit(self) -> None:
+        lines = -(-len(self.things) // self._across())
+        tall = max(0, round(lines * (self.side + self.WORDS + self.UNDER) - self.UNDER + 8))
         if tall != self.height():
             self.setFixedHeight(tall)
 
     def resizeEvent(self, e):                                    # noqa: N802
         super().resizeEvent(e)
-        self._fit()
+        self.fit()
 
-    def _button(self, i: int) -> QPointF:
-        box, side = self.box(i), self.side
-        return QPointF(box.left() + side - 28, box.top() + side - 28)
+    def found(self, pos):
+        n, side = self._across(), self.side
+        i = int((pos.y() - 4) // (side + self.WORDS + self.UNDER)) * n + int((pos.x() - 3) // (side + self.GAP))
+        return i if 0 <= i < len(self.things) and self.box(i).contains(pos) else -1
 
-    def on_play(self, i, pos):
-        away = pos - self._button(i)
-        return self.things[i].kind not in ("folder",) and away.x() ** 2 + away.y() ** 2 < 22 ** 2
+    play_at, more_at = Row.play_at, Row.more_at
 
     def paintEvent(self, e):                                     # noqa: N802
+        p = QPainter(self)
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        n, each = self._across(), self.side + self.WORDS + self.UNDER
+        for i in range(max(0, int((e.rect().top() - 10) // each) * n), min(len(self.things), int(e.rect().bottom() // each + 1) * n)):
+            self.tile(p, self.box(i), i, self.side)
+        if self._coming:
+            self.go_on()
+
+
+class Quick(_Painted):
+    """What was played last, as wide little buttons at the top of the page: the shortest way back to it."""
+
+    TALL, GAP, LEAST = 62, 10, 250
+
+    def __init__(self, things, pictures, hub, parent=None):
+        super().__init__(things, pictures, hub, parent)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.fit()
+
+    def _across(self) -> int:
+        return max(1, min(4, (max(self.width(), 300) + self.GAP) // (self.LEAST + self.GAP)))
+
+    def shown(self) -> int:
+        n = self._across()
+        return min(len(self.things), n * 2)
+
+    def box(self, i):
+        n = self._across()
+        wide = (max(self.width(), 300) - self.GAP * (n - 1)) / n
+        return QRectF(i % n * (wide + self.GAP), i // n * (self.TALL + self.GAP), wide, self.TALL)
+
+    def fit(self) -> None:
+        lines = -(-self.shown() // self._across())
+        tall = max(0, lines * (self.TALL + self.GAP) - self.GAP)
+        if tall != self.height():
+            self.setFixedHeight(tall)
+
+    def resizeEvent(self, e):                                    # noqa: N802
+        super().resizeEvent(e)
+        self.fit()
+
+    def play_at(self, i):
+        box = self.box(i)
+        return QPointF(box.right() - 32, box.center().y())
+
+    def paintEvent(self, _e):                                    # noqa: N802
         t, p = theme.current(), QPainter(self)
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
-        bold, small = theme.font(9.5, QFont.Weight.DemiBold), theme.font(8.5)
+        bold, small = theme.font(10, QFont.Weight.DemiBold), theme.font(8.7)
         for i in range(self.shown()):
-            box = self.box(i)
-            if not box.intersects(QRectF(e.rect())):
-                continue
-            thing, side = self.things[i], self.side
-            art = QRectF(box.left(), box.top(), side, side)
-            plays = self.plays(thing)
-            cover(p, art, thing, self.pictures, t.round(8), round_=thing.kind == "artist")
-            if i == self.over and thing.kind != "folder":
-                round_play(p, self._button(i), 38, pause=plays and self.hub.now.playing)
-            if i == self.at and self.hasFocus():
-                p.setBrush(Qt.BrushStyle.NoBrush)
-                p.setPen(t.c("accent"))
-                p.drawRoundedRect(art.adjusted(0.5, 0.5, -0.5, -0.5), t.round(8), t.round(8))
+            box, thing, near = self.box(i), self.things[i], self.near(i)
+            plays, r = self.plays(thing), t.round(9)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(t.c("text", 0.06 + 0.05 * near))
+            p.drawRoundedRect(box, r, r)
+            art = QRectF(box.left(), box.top(), box.height(), box.height())
+            self._coming = cover(p, art, thing, self.pictures, r) or self._coming
+            x, right = art.right() + 14, box.right() - (56 if near > 0.01 or plays else 14)
             p.setFont(bold)
             p.setPen(t.c("accent") if plays else t.c("text"))
-            p.drawText(QRectF(box.left(), art.bottom() + 7, side, 20), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                       QFontMetrics(bold).elidedText(thing.title, Qt.TextElideMode.ElideRight, round(side)))
+            p.drawText(QRectF(x, box.top() + 11, right - x, 20), LEFT, QFontMetrics(bold).elidedText(thing.title, Qt.TextElideMode.ElideRight, round(right - x)))
             p.setFont(small)
             p.setPen(t.c("text_muted"))
-            p.drawText(QRectF(box.left(), art.bottom() + 26, side, 18), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                       QFontMetrics(small).elidedText(thing.line, Qt.TextElideMode.ElideRight, round(side)))
+            p.drawText(QRectF(x, box.top() + 32, right - x, 18), LEFT, QFontMetrics(small).elidedText(self.hub.tag(thing), Qt.TextElideMode.ElideRight, round(right - x)))
+            if near > 0.01 or plays:
+                p.setOpacity(max(near, 1.0 if plays else 0.0))
+                round_play(p, self.play_at(i), 36, pause=plays and self.hub.now.playing)
+                p.setOpacity(1.0)
+        if self._coming:
+            self.go_on()
 
 
 class Songs(_Painted):
     """Songs under each other, with who they are by, what they are on and how long they are."""
 
-    TALL = 52
+    TALL = 54
     liked = Signal(object)
 
-    def __init__(self, things, pictures, hub, parent=None, *, covers: bool = True):
+    def __init__(self, things, pictures, hub, parent=None, *, covers: bool = True, tagged: bool = False):
         super().__init__(things, pictures, hub, parent)
-        self.covers = covers
-        self.setFixedHeight(len(things) * self.TALL)
+        self.covers, self.tagged = covers, tagged
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.fit()
+
+    def fit(self) -> None:
+        self.setFixedHeight(len(self.things) * self.TALL)
 
     def box(self, i):
         return QRectF(0, i * self.TALL, self.width(), self.TALL)
@@ -266,7 +604,10 @@ class Songs(_Painted):
         return i if 0 <= i < len(self.things) and pos.y() >= 0 else -1
 
     def _heart(self, i: int) -> QRectF:
-        return QRectF(self.width() - 92, i * self.TALL + self.TALL / 2 - 14, 28, 28)
+        return QRectF(self.width() - 128, i * self.TALL + self.TALL / 2 - 14, 28, 28)
+
+    def more_at(self, i):
+        return QPointF(self.width() - 22, i * self.TALL + self.TALL / 2)
 
     def mouseReleaseEvent(self, e):                              # noqa: N802
         i = self.found(e.position())
@@ -281,55 +622,63 @@ class Songs(_Painted):
     def paintEvent(self, e):                                     # noqa: N802
         t, p, wide = theme.current(), QPainter(self), self.width()
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
-        bold, small = theme.font(10, QFont.Weight.Medium), theme.font(8.8)
-        left, album = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, wide > 720 and self.covers      # on an album's own page it is known
+        bold, small = theme.font(10.2, QFont.Weight.Medium), theme.font(8.9)
+        album = wide > 720 and self.covers               # on an album's own page it is known
         for i in range(max(0, e.rect().top() // self.TALL), min(len(self.things), e.rect().bottom() // self.TALL + 1)):
-            thing, box, plays = self.things[i], self.box(i), self.plays(self.things[i])
-            row = box.adjusted(0, 1, 0, -1)
+            thing, box, plays, near = self.things[i], self.box(i), self.plays(self.things[i]), self.near(i)
             ink = t.c("text")
-            if i == self.over or i == self.at and self.hasFocus():
-                ink = theme.paint_row(p, t, row, selected=False, hovered=True, current=False) or ink
+            if near > 0.01:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(t.c("text", 0.075 * near))
+                p.drawRoundedRect(box.adjusted(0, 1, 0, -1), t.round(8), t.round(8))
             if plays:
                 ink = t.c("accent")
-            x = 10.0
+            x = 8.0
+            playing = plays and self.hub.now.playing
             if self.covers:
-                art = QRectF(x, box.center().y() - 19, 38, 38)
-                cover(p, art, thing, self.pictures, t.round(5))
-                if i == self.over or plays:
+                art = QRectF(x, box.center().y() - 20, 40, 40)
+                self._coming = cover(p, art, thing, self.pictures, t.round(6)) or self._coming
+                if near > 0.01 or plays:
                     path = QPainterPath()
-                    path.addRoundedRect(art, t.round(5), t.round(5))
-                    p.fillPath(path, QColor(0, 0, 0, 130))
-                    sign = icons.pixmap("pause" if plays and self.hub.now.playing and i == self.over else "volume" if plays and self.hub.now.playing else "play", 16, QColor("#ffffff"))
-                    p.drawPixmap(QPointF(art.center().x() - 8, art.center().y() - 8), sign)
-                x += 52
+                    path.addRoundedRect(art, t.round(6), t.round(6))
+                    p.setOpacity(1.0 if plays else near)
+                    p.fillPath(path, QColor(0, 0, 0, 135))
+                    p.drawPixmap(QPointF(art.center().x() - 9, art.center().y() - 9), icons.pixmap("pause" if playing and near > 0.5 else "volume" if playing else "play", 18, QColor("#ffffff")))
+                    p.setOpacity(1.0)
+                x += 54
             else:
                 p.setFont(small)
                 p.setPen(t.c("text_faint"))
-                if i == self.over or plays:
-                    p.drawPixmap(QPointF(x + 4, box.center().y() - 7), icons.pixmap("volume" if plays and self.hub.now.playing else "play", 14, ink))
+                if near > 0.4 or plays:
+                    p.drawPixmap(QPointF(x + 5, box.center().y() - 7), icons.pixmap("pause" if playing and near > 0.4 else "volume" if playing else "play", 14, ink))
                 else:
-                    p.drawText(QRectF(x, box.top(), 24, box.height()), Qt.AlignmentFlag.AlignCenter, str(i + 1))
-                x += 38
-            end = wide - 104
+                    p.drawText(QRectF(x, box.top(), 26, box.height()), Qt.AlignmentFlag.AlignCenter, str(i + 1))
+                x += 40
+            end = wide - 140
             room = (end - x) * (0.58 if album else 1.0) - 12
+            line = self.hub.tag(thing) if self.tagged else thing.line
             p.setFont(bold)
             p.setPen(ink)
-            two = bool(thing.line)
-            p.drawText(QRectF(x, box.top() + (7 if two else 0), room, 20 if two else box.height()), left, QFontMetrics(bold).elidedText(thing.title, Qt.TextElideMode.ElideRight, round(room)))
+            p.drawText(QRectF(x, box.top() + (8 if line else 0), room, 20 if line else box.height()), LEFT, QFontMetrics(bold).elidedText(thing.title, Qt.TextElideMode.ElideRight, round(room)))
             p.setFont(small)
             p.setPen(t.c("text_muted"))
-            if two:
-                p.drawText(QRectF(x, box.top() + 26, room, 18), left, QFontMetrics(small).elidedText(thing.line, Qt.TextElideMode.ElideRight, round(room)))
+            if line:
+                p.drawText(QRectF(x, box.top() + 28, room, 18), LEFT, QFontMetrics(small).elidedText(line, Qt.TextElideMode.ElideRight, round(room)))
             if album and thing.album:
-                p.drawText(QRectF(x + room + 12, box.top(), end - x - room - 12, box.height()), left,
-                           QFontMetrics(small).elidedText(thing.album, Qt.TextElideMode.ElideRight, round(end - x - room - 16)))
+                p.drawText(QRectF(x + room + 12, box.top(), end - x - room - 12, box.height()), LEFT, QFontMetrics(small).elidedText(thing.album, Qt.TextElideMode.ElideRight, round(end - x - room - 16)))
             source = self.hub.source(thing.source)
-            if source is not None and source.can_like(thing) and (source.liked(thing) or i == self.over):
+            if source is not None and source.can_like(thing) and (source.liked(thing) or near > 0.01):
                 loved = bool(source.liked(thing))
                 heart = self._heart(i)
+                p.setOpacity(1.0 if loved else near)
                 p.drawPixmap(QPointF(heart.center().x() - 8, heart.center().y() - 8), icons.pixmap("heart_filled" if loved else "heart", 16, t.c("accent") if loved else t.c("text_muted")))
+                p.setOpacity(1.0)
             if thing.seconds:
-                p.drawText(QRectF(wide - 60, box.top(), 48, box.height()), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, clock(thing.seconds))
+                p.drawText(QRectF(wide - 96, box.top(), 52, box.height()), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, clock(thing.seconds))
+            if near > 0.01:
+                self._more(p, self.more_at(i), near, dark=False)
+        if self._coming:
+            self.go_on()
 
 
 class Line(QWidget):
@@ -404,8 +753,93 @@ class Line(QWidget):
             p.drawEllipse(QPointF(bar.left() + bar.width() * share, bar.center().y()), 6, 6)
 
 
+class Tabs(QWidget):
+    """The parts of the page, with a light that goes from one to the next."""
+
+    chosen = Signal(str)
+
+    def __init__(self, parts: list[tuple[str, str]], parent=None):
+        super().__init__(parent)
+        self.parts, self.at, self._over = parts, "", -1
+        self._light: list[float] = []
+        self._then = 0.0
+        self._clock = QTimer(self)
+        self._clock.setTimerType(Qt.TimerType.PreciseTimer)
+        self._clock.setInterval(8)
+        self._clock.timeout.connect(self._step)
+        self.setMouseTracking(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setFixedHeight(36)
+        self.setFixedWidth(round(self._boxes()[-1].right()) + 1)
+
+    def _boxes(self) -> list[QRectF]:
+        metrics, x, out = QFontMetrics(theme.font(10.5, QFont.Weight.DemiBold)), 0.0, []
+        for _key, words in self.parts:
+            wide = metrics.horizontalAdvance(words) + 28
+            out.append(QRectF(x, 1, wide, 34))
+            x += wide + 4
+        return out
+
+    def put(self, key: str) -> None:
+        if key != self.at:
+            self.at = key
+            self._then = time.monotonic()
+            self._clock.start()
+            self.update()
+
+    def _step(self) -> None:
+        i = next((i for i, (key, _w) in enumerate(self.parts) if key == self.at), -1)
+        now = time.monotonic()
+        share, self._then = 1 - math.exp(-(now - self._then) * 18), now
+        if i >= 0:
+            to = [self._boxes()[i].left(), self._boxes()[i].width()]
+            self._light = [a + (b - a) * share for a, b in zip(self._light, to, strict=True)] if self._light else to
+            if all(abs(a - b) < 0.4 for a, b in zip(self._light, to, strict=True)):
+                self._light = to
+                self._clock.stop()
+        else:
+            self._light = []
+            self._clock.stop()
+        self.update()
+
+    def mouseMoveEvent(self, e):                                 # noqa: N802
+        self._over = next((i for i, box in enumerate(self._boxes()) if box.contains(e.position())), -1)
+        self.update()
+
+    def leaveEvent(self, _e):                                    # noqa: N802
+        self._over = -1
+        self.update()
+
+    def mouseReleaseEvent(self, e):                              # noqa: N802
+        i = next((i for i, box in enumerate(self._boxes()) if box.contains(e.position())), -1)
+        if i >= 0 and e.button() == Qt.MouseButton.LeftButton:
+            self.chosen.emit(self.parts[i][0])
+
+    def keyPressEvent(self, e):                                  # noqa: N802
+        way = {Qt.Key.Key_Left: -1, Qt.Key.Key_Right: 1}.get(e.key(), 0)
+        i = next((i for i, (key, _w) in enumerate(self.parts) if key == self.at), 0) + way
+        if way and 0 <= i < len(self.parts):
+            self.chosen.emit(self.parts[i][0])
+        else:
+            super().keyPressEvent(e)
+
+    def paintEvent(self, _e):                                    # noqa: N802
+        t, p = theme.current(), QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = min(17.0, t.round(17))
+        if self._light:
+            p.setPen(QPen(t.c("accent"), 1.5) if self.hasFocus() else Qt.PenStyle.NoPen)
+            p.setBrush(t.c("text", 0.11))
+            p.drawRoundedRect(QRectF(self._light[0], 1, self._light[1], 34), r, r)
+        p.setFont(theme.font(10.5, QFont.Weight.DemiBold))
+        for i, ((key, words), box) in enumerate(zip(self.parts, self._boxes(), strict=True)):
+            p.setPen(t.c("text") if key == self.at or i == self._over else t.c("text_muted"))
+            p.drawText(box, Qt.AlignmentFlag.AlignCenter, words)
+
+
 def empty_words(found) -> str:
     return found.trouble or tr("music_nothing_here")
 
 
-__all__ = ["Line", "Pictures", "SIGNS", "Songs", "Wall", "cover", "empty_words", "round_play"]
+__all__ = ["Line", "Pictures", "Quick", "Row", "SIGNS", "Songs", "Tabs", "Wall", "cover", "empty_words", "round_play"]

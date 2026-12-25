@@ -28,11 +28,12 @@ PATIENCE = 45.0
 
 
 class Spotify(music.Remote):
-    id, name, icon, order = "spotify", "Spotify", "music", 10
+    id, name, icon, order, colour = "spotify", "Spotify", "music", 10, "#1a9e4b"
 
     def __init__(self, hub, ext):
         super().__init__(hub)
         self.ext, self.bridge, self.setup = ext, ext.bridge, ext.setup
+        self.about = tr("spotify_about")
         self._up: list = []
         self._likes: dict[str, bool] = {}
         self._starting = -1e9
@@ -168,15 +169,14 @@ class Spotify(music.Remote):
         return [music.Shelf((names or {}).get(s["title"], s["title"]), [self._thing(t) for t in s["things"]]) for s in said]
 
     def home(self):
+        return [s for s in self._shelves(self._ask("home")) if s.things]
+
+    def library(self):
         library = self._ask("library")
         mine = [self._thing(t) for t in library["things"]]
         liked = music.Thing(LIKED, "playlist", tr("music_liked"), note=music.songs(library["liked"]), source=self.id)
         out = [music.Shelf(tr("music_playlists"), [*([liked] if library["liked"] else []), *(t for t in mine if t.kind == "playlist")])]
         out += [music.Shelf(tr(title), [t for t in mine if t.kind == kind]) for title, kind in (("music_albums", "album"), ("music_artists", "artist"), ("spotify_shows", "show"))]
-        try:
-            out += self._shelves(self._ask("home"))
-        except music.Trouble:                            # what is somebody's own is shown all the same
-            pass
         return [s for s in out if s.things]
 
     def open(self, thing):

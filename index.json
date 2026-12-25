@@ -6,7 +6,7 @@
     {
       "id": "achievements",
       "name": "Achievements",
-      "version": "2.13.0",
+      "version": "2.13.1",
       "kind": "tool",
       "summary": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux.",
       "description": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux. Reads what a Steam emulator writes – Goldberg, GSE, CODEX, RUNE, TENOKE or Online-Fix – finding which one a game uses from its own folder, and for real Steam games reads Steam's own cached files, so a list appears with Steam closed and nothing asked for. Names, icons and how rare each one is come from Steam when a game needs them. Can unlock and re-lock achievements by hand, for Steam games and emulated ones alike.",
@@ -20,10 +20,10 @@
       ],
       "icon": "extensions/achievements/assets/icon.png",
       "banner": "extensions/achievements/assets/banner.png",
-      "playrax": ">=2.29",
-      "download": "dist/achievements-2.13.0.zip",
-      "sha256": "2d8c2208f1b395e02bbd71237669359cc68c184ae9caf477978b9c31c8b136f8",
-      "size": 137945
+      "playrax": ">=2.30",
+      "download": "dist/achievements-2.13.1.zip",
+      "sha256": "1326aadf765671dfb8abe631da6207bb4a55158f77415b00f9f65df7b170bf96",
+      "size": 137960
     },
     {
       "id": "amazon_games",
@@ -379,7 +379,7 @@
     {
       "id": "jellyfin",
       "name": "Jellyfin",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "kind": "tool",
       "summary": "The music on your Jellyfin server in Playrax: playlists, albums, search and favourites, in the window, in console mode and over a game.",
       "description": "The music on your Jellyfin server in Playrax: playlists, albums, search and favourites, in the window, in console mode and over a game. Sign in with a password, or with a code from a device where you are signed in already.",
@@ -393,13 +393,13 @@
       ],
       "icon": "extensions/jellyfin/assets/icon.png",
       "banner": "extensions/jellyfin/assets/banner.png",
-      "playrax": ">=2.28",
+      "playrax": ">=2.30",
       "requires": [
         "music"
       ],
-      "download": "dist/jellyfin-1.0.0.zip",
-      "sha256": "f6de85c91dd464b6d800192288a28a23e425ffc5471188f8ee09a7583006627c",
-      "size": 119972
+      "download": "dist/jellyfin-1.1.0.zip",
+      "sha256": "775520d71b5ed65bf40fc6df9ab8b8d9cb30664bf649fcd615b3caff091a777d",
+      "size": 120003
     },
     {
       "id": "luanti",
@@ -522,10 +522,10 @@
     {
       "id": "music",
       "name": "Music",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "kind": "tool",
-      "summary": "Music in the window, in console mode and on the menu over a game.",
-      "description": "Music in the window, in console mode and on the menu over a game. Plays the music on this computer and radio stations from all over, and controls whatever else plays: a browser, YouTube Music, Tidal and most other players. Spotify, Navidrome and Jellyfin are extensions that add to it.",
+      "summary": "All your music in one place: in the window, in console mode and on the menu over a game.",
+      "description": "All your music in one place: in the window, in console mode and on the menu over a game. Plays the files on this computer, radio stations, YouTube Music without an account, and Deezer, SoundCloud, Tidal, Apple Music and Amazon Music with yours. It also controls whatever else plays, like a browser. Spotify, Navidrome and Jellyfin are extensions that add to it.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -536,15 +536,15 @@
       ],
       "icon": "extensions/music/assets/icon.png",
       "banner": "extensions/music/assets/banner.png",
-      "playrax": ">=2.28",
-      "download": "dist/music-1.0.0.zip",
-      "sha256": "243bf62edce396e85c307e35b9af0a12299e5bc942260d4ee19f8fc3179821f5",
-      "size": 136097
+      "playrax": ">=2.30",
+      "download": "dist/music-2.0.0.zip",
+      "sha256": "bf3486e952ed31e4d4054a24e250f3b05383ccb237c5bd43a82ae60db59be727",
+      "size": 175798
     },
     {
       "id": "navidrome",
       "name": "Navidrome",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "kind": "tool",
       "summary": "Music from your own server in Playrax: playlists, albums, search and likes, in the window, in console mode and over a game.",
       "description": "Music from your own server in Playrax: playlists, albums, search and likes, in the window, in console mode and over a game. For Navidrome, and for others that speak Subsonic: Gonic, Airsonic, Funkwhale, Nextcloud Music.",
@@ -558,13 +558,13 @@
       ],
       "icon": "extensions/navidrome/assets/icon.png",
       "banner": "extensions/navidrome/assets/banner.png",
-      "playrax": ">=2.28",
+      "playrax": ">=2.30",
       "requires": [
         "music"
       ],
-      "download": "dist/navidrome-1.0.0.zip",
-      "sha256": "0e9d55c445c6de974b6754e8d97574ba97832d1174b43526009983591ffba2b3",
-      "size": 116256
+      "download": "dist/navidrome-1.1.0.zip",
+      "sha256": "ee236c4f4cc67b76257adb0578f0d207327ce30ae4425bc1b5f67b311165b8c9",
+      "size": 116305
     },
     {
       "id": "neverness_to_everness",
@@ -643,7 +643,7 @@
     {
       "id": "spotify",
       "name": "Spotify",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "kind": "tool",
       "summary": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game.",
       "description": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game. Works with a free account. It goes through the Spotify that is installed, with an add-on that Spicetify loads into it, and Playrax sets that up when you ask for it.",
@@ -657,13 +657,13 @@
       ],
       "icon": "extensions/spotify/assets/icon.png",
       "banner": "extensions/spotify/assets/banner.png",
-      "playrax": ">=2.28",
+      "playrax": ">=2.30",
       "requires": [
         "music"
       ],
-      "download": "dist/spotify-1.0.1.zip",
-      "sha256": "986ed53a9f0164d1ca0ebfb85bb49ba6706ee2473b51e663bda37aeeeba50a7d",
-      "size": 111853
+      "download": "dist/spotify-1.1.0.zip",
+      "sha256": "5ca13e7120ce86f56f3a29a71135977883d5b23550e823b02830b7f787a71b9b",
+      "size": 111909
     },
     {
       "id": "steam_library",
