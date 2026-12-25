@@ -26,6 +26,7 @@ AGAIN = (2, 5, 15, 30, 60, 120)
 
 class Irc(chats.Account):
     id, name, letter, colour = "irc", "IRC", "#", "#5b78c7"
+    look = "lines"                                # as it has always been there
     can = frozenset({"write", "reply", "like", "join", "leave", "chat", "members", "may", "invite", "remove_person", "change", "loud", "seen", "typing", "search", "directory", "profile", "ignore", "earlier", "later", "myself", "tag"})
     example = "nickname"
 

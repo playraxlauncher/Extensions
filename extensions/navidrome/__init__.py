@@ -149,7 +149,7 @@ class NavidromeExtension(Extension):
             return self.source
         self._make = make
         music.add(make)
-        self.api.ui.settings_page("Navidrome", lambda parent: self.source.settings(parent), icon="globe", id="navidrome")
+        self.api.ui.settings_page("Navidrome", lambda parent: self.source.settings(parent), icon=self.api.ui.mark(Navidrome.letter, Navidrome.colour), id="navidrome")
 
     def deactivate(self) -> None:
         music.remove("navidrome", self._make)

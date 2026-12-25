@@ -778,6 +778,54 @@ def test_a_sign_that_has_run_out_is_none(passing):
     assert web.signed_in and web.has(["OLD"]) and not web.has(["NEW"])
 
 
+def _taken(web, name="SSO"):
+    """The website takes a sign away, the way the browser says so."""
+    from PySide6.QtNetwork import QNetworkCookie
+    gone = QNetworkCookie(name.encode(), b"x")
+    gone.setDomain("127.0.0.1")
+    gone.setPath("/")
+    return gone
+
+
+def test_a_sign_in_that_is_renewed_on_the_way_is_not_taken_for_none(qapp, passing, monkeypatch):
+    """Steam does that once a day: it takes the old sign away, goes through two other addresses, and gives out the next one."""
+    web, told = passing.store.web, []
+    module = sys.modules[type(web).__module__]
+    monkeypatch.setattr(module, "RENEWS", 0.5)
+    monkeypatch.setattr(web, "told", told.append)
+    web._have, web._was = {("SSO", "127.0.0.1", "/"): time.time() + 9000}, True
+    web._left(_taken(web))
+    assert web.signed_in, "for a moment it still counts"
+    assert not until(qapp, lambda: told, 0.2)
+    web._came(_taken(web))
+    assert not until(qapp, lambda: told, 0.8) and web.signed_in and not web._going, "nobody was ever told of it"
+    web._left(_taken(web))
+    assert until(qapp, lambda: told == [False], 3) and not web.signed_in, "and somebody who really signed out is known to have"
+
+
+def test_what_says_that_nobody_is_signed_in_goes_when_somebody_is(qapp, shop, said):
+    store, gone = shop.store, []
+    store.web._have, store.web.signs = {}, frozenset({"SSO"})
+    said.who.reject = lambda _self: gone.append(True)
+    shop.page._asking = said.who(store)
+    shop.shops.website_changed(store)
+    assert not gone, "nobody is, still"
+    store.web._have = {("SSO", "127.0.0.1", "/"): 0.0}
+    shop.shops.website_changed(store)
+    assert gone == [True]
+    shop.page._asking = None
+
+
+def test_it_is_not_said_while_the_page_is_on_its_way(qapp, shop, said, monkeypatch):
+    store, place = shop.store, type(shop.page.place)
+    store.web._have, store.web.signs = {}, frozenset({"SSO"})
+    monkeypatch.setattr(place, "loading", property(lambda _self: True))
+    shop.page.came()
+    assert not until(qapp, lambda: said.seen, 0.2)
+    monkeypatch.setattr(place, "loading", property(lambda _self: False))
+    assert until(qapp, lambda: said.seen == ["NotSignedIn"])
+
+
 def test_a_website_that_does_not_renew_a_sign_in_is_told_again(qapp, passing, monkeypatch):
     monkeypatch.setattr(sys.modules[type(passing.place).__module__], "RENEWS", 100)
     monkeypatch.setattr(passing.store, "web_lives", ("SHORT",), raising=False)

@@ -347,3 +347,105 @@ def test_every_text_is_there_in_every_language(name):
     known = {**json.loads((EXTENSIONS / "chats/locales/en.json").read_text(encoding="utf-8")), **langs["en"]}
     used = {k for f in folder.glob("*.py") for k in re.findall(rf'["\']((?:{name}|chats)_[a-z0-9_]*[a-z0-9])["\']', f.read_text(encoding="utf-8"))}
     assert not used - set(known) - {f"{name}_", "chats_wrong"}
+
+
+# ── bubbles, spaces and the start ────────────────────────────────────────────
+@pytest.fixture
+def spoken(page, ext, qapp):
+    """A room with something of everybody's in it, and one's own."""
+    some = [message("a", ago=30), message("b", ago=29, text="and another", likes=[{"key": "x", "count": 2, "who": ["Ayla"], "mine": ""}]),
+            message("c", "@swift:x", "Swift", "mine, and long enough to go on for a while so that it takes more than a single line of the page it is written on, and then some more of it", ago=20, mine=True, answers={"id": "a", "name": "Mika", "text": "hey"}),
+            message("d", "@swift:x", "Swift", "https://example.org", ago=19, mine=True), message("e", kind="file", text="", ago=5, file={"name": "map.pdf", "size": 10})]
+    ext.account.said = {"room": {"changed": some, "order": [m["id"] for m in some], "live": True}}
+    page.open(ext.account.chats["room"])
+    lines = page.talk.lines
+    assert until(qapp, lambda: len(lines.lines) == 5 and lines.lines[0].bubble.width() > 0)
+    page.grab()
+    return lines
+
+
+def test_ones_own_are_on_the_right_and_nothing_leaves_the_page(spoken):
+    by = {line.message.id: line for line in spoken.lines}
+    width = spoken.viewport().width() - 2 * spoken._off
+    assert by["c"].own and by["c"].bubble.right() == by["d"].bubble.right() == width - 22 and by["a"].bubble.left() < 80
+    for line in spoken.lines:
+        for box in (line.bubble, line.body, line.media, line.tail, line.answer, *(b for b, *_ in line.spots)):
+            assert box.isEmpty() or -0.5 <= box.left() and box.right() <= width + 0.5 and box.bottom() <= line.tall + 0.5, line.message.id
+    inside = by["c"].bubble
+    assert inside.contains(by["c"].body) and inside.contains(by["c"].answer) and inside.contains(by["c"].tail)
+    assert by["a"].followed and by["b"].joined and by["a"].face.isEmpty() and not by["b"].face.isEmpty(), "one face for what somebody says in one go"
+    assert not by["a"].name.isEmpty() and by["b"].name.isEmpty() and by["c"].name.isEmpty()
+
+
+def test_what_is_in_a_bubble_can_be_pressed(spoken, ext, qapp):
+    def press(line, box):
+        at = QPointF(box.center().x() + spoken._off, line.top + box.center().y() - spoken.verticalScrollBar().value())
+        spoken.mousePressEvent(QMouseEvent(QEvent.Type.MouseButtonPress, at, at, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+    by, said = {line.message.id: line for line in spoken.lines}, []
+    spoken.does.connect(lambda what, m, _about: said.append((what, m.id)))
+    press(by["b"], by["b"].likes[0][0])
+    press(by["c"], by["c"].answer)
+    press(by["b"], by["b"].face)
+    press(by["e"], by["e"].media)
+    assert said == [("like", "b"), ("goto", "c"), ("who", "b"), ("file", "e")]
+
+
+def test_whoever_likes_lines_better_has_lines(page, ext, spoken):
+    assert spoken.speaks and page.talk.composer.widest
+    ext.config.set("look", "lines")
+    try:
+        assert not spoken.speaks and spoken._off == 0 and all(line.bubble.isEmpty() for line in spoken.lines) and not page.talk.composer.widest
+        page.grab()
+    finally:
+        ext.config.set("look", "")
+    assert spoken.speaks
+    ext.account.look = "lines"
+    assert not spoken.speaks, "a service may have them that way from the beginning, as IRC does"
+
+
+def test_the_spaces_are_beside_the_chats(page, ext, qapp):
+    rail = page.rail
+    page.refresh()
+    assert [s.id for s in rail.spaces] == ["space"] and not page.of_space.isVisibleTo(page) and not rail.new
+    ext.account.chats["room"].unread = 3
+    page.refresh()
+    assert rail.new == {"mine:space"}, "there is something in it"
+
+    def press(i):
+        at = rail._box(i).center()
+        rail.mouseReleaseEvent(QMouseEvent(QEvent.Type.MouseButtonRelease, at, at, Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
+    press(1)
+    assert page.space.id == "space" and page.name.fullText() == "Club" and page.of_space.isVisibleTo(page)
+    assert [c.id for _t, _h, c in page.column.rows if not isinstance(c, tuple)] == ["room"]
+    page.grab()
+    press(0)
+    assert page.space is None and page.name.fullText() != "Club"
+
+
+def test_it_starts_with_the_chats_one_was_in_last(page, ext):
+    assert page.stack.currentWidget() is page.start
+    assert [c.id for c in page.start.some()] == ["dm", "room"], "no invitation, and nothing that was put away"
+    page.start.grab()
+    at = page.start._box(1).center()
+    page.start.mouseReleaseEvent(QMouseEvent(QEvent.Type.MouseButtonRelease, at, at, Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
+    assert page.view.chat.id == "room"
+
+
+def test_what_can_be_set_is_on_the_page_about_the_accounts(ext, chats):
+    """It was declared and nowhere to be found: an extension with a page of its own gets none made for it."""
+    from playrax.api.ui import ToggleRow
+    page = chats.Accounts(ext)
+    titles = {row.title.text() for row in page.findChildren(ToggleRow)}
+    assert "Ring when somebody calls" in titles and "Show others what I have read" in titles
+    page.deleteLater()
+
+
+def test_every_service_has_an_icon_of_its_own(manager):
+    for name in ("matrix", "xmpp", "irc", "discord"):
+        manager.require(name)
+    pages = {e.value.title: e.value.icon for e in manager.registry.get("settings_pages") if e.owner in ("chats", "matrix", "xmpp", "irc")}
+    shown = {e.owner: e.value.icon for e in manager.registry.get("sidebar") if e.owner in ("chats", "discord")}
+    assert len(set(pages.values())) == len(pages) >= 4 and len(set(shown.values())) == 2
+    from playrax.ui import icons
+    for icon in (*pages.values(), *shown.values()):
+        assert icons.drawn(icon) and icons.ink(icon, 16).width() > 8, icon

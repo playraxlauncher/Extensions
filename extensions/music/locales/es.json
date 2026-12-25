@@ -37,6 +37,7 @@
   "music_next": "Siguiente",
   "music_play": "Reproducir",
   "music_pause": "Pausa",
+  "music_close": "Parar y cerrar",
   "music_repeat": "Repetir",
   "music_repeat_off": "Sin repetir",
   "music_repeat_all": "Repite todo",
@@ -148,10 +149,13 @@
   "music_playing_from": "Suena desde {name}",
   "music_loading_from": "Cargando desde {name}…",
   "music_over": "Sobre el juego",
+  "music_over_page": "Música sobre el juego",
   "music_over_next": "Después",
   "music_over_on": "Mostrar lo que suena sobre el juego",
   "music_over_on_hint": "La canción se queda donde elijas mientras juegas. Los clics la atraviesan.",
   "music_over_try": "Mostrarlo ahora",
+  "music_over_hide": "Volver a ocultarlo",
+  "music_over_try_hint": "Se queda hasta que lo ocultes o salgas de esta página.",
   "music_over_usual": "Restablecer",
   "music_over_not_here": "En este escritorio no se puede mostrar nada sobre otras ventanas. En Wayland hace falta el paquete layer-shell-qt.",
   "music_over_look": "Aspecto",
@@ -203,5 +207,10 @@
   "music_place_bottom": "Abajo",
   "music_place_bottom-right": "Abajo a la derecha",
   "music_web_sign_in": "Inicia sesión en {name} para escuchar desde ahí.",
-  "music_general": "Música"
+  "music_general": "Música",
+  "music_more": "Más",
+  "music_unqueue": "Quitar de la lista",
+  "music_hours": "{hours} h {minutes} min",
+  "music_minutes": "{minutes} min",
+  "music_about_listen_moe": "Pop japonés y coreano, día y noche, sin anuncios ni cuenta."
 }

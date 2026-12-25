@@ -73,7 +73,6 @@ class Music(Extension):
         self.console = Console(self)
         self.local = Local(hub)
         hub.add(self.local)
-        self.settings_at = "music"                       # which part of the page in Settings was looked at last
         self._usual()
         hub.said.connect(self._say)
 
@@ -89,6 +88,7 @@ class Music(Extension):
         api.ui.console_page(tr("music_title"), self.console.page, icon="music", id="music", order=-10)
         api.ui.home_card(self.console.card, id="music", order=-10)
         api.ui.settings_page(tr("music_title"), self._settings, icon="music", id="music")
+        api.ui.settings_page(tr("music_over_page"), self._over_settings, icon="gamepad", id="over")
         self.over = Over(self)
         for name, run in (("toggle", hub.toggle), ("next", hub.next), ("previous", hub.previous), ("overlay", self.over.switch)):
             api.commands.add(name, tr(f"music_command_{name}"), run)
@@ -126,9 +126,12 @@ class Music(Extension):
         return Bar(self.hub, self.pictures, self._show, parent)
 
     def _settings(self, parent):
-        from .settings import MusicSettings
-        self._settled = MusicSettings(self, parent)
-        return self._settled
+        from .settings import General
+        return General(self, parent)
+
+    def _over_settings(self, parent):
+        from .settings import OverSettings
+        return OverSettings(self, parent)
 
     def _show(self, what: str) -> None:
         self.api.ui.show_page("music")
@@ -137,17 +140,12 @@ class Music(Extension):
             page.show_now()
 
     def open_settings(self, at: str = "music") -> None:
-        """Music's page in Settings, at ``"over"`` for what is shown over a game, or the page of a source by its name."""
-        import shiboken6
+        """Music's page in Settings, the one about what is shown over a game (``"over"``), or that of a source by its name."""
         source = self.hub.source(at)
         if source is not None and source.has_settings:
             self.api.ui.open_settings(f"ext:{source.own.id}:{source.id}")
-            return
-        self.settings_at = at
-        page = getattr(self, "_settled", None)
-        if page is not None and shiboken6.isValid(page):
-            page.to(at)
-        self.api.ui.open_settings("ext:music:music")
+        else:
+            self.api.ui.open_settings(f"ext:music:{'over' if at == 'over' else 'music'}")
 
     def show_part(self, what: str) -> None:
         """One of the parts of the page."""

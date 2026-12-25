@@ -14,9 +14,10 @@ from playrax.api.ui import Chip, ElidedLabel, EmptyState, IconButton, ScrollArea
 
 from .column import Column
 from .composer import Composer, Named, Signs, plain
-from .lines import Lines
+from .lines import COLUMN, Lines
 from .model import Account, Chat, Message, Person, View, Wrong, explain, of
 from .pictures import face
+from .rail import Rail, Side, Start
 from .sheets import Look, NewChat, Pick, Poll, Pressed, Room, Somebody, empty
 from .signs import QUICK
 from .words import happened, line as in_one, many, moment
@@ -87,6 +88,7 @@ class Talk(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
         self.lines = Lines(self.hub, page.voice)
+        self.lines.look = str(page.ext.config.get("look") or "")
         self.lines.does.connect(self._does)
         self.lines.linked.connect(page.link)
         self.lines.older.connect(lambda: self._read("earlier"))
@@ -125,9 +127,15 @@ class Talk(QWidget):
             return
         can = view.chat.account.can
         self.composer.set_can(can)
+        self.widen()
         self.composer.link = view.chat.account.link if hasattr(view.chat.account, "link") else None
         self.composer.clear_over()
         self.refresh()
+
+    def widen(self) -> None:
+        """What is written with is as wide as what was written."""
+        self.composer.widest = COLUMN if self.view is not None and self.lines.speaks else 0
+        self.composer.fit()
 
     def refresh(self) -> None:
         view = self.view
@@ -305,7 +313,7 @@ class ChatsPage(QWidget):
         self.split.addWidget(self._middle())
         self.split.addWidget(self._right())
         self.split.setStretchFactor(1, 1)
-        self.split.setSizes([int(extension.config.get("left") or 310), 800, 330])
+        self.split.setSizes([max(330 if self.hub.spaces() else 0, int(extension.config.get("left") or 330)), 800, 330])
         self.split.splitterMoved.connect(lambda *_: extension.config.set("left", self.split.sizes()[0]))
         self._read = QTimer(self)
         self._read.setSingleShot(True)
@@ -313,33 +321,59 @@ class ChatsPage(QWidget):
         self._read.timeout.connect(self._seen)
         for signal, run in ((self.hub.changed, self.refresh), (self.hub.accounts_changed, self.refresh), (self.hub.viewed, self._viewed), (self.hub.rings, self._notes), (self.hub.called, self._called), (self.hub.said, self.say)):
             signal.connect(run)
+        extension.config.on_change(self._set)
         self.refresh()
         self._called()
 
+    def _set(self, _values: dict, changed: set) -> None:
+        import shiboken6
+        if "look" in changed and shiboken6.isValid(self):
+            for talk in (self.talk, self.beside):
+                talk.lines.set_look(str(self.ext.config.get("look") or ""))
+                talk.widen()
+
     # ── what it is made of ──
     def _left(self) -> QWidget:
-        side = self.left = QWidget()
-        side.setMinimumWidth(230)
-        side.setMaximumWidth(520)
+        whole = self.left = QWidget()
+        whole.setMinimumWidth(250)
+        whole.setMaximumWidth(560)
+        row = QHBoxLayout(whole)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        self.rail = Rail(self.hub, self.ext.sign)
+        self.rail.chosen.connect(self._to_space)
+        self.rail.asked.connect(lambda space, where: (self._to_space(space), self._space_menu(where)))
+        row.addWidget(self.rail)
+        side = Side()
+        row.addWidget(side, 1)
         lay = QVBoxLayout(side)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
         head = QWidget()
-        head.setFixedHeight(HEAD)
+        head.setFixedHeight(HEAD - 8)
         top = QHBoxLayout(head)
-        top.setContentsMargins(14, 0, 10, 0)
+        top.setContentsMargins(18, 6, 10, 0)
+        top.setSpacing(2)
+        self.name = ElidedLabel(tr("chats_title"), size=14.5, bold=True)
+        top.addWidget(self.name, 1)
+        self.of_space = plain(IconButton("more", tr("chats_more"), 34, 18))
+        self.of_space.clicked.connect(lambda: self._space_menu(self.of_space))
+        top.addWidget(self.of_space)
+        self.plus = plain(IconButton("pencil", tr("chats_new_chat"), 34, 17))
+        self.plus.clicked.connect(lambda: self.new_chat(space=self.space))
+        top.addWidget(self.plus)
+        lay.addWidget(head)
+        holder = QHBoxLayout()
+        holder.setContentsMargins(14, 0, 14, 10)
         self.search = SearchField(tr("chats_search"))
         self.search.textChanged.connect(lambda _t: self.refresh())
         self.search.returnPressed.connect(self._first)
-        top.addWidget(self.search, 1)
-        self.plus = plain(IconButton("plus", tr("chats_new_chat"), 34, 18))
-        self.plus.clicked.connect(lambda: self.new_chat())
-        top.addWidget(self.plus)
-        lay.addWidget(head)
+        holder.addWidget(self.search)
+        lay.addLayout(holder)
         self.filters = QWidget()
         row = QHBoxLayout(self.filters)
-        row.setContentsMargins(14, 0, 10, 6)
-        row.setSpacing(6)
+        row.setContentsMargins(14, 0, 4, 6)
+        row.setSpacing(4)
         self.chips = {}
         for only in ONLY:
             one = self.chips[only] = Chip(tr(f"chats_only_{only or 'all'}"))
@@ -347,20 +381,7 @@ class ChatsPage(QWidget):
             one.clicked.connect(lambda _=False, only=only: self._only(only))
             row.addWidget(one)
         row.addStretch()
-        self.spaces = plain(IconButton("folder", tr("chats_spaces"), 30, 16))
-        self.spaces.clicked.connect(self._spaces)
-        row.addWidget(self.spaces)
         lay.addWidget(self.filters)
-        self.in_space = QWidget()
-        row = QHBoxLayout(self.in_space)
-        row.setContentsMargins(16, 0, 10, 4)
-        self.space_name = ElidedLabel("", size=11, bold=True)
-        row.addWidget(self.space_name, 1)
-        for icon, words, run in (("list", "chats_space_rooms", lambda: self._inside()), ("plus", "chats_new_here", lambda: self.new_chat(space=self.space)), ("gear", "chats_details", lambda: Room(self.hub, self.space, self.window()).open()), ("close", "chats_space_leave", lambda: self._to_space(None))):
-            one = plain(IconButton(icon, tr(words), 28, 14))
-            one.clicked.connect(run)
-            row.addWidget(one)
-        lay.addWidget(self.in_space)
         self.column = Column(self.hub)
         self.column.shut = set(self.ext.config.get("shut") or ["low"])
         self.column.folded.connect(lambda _n: self.ext.config.set("shut", sorted(self.column.shut)))
@@ -371,7 +392,7 @@ class ChatsPage(QWidget):
         self.feet.setContentsMargins(0, 0, 0, 0)
         self.feet.setSpacing(0)
         lay.addLayout(self.feet)
-        return side
+        return whole
 
     def _middle(self) -> QWidget:
         self.stack = QStackedWidget()
@@ -435,11 +456,13 @@ class ChatsPage(QWidget):
         self.asked.hide()
         lay.addWidget(self.asked, 1)
         self.stack.addWidget(page)
-        self.stack.addWidget(EmptyState("chat", tr("chats_pick"), tr("chats_pick_text")))
+        self.start = Start(self.hub)
+        self.start.opened.connect(self.open)
+        self.stack.addWidget(self.start)
         return self.stack
 
     def _right(self) -> QWidget:
-        self.side = QWidget()
+        self.side = Side()
         self.side.setMinimumWidth(280)
         self.side.setMaximumWidth(560)
         lay = QVBoxLayout(self.side)
@@ -495,11 +518,9 @@ class ChatsPage(QWidget):
         self.left.setVisible(on)
         if self.space is not None:
             self.space = self.space.account.chats.get(self.space.id)
-        spaces = self.hub.spaces()
-        self.spaces.setVisible(bool(spaces))
-        self.in_space.setVisible(self.space is not None)
-        if self.space is not None:
-            self.space_name.setText(self.space.name)
+        self.rail.show_spaces(self.hub.spaces(), self.space)
+        self.of_space.setVisible(self.space is not None)
+        self.name.setText(self.space.name if self.space is not None else tr("chats_title"))
         for only, chip in self.chips.items():
             chip.setChecked(only == self.only)
         self.column.show_parts(self.hub.sorted(space=self.space, only=self.only, words=self.search.text()))
@@ -785,12 +806,13 @@ class ChatsPage(QWidget):
         self.only = only
         self.refresh()
 
-    def _spaces(self) -> None:
+    def _space_menu(self, where) -> None:
+        """What can be done with the space that is open."""
         menu = make_menu(self)
-        menu.addAction(tr("chats_all_spaces"), lambda: self._to_space(None))
-        for space in self.hub.spaces():
-            menu.addAction(space.name, lambda space=space: self._to_space(space))
-        popup_below(menu, self.spaces)
+        menu.addAction(tr("chats_space_rooms"), self._inside)
+        menu.addAction(tr("chats_new_here"), lambda: self.new_chat(space=self.space))
+        menu.addAction(tr("chats_details"), lambda: Room(self.hub, self.space, self.window()).open())
+        popup_below(menu, where) if isinstance(where, QWidget) else menu.exec(where)
 
     def _to_space(self, space: Chat | None) -> None:
         self.space = space

@@ -1,11 +1,11 @@
 {
   "id": "music",
   "name": "Music",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "api": 3,
   "kind": "tool",
   "entry": "__init__.py:Music",
-  "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, Navidrome and Jellyfin are extensions of their own that you add from in here.",
+  "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, LISTEN.moe, Navidrome and Jellyfin are extensions of their own that you add from in here.",
   "author": "Playrax",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -15,7 +15,7 @@
   "icon": "assets/icon.png",
   "banner": "assets/banner.png",
   "platforms": ["linux"],
-  "playrax": ">=2.31",
+  "playrax": ">=2.36",
   "capabilities": ["network", "filesystem", "ui"],
   "default_enabled": true,
   "status": "working"

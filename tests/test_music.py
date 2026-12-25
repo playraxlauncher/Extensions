@@ -296,12 +296,12 @@ def test_the_console_has_a_player_shelves_and_a_search(qapp, music, hub, shelf):
     console = music._running.console
     assert console.card().title == "Music" and console.card().page is not None
     page = console.page()
-    assert [t[0] for t in page.tabs] == ["Listen", "Your music", "Search", "Services"] and [t[0] for t in console.over().tabs] == ["Listen", "Your music", "Search"]
+    assert [t[0] for t in page.tabs] == ["Listen", "Your music", "Search", "Services", "Over a game"] and [t[0] for t in console.over().tabs] == ["Listen", "Your music", "Search"]
     assert until(qapp, lambda: hub.library("albums")[0])
     console.part = "albums"
     rows = console.library()
     pills = [r.words for r in rows if getattr(r, "look", "") == "pill"]
-    assert pills[0] == "Everywhere" and {"This computer", "Radio"} < set(pills) and pills[-3:] == ["Playlists", "Albums", "Songs"] and next(r for r in rows if r.words == "Albums").strong, "where it is from first, and then what it is"
+    assert pills[0] == "Everywhere" and {"This computer", "Radio"} < set(pills) and [p for p in pills if p in ("Playlists", "Albums", "Songs")] == ["Playlists", "Albums", "Songs"] and next(r for r in rows if r.words == "Albums").strong, "where it is from first, and then what it is"
     next(r for r in rows if r.words == "Radio").run()
     assert not any(r.words == "Album One" for r in console.library()) and console.only == "radio"
     console.only = ""
@@ -699,6 +699,25 @@ def test_somebody_with_the_program_connected_keeps_it_until_they_choose(hub, man
     ext.config.set("through", "web")
     ext._began()
     assert ext.through == "web" and len(said) == 1
+
+
+def test_spotify_starts_with_playrax(qapp, hub, spotify, monkeypatch):
+    """It used to ask whether Spotify was connected before anybody had looked, and so it never started."""
+    home, began, runs = __import__(type(spotify).__module__, fromlist=["x"]), [], {}
+    monkeypatch.setattr(home, "running", lambda: runs)
+    monkeypatch.setattr(type(spotify.source), "start", lambda _self: began.append(True))
+    monkeypatch.setattr(spotify.setup, "loaded", lambda: True)
+    spotify.put = False
+    spotify.config.set("with_playrax", False)
+    spotify._began()
+    assert not until(qapp, lambda: began, 0.3)
+    spotify.config.set("with_playrax", True)
+    spotify._began()
+    assert until(qapp, lambda: began == [True]) and spotify.put
+    runs[4242] = "77"
+    spotify._began()
+    assert not until(qapp, lambda: len(began) > 1, 0.4), "one that is open already will do"
+    spotify.config.set("with_playrax", None)
 
 
 def test_leaving_the_program_closes_the_one_playrax_started(hub, spotify, monkeypatch):
@@ -1103,14 +1122,18 @@ def test_the_settings(qapp, hub, music, manager):
     from playrax_ext_music.settings import General, OverSettings
     ext = music._running
     page = ext._settings(None)
-    assert isinstance(page._part, General)
-    page._part.how.setCurrentIndex(2)
+    assert isinstance(page, General)
+    page.how.setCurrentIndex(2)
     assert ext.config.get("in_games") == "pause"
-    for key, kind in (("over", OverSettings), ("music", General), ("nothing like it", General)):
-        page.to(key)
-        page.resize(700, 900)
-        page.grab()
-        assert isinstance(page._part, kind) and page.chips[page.at].isChecked() and [c.isChecked() for c in page.chips.values()].count(True) == 1
+    page.resize(700, 900)
+    page.grab()
+    other = ext._over_settings(None)
+    assert isinstance(other, OverSettings)
+    other.resize(700, 900)
+    other.grab()
+    other._usual()
+    other._fill()
+    other.deleteLater()
     ext.config.set("radio", False)
     assert hub.source("radio") is None
     ext.config.set("radio", True)
@@ -1131,7 +1154,7 @@ def test_every_service_has_a_page_of_its_own_in_settings_and_the_gear_goes_there
     monkeypatch.setattr(type(ext.api.ui), "open_settings", lambda _ui, page=None: opened.append(page))
     page = ext._settings(None)
     ext.open_settings("over")
-    assert opened == ["ext:music:music"] and page.at == "over", "also when it is open already"
+    assert opened == ["ext:music:over"] and opened[0] in pages, "what is shown over a game has a page of its own"
     page.deleteLater()
     for service in SERVICES:
         manager.require(service.ext_id)
@@ -1149,7 +1172,7 @@ def over(music, hub, monkeypatch):
     """The overlay, with a layer that only writes down what it is told."""
     it, told = music._running.over, []
     monkeypatch.setattr(it, "layer", SimpleNamespace(available=True, running=True, tell=lambda **said: told.append(said) or True, close=lambda: None))
-    it._last, it._song, it._since, it._tried, it._menu = {}, "", -1e9, -1e9, False
+    it._last, it._song, it._since, it.trying, it._until, it._menu = {}, "", -1e9, False, 0.0, False
     return SimpleNamespace(it=it, told=told, set=lambda **values: it.config.update({f"over_{k}": v for k, v in values.items()}))
 
 
@@ -1296,3 +1319,202 @@ def test_what_a_website_had_to_offer_is_there_the_next_time_without_opening_it(q
     later = Hub._from_last_time(again, source, "home")
     assert [t.title for t in later.things] == ["One"] and later.asked and time.monotonic() - later.when < 60
     assert not Hub._from_last_time(again, hub.source("local"), "home").shelves, "what is quick to ask is asked"
+
+
+def test_the_overlay_can_be_looked_at_for_as_long_as_somebody_likes(qapp, hub, music, over, monkeypatch):
+    """It went by itself after a few seconds, pressing the button again did nothing, and it stayed when the page was left."""
+    from playrax_ext_music import over as module
+    from playrax_ext_music.settings import OverSettings
+    clock = SimpleNamespace(now=time.monotonic())
+    page = OverSettings(music._running)
+    page.show()
+    assert hub.current is None
+    page.test.click()
+    assert over.told[-1]["show"] and over.told[-1]["title"] == "Midnight Drive", "also while nothing plays"
+    assert page.test.text() == "Hide it again"
+    monkeypatch.setattr(module.time, "monotonic", lambda: clock.now)
+    clock.now += 500
+    over.set(size=140, look="card")
+    over.it.refresh()
+    assert over.told[-1]["show"] and over.told[-1]["size"] == 140, "however long somebody tries things out"
+    page.test.click()
+    assert not over.told[-1]["show"] and page.test.text() == "Show it now"
+    page.test.click()
+    page.hide()
+    assert not over.told[-1]["show"] and not over.it.trying, "and it goes with the page"
+    over.set(size=None)
+    page.deleteLater()
+
+
+def test_all_of_the_overlay_can_be_set_in_console_mode(hub, music, over, monkeypatch):
+    from playrax_ext_music import over as module
+    clock = SimpleNamespace(now=700.0)
+    monkeypatch.setattr(module.time, "monotonic", lambda: clock.now)
+    console = music._running.console
+    assert "Over a game" in [title for title, _rows in console.page().tabs]
+
+    def rows():
+        return {row.id: row for row in console.overlay() if getattr(row, "id", "")}
+    before = over.it.on
+    rows()["on"].run()
+    assert over.it.on is not before
+    rows()["over_size"].turn(1)
+    assert over.it.get("over_size") == 110
+    rows()["over_at"].turn(1)
+    assert over.it.get("over_at") == "left"
+    rows()["part album"].run()
+    assert "album" in over.it.get("over_parts")
+    rows()["try"].run()
+    assert over.it.trying
+    clock.now += 2
+    rows()
+    clock.now += 2
+    over.it.refresh()
+    assert over.it.trying, "the page is still open"
+    clock.now += 5
+    over.it.refresh()
+    assert not over.it.trying, "and now it is not"
+    over.set(on=None, size=None, at=None, parts=None)
+
+
+# ── closing it ───────────────────────────────────────────────────────────────
+def test_what_plays_can_be_closed(hub, music, two):
+    one, _other, play = two
+    ext, bar = music._running, None
+    from playrax_ext_music.bar import Bar
+    holder = __import__("PySide6.QtWidgets", fromlist=["QWidget"]).QWidget()
+    bar = Bar(hub, ext.pictures, lambda _what: None, holder)
+    play(one)
+    assert not bar.isHidden()
+    bar.away.click()
+    assert hub.now.track is None and not one.now.playing and bar.isHidden(), "it is stopped, and the bar is gone"
+    one.changed.emit()
+    assert hub.now.track is None, "it has its song still, and that brings nothing back"
+    assert "close" in [c.icon for c in ext.console.controls()]
+    play(one)
+    assert hub.now.track is not None and not bar.isHidden() and not hub._closed
+    hub.put_away()
+    hub._put_away_at = -1e9
+    one.resume()
+    assert hub.current is one, "somebody pressed play somewhere else"
+    holder.deleteLater()
+
+
+def test_what_was_closed_is_not_back_the_next_time(hub, music):
+    from playrax_ext_music.engine import Engine
+    local = hub.source("local")
+    engine = hub.engine
+    engine.source, engine.queue, engine.order, engine.at = local, [music.Thing("a", "track", "A", source="local")], [0], 0
+    engine._tell()
+    engine.save()
+    assert hub.api.storage.load("queue.json")
+    hub.current = local
+    hub.put_away()
+    assert not hub.api.storage.load("queue.json") and hub.now.track is None
+    again = Engine(hub.api, lambda _key: local)
+    assert not again.restore()
+
+
+# ── the page about what is playing ───────────────────────────────────────────
+class Queue:
+    def __new__(cls, music, hub, many=30):
+        class It(music.Streamed):
+            id = name = "queue"
+        it = It(hub)
+        hub.add(it)
+        it.songs = [music.Thing(f"q{i}", "track", f"Song {i}", "Somebody", "Album", seconds=120, source="queue") for i in range(many)]
+        hub.engine.source, hub.engine.queue, hub.engine.order, hub.engine.at = it, list(it.songs), list(range(many)), 0
+        hub.current = it
+        hub.engine._tell()
+        return it
+
+
+@pytest.mark.parametrize("size", [(1500, 900), (1000, 700), (720, 560), (480, 420)])
+def test_everything_on_the_stage_has_its_place(qapp, hub, music, size):
+    from playrax_ext_music.page import MusicPage
+    source = Queue(music, hub)
+    page = MusicPage(music._running)
+    try:
+        page.resize(*size)
+        page.show()
+        page.to("now")
+        stage = page.stage
+        assert page.area.currentWidget() is stage and hub.on_stage, "the bar has nothing to add to it"
+        stage.arrange()
+        some = [w for w in (stage.source, stage.title, stage.by, stage.play, stage.before, stage.after, stage.away, stage.line) if w.isVisible()]
+        assert len(some) >= 7
+        for one in some:
+            assert stage.rect().adjusted(-8, 0, 8, 40).contains(one.geometry()), (one, one.geometry())
+        for a in (stage.title, stage.by, stage.line, stage.play, stage.queue):
+            for b in (stage.title, stage.by, stage.line, stage.play, stage.queue):
+                assert a is b or not a.isVisible() or not b.isVisible() or not a.geometry().adjusted(0, 2, 0, -2).intersects(b.geometry().adjusted(0, 2, 0, -2)), (a, b)
+        page.grab()
+        source.drop(0)
+        assert [t.id for t in source.upcoming()][:2] == ["q2", "q3"] and len(hub.engine.queue) == 29
+        source.jump(0)
+        assert hub.engine.track.id == "q2"
+        hub.put_away()
+        page.refresh()
+        assert page.area.currentWidget() is page.scroll and not hub.on_stage
+    finally:
+        page.hide()
+        page.deleteLater()
+        hub.remove("queue")
+
+
+# ── LISTEN.moe ───────────────────────────────────────────────────────────────
+SAID = {"op": 1, "t": "TRACK_UPDATE", "d": {"song": {"id": 26401, "title": "魂の部屋", "titleRomaji": "Tamashii no Heya", "artists": [{"name": "佐々木", "nameRomaji": "Eri Sasaki", "image": "a.jpg"}], "albums": [{"name": "Colon", "nameRomaji": None, "image": "Colon image.jpg"}], "duration": 241},
+                                            "startTime": "", "listeners": 98, "event": None, "lastPlayed": []}}
+
+
+@pytest.fixture
+def moe(hub, manager, monkeypatch):
+    manager.require("listen_moe")
+    module = sys.modules["playrax_ext_listen_moe"]
+    monkeypatch.setattr(module.Gateway, "_open", lambda self: setattr(self, "opened", getattr(self, "opened", 0) + 1))
+    monkeypatch.setattr(hub.engine, "_start", lambda at: (setattr(hub.engine, "at", at), setattr(hub.engine, "_playing", True), hub.engine._tell()))
+    source = hub.source("listen_moe")
+    source._looked.stop()                                  # another test has had its page open
+    source._follow()
+    yield source
+    source.engine.clear() if source.mine else None
+    source._looked.stop()
+    source._follow()
+
+
+def test_a_station_says_what_is_on(hub, moe, music):
+    from datetime import UTC, datetime
+    said = json.loads(json.dumps(SAID))
+    said["d"]["startTime"] = datetime.fromtimestamp(time.time() - 60, UTC).isoformat().replace("+00:00", "Z")
+    assert [t.id for t in moe.home()[0].things] == ["jpop", "kpop"] and moe.cover("jpop") and moe.cover("../manifest") is None
+    hub.play([moe.stations()[0]])
+    assert hub.now.track.title == "LISTEN.moe J-pop" and moe.lines["jpop"].wanted and not moe.lines["kpop"].wanted, "only the line of what plays is open"
+    first = music._running.over.about()["song"]
+    moe.lines["jpop"]._heard(json.dumps({"op": 0, "d": {"heartbeat": 35000}}))
+    assert moe.lines["jpop"]._beat.isActive()
+    moe.lines["jpop"]._heard(json.dumps(said))
+    now = hub.now
+    assert (now.track.title, now.track.by, now.track.album) == ("魂の部屋", "Eri Sasaki", "Colon") and now.track.cover == "https://cdn.listen.moe/covers/Colon%20image.jpg"
+    assert now.length == 241 and 58 < now.position < 63 and not now.seeks and now.shuffle is None
+    assert music._running.over.about()["song"] != first, "it is another song, and what is shown over a game knows"
+    moe._write_so(True)
+    assert hub.now.track.title == "Tamashii no Heya"
+    moe._write_so(False)
+    hub.next()
+    assert hub.engine.track.id == "kpop" and moe.lines["kpop"].wanted and not moe.lines["jpop"].wanted
+    assert moe.address(hub.engine.track) == "https://listen.moe/kpop/fallback"
+    hub.put_away()
+    assert not any(line.wanted for line in moe.lines.values()), "and nobody listens any more"
+
+
+def test_a_line_that_was_cut_is_picked_up_again(moe):
+    line = moe.lines["jpop"]
+    line.want(True)
+    line._cut()
+    assert line._again.isActive() and line._again.interval() == 3000
+    line._cut()
+    assert line._again.interval() == 8000
+    for words in ("no", "[]", '{"op": 1, "t": "TRACK_UPDATE", "d": {}}', '{"op": 0}'):
+        line._heard(words)
+    line.want(False)
+    assert not line._again.isActive()

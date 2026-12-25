@@ -1,0 +1,43 @@
+{
+  "id": "listen_moe",
+  "name": "LISTEN.moe",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "tool",
+  "entry": "__init__.py:ListenMoeExtension",
+  "description": "LISTEN.moe in Playrax: Japanese and Korean pop, day and night, without adverts and without an account. The song that is on is shown with its cover, in the window, in console mode and over a game.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Music",
+    "Quality of life"
+  ],
+  "keywords": [
+    "listen.moe",
+    "radio",
+    "anime",
+    "j-pop",
+    "k-pop",
+    "music"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.36",
+  "requires": [
+    {
+      "id": "music",
+      "version": ">=3.1"
+    }
+  ],
+  "capabilities": [
+    "network",
+    "ui"
+  ],
+  "default_enabled": true,
+  "status": "working"
+}

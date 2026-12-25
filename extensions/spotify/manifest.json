@@ -1,7 +1,7 @@
 {
   "id": "spotify",
   "name": "Spotify",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "api": 3,
   "kind": "tool",
   "entry": "__init__.py:SpotifyExtension",
@@ -15,7 +15,7 @@
   "icon": "assets/icon.png",
   "banner": "assets/banner.png",
   "platforms": ["linux"],
-  "playrax": ">=2.31",
+  "playrax": ">=2.36",
   "requires": [{"id": "music", "version": ">=3.0"}],
   "capabilities": ["network", "filesystem", "process", "ui"],
   "default_enabled": true,

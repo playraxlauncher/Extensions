@@ -63,6 +63,7 @@ is safe.
 | 🔧 | **HowLongToBeat** | How long each game takes, over its artwork. |
 | 🔧 | **IRC** | For Chats. Libera.Chat, OFTC, Twitch chat and any other network, several at once. |
 | 🔧 | **Jellyfin** | The music on your Jellyfin server, for Music. |
+| 🔧 | **LISTEN.moe** | For Music. Two radio stations for Japanese and Korean pop, without adverts or an account, with the song and its cover. |
 | 🔧 | **Matrix** | For Chats. Rooms, spaces and people on any Matrix server, encrypted from end to end, with encrypted voice and video calls through Element Call. |
 | 🔧 | **Music** | All your music in one place, in the window, in console mode and over a game, with an overlay that shows what is playing. Files and radio are in it, and every service is an extension that you add from in there. |
 | 🔧 | **Navidrome** | Music from your own server, for Music. Also Gonic, Airsonic, Funkwhale and others that speak Subsonic. |

@@ -1,7 +1,7 @@
 {
   "id": "navidrome",
   "name": "Navidrome",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "api": 3,
   "kind": "tool",
   "entry": "__init__.py:NavidromeExtension",
@@ -29,7 +29,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.31",
+  "playrax": ">=2.36",
   "requires": [
     {
       "id": "music",

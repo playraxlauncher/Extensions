@@ -8,7 +8,8 @@ from playrax.api.types import ConsolePage, ConsolePlayer, ConsoleRow, Control, H
 
 from .hub import PARTS
 from .model import Shelf, Thing, clock, songs as counted
-from .overlay import LOOKS
+from .over import LEFT
+from .overlay import LOOKS, PARTS as SHOWN
 from .widgets import SIGNS
 
 #: How far the bar goes with every push, in seconds.
@@ -36,6 +37,7 @@ class Console:
             out.append(Control("repeat_one" if now.repeat == "one" else "repeat", tr(f"music_repeat_{now.repeat}"), hub.repeat, on=now.repeat != "off"))
         if now.liked is not None:
             out.append(Control("heart_filled" if now.liked else "heart", tr("music_liked_it" if now.liked else "music_like"), hub.like, on=bool(now.liked)))
+        out.append(Control("close", tr("music_close"), hub.put_away))
         return out
 
     # ── things as lines and covers ──
@@ -92,7 +94,7 @@ class Console:
     # ── the page, and its parts ──
     def page(self, _game=None) -> ConsolePage:
         now = self.hub.now.track
-        return ConsolePage(tr("music_title"), tabs=[(tr("music_listen"), self.listen), (tr("music_library"), self.library), (tr("music_find"), self.searching), (tr("music_services"), self.services)],
+        return ConsolePage(tr("music_title"), tabs=[(tr("music_listen"), self.listen), (tr("music_library"), self.library), (tr("music_find"), self.searching), (tr("music_services"), self.services), (tr("music_over"), self.overlay)],
                            menu=self.choices, tint=self.hub.covers.of(now) if now is not None else "")
 
     def player(self) -> list:
@@ -200,14 +202,45 @@ class Console:
             ways = source.ways()
             words, icon, run = ways[0] if ways else ("", "", None)
             state, good = source.state
-            out.append(ConsoleRow(source.name, source.about if source.ready else source.waiting or source.about, state or words, source.icon, id=f"service {source.id}",
+            out.append(ConsoleRow(source.name, source.about if source.ready else source.waiting or source.about, state or words, source.sign, id=f"service {source.id}",
                                   run=run if not good else None, on=True if good else None,
                                   more=(lambda ways=ways: [ConsoleRow(w, icon=i, run=r) for w, i, r in ways]) if ways else None))
         offers = self.ext.offers()
         if offers:
             out.append(HomeRow(tr("music_services_more"), head=True))
-            out += [ConsoleRow(s.name, s.about, tr("music_add"), "plus", id=f"offer {s.id}", run=lambda s=s: self.ext.fetch(s)) for s in offers]
+            out += [ConsoleRow(s.name, s.about, tr("music_add"), self.ext.api.ui.mark(s.letter, s.colour), id=f"offer {s.id}", run=lambda s=s: self.ext.fetch(s)) for s in offers]
         return out
+
+    def overlay(self) -> list:
+        """What is shown over a game, and how it looks. All there is to choose is here as well."""
+        over, config = self.ext.over, self.ext.config
+        over.still_trying()
+
+        def choice(key: str, words: str, some, said: str) -> ConsoleRow:
+            now = over.get(key)
+
+            def turn(way: int) -> None:
+                config.set(key, some[(some.index(over.get(key)) + way) % len(some)] if over.get(key) in some else some[0])
+            return ConsoleRow(tr(words), value=tr(f"{said}{now}"), id=key, turn=turn, run=lambda: turn(1))
+
+        def number(key: str, words: str, least: int, most: int, step: int, unit: str) -> ConsoleRow:
+            now = float(over.get(key))
+            return ConsoleRow(tr(words), value=f"{round(now)}{unit}", id=key, share=(now - least) / (most - least), turn=lambda way: config.set(key, max(least, min(most, round(float(over.get(key))) + way * step))))
+
+        def part(name: str) -> ConsoleRow:
+            return ConsoleRow(tr(f"music_over_part_{name}"), on=name in over.get("over_parts"), id=f"part {name}",
+                              run=lambda: config.set("over_parts", [p for p in SHOWN if (p in over.get("over_parts")) != (p == name)]))
+        out: list = [ConsoleRow(tr("music_over_on"), tr("music_over_on_hint"), on=over.on, run=over.switch, id="on")]
+        if not over.layer.available:
+            return [*out, HomeRow(tr("music_over_not_here"), dim=True)]
+        return [*out, ConsoleRow(tr("music_over_hide" if over.trying else "music_over_try"), tr("music_over_try_hint"), icon="eye_off" if over.trying else "eye", id="try", run=lambda: over.try_it(lasts=LEFT)),
+                HomeRow("", head=True), choice("over_look", "music_over_look", LOOKS, "music_over_look_"), number("over_size", "music_over_size", 60, 220, 10, " %"),
+                choice("over_colours", "music_over_colours", ("cover", "theme", "dark", "light"), "music_over_colours_"), number("over_solid", "music_over_solid", 0, 100, 5, " %"),
+                number("over_round", "music_over_round", 0, 100, 10, " %"), ConsoleRow(tr("music_over_glass"), tr("music_over_glass_hint"), on=bool(over.get("over_glass")), id="glass", run=lambda: config.set("over_glass", not over.get("over_glass"))),
+                HomeRow(tr("music_over_parts"), head=True), *(part(name) for name in SHOWN),
+                HomeRow("", head=True), choice("over_at", "music_over_at", PLACES, "music_place_"), number("over_x", "music_over_x", 0, 400, 8, " px"), number("over_y", "music_over_y", 0, 400, 8, " px"),
+                HomeRow("", head=True), choice("over_when", "music_over_when", ("always", "songs"), "music_over_when_"), number("over_seconds", "music_over_seconds", 3, 30, 1, " s"),
+                choice("over_where", "music_over_where", ("games", "everywhere"), "music_over_where_"), choice("over_paused", "music_over_paused", ("show", "hide"), "music_over_paused_")]
 
     def choices(self) -> list[ConsoleRow]:
         """What the options button has: the few settings that are about playing on a console."""

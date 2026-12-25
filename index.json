@@ -154,7 +154,7 @@
     {
       "id": "chats",
       "name": "Chats",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "kind": "tool",
       "summary": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call.",
       "description": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call. Matrix, XMPP and IRC are extensions of their own that you add from in here.",
@@ -168,10 +168,10 @@
       ],
       "icon": "extensions/chats/assets/icon.png",
       "banner": "extensions/chats/assets/banner.png",
-      "playrax": ">=2.35",
-      "download": "dist/chats-1.1.0.zip",
-      "sha256": "1bdeacca1d4fa08870382be4c6f1db414aa75385f2234dfe0738c89540dc0bb5",
-      "size": 226448
+      "playrax": ">=2.36",
+      "download": "dist/chats-1.2.0.zip",
+      "sha256": "962864daf22b4996385a2112ff07378a27fa660ce398ef83f45ffa36c5b2b942",
+      "size": 234535
     },
     {
       "id": "deezer",
@@ -201,7 +201,7 @@
     {
       "id": "discord",
       "name": "Discord",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "kind": "tool",
       "summary": "Your Discord chats, servers and calls in Playrax: in the window, in console mode and over a game.",
       "description": "Your Discord chats, servers and calls in Playrax: in the window, in console mode and over a game. Read and write, join voice channels, mute yourself, watch streams, and see who is speaking while you play. It uses the Discord app that is installed on this computer and does not ask for your password. Playrax is not made or endorsed by Discord.",
@@ -215,10 +215,10 @@
       ],
       "icon": "extensions/discord/assets/icon.png",
       "banner": "extensions/discord/assets/banner.png",
-      "playrax": ">=2.34",
-      "download": "dist/discord-1.0.0.zip",
-      "sha256": "ea95ff3bceaaab9744e35d0002a64c7821cfe6cc300082319e012546a7912bb0",
-      "size": 98718
+      "playrax": ">=2.36",
+      "download": "dist/discord-1.1.0.zip",
+      "sha256": "f126264dd77d50cfa5352398d1a68bfc678f210a6b49c10768f44613eb61f70e",
+      "size": 104363
     },
     {
       "id": "emulation",
@@ -473,7 +473,7 @@
     {
       "id": "irc",
       "name": "IRC",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "tool",
       "summary": "IRC for Chats: Libera.Chat, OFTC, Twitch chat and any other network, in the window, in console mode and over a game.",
       "description": "IRC for Chats: Libera.Chat, OFTC, Twitch chat and any other network, in the window, in console mode and over a game. Several networks at once, with your registered nickname, earlier messages where a network keeps them, and a notice when somebody writes to you or names you. IRC is not encrypted from end to end: the network can read what you write.",
@@ -491,9 +491,9 @@
       "requires": [
         "chats"
       ],
-      "download": "dist/irc-1.0.0.zip",
-      "sha256": "2106ef50f2f1bf75b88d5087bdca9b654660114e8797fed549d2807c24dfe4a8",
-      "size": 91707
+      "download": "dist/irc-1.0.1.zip",
+      "sha256": "275a2048f9546e907daecb13949d506c7e1a13369cb2660de608edd48c6cb16c",
+      "size": 91733
     },
     {
       "id": "itchio",
@@ -523,7 +523,7 @@
     {
       "id": "jellyfin",
       "name": "Jellyfin",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "kind": "tool",
       "summary": "The music on your Jellyfin server in Playrax: playlists, albums, search and favourites, in the window, in console mode and over a game.",
       "description": "The music on your Jellyfin server in Playrax: playlists, albums, search and favourites, in the window, in console mode and over a game. Sign in with a password, or with a code from a device where you are signed in already.",
@@ -537,13 +537,38 @@
       ],
       "icon": "extensions/jellyfin/assets/icon.png",
       "banner": "extensions/jellyfin/assets/banner.png",
-      "playrax": ">=2.31",
+      "playrax": ">=2.36",
       "requires": [
         "music"
       ],
-      "download": "dist/jellyfin-1.2.0.zip",
-      "sha256": "e72099fe61e77042a59c1c0ac323a35b568d8dfd2c9cb5dbcd1543a7347dfd46",
-      "size": 120071
+      "download": "dist/jellyfin-1.2.1.zip",
+      "sha256": "bff1b859ece687e5780c11447de304efb7631bff1433b016e08ed7bf143d9f63",
+      "size": 120086
+    },
+    {
+      "id": "listen_moe",
+      "name": "LISTEN.moe",
+      "version": "1.0.0",
+      "kind": "tool",
+      "summary": "LISTEN.moe in Playrax: Japanese and Korean pop, day and night, without adverts and without an account.",
+      "description": "LISTEN.moe in Playrax: Japanese and Korean pop, day and night, without adverts and without an account. The song that is on is shown with its cover, in the window, in console mode and over a game.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Music",
+        "Quality of life"
+      ],
+      "icon": "extensions/listen_moe/assets/icon.png",
+      "banner": "extensions/listen_moe/assets/banner.png",
+      "playrax": ">=2.36",
+      "requires": [
+        "music"
+      ],
+      "download": "dist/listen_moe-1.0.0.zip",
+      "sha256": "349ae872f1743f638c342826c27f033ace3eb9912fd20cbf98f7f3548479d7c0",
+      "size": 193650
     },
     {
       "id": "luanti",
@@ -692,10 +717,10 @@
     {
       "id": "music",
       "name": "Music",
-      "version": "3.0.1",
+      "version": "3.1.0",
       "kind": "tool",
       "summary": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing.",
-      "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, Navidrome and Jellyfin are extensions of their own that you add from in here.",
+      "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, LISTEN.moe, Navidrome and Jellyfin are extensions of their own that you add from in here.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -706,15 +731,15 @@
       ],
       "icon": "extensions/music/assets/icon.png",
       "banner": "extensions/music/assets/banner.png",
-      "playrax": ">=2.31",
-      "download": "dist/music-3.0.1.zip",
-      "sha256": "4d6681868118e31c5508cc603723db8b31a0848141bf1f52fffb3cba9fa3d199",
-      "size": 182738
+      "playrax": ">=2.36",
+      "download": "dist/music-3.1.0.zip",
+      "sha256": "5d339d164ad6160ea1227e7523fa1150bd19f3f3ff4a3db57357b568831c75df",
+      "size": 191468
     },
     {
       "id": "navidrome",
       "name": "Navidrome",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "kind": "tool",
       "summary": "Music from your own server in Playrax: playlists, albums, search and likes, in the window, in console mode and over a game.",
       "description": "Music from your own server in Playrax: playlists, albums, search and likes, in the window, in console mode and over a game. For Navidrome, and for others that speak Subsonic: Gonic, Airsonic, Funkwhale, Nextcloud Music.",
@@ -728,13 +753,13 @@
       ],
       "icon": "extensions/navidrome/assets/icon.png",
       "banner": "extensions/navidrome/assets/banner.png",
-      "playrax": ">=2.31",
+      "playrax": ">=2.36",
       "requires": [
         "music"
       ],
-      "download": "dist/navidrome-1.2.0.zip",
-      "sha256": "3bc7198de406d2df2a8c027b0820072dd7601d8f70bea2f18b0027d6b70254ec",
-      "size": 116321
+      "download": "dist/navidrome-1.2.1.zip",
+      "sha256": "75c812a858e4d193d33e64ed4f5f63e854bb2e4720b890d834109af3e9c68e2f",
+      "size": 116338
     },
     {
       "id": "neverness_to_everness",
@@ -838,7 +863,7 @@
     {
       "id": "spotify",
       "name": "Spotify",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "kind": "tool",
       "summary": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game.",
       "description": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game. It plays in Playrax itself, through Spotify's own web player, and needs no other program. Best with Premium, and it works with a free account. If you would rather, it goes through the Spotify that is installed.",
@@ -852,13 +877,13 @@
       ],
       "icon": "extensions/spotify/assets/icon.png",
       "banner": "extensions/spotify/assets/banner.png",
-      "playrax": ">=2.31",
+      "playrax": ">=2.36",
       "requires": [
         "music"
       ],
-      "download": "dist/spotify-2.0.0.zip",
-      "sha256": "f14ebb768eef76675b7fd8219ced59e82e84079a8bbd09bd145716120cee9647",
-      "size": 116835
+      "download": "dist/spotify-2.1.0.zip",
+      "sha256": "ac7c9e2b9a122f01990b929ad7cfb75ca2e66687977175799922a3ea80db6fdc",
+      "size": 116994
     },
     {
       "id": "steam_library",
@@ -888,7 +913,7 @@
     {
       "id": "storefronts",
       "name": "Storefronts",
-      "version": "1.7.0",
+      "version": "1.7.1",
       "kind": "library",
       "summary": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton.",
       "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. Also their shops, as parts of Playrax's store. The stores that need it bring it along.",
@@ -903,9 +928,9 @@
       "icon": "extensions/storefronts/assets/icon.png",
       "banner": "extensions/storefronts/assets/banner.png",
       "playrax": ">=2.20",
-      "download": "dist/storefronts-1.7.0.zip",
-      "sha256": "c47b844d6e6f59588a702435c346431af37af627a1771f7bff5a890a75a4ffe8",
-      "size": 120193
+      "download": "dist/storefronts-1.7.1.zip",
+      "sha256": "6e1bbdc45349bc675e060fcf625a62098ba108af5c85b76a8a2f2144f64ca873",
+      "size": 120738
     },
     {
       "id": "tidal",

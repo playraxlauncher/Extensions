@@ -174,7 +174,7 @@ class JellyfinExtension(Extension):
             return self.source
         self._make = make
         music.add(make)
-        self.api.ui.settings_page("Jellyfin", lambda parent: self.source.settings(parent), icon="globe", id="jellyfin")
+        self.api.ui.settings_page("Jellyfin", lambda parent: self.source.settings(parent), icon=self.api.ui.mark(Jellyfin.letter, Jellyfin.colour), id="jellyfin")
 
     def deactivate(self) -> None:
         music.remove("jellyfin", self._make)

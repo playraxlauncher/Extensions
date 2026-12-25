@@ -67,6 +67,11 @@ class Source(QObject):
     def mark(self) -> str:
         return self.letter or self.name[:1].upper()
 
+    @property
+    def sign(self) -> str:
+        """The same as an icon."""
+        return self.api.ui.mark(self.mark, self.colour) if self.letter and self.colour else self.icon
+
     def settings(self, parent=None):
         """Its page in Settings, as a widget. Left out where there is nothing to set."""
         return None
@@ -108,6 +113,10 @@ class Source(QObject):
 
     def resume(self) -> None: ...
 
+    def dismiss(self) -> None:
+        """Somebody has had enough: stop, and have nothing on any more, as far as that is up to Playrax."""
+        self.pause()
+
     def next(self) -> None: ...
 
     def previous(self) -> None: ...
@@ -140,6 +149,12 @@ class Source(QObject):
     def jump(self, i: int) -> None:
         """Go to one of :meth:`upcoming`."""
 
+    #: Whether one of those can be taken away again.
+    drops = False
+
+    def drop(self, i: int) -> None:
+        """Do not play one of :meth:`upcoming`."""
+
     def close(self) -> None:
         """Playrax is closing, or the extension is being switched off."""
 
@@ -150,6 +165,13 @@ class Streamed(Source):
     def address(self, thing: Thing) -> str:
         """The file or the address to play a song from."""
         return ""
+
+    def live(self, thing: Thing) -> Thing:
+        """What is on at a station now, for one that says so: a thing with the station's ``id``, and the song's name, cover and whoever it is by.
+
+        ``data`` has ``song`` then, which is another one for every song, and ``began`` and ``lasts`` in seconds where they are known. After
+        something has changed :meth:`~.engine.Engine.renew` has it asked again."""
+        return thing
 
     def heard(self, thing: Thing, seconds: float, *, ended: bool) -> None:
         """A song has begun (0 seconds), or is over. For servers that count."""
@@ -170,6 +192,9 @@ class Streamed(Source):
 
     def resume(self) -> None:
         self.engine.resume() if self.mine else None
+
+    def dismiss(self) -> None:
+        self.engine.clear() if self.mine else None
 
     def next(self) -> None:
         self.engine.next() if self.mine else None
@@ -197,6 +222,11 @@ class Streamed(Source):
 
     def jump(self, i) -> None:
         self.engine.jump(i) if self.mine else None
+
+    drops = True
+
+    def drop(self, i) -> None:
+        self.engine.drop(i) if self.mine else None
 
 
 __all__ = ["Source", "Streamed", "Trouble"]

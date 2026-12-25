@@ -632,6 +632,7 @@ class ShopPage(QWidget):
         self._owned = None
         self._said = None
         self._talking = False                              # something lies over the page that has to be answered first
+        self._asking = None                                # and that is what does
         self._going = ""                                   # where somebody was on the way to when they were asked to sign in
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
@@ -717,6 +718,8 @@ class ShopPage(QWidget):
 
     #: How long after the shop is there something is said over it, in milliseconds.
     GREETS = 450
+    #: How often a page that is still on its way is waited for before it is said that nobody is signed in to it.
+    WAITS = 40
 
     def _greet(self) -> None:
         """How it goes together with the library, the first time; and every time that nobody is signed in."""
@@ -732,7 +735,16 @@ class ShopPage(QWidget):
         if not self.store.config.get("shop_explained"):
             self.explain()
         elif self.store.sign_in_missing:
-            self._ask(NotSignedIn(self.store, self.shops.api.window))
+            self._remind(self.WAITS)
+
+    def _remind(self, waits: int) -> None:
+        """Say that nobody is signed in, once the page is there: on its way it may sign somebody in again by itself."""
+        if not self.here or self._talking or self.store._signing or not self.store.sign_in_missing:
+            return
+        if waits and self.place.loading:
+            QTimer.singleShot(self.GREETS, self, lambda: self._remind(waits - 1))
+            return
+        self._ask(NotSignedIn(self.store, self.shops.api.window))
 
     def explain(self) -> None:
         self.store.config.set("shop_explained", True)
@@ -742,15 +754,20 @@ class ShopPage(QWidget):
         if self._talking:
             dialog.deleteLater()
             return
-        self._talking = True
+        self._talking, self._asking = True, dialog
         try:
             dialog.exec()
         finally:
-            self._talking = False
+            self._talking, self._asking = False, None
         wants = dialog.wants_sign_in
         dialog.deleteLater()
         if wants:
             QTimer.singleShot(0, self, self._sign_in)      # once that is off the screen
+
+    def no_need_to_ask(self) -> None:
+        """Somebody is signed in after all: what says that nobody is goes away again."""
+        if isinstance(self._asking, NotSignedIn) and not self.store.sign_in_missing:
+            self._asking.reject()
 
     def went(self) -> None:
         self.here = False
@@ -944,6 +961,7 @@ class Shops(Extension):
         for page in self.pages:
             if page.store is store:
                 page.refresh()
+                page.no_need_to_ask()
 
     def close(self) -> None:
         """Put every page and every session away. It can all be opened again."""

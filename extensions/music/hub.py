@@ -21,6 +21,8 @@ RECENT = 24
 PARTS = {"playlists": ("playlist", "show"), "albums": ("album",), "artists": ("artist",), "songs": ("track", "episode"), "stations": ("station",)}
 #: How long an answer is believed, in seconds, and how long one that failed is left alone.
 KEPT, FAILED = 300.0, 20.0
+#: How long another program may take to stop after it was told to, in seconds.
+STOPS = 2.0
 #: And for how long one is that a website has to be opened for. That is a browser's worth of memory, and is not done only because somebody passes by.
 FROM_WEB = {"home": 4 * 3600.0, "library": 3600.0}
 
@@ -48,6 +50,8 @@ class Hub(QObject):
     stocked = Signal()
     #: What could not be done, for whoever tried.
     said = Signal(str)
+    #: The page about what is playing has come up, or gone: it has everything the bar has.
+    staged = Signal()
 
     def __init__(self, api):
         super().__init__()
@@ -68,6 +72,10 @@ class Hub(QObject):
         self._held: Source | None = None                 # what was paused for a game
         self._hushed: tuple[Source, float] | None = None
         self._games: set[str] = set()
+        #: What somebody has closed that is still there, because another program has it: the source, and which song that was.
+        self._put_away_at = -1e9
+        self.on_stage = False
+        self._closed: dict[str, str] = {str(k): str(v) for k, v in (api.storage.load("closed.json", {}) or {}).items()}
         self._recent = [Thing.unpack(t) for t in api.storage.load("recent.json", []) or []]
         self.bus = Bus()
         self.bus.voice, self.bus.command = self._voice, self._commanded
@@ -201,6 +209,10 @@ class Hub(QObject):
     def _heard(self, source: Source) -> None:
         playing, before = source.now.playing, self._was.get(source.id, False)
         self._was[source.id] = playing
+        if source.id in self._closed and time.monotonic() - self._put_away_at < STOPS:
+            return                                       # it was only just told to stop, and says so in a moment
+        if source.id in self._closed and source.now.track is not None and (playing or source.now.track.id != self._closed[source.id]):
+            self._open_again(source)                     # it plays, or has something else on
         if playing and not before:
             old, self.current = self.current, source
             if old is not source and old is not None and old.now.playing and (self._wanted is source or old is not self.others and source is not self.others):
@@ -208,14 +220,41 @@ class Hub(QObject):
             self._wanted = None
             if self._held is not None and source is not self._held:
                 self._held = None                        # somebody has put something else on in the meantime
-        elif self.current is None and source.now.track is not None:
+        elif self.current is None and source.now.track is not None and source.id not in self._closed:
             self.current = source
         elif self.current is source and source.now.track is None:
-            self.current = max((s for s in self._sources.values() if s.now.track is not None), key=lambda s: s.now.playing, default=None)
+            self.current = max((s for s in self._sources.values() if s.now.track is not None and s.id not in self._closed), key=lambda s: s.now.playing, default=None)
         if source is self.current:
             self.changed.emit()
             if isinstance(source, Web):
                 self._announce()
+
+    def stage(self, on: bool) -> None:
+        if on != self.on_stage:
+            self.on_stage = on
+            self.staged.emit()
+
+    def put_away(self) -> None:
+        """Stop, and have it gone everywhere: the bar, the menu over a game, what is shown over one. It is back once something plays."""
+        source, self._held = self.current, None
+        if source is None:
+            return
+        hushed, self._hushed = self._hushed, None
+        if hushed is not None and hushed[0] is source:
+            source.set_volume(hushed[1])                 # it was only made quiet for a game
+        self.current = None
+        if source.now.track is not None:                 # first, for it says something else the moment it is told to stop
+            self._closed[source.id], self._put_away_at = source.now.track.id, time.monotonic()
+        source.dismiss()
+        self._was[source.id] = False
+        if source.now.track is None:                     # otherwise another program has it, and keeps it
+            self._closed.pop(source.id, None)
+        self.api.storage.save("closed.json", self._closed)
+        self.changed.emit()
+
+    def _open_again(self, source: Source) -> None:
+        if self._closed.pop(source.id, None) is not None:
+            self.api.storage.save("closed.json", self._closed)
 
     # ── telling whoever plays ──
     def play(self, things: list[Thing], at: int = 0, of: Thing | None = None, *, shuffle: bool = False) -> None:
@@ -224,6 +263,7 @@ class Hub(QObject):
         if source is None:
             return
         self._wanted = source
+        self._open_again(source)
         if self.current is not None and self.current is not source and self.current.now.playing:
             self.current.pause()
         self.current = source

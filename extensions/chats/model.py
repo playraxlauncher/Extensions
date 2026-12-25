@@ -220,6 +220,8 @@ class Account(QObject):
     id = name = letter = colour = ""
     #: What can be done with it, by the names of the ``do_…`` methods, and "call" and "video" for calls.
     can: frozenset[str] = frozenset()
+    #: How what is written looks where nobody has chosen: in "bubbles", or as "lines" under each other.
+    look = "bubbles"
     #: One line about it, for whoever does not have an account yet.
     about = ""
 

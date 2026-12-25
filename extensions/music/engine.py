@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import random
+import time
 from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
@@ -92,8 +93,14 @@ class Engine(QObject):
         track = self.track
         at = self._start_at if self._start_at else self._players[self._turn][0].position() / 1000 if self._players and track is not None else 0.0
         station = track is not None and track.kind == "station"
-        self.source.now = Now(track, self._playing and track is not None, at, length=0.0 if station else self._length or (track.seconds if track is not None else 0.0), shuffle=self.shuffle,
-                              repeat=self.repeat, volume=self.volume, liked=self.source.liked(track) if track is not None and self.source.can_like(track) else None, of=self.of,
+        length = self._length or (track.seconds if track is not None else 0.0)
+        if station:                                      # it goes on for ever, but the song that is on there may not
+            track, length = self.source.live(track), 0.0
+            if track.data.get("began") and track.data.get("lasts"):
+                length = float(track.data["lasts"])
+                at = max(0.0, min(length, time.time() - float(track.data["began"])))
+        self.source.now = Now(track, self._playing and track is not None, at, length=length, shuffle=None if station else self.shuffle,
+                              repeat=None if station else self.repeat, volume=self.volume, liked=self.source.liked(track) if track is not None and self.source.can_like(track) else None, of=self.of,
                               seeks=not station, skips=self._after() is not None, returns=track is not None, loading=self._playing and self._loads())
         self.source.changed.emit()
         self.changed.emit()
@@ -109,7 +116,14 @@ class Engine(QObject):
             return False
         return player.mediaStatus() in (kinds.LoadingMedia, kinds.StalledMedia) or player.mediaStatus() == kinds.BufferingMedia and player.position() == 0
 
+    def renew(self, source: Streamed) -> None:
+        """Something else is on at a station: see :meth:`~.source.Streamed.live`."""
+        if self.source is source:
+            self._tell()
+
     def upcoming(self) -> list[Thing]:
+        if self.track is not None and self.track.kind == "station":
+            return []                                    # nobody knows that
         return [self.queue[i] for i in self.order[self.at + 1:self.at + 101]]
 
     # ── the two players ──
@@ -306,6 +320,16 @@ class Engine(QObject):
             self._heard_some()
             self._go(self.at + 1 + i)
 
+    def drop(self, i: int) -> None:
+        """One that was to come is not played."""
+        at = self.at + 1 + i
+        if i >= 0 and at < len(self.order):
+            gone = self.order.pop(at)
+            del self.queue[gone]
+            self.order = [n - (n > gone) for n in self.order]
+            self._ready = None
+            self._tell()
+
     def seek(self, seconds: float) -> None:
         if self.track is None or self.track.kind == "station":
             return
@@ -351,6 +375,22 @@ class Engine(QObject):
         if self.source is source:
             self.stop()
             self.source, self.queue, self.order, self.at = None, [], [], -1
+
+    def clear(self) -> None:
+        """Stop, and have nothing there that could go on, now or the next time."""
+        source = self.source
+        if source is None:
+            return
+        self._heard_some()
+        self._playing, self._start_at, self._ready, self._length = False, 0.0, None, 0.0
+        for player, _sound in self._players:
+            player.stop()
+            player.setSource(QUrl())
+        self.queue, self.order, self.at, self.of = [], [], -1, ""
+        self._tell()
+        self._keep.stop()
+        self.save()
+        self.source = None
 
     def stop(self) -> None:
         self._keep.stop()

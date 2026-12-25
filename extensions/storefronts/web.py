@@ -22,6 +22,9 @@ log = logging.getLogger("playrax.ext.storefronts")
 
 #: How long the cookies have to be left alone before what they say is believed, in milliseconds.
 SETTLES = 450
+#: How long after its sign has gone somebody still counts as signed in, in seconds. Some websites take it away and give out
+#: the next one in the same breath, on the way through two or three other addresses: Steam does so once a day.
+RENEWS = 6.0
 #: The browser writes its cookies down half a minute after they came. What is noted about them must not be ahead
 #: of that: after a crash in between they are gone, and nobody is signed in.
 WRITTEN = 35_000
@@ -98,6 +101,7 @@ class Session:
         # Which of them there are, where, and until when (0: until they are taken away). Never what is in them. The
         # browser keeps its cookies from one time to the next and does not say which, so that is noted here.
         self._have: dict[tuple, float] = {}
+        self._going: dict[tuple, float] = {}               # those that were taken away just now, and when they are gone for good
         self._note = QTimer()
         self._note.setSingleShot(True)
         self._note.setInterval(WRITTEN)
@@ -153,6 +157,7 @@ class Session:
                 store.cookieAdded.connect(self._came)
                 store.cookieRemoved.connect(self._left)
             self._have = {} if new else self._noted()
+            self._going.clear()
             self._was = None
             self._tell.start(0)
             if self.claims and self.claimed is not None:
@@ -175,8 +180,9 @@ class Session:
 
     def has(self, names) -> bool:
         """Whether there is one of these, and it still counts."""
-        now = time.time()
-        return any(where[0] in names and (not until or until > now) and self._ours(where[1]) for where, until in self._have.items())
+        now, moment = time.time(), time.monotonic()
+        return any(where[0] in names and (not until or until > now) and self._ours(where[1]) for where, until in self._have.items()) \
+            or any(where[0] in names and until > moment and self._ours(where[1]) for where, until in self._going.items())
 
     def _ours(self, domain: str) -> bool:
         """Whether the shop itself is given a cookie of this domain. Steam signs in to five websites, one after the other."""
@@ -195,15 +201,18 @@ class Session:
         name = bytes(cookie.name()).decode("latin-1")
         if name in self.signs and bytes(cookie.value()):
             ends = cookie.expirationDate()
+            self._going.pop((name, cookie.domain(), cookie.path()), None)
             self._have[name, cookie.domain(), cookie.path()] = float(ends.toSecsSinceEpoch()) if ends.isValid() else 0.0
             self._tell.start(SETTLES)
             if not self._note.isActive():
                 self._note.start()
 
     def _left(self, cookie) -> None:
-        if self._have.pop((bytes(cookie.name()).decode("latin-1"), cookie.domain(), cookie.path()), None) is not None:
-            self._tell.start(SETTLES)
-            self._note.start(SETTLES)                      # that they are gone is true at once
+        where = bytes(cookie.name()).decode("latin-1"), cookie.domain(), cookie.path()
+        if self._have.pop(where, None) is not None:
+            self._going[where] = time.monotonic() + RENEWS
+            self._tell.start(round(RENEWS * 1000) + 50)
+            self._note.start(SETTLES)                      # what is on the disk is gone at once, whatever comes after it
 
     def _noted(self) -> dict[tuple, float]:
         """What was written down about this very session."""
@@ -222,11 +231,14 @@ class Session:
             self.api.config.set(NOTED, {"session": self._number, "have": [[*where, until] for where, until in sorted(self._have.items())]})
 
     def _settled(self) -> None:
+        self._going = {where: until for where, until in self._going.items() if until > time.monotonic()}
         now, was = self.signed_in, self._was
         self._was = now
         then, self._ask_then = self._ask_then, []
         for one in then:
             one()
+        if self._going:                                    # and looked at again once that is over
+            self._tell.start(round((min(self._going.values()) - time.monotonic()) * 1000) + 50)
         if self.told is not None and now != was and (now or was is not None):
             self.told(now)
 
@@ -257,7 +269,7 @@ class Session:
         profile = self._profile
         if profile is not None:
             profile.cookieStore().deleteAllCookies()
-        self._have = {}
+        self._have, self._going = {}, {}
         self.close()
         self.api.config.set("web_session", self._number + 1)
         self.api.jobs.run_async(self.tidy, 4.0)

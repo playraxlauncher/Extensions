@@ -364,5 +364,15 @@
   "chats_wrong_broken": "The part that does this did not start.",
   "chats_wrong_unknown": "This service cannot do that.",
   "chats_wrong_noupload": "Your server does not take files.",
-  "chats_wrong_disk": "Nothing can be saved on the disk."
+  "chats_wrong_disk": "Nothing can be saved on the disk.",
+  "chats_hello_morning": "Good morning",
+  "chats_hello_day": "Good afternoon",
+  "chats_hello_evening": "Good evening",
+  "chats_hello_new": "There is something new in {count} chats.",
+  "chats_hello_one": "There is something new in one chat.",
+  "chats_hello_none": "You are up to date.",
+  "chats_set_look": "Messages",
+  "chats_set_look_": "As the service has them",
+  "chats_set_look_bubbles": "Bubbles",
+  "chats_set_look_lines": "Lines"
 }

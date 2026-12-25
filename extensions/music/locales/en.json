@@ -37,6 +37,7 @@
   "music_next": "Next",
   "music_play": "Play",
   "music_pause": "Pause",
+  "music_close": "Stop and close",
   "music_repeat": "Repeat",
   "music_repeat_off": "Repeat is off",
   "music_repeat_all": "Repeats all of it",
@@ -148,10 +149,13 @@
   "music_playing_from": "Playing from {name}",
   "music_loading_from": "Loading from {name}…",
   "music_over": "Over a game",
+  "music_over_page": "Music over a game",
   "music_over_next": "Next",
   "music_over_on": "Show what is playing over a game",
   "music_over_on_hint": "The song stays in a place you choose while you play. Clicks go through it.",
   "music_over_try": "Show it now",
+  "music_over_hide": "Hide it again",
+  "music_over_try_hint": "It stays until you hide it again or leave this page.",
   "music_over_usual": "Reset",
   "music_over_not_here": "Nothing can be shown over other windows on this desktop. On Wayland that needs the package layer-shell-qt.",
   "music_over_look": "Look",
@@ -203,5 +207,10 @@
   "music_place_bottom": "Bottom",
   "music_place_bottom-right": "Bottom right",
   "music_web_sign_in": "Sign in to {name} to play from it.",
-  "music_general": "Music"
+  "music_general": "Music",
+  "music_more": "More",
+  "music_unqueue": "Remove from up next",
+  "music_hours": "{hours} h {minutes} min",
+  "music_minutes": "{minutes} min",
+  "music_about_listen_moe": "Japanese and Korean pop, day and night, without adverts or an account."
 }

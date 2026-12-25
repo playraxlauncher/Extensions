@@ -12,7 +12,7 @@ from .model import Chat
 from .pictures import face
 from .words import line, many, when
 
-ROW, HEAD, FACE = 54, 30, 36
+ROW, HEAD, FACE = 60, 32, 42
 VLEFT, VRIGHT = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
 
 
@@ -80,8 +80,8 @@ class Column(QAbstractScrollArea):
         name, count, new = what
         shut = name in self.shut
         p.drawPixmap(box.left() + 12, round(box.center().y() - 5), icons.pixmap("chevron_right" if shut else "chevron_down", 11, t.c("text_faint")))
-        p.setFont(theme.font(9, QFont.Weight.DemiBold))
-        p.setPen(t.c("text_muted"))
+        p.setFont(theme.font(8.8, QFont.Weight.DemiBold))
+        p.setPen(t.c("text_faint"))
         p.drawText(box.adjusted(28, 0, -14, 0), VLEFT, tr(f"chats_part_{name}"))
         if shut:
             p.setPen(t.c("accent" if new else "text_faint"))
@@ -89,7 +89,7 @@ class Column(QAbstractScrollArea):
 
     def _row(self, p: QPainter, t, box: QRectF, chat: Chat, over: bool) -> None:
         on, new = chat.key == self.at, chat.new and chat.loud != "none"
-        inner = box.adjusted(6, 1, -6, -1)
+        inner = box.adjusted(8, 1, -8, -1)
         if on or over:
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(t.c("accent", 0.17) if on else t.c("text", 0.05))
@@ -107,10 +107,10 @@ class Column(QAbstractScrollArea):
         time_ = when(chat.time) if chat.last else ""
         wide = QFontMetrics(p.font()).horizontalAdvance(time_)
         p.setPen(t.c("accent" if new else "text_faint"))
-        p.drawText(QRectF(right - wide, inner.top() + 8, wide, 18), VRIGHT, time_)
-        p.setFont(theme.font(10.2, QFont.Weight.DemiBold if new else QFont.Weight.Medium))
+        p.drawText(QRectF(right - wide, inner.top() + 11, wide, 18), VRIGHT, time_)
+        p.setFont(theme.font(10.4, QFont.Weight.DemiBold if new else QFont.Weight.Medium))
         p.setPen(t.c("text" if new or on or chat.loud != "none" else "text_muted"))
-        p.drawText(QRectF(x, inner.top() + 7, right - x - wide - 8, 20), VLEFT, QFontMetrics(p.font()).elidedText(chat.name, Qt.TextElideMode.ElideRight, round(right - x - wide - 8)))
+        p.drawText(QRectF(x, inner.top() + 9, right - x - wide - 8, 20), VLEFT, QFontMetrics(p.font()).elidedText(chat.name, Qt.TextElideMode.ElideRight, round(right - x - wide - 8)))
         end = right
         if chat.there == "invite":
             words = tr("chats_invited_by", name=chat.byName) if chat.byName else tr("chats_invited")
@@ -118,7 +118,7 @@ class Column(QAbstractScrollArea):
             words = tr("chats_knocked")
         elif chat.calling:
             words = many("chats_in_call", len(chat.calling))
-            p.drawPixmap(round(x), round(inner.top() + 30), icons.pixmap("phone", 13, t.c("success")))
+            p.drawPixmap(round(x), round(inner.top() + 33), icons.pixmap("phone", 13, t.c("success")))
         else:
             words = line(chat.last, named=chat.kind != "person") if chat.last else chat.topic
         if new:
@@ -126,7 +126,7 @@ class Column(QAbstractScrollArea):
             if count:
                 p.setFont(theme.font(8.6, QFont.Weight.Bold))
                 said = str(count) if count < 100 else "99+"
-                badge = QRectF(0, inner.top() + 28, max(18, QFontMetrics(p.font()).horizontalAdvance(said) + 11), 18)
+                badge = QRectF(0, inner.top() + 31, max(18, QFontMetrics(p.font()).horizontalAdvance(said) + 11), 18)
                 badge.moveRight(right)
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(t.c("accent") if loud else t.c("text", 0.2))
@@ -137,15 +137,15 @@ class Column(QAbstractScrollArea):
             else:
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(t.c("accent"))
-                p.drawEllipse(QRectF(right - 9, inner.top() + 33, 8, 8))
+                p.drawEllipse(QRectF(right - 9, inner.top() + 36, 8, 8))
                 end = right - 14
         elif chat.loud == "none":
-            p.drawPixmap(round(right - 13), round(inner.top() + 30), icons.pixmap("moon", 13, t.c("text_faint")))
+            p.drawPixmap(round(right - 13), round(inner.top() + 33), icons.pixmap("moon", 13, t.c("text_faint")))
             end = right - 18
         p.setFont(theme.font(9.2))
         p.setPen(t.c("success") if chat.calling else t.c("text_muted" if new else "text_faint"))
         left = x + (18 if chat.calling and chat.there == "join" else 0)
-        p.drawText(QRectF(left, inner.top() + 27, end - left, 20), VLEFT, QFontMetrics(p.font()).elidedText(" ".join(words.split()), Qt.TextElideMode.ElideRight, round(end - left)))
+        p.drawText(QRectF(left, inner.top() + 30, end - left, 20), VLEFT, QFontMetrics(p.font()).elidedText(" ".join(words.split()), Qt.TextElideMode.ElideRight, round(end - left)))
 
     # ── the pointer and the keys ──
     def _at(self, pos: QPoint) -> int:

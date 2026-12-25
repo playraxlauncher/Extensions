@@ -19,6 +19,7 @@ from .pictures import Pictures
 class Discord(Extension):
     def activate(self) -> None:
         api = self.api
+        self.sign = api.ui.glyph("assets/discord.svg")
         api.config.declare([
             {"key": "app", "type": "choice", "default": "", "title": tr("discord_set_app"), "hint": tr("discord_set_app_hint"), "options": [["", tr("discord_set_app_first")], *([c, n] for c, _w, n in installed())]},
             {"key": "autostart", "type": "bool", "default": False, "title": tr("discord_set_autostart"), "hint": tr("discord_set_autostart_hint")},
@@ -26,7 +27,7 @@ class Discord(Extension):
             {"key": "over", "type": "bool", "default": True, "title": tr("discord_set_over"), "hint": tr("discord_set_over_hint")},
             {"key": "over_speaking", "type": "bool", "default": False, "title": tr("discord_set_speaking")},
             {"key": "over_at", "type": "choice", "default": "top-left", "title": tr("discord_set_at"), "options": [[a, tr(f"discord_at_{a.replace('-', '_')}")] for a in ("top-left", "left", "bottom-left", "top-right", "right", "bottom-right")]},
-        ])
+        ], icon=self.sign)
         self.app, self.pictures = App(self.config), Pictures(api)
         self.pages = Pages(self)
         self._news: dict[str, int] | None = None         # how much was unread, by who wrote it
@@ -40,8 +41,8 @@ class Discord(Extension):
         self.pictures.came.connect(self._soon.start)
         self.app.failed.connect(lambda what: api.ui.toast(tr(f"discord_failed_{what}", name=self.app.name), "error"))
 
-        api.ui.sidebar_item(tr("discord_title"), self._page, icon="chat", id="discord", order=-9)
-        api.ui.console_page(tr("discord_title"), self.pages.page, icon="chat", id="discord", order=-9)
+        api.ui.sidebar_item(tr("discord_title"), self._page, icon=self.sign, id="discord", order=-9)
+        api.ui.console_page(tr("discord_title"), self.pages.page, icon=self.sign, id="discord", order=-9)
         api.ui.console_page(tr("discord_film"), lambda _game: Film(self.app), icon="eye", id="film", order=-8)
         api.ui.home_card(self.pages.card, id="discord", order=-9)
         self.layer = api.ui.screen_layer("overlay.py:InCall")

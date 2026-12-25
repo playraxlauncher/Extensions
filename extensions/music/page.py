@@ -7,13 +7,14 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPixmap
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
 from playrax.api import theme, tr
 from playrax.api.ui import Chip, ElidedLabel, EmptyState, FlowLayout, IconButton, ScrollArea, SearchField, Spinner, button, discard, icon, label, make_menu, popup_below, turning
 
 from .bar import plain
 from .hub import PARTS
+from .stage import Behind, Stage
 from .model import Shelf, Thing, songs as counted
 from .widgets import MarkChip, Quick, Row, Songs, Tabs, Wall, cover, mark
 
@@ -44,7 +45,7 @@ class Body(QWidget):
         self.lay.addStretch(1)
 
     def paintEvent(self, _e):                                    # noqa: N802 – Qt
-        self.page.wash(self, self.page.scroll.y(), self.height())
+        self.page.wash(self, self.page.area.y(), self.height())
 
 
 class Head(QWidget):
@@ -82,44 +83,6 @@ class Head(QWidget):
         p = QPainter(self)
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
         cover(p, QRectF(0, 6, 204, 204), self.thing, self.pictures, theme.current().round(12), round_=self.thing.kind == "artist")
-
-
-class Playing(QWidget):
-    """What is playing, large."""
-
-    def __init__(self, page):
-        super().__init__()
-        self.hub, self.pictures = page.hub, page.pictures
-        self.setFixedWidth(340)
-        self.setFixedHeight(496)
-        page.pictures.came.connect(self.update)
-        page.hub.changed.connect(self.update)
-
-    def paintEvent(self, _e):                                    # noqa: N802
-        now, t, p = self.hub.now, theme.current(), QPainter(self)
-        if now.track is None:
-            return
-        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
-        cover(p, QRectF(0, 0, 340, 340), now.track, self.pictures, t.round(14))
-        y = 356.0
-        source = self.hub.current
-        if source is not None:
-            mark(p, QPointF(11, y + 11), 21, source)
-            p.setFont(theme.font(9.5))
-            p.setPen(t.c("text_muted"))
-            p.drawText(QRectF(30, y, 310, 22), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, now.asks or tr("music_loading_from" if now.loading else "music_playing_from", name=source.name))
-            y += 30
-        for words, size, weight, ink in ((tr("music_advert") if now.advert else now.track.title, 16, 700, "text"), (now.track.by, 11.5, 500, "text"), (now.track.album, 10, 400, "text_muted"),
-                                         (tr("music_from", name=now.of) if now.of and now.of != now.track.album else "", 9.5, 400, "text_faint")):
-            if not words:
-                continue
-            from PySide6.QtGui import QFont, QFontMetrics
-            font = theme.font(size, QFont.Weight(weight))
-            p.setFont(font)
-            p.setPen(t.c(ink))
-            tall = QFontMetrics(font).height() + 3
-            p.drawText(QRectF(0, y, 340, tall), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, QFontMetrics(font).elidedText(words, Qt.TextElideMode.ElideRight, 340))
-            y += tall
 
 
 class Service(QWidget):
@@ -255,7 +218,11 @@ class MusicPage(QWidget):
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.body = Body(self)
         self.scroll.setWidget(self.body)
-        lay.addWidget(self.scroll, 1)
+        self.area = QStackedWidget()                     # what is scrolled, or what is playing over all of it
+        self.area.addWidget(self.scroll)
+        self.behind, self.stage = Behind(self), Stage(self)
+        self.area.addWidget(self.stage)
+        lay.addWidget(self.area, 1)
         self.here = Place("listen")
         self._tint: QColor | None = None                 # the colour at the top as it is painted, on its way to another
         self._tinting = QVariantAnimation(self)
@@ -338,7 +305,7 @@ class MusicPage(QWidget):
 
     def _enter(self, place: Place, way: tuple[int, int]) -> None:
         """Only what is under the head is another page. The head stays, and its light goes to the part that is open."""
-        with turning(self.scroll, way):
+        with turning(self.area, way):
             self.here = place
             if place.what == "search":
                 self._quietly(str(place.about))
@@ -423,12 +390,33 @@ class MusicPage(QWidget):
         QPainter(on).fillRect(QRectF(left, 0, on.width() - left, min(tall, whole - down)), g)
 
     def paintEvent(self, _e):                                    # noqa: N802
-        self.wash(self, 0, self.scroll.y())
+        if self.staged:
+            self.behind.look()
+            self.behind.paint(self)
+        else:
+            self.wash(self, 0, self.area.y())
 
     # ── putting the page together ──
     #
     # A page is a list of parts, each with a name. When there is news the ones that say the same stay exactly as they are, and
     # others are put between them: making all of it anew at every cover that arrived made it flicker and stand still.
+    @property
+    def staged(self) -> bool:
+        """Whether what is playing has the page to itself."""
+        return self.here.what == "now" and self.hub.now.track is not None
+
+    def _to_stage(self) -> None:
+        self.area.setCurrentWidget(self.stage if self.staged else self.scroll)
+        self.hub.stage(self.staged and self.isVisible())
+
+    def showEvent(self, e):                                      # noqa: N802
+        super().showEvent(e)
+        self._to_stage()
+
+    def hideEvent(self, e):                                      # noqa: N802
+        super().hideEvent(e)
+        self.hub.stage(False)
+
     def _put_away(self) -> None:
         for _sign, widget in self._made.values():
             self.body.lay.removeWidget(widget)
@@ -440,6 +428,12 @@ class MusicPage(QWidget):
         self.back.setVisible(bool(self.trail))
         self.tabs.put(self.here.what)
         self._about = None
+        self._to_stage()
+        if self.staged:
+            self.stage.refresh()
+            self.behind.look()
+            self.update()
+            return
         parts: list[tuple[str, object, Callable[[], QWidget], Callable | None]] = []
         {"listen": self._listen, "library": self._library, "now": self._now, "services": self._services, "search": self._search, "open": self._open}[self.here.what](parts)
         names = [name for name, *_rest in parts]
@@ -679,38 +673,8 @@ class MusicPage(QWidget):
             self._songs_of(parts, songs, of, name=f"songs {n}", covers=of.kind != "album")
 
     def _now(self, parts: list) -> None:
-        now = self.hub.now
-        if now.track is None:
-            self._say(parts, "none", "music", tr("music_nothing_on"), tr("music_nothing_on_text"))
-            return
-        self._about = now.track
-        up = self.hub.current.upcoming() if self.hub.current is not None else []
-
-        def make() -> QWidget:
-            holder = QWidget()
-            row = QHBoxLayout(holder)
-            row.setContentsMargins(0, 12, 0, 0)
-            row.setSpacing(36)
-            row.addWidget(Playing(self), 0, Qt.AlignmentFlag.AlignTop)
-            right = QVBoxLayout()
-            right.setSpacing(8)
-            right.addWidget(label(tr("music_up_next"), size=14, bold=True))
-            holder.none = label(tr("music_nothing_next"), "muted")
-            right.addWidget(holder.none)
-            holder.listed = Songs(up, self.pictures, self.hub)
-            holder.listed.opened.connect(lambda t: self.hub.current.jump(next(i for i, u in enumerate(holder.listed.things) if u is t)))
-            holder.listed.asked.connect(self._menu)
-            holder.listed.liked.connect(self.ext.like)
-            holder.none.setVisible(not up)
-            right.addWidget(holder.listed)
-            right.addStretch(1)
-            row.addLayout(right, 1)
-            return holder
-
-        def change(holder) -> None:
-            holder.none.setVisible(not up)
-            holder.listed.put(up)
-        parts.append(("playing", self._signed(up), make, change))
+        """Only while nothing is: otherwise it has the page to itself, see :class:`~.stage.Stage`."""
+        self._say(parts, "none", "music", tr("music_nothing_on"), tr("music_nothing_on_text"))
 
     def _services(self, parts: list) -> None:
         parts.append(("title", None, lambda: self._spaced(label(tr("music_services_text"), "muted", wrap=True, size=10), 8, 2), None))
@@ -757,8 +721,10 @@ class MusicPage(QWidget):
             some = [t for t in among if t.source == thing.source and t.kind in ("track", "episode")]       # one player cannot go on into another's
             self.hub.play(some, next((i for i, t in enumerate(some) if t is thing), 0), of)
 
-    def _menu(self, thing: Thing, pos) -> None:
+    def _menu(self, thing: Thing, pos, first: list | None = None) -> None:
         menu = make_menu(self)
+        for words, run in first or []:
+            menu.addAction(words).triggered.connect(lambda _=False, run=run: run())
         for words, _icon, run in self.ext.can_do(thing):
             menu.addAction(words).triggered.connect(lambda _=False, run=run: run())
         if not menu.isEmpty():

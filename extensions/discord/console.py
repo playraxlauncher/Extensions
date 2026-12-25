@@ -171,7 +171,7 @@ class Pages:
         news = sum(d["unread"] for d in s["dms"]) + sum(g["mentions"] for g in s["guilds"] if g["id"] not in {d["id"] for d in s["dms"]})
         call = bool(s["voice"].get("in"))
         note = s["voice"].get("where", "") if call else tr("discord_new", count=news) if news else ""
-        return HomeCard(tr("discord_title"), note=note, value=str(news) if news else "", icon="chat", page=self.page, name=tr("discord_title"), playing=call)
+        return HomeCard(tr("discord_title"), note=note, value=str(news) if news else "", icon=self.ext.sign, page=self.page, name=tr("discord_title"), playing=call)
 
 
 __all__ = ["Pages", "when"]

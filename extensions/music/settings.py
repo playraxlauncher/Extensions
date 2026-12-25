@@ -1,4 +1,4 @@
-"""Music's page in Settings: what is about all of it, and what is shown over a game. Every service has a page of its own beside it."""
+"""Music's pages in Settings: what is about all of it, and what is shown over a game. Every service has a page of its own beside them."""
 
 from __future__ import annotations
 
@@ -9,57 +9,12 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QLinearGradient, QPainter, QPainterPath
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QSizePolicy, QSlider, QVBoxLayout, QWidget
 
-from playrax.api import theme, tr
+from playrax.api import icons, theme, tr
 from playrax.api.layer import PLACES
 from playrax.api.ui import Card, Chip, FlowLayout, FormRow, IconButton, Segmented, ToggleRow, button, discard, label
 
-from .over import USUAL
+from .over import LEFT, SAMPLE, USUAL
 from .overlay import LOOKS, PARTS, NowPlaying
-from .widgets import MarkChip
-
-
-class MusicSettings(QWidget):
-    def __init__(self, extension, parent=None):
-        super().__init__(parent)
-        self.ext, self.hub = extension, extension.hub
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(20, 10, 20, 14)
-        lay.setSpacing(12)
-        row = QHBoxLayout()
-        row.setSpacing(6)
-        self.chips: dict[str, MarkChip] = {}
-        for key, words, icon in self.parts():
-            chip = self.chips[key] = MarkChip(words, None, icon)
-            chip.clicked.connect(lambda _on=False, key=key: self.to(key))
-            row.addWidget(chip)
-        row.addStretch()
-        lay.addLayout(row)
-        self._holder = QVBoxLayout()
-        self._holder.setContentsMargins(0, 0, 0, 0)
-        lay.addLayout(self._holder)
-        lay.addStretch()
-        self._part: QWidget | None = None
-        self.at = ""
-        self.to(extension.settings_at)
-
-    @staticmethod
-    def parts() -> list[tuple[str, str, str]]:
-        """``(key, what it is called, icon)`` of the two there are."""
-        return [("music", tr("music_general"), "music"), ("over", tr("music_over"), "gamepad")]
-
-    def to(self, at: str) -> None:
-        """Go to one of the parts."""
-        at = at if at in self.chips else "music"
-        for key, chip in self.chips.items():
-            chip.setChecked(key == at)
-        if at == self.at:
-            return
-        self.at = self.ext.settings_at = at
-        old, self._part = self._part, General(self.ext) if at == "music" else OverSettings(self.ext)
-        if old is not None:
-            self._holder.removeWidget(old)
-            discard(old)
-        self._holder.addWidget(self._part)
 
 
 class General(QWidget):
@@ -70,7 +25,7 @@ class General(QWidget):
         self.ext, self.local = extension, extension.local
         config = extension.config
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setContentsMargins(20, 14, 20, 14)
         lay.setSpacing(14)
         card = Card()
         self.how = QComboBox()
@@ -106,6 +61,7 @@ class General(QWidget):
         row.addStretch()
         card.body.addLayout(row)
         lay.addWidget(card)
+        lay.addStretch()
         self._list()
 
     def _list(self) -> None:
@@ -136,9 +92,6 @@ class General(QWidget):
 # ── what is shown over a game ────────────────────────────────────────────────
 class Preview(QWidget):
     """A game's screen, small, with the overlay in it where it is going to be and as large as it is going to be."""
-
-    #: What stands in for a song where nothing plays.
-    SONG = {"song": "one", "title": "Midnight Drive", "by": "The Night Shift", "album": "Neon Roads", "source": "Spotify", "cover_": "", "tint": "#7a4fd0", "playing": True, "loading": False, "length": 214.0, "next": "Afterglow  ·  The Night Shift"}
 
     def __init__(self, over, parent=None):
         super().__init__(parent)
@@ -187,7 +140,9 @@ class Preview(QWidget):
         share = box.width() / (screen.geometry().width() if screen is not None else 1920)
         about, look = self.over.about(), self.over.look()
         if about["song"] is None:
-            about = {**self.SONG, "at_": 74.0, "when": self._then + 74}
+            about = {**SAMPLE, "at_": 74.0, "when": self._then + 74}
+        elif self.over.hub.now.track is None:
+            about |= {"at_": 74.0, "when": self._then + 74}
         else:
             about |= {"at_": self.over.hub.now.position, "when": time.time()}
         colours = {n: getattr(t, n) for n in ("elevated", "text", "accent")}
@@ -290,8 +245,22 @@ class OverSettings(QWidget):
     def __init__(self, extension, parent=None):
         super().__init__(parent)
         self.ext, self.over = extension, extension.over
-        config, get = extension.config, self.over.get
-        lay = QVBoxLayout(self)
+        self._page = QVBoxLayout(self)
+        self._page.setContentsMargins(20, 14, 20, 14)
+        self._page.setSpacing(0)
+        self._inside: QWidget | None = None
+        self.over.tried.connect(self._tried)
+        self.destroyed.connect(lambda *_, over=self.over: over.try_it(False))       # one that console mode has read was never on the screen
+        self._fill()
+        self._page.addStretch()
+
+    def _fill(self) -> None:
+        old, self._inside = self._inside, QWidget()
+        if old is not None:
+            self._page.removeWidget(old)
+            discard(old)
+        config, get = self.ext.config, self.over.get
+        lay = QVBoxLayout(self._inside)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(14)
 
@@ -303,11 +272,15 @@ class OverSettings(QWidget):
         card.add(self.preview)
         row = QHBoxLayout()
         row.addStretch()
-        self.test = button(tr("music_over_try"), icon_name="play", on_click=self.over.try_it)
+        self.test = button(tr("music_over_try"), icon_name="eye", on_click=self._try)
         row.addWidget(self.test)
+        reads = QWidget()                                # console mode reads this page and never shows it: as long as it does, somebody is there
+        reads.on_console = lambda: self.over.still_trying() or []
+        row.addWidget(reads)
         row.addWidget(button(tr("music_over_usual"), icon_name="refresh", on_click=self._usual))
         row.addStretch()
         card.body.addLayout(row)
+        self._tried(self.over.trying)
         if not self.over.layer.available:
             self.test.setEnabled(False)
             card.add(label(tr("music_over_not_here"), "muted", wrap=True, size=9))
@@ -372,9 +345,18 @@ class OverSettings(QWidget):
         lay.addWidget(card)
 
         card = Card()
-        self.places = PlacePicker(get("over_at"))
-        self.places.chosen.connect(lambda at: config.set("over_at", at))
-        card.add(FormRow(tr("music_over_at"), self.places))
+        self.places, named, holder = PlacePicker(get("over_at")), QComboBox(), QWidget()
+        for at in PLACES:
+            named.addItem(tr(f"music_place_{at}"), at)
+        named.setCurrentIndex(max(0, named.findData(get("over_at"))))
+        self.places.chosen.connect(lambda at: named.setCurrentIndex(named.findData(at)))
+        named.currentIndexChanged.connect(lambda _i: (self.places.put(named.currentData()), config.set("over_at", named.currentData())))
+        line = QHBoxLayout(holder)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(12)
+        line.addWidget(named)
+        line.addWidget(self.places)
+        card.add(FormRow(tr("music_over_at"), holder))
         slider(card, "over_x", "music_over_x", 0, 400, " px", 4)
         slider(card, "over_y", "music_over_y", 0, 400, " px", 4)
         screens = QGuiApplication.screens()
@@ -389,18 +371,29 @@ class OverSettings(QWidget):
         choice(card, "over_paused", "music_over_paused", [("show", tr("music_over_paused_show")), ("hide", tr("music_over_paused_hide"))])
         lay.addWidget(card)
 
+        self._page.insertWidget(0, self._inside)
+
     def _on(self, on: bool) -> None:
         self.ext.config.set("over_on", bool(on))
         self.preview.update()
 
+    def _try(self, *_) -> None:
+        self.over.try_it(lasts=0.0 if self.isVisible() else LEFT)
+
+    def _tried(self, on: bool) -> None:
+        import shiboken6
+        if shiboken6.isValid(self) and shiboken6.isValid(self.test):
+            self.test.setText(tr("music_over_hide" if on else "music_over_try"))
+            self.test.set_icon_name("eye_off" if on else "eye")
+
+    def hideEvent(self, e):                                      # noqa: N802 – Qt
+        """Somebody has gone elsewhere, and what they were looking at goes with them."""
+        super().hideEvent(e)
+        self.over.try_it(False)
+
     def _usual(self) -> None:
         self.ext.config.update({key: value for key, value in USUAL.items() if key != "over_on"})
-        page = self.parentWidget()
-        while page is not None and not isinstance(page, MusicSettings):
-            page = page.parentWidget()
-        if page is not None:                             # all of its sliders are somewhere else now
-            page.at = ""
-            QTimer.singleShot(0, lambda: page.to("over"))
+        QTimer.singleShot(0, self, self._fill)           # all of its sliders are somewhere else now
 
 
-__all__ = ["General", "MusicSettings", "OverSettings", "PlacePicker", "Preview"]
+__all__ = ["General", "OverSettings", "PlacePicker", "Preview"]

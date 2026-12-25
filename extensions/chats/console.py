@@ -51,11 +51,11 @@ class Pages:
         rows: list = []
         for account in self.hub.accounts:
             if account.how == "none":
-                rows.append(ConsoleRow(tr("chats_sign_in_to", name=account.name), hint=account.about, icon="user", page=lambda a=account: ConsolePage(a.name, rows=a.front_rows())))
+                rows.append(ConsoleRow(tr("chats_sign_in_to", name=account.name), hint=account.about, icon=self.ext.api.ui.mark(account.letter, account.colour), page=lambda a=account: ConsolePage(a.name, rows=a.front_rows())))
             else:
                 rows.append(waits(f"{account.name}: {tr(f'chats_how_{account.how}')}"))
         for service in self.ext.offers():
-            rows.append(ConsoleRow(tr("chats_add_service", name=service.name), hint=service.about, icon="plus", run=lambda s=service: self.ext.fetch(s)))
+            rows.append(ConsoleRow(tr("chats_add_service", name=service.name), hint=service.about, icon=self.ext.api.ui.mark(service.letter, service.colour), run=lambda s=service: self.ext.fetch(s)))
         return ConsolePage(tr("chats_title"), note=tr("chats_welcome_text"), rows=rows)
 
     def _rung(self) -> list[ConsoleRow]:
@@ -115,8 +115,8 @@ class Pages:
             out += a.console_rows() if hasattr(a, "console_rows") else []
         for a in self.hub.accounts:
             if a.how == "none":
-                out.append(ConsoleRow(tr("chats_sign_in_to", name=a.name), icon="user", id=f"{a.id} in", page=lambda a=a: ConsolePage(a.name, note=a.about, rows=a.front_rows())))
-        return [*out, *(ConsoleRow(tr("chats_add_service", name=s.name), hint=s.about, icon="plus", id=f"add {s.ext_id}", run=lambda s=s: self.ext.fetch(s)) for s in self.ext.offers())]
+                out.append(ConsoleRow(tr("chats_sign_in_to", name=a.name), icon=self.ext.api.ui.mark(a.letter, a.colour), id=f"{a.id} in", page=lambda a=a: ConsolePage(a.name, note=a.about, rows=a.front_rows())))
+        return [*out, *(ConsoleRow(tr("chats_add_service", name=s.name), hint=s.about, icon=self.ext.api.ui.mark(s.letter, s.colour), id=f"add {s.ext_id}", run=lambda s=s: self.ext.fetch(s)) for s in self.ext.offers())]
 
     def _go(self, account: Account, what: str, about: dict) -> None:
         def there(_room) -> None:
@@ -328,7 +328,7 @@ class Pages:
         news, account = self.hub.unread, self.hub.in_call
         ring: Ring | None = self.hub.ringing[0] if self.hub.ringing else None
         note = tr("chats_calls", who=ring.who) if ring is not None else account.call.name if account is not None else tr("chats_count_new", count=news) if news else ""
-        return HomeCard(tr("chats_title"), note=note, value=str(news) if news else "", icon="chat", page=self.page, name=tr("chats_title"), playing=account is not None or ring is not None)
+        return HomeCard(tr("chats_title"), note=note, value=str(news) if news else "", icon=self.ext.sign, page=self.page, name=tr("chats_title"), playing=account is not None or ring is not None)
 
 
 __all__ = ["Pages"]

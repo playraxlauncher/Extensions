@@ -126,6 +126,8 @@ ordinary case.
 | `settings_page(title, factory, *, icon, id, order)` | A page in Settings. |
 | `sidebar_item(title, factory, *, icon, id, order, badge, web)` | A whole screen, reached from the main window. `web` says that there will be a browser in it: since 2.35. |
 | `badges_changed()` | Have every `badge` asked again. Safe from any thread. Since 2.35. |
+| `glyph(file)` | A drawing of your own for any `icon`: an SVG in one colour, which takes the colour of the icons beside it. Since 2.36. |
+| `mark(letters, colour)` | A letter or two on a coloured spot, for any `icon`. For a service beside others of its kind. Since 2.36. |
 | `store_section(title, factory, *, icon, id, order, catalogue, web)` | A shop in Playrax's store, beside Extensions and Themes. |
 | `home_card(make, *, id, order)` | A place on the menu of the controller's home button. `make(game)` returns a `HomeCard` or `None`. Since 2.24. A `cover`, `controls` and lists in its list: since 2.28. A whole `page`: since 2.29. |
 | `console_page(title, make, *, icon, games, predicate, value, id, order)` | A page in console mode. `make(game)` returns a `ConsolePage` or a widget. Since 2.25. `ConsolePlayer`, square covers, sliders and text to type: since 2.28. Shelves, badges, pills, a `picture` and a `value`: since 2.30. `ConsoleMessage` for what people wrote, `ends`, and `write` for a page that can be written on: since 2.33. |
@@ -279,7 +281,9 @@ api.config[key]                 # and api.config[key] = value
 ```
 
 `api.config` is the extension's settings, with a Settings page built from
-them. `api.settings` is Playrax's own.
+them. `declare([...], icon=…)` gives that page an icon, and an extension that
+draws a page of its own can put the same controls on it with
+`api.config.form()`: both since 2.36. `api.settings` is Playrax's own.
 
 ---
 

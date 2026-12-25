@@ -341,6 +341,28 @@ def talk_icon(p, c, what: str) -> None:
     inside(p, QPointF(128, 116), 128, what)
 
 
+def headset(p: QPainter, at: QPointF, s: float, colour: QColor) -> None:
+    """Somebody with a headset on, who is on Discord as likely as not."""
+    stroke(p, colour, s * 0.085)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    band = QRectF(at.x() - s * 0.36, at.y() - s * 0.42, s * 0.72, s * 0.76)
+    p.drawArc(band, 0, 180 * 16)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(colour)
+    p.drawRoundedRect(QRectF(at.x() - s * 0.31, at.y() - s * 0.09, s * 0.62, s * 0.42), s * 0.15, s * 0.15)
+    for side in (-1, 1):
+        p.drawRoundedRect(QRectF(at.x() + side * s * 0.4 - s * 0.06, at.y() - s * 0.06, s * 0.12, s * 0.27), s * 0.06, s * 0.06)
+    p.setBrush(DARK)
+    for side in (-1, 1):
+        p.drawEllipse(QPointF(at.x() + side * s * 0.135, at.y() + s * 0.1), s * 0.055, s * 0.07)
+
+
+def discord(p, c):
+    for x, y, w, left in ((-330, -46, 170, True), (-250, 60, 130, True), (320, -30, 190, False), (250, 72, 120, False)):
+        bubble(p, QPointF(MID.x() + x, MID.y() + y), w, 66, faint(c, 0.26 if abs(x) > 300 else 0.16), left)
+    headset(p, QPointF(MID.x(), MID.y() + 6), 250, c)
+
+
 def icon_chats(p, c):
     bubble(p, QPointF(152, 92), 150, 104, faint(c, 0.45), False)
     bubble(p, QPointF(112, 142), 170, 112, c)
@@ -349,7 +371,7 @@ def icon_chats(p, c):
 
 #: Where music comes from: the letters on the record, and its colour.
 MUSIC = {"spotify": ("S", "#1ed760"), "navidrome": ("N", "#4da3ff"), "jellyfin": ("J", "#b06be0"), "youtube_music": ("YT", "#ff4e45"), "soundcloud": ("SC", "#ff7a2f"), "deezer": ("D", "#a86bff"),
-         "tidal": ("T", "#7fd1de"), "apple_music": ("A", "#ff5c7c"), "amazon_music": ("AM", "#2fc4e6")}
+         "tidal": ("T", "#7fd1de"), "listen_moe": ("LM", "#ff5d8a"), "apple_music": ("A", "#ff5c7c"), "amazon_music": ("AM", "#2fc4e6")}
 
 
 def record(p: QPainter, at: QPointF, s: float, colour: QColor, letters: str) -> None:
@@ -397,7 +419,7 @@ def music_banner(name: str, letters: str):
     return paint
 
 
-BANNERS = {**{talk_banner(name, what): QColor(colour) for name, (what, colour) in TALK.items()}, chats: VIOLET, **{music_banner(name, letters): QColor(colour) for name, (letters, colour) in MUSIC.items()}, achievements: AMBER, howlongtobeat: BLUE, game_roulette: VIOLET,
+BANNERS = {**{talk_banner(name, what): QColor(colour) for name, (what, colour) in TALK.items()}, chats: VIOLET, discord: QColor("#8590ff"), **{music_banner(name, letters): QColor(colour) for name, (letters, colour) in MUSIC.items()}, achievements: AMBER, howlongtobeat: BLUE, game_roulette: VIOLET,
            demonstration_extension: GREEN, migoto_mods: PINK, anime_games: TEAL,
            storefronts: BLUE, emulation: GREEN,
            **{store_banner(name, letter): colour for name, (letter, colour) in STORES.items()}}
@@ -426,7 +448,7 @@ def music_icon(p, c, letters: str) -> None:
     record(p, QPointF(128, 128), 204, c, letters)
 
 
-ICONS = {**{name: (lambda p, c, what=what: talk_icon(p, c, what)) for name, (what, _c) in TALK.items()}, "chats": icon_chats, **{name: (lambda p, c, letters=letters: music_icon(p, c, letters)) for name, (letters, _c) in MUSIC.items()}, "storefronts": lambda p, c: shop(p, QPointF(128, 130), 172, c), "emulation": lambda p, c: pad(p, QPointF(128, 128), 206, c),
+ICONS = {**{name: (lambda p, c, what=what: talk_icon(p, c, what)) for name, (what, _c) in TALK.items()}, "chats": icon_chats, "discord": lambda p, c: headset(p, QPointF(128, 132), 214, c), **{name: (lambda p, c, letters=letters: music_icon(p, c, letters)) for name, (letters, _c) in MUSIC.items()}, "storefronts": lambda p, c: shop(p, QPointF(128, 130), 172, c), "emulation": lambda p, c: pad(p, QPointF(128, 128), 206, c),
          **{name: (lambda p, c, letter=letter: shop(p, QPointF(128, 130), 172, c, letter)) for name, (letter, _c) in STORES.items()},
          "game_roulette": icon_roulette, "demonstration_extension": icon_demonstration,
          "migoto_mods": lambda p, c: layers(p, QPointF(128, 134), 184, [mix(DARK, c, 0.42), mix(DARK, c, 0.7), c]),

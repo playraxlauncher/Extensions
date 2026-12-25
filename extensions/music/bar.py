@@ -6,7 +6,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from playrax.api import theme, tr
+from playrax.api import icons, theme, tr
 from playrax.api.ui import ElidedLabel, IconButton, label
 
 from .model import clock
@@ -45,10 +45,10 @@ class CoverOf(QWidget):
 class PlayButton(QWidget):
     pressed = Signal()
 
-    def __init__(self, hub, parent=None):
+    def __init__(self, hub, side: int = 40, parent=None):
         super().__init__(parent)
         self.hub = hub
-        self.setFixedSize(QSize(40, 40))
+        self.setFixedSize(QSize(side, side))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
@@ -68,7 +68,7 @@ class PlayButton(QWidget):
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
         now = self.hub.now
         busy = now.playing and now.loading
-        round_play(p, QRectF(self.rect()).center(), 38 if self.underMouse() or self.hasFocus() else 35, pause=now.playing, busy=busy)
+        round_play(p, QRectF(self.rect()).center(), self.width() * (0.95 if self.underMouse() or self.hasFocus() else 0.875), pause=now.playing, busy=busy)
         if busy:
             QTimer.singleShot(16, self.update)           # it goes round for as long as it has to be waited for
 
@@ -77,6 +77,15 @@ def plain(button: IconButton) -> IconButton:
     """Without a box round it: here are a dozen beside each other."""
     theme.styled(button, lambda t: f"QToolButton{{border:none;background:transparent;border-radius:{t.round(8):g}px;}}QToolButton:hover{{background:{t.rgba('text', 0.10)};}}")
     return button
+
+
+def sign(button: IconButton, name: str, on: bool) -> None:
+    """Lit when it is on. The icon is drawn in the accent, which a stylesheet cannot do to it."""
+    wanted = (name, on, theme.current().accent)
+    if getattr(button, "_is", None) != wanted:
+        button._is = wanted
+        button._icon_name = icons.icon(name, button.iconSize().width(), theme.current().c("accent")) if on else name
+        button.refresh_icon()
 
 
 class Bar(QWidget):
@@ -155,14 +164,18 @@ class Bar(QWidget):
         self.volume.moved.connect(hub.set_volume)
         self.volume.let_go.connect(hub.set_volume)
         row.addWidget(self.volume)
+        self.away = IconButton("close", tr("music_close"), 28, 12)
+        self.away.clicked.connect(hub.put_away)
+        row.addWidget(self.away)
 
-        for button in (self.heart, self.shuffle, self.before, self.after, self.repeat, self.queue, self.loud):
+        for button in (self.heart, self.shuffle, self.before, self.after, self.repeat, self.queue, self.loud, self.away):
             plain(button)
         self._clock = QTimer(self)
         self._clock.setInterval(500)
         self._clock.timeout.connect(self._tick)
         hub.changed.connect(self.refresh)
         hub.stocked.connect(self.cover.update)
+        hub.staged.connect(self.refresh)
         self.refresh()
 
     def _quiet(self) -> None:
@@ -173,7 +186,7 @@ class Bar(QWidget):
 
     def refresh(self) -> None:
         now = self.hub.now
-        there = now.track is not None and self.hub.api.config.get("bar") is not False
+        there = now.track is not None and self.hub.api.config.get("bar") is not False and not self.hub.on_stage
         if self.parentWidget() is not None or not there:     # by itself it would become a window
             self.setVisible(there)
         if not there:
@@ -185,11 +198,11 @@ class Bar(QWidget):
                 words.setText(said)
         self.words.setMaximumWidth(max(w.fontMetrics().horizontalAdvance(w.fullText()) for w in (self.title, self.by)) + 14)
         self.heart.setVisible(now.liked is not None)
-        self._sign(self.heart, "heart_filled" if now.liked else "heart", bool(now.liked))
+        sign(self.heart, "heart_filled" if now.liked else "heart", bool(now.liked))
         self.shuffle.setVisible(now.shuffle is not None and self.width() > 760)
         self.repeat.setVisible(now.repeat is not None and self.width() > 760)
-        self._sign(self.shuffle, "shuffle", bool(now.shuffle))
-        self._sign(self.repeat, "repeat_one" if now.repeat == "one" else "repeat", now.repeat in ("all", "one"))
+        sign(self.shuffle, "shuffle", bool(now.shuffle))
+        sign(self.repeat, "repeat_one" if now.repeat == "one" else "repeat", now.repeat in ("all", "one"))
         self.before.setEnabled(now.returns)
         self.after.setEnabled(now.skips)
         for part in (self.loud, self.volume):
@@ -201,16 +214,6 @@ class Bar(QWidget):
         self.cover.update()
         self._tick()
         self._clock.start() if now.playing else self._clock.stop()
-
-    @staticmethod
-    def _sign(button: IconButton, name: str, on: bool) -> None:
-        """Lit when it is on. The icon is drawn in the accent, which a stylesheet cannot do to it."""
-        from playrax.api import icons
-        wanted = (name, on, theme.current().accent)
-        if getattr(button, "_is", None) != wanted:
-            button._is = wanted
-            button._icon_name = icons.icon(name, button.iconSize().width(), theme.current().c("accent")) if on else name
-            button.refresh_icon()
 
     def _tick(self) -> None:
         now = self.hub.now
@@ -232,4 +235,4 @@ class Bar(QWidget):
         p.fillRect(QRectF(0, 0, self.width(), 1), t.c("text", 0.10))
 
 
-__all__ = ["Bar", "CoverOf", "PlayButton"]
+__all__ = ["Bar", "CoverOf", "PlayButton", "plain", "sign"]

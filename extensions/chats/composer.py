@@ -149,7 +149,9 @@ class Paper(QPlainTextEdit):
 
     def _fit(self) -> None:
         lines = max(1, round(self.document().size().height()))
-        tall = lines * QFontMetrics(self.font()).lineSpacing() + 12
+        each = QFontMetrics(self.font()).lineSpacing()
+        tall = lines * each + 12
+        self.setViewportMargins(0, max(0, round((34 - each) / 2) - 3), 0, 0)       # one line is in the middle of the buttons beside it
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded if tall > TALLEST else Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setFixedHeight(min(TALLEST, max(34, tall)))
 
@@ -213,7 +215,7 @@ class Composer(QWidget):
         self._typing = False
         self.setAcceptDrops(True)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(16, 0, 16, 14)
+        lay.setContentsMargins(16, 0, 16, 16)
         lay.setSpacing(4)
         self.over = QWidget()
         top = QHBoxLayout(self.over)
@@ -229,11 +231,12 @@ class Composer(QWidget):
         lay.addWidget(self.over)
         self.box = QFrame()
         self.box.setObjectName("chatsBox")
-        theme.styled(self.box, lambda t: f"#chatsBox {{ background: {t.c('input').name()}; border-radius: {t.round(12)}px; }} #chatsBox QPlainTextEdit {{ background: transparent; border: none; padding: 0; }}")
+        theme.styled(self.box, lambda t: f"#chatsBox {{ background: {t.c('input').name()}; border: 1px solid {t.rgba('text', 0.08)}; border-radius: {t.round(20)}px; }} #chatsBox QPlainTextEdit {{ background: transparent; border: none; padding: 0; }}")
         row = QHBoxLayout(self.box)
         row.setContentsMargins(6, 5, 6, 5)
         row.setSpacing(2)
         self.clip, self.smile, self.mic, self.send = (plain(IconButton(icon, tr(words), 34, 18)) for icon, words in (("clip", "chats_attach"), ("smile", "chats_signs"), ("mic", "chats_speak"), ("send", "chats_send")))
+        theme.styled(self.send, lambda t: f"QToolButton{{border:none;background:{t.accent};border-radius:{min(15, t.round(15)):g}px;margin:1px;}}QToolButton:hover{{background:{t.accent_hover};}}QToolButton:disabled{{background:transparent;}}")
         self.paper = Paper()
         self.paper.setFont(theme.font(10.6))
         self.paper.setAccessibleName(tr("chats_write"))
@@ -276,6 +279,17 @@ class Composer(QWidget):
         self.can = can
         self.clip.setVisible("attach" in can)
         self._changed()
+
+    #: How wide it gets where what is written has a column of its own in the middle, or 0.
+    widest = 0
+
+    def resizeEvent(self, e):                                    # noqa: N802 – Qt
+        super().resizeEvent(e)
+        self.fit()
+
+    def fit(self) -> None:
+        beside = max(16, round((self.width() - self.widest) / 2) + 16) if self.widest else 16
+        self.layout().setContentsMargins(beside, 0, beside, 16)
 
     def ask(self, words: str) -> None:
         self.paper.setPlaceholderText(words)
@@ -358,6 +372,12 @@ class Composer(QWidget):
         speaks = "voice" in self.can and not words.strip()
         self.mic.setVisible(speaks or self.spoken.on)
         self.send.setVisible(not speaks or self.spoken.on)
+        self.send.setEnabled(bool(words.strip()) or self.spoken.on)
+        ready = self.send.isEnabled()
+        if ready != getattr(self, "_lit", None):
+            self._lit = ready
+            self.send._icon_name = icons.icon("send", 18, theme.current().on_accent) if ready else "send"
+            self.send.refresh_icon()
         self._types(bool(words) and not words.startswith("/"))
         self._offer()
 

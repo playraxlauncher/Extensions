@@ -364,5 +364,15 @@
   "chats_wrong_broken": "La parte que hace esto no se inició.",
   "chats_wrong_unknown": "Este servicio no puede hacer eso.",
   "chats_wrong_noupload": "Tu servidor no acepta archivos.",
-  "chats_wrong_disk": "No se puede guardar nada en el disco."
+  "chats_wrong_disk": "No se puede guardar nada en el disco.",
+  "chats_hello_morning": "Buenos días",
+  "chats_hello_day": "Buenas tardes",
+  "chats_hello_evening": "Buenas noches",
+  "chats_hello_new": "Hay algo nuevo en {count} chats.",
+  "chats_hello_one": "Hay algo nuevo en un chat.",
+  "chats_hello_none": "Estás al día.",
+  "chats_set_look": "Mensajes",
+  "chats_set_look_": "Como en cada servicio",
+  "chats_set_look_bubbles": "Burbujas",
+  "chats_set_look_lines": "Líneas"
 }

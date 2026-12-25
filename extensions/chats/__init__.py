@@ -14,7 +14,7 @@ from PySide6.QtCore import QTimer, Qt
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from playrax.api import Extension, tr
-from playrax.api.ui import ScrollArea, button, discard, label
+from playrax.api.ui import Card, ScrollArea, button, discard, label
 
 from .console import Pages
 from .hub import Hub
@@ -64,6 +64,7 @@ class Chats(Extension):
         api = self.api
         at = ("top-left", "left", "bottom-left", "top-right", "right", "bottom-right")
         api.config.declare([
+            {"key": "look", "type": "choice", "default": "", "title": tr("chats_set_look"), "options": [[w, tr(f"chats_set_look_{w}")] for w in ("", "bubbles", "lines")]},
             {"key": "notices", "type": "choice", "default": "words", "title": tr("chats_set_notices"), "hint": tr("chats_set_notices_hint"), "options": [[w, tr(f"chats_set_notices_{w}")] for w in ("words", "names", "none")]},
             {"key": "over", "type": "choice", "default": "names", "title": tr("chats_set_over"), "hint": tr("chats_set_over_hint"), "options": [[w, tr(f"chats_set_notices_{w}")] for w in ("words", "names", "none")]},
             {"key": "bell", "type": "bool", "default": True, "title": tr("chats_set_bell")},
@@ -88,11 +89,12 @@ class Chats(Extension):
         self.hub.said.connect(self.say)
         self.voice.failed.connect(lambda: self.say(tr("chats_no_sound")))
 
-        api.ui.sidebar_item(tr("chats_title"), self._page, icon="chat", id="chats", order=-10, badge=lambda: str(self.hub.unread or ""), web=True)
-        api.ui.console_page(tr("chats_title"), self.pages.page, icon="chat", id="chats", order=-10)
+        self.sign = api.ui.glyph("assets/chats.svg")
+        api.ui.sidebar_item(tr("chats_title"), self._page, icon=self.sign, id="chats", order=-10, badge=lambda: str(self.hub.unread or ""), web=True)
+        api.ui.console_page(tr("chats_title"), self.pages.page, icon=self.sign, id="chats", order=-10)
         api.ui.console_page(tr("chats_call_page"), self._call_page, icon="video", id="call", order=-9)
         api.ui.home_card(self.pages.card, id="chats", order=-10)
-        api.ui.settings_page(tr("chats_accounts"), lambda parent: Accounts(self, parent), icon="users", id="accounts")
+        api.ui.settings_page(tr("chats_title"), lambda parent: Accounts(self, parent), icon=self.sign, id="accounts")
         self.layer = api.ui.screen_layer("overlay.py:InCall")
         api.ui.game_key("mute", tr("chats_key_mute"), self.hub.mute, when=lambda: self.hub.in_call is not None)
         api.ui.game_key("answer", tr("chats_key_answer"), lambda: self.hub.answer(self.hub.ringing[0]) if self.hub.ringing else None, when=lambda: bool(self.hub.ringing))
@@ -113,7 +115,7 @@ class Chats(Extension):
 
     # ── accounts ──
     def add(self, account: Account) -> None:
-        account.api.ui.settings_page(account.name, account.settings, icon="chat", id=account.id)
+        account.api.ui.settings_page(account.name, account.settings, icon=self.api.ui.mark(account.letter, account.colour), id=account.id)
         self.hub.add(account)
 
     def offers(self) -> list[Service]:
@@ -288,6 +290,11 @@ class Accounts(QWidget):
             self.rows.addWidget(self._row(a.letter, a.colour, a.name, words, button(tr("chats_sign_in"), "primary", compact=True, on_click=lambda _=False, a=a: self._to(a.id)) if a.how == "none" else button(tr("chats_settings"), compact=True, on_click=lambda _=False, a=a: ext.open_settings(a.id))))
         for s in ext.offers():
             self.rows.addWidget(self._row(s.letter, s.colour, s.name, s.about, button(tr("chats_add"), compact=True, icon_name="plus", on_click=lambda _=False, s=s: ext.fetch(s))))
+        if not self.welcome:
+            card = Card()
+            card.add(ext.config.form())
+            self.rows.addSpacing(10)
+            self.rows.addWidget(card)
         self.rows.addStretch()
 
     def _to(self, id: str | None) -> None:

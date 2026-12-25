@@ -388,7 +388,7 @@ class SpotifyExtension(Extension):
         if self.through == PROGRAM:
             self._listen()
         music.add(make)
-        self.api.ui.settings_page("Spotify", lambda parent: self.source.settings(parent), icon="music", id="spotify")
+        self.api.ui.settings_page("Spotify", lambda parent: self.source.settings(parent), icon=self.api.ui.mark(Spotify.letter, Spotify.colour), id="spotify")
         self.api.events.on("app_started", self._began)
         if self.through == PROGRAM:
             self.look()
@@ -443,8 +443,21 @@ class SpotifyExtension(Extension):
     def _began(self) -> None:
         if self.through == PROGRAM and self.config.get("through") is None:
             self.api.ui.notice("ways", tr("spotify_ways_new"), tr("spotify_ways_new_text"), action=(tr("spotify_ways_look"), self._look_at_ways), standing=True)
-        if self.config.get("with_playrax") and isinstance(self.source, Spotify) and self.put and not self.source.running:
-            self.source.start()
+        if self.config.get("with_playrax") and self.through == PROGRAM:
+            self._start_with_playrax()
+
+    def _start_with_playrax(self) -> None:
+        """Start Spotify, unless it runs. Whether it does is looked up first: this early the desktop has not said yet who plays anything."""
+        def look() -> tuple[bool, bool]:
+            return self.setup.loaded(), bool(running())
+
+        def found(said: tuple[bool, bool]) -> None:
+            self.put, runs = said
+            self._changed()
+            source = self.source
+            if isinstance(source, Spotify) and not runs and not source.running and not source.starting:
+                source.start()
+        self.api.jobs.run_async(look, on_done=found)
 
     def _look_at_ways(self) -> None:
         self.api.ui.withdraw("ways")

@@ -599,6 +599,9 @@ class Web(Source):
         self.tell("play", things=[{"id": t.id, "kind": t.kind, "title": t.title, "data": t.data} for t in some], at=min(at, 5) if at >= 5 else at, index=at,
                   of={"id": of.id, "kind": of.kind, "title": of.title, "data": of.data} if of is not None else None, shuffle=shuffle)
 
+    def dismiss(self) -> None:
+        self.shut()                               # and the page goes with it, which was only there to play
+
     def pause(self):
         self._want(False)
         self.tell("pause")
@@ -684,7 +687,7 @@ class WebExtension(Extension):
     def activate(self) -> None:
         from .. import add
         self._make = lambda hub: self.source(hub, self.api)
-        self.api.ui.settings_page(self.source.name, self._settings, icon="music", id=self.source.id)
+        self.api.ui.settings_page(self.source.name, self._settings, icon=self.api.ui.mark(self.source.letter, self.source.colour), id=self.source.id)
         self.shown = add(self._make)
 
     def deactivate(self) -> None:
