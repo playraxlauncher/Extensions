@@ -1,0 +1,41 @@
+{
+  "id": "jellyfin",
+  "name": "Jellyfin",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "tool",
+  "entry": "__init__.py:JellyfinExtension",
+  "description": "The music on your Jellyfin server in Playrax: playlists, albums, search and favourites, in the window, in console mode and over a game. Sign in with a password, or with a code from a device where you are signed in already.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Music",
+    "Quality of life"
+  ],
+  "keywords": [
+    "jellyfin",
+    "music",
+    "self-hosted",
+    "media server"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.28",
+  "requires": [
+    {
+      "id": "music",
+      "version": ">=1.0"
+    }
+  ],
+  "capabilities": [
+    "network",
+    "ui"
+  ],
+  "default_enabled": true,
+  "status": "working"
+}

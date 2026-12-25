@@ -126,8 +126,8 @@ ordinary case.
 | `settings_page(title, factory, *, icon, id, order)` | A page in Settings. |
 | `sidebar_item(title, factory, *, icon, id, order, badge)` | A whole screen, reached from the main window. |
 | `store_section(title, factory, *, icon, id, order, catalogue, web)` | A shop in Playrax's store, beside Extensions and Themes. |
-| `home_card(make, *, id, order)` | A card on the menu of the controller's home button. `make(game)` returns a `HomeCard` or `None`. Since 2.24. |
-| `console_page(title, make, *, icon, games, predicate, value, id, order)` | A page in console mode. `make(game)` returns a `ConsolePage` or a widget. Since 2.25. |
+| `home_card(make, *, id, order)` | A card on the menu of the controller's home button. `make(game)` returns a `HomeCard` or `None`. Since 2.24. A `cover` and `controls` on it, and lists in its list: since 2.28. |
+| `console_page(title, make, *, icon, games, predicate, value, id, order)` | A page in console mode. `make(game)` returns a `ConsolePage` or a widget. Since 2.25. `ConsolePlayer`, square covers, sliders and text to type: since 2.28. |
 | `home_changed()` | A `home_card` or a `console_page` has something else to say. Safe from any thread. |
 | `open_store(id, address)` | Open the store, at a section of yours and an address in it. |
 | `region(slot, factory, *, id, order, predicate, replace)` | Something of yours in a named place of Playrax's own window. `playrax.api.SLOTS` lists the places. |
@@ -250,6 +250,8 @@ show, hands it over with `playrax.api.on_gui(fn, *args)`.
 | `preparing(game, text, cancel=)` · `preparing_text(game)` | The line under a busy Play button. With `cancel` the button says Stop, and pressing it calls that. |
 | `failed(game, message)` | Report a launch that could not start. |
 | `run_detached(cmd, env)` | Something Playrax does not track at all. |
+| `run_aside(cmd, window, env, *, seconds)` | The same, with its window out of sight. `window` is its class. On Hyprland; elsewhere it opens as always. Since 2.28. |
+| `show_window(window)` | Bring a program's window to the front, by its class. `False` where that is not possible. Since 2.28. |
 
 Anything launched this way is tracked, timed, logged and stoppable like any
 other game, and goes through the `launch_plan` filter first.

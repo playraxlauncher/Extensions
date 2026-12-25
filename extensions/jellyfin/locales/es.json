@@ -1,0 +1,13 @@
+{
+  "_lang_code": "es",
+  "_language_name": "Español",
+  "jellyfin_about": "La música de tu servidor Jellyfin. Tu contraseña no se guarda.",
+  "jellyfin_not_one": "Esa dirección responde, pero no como un servidor Jellyfin.",
+  "jellyfin_again": "Jellyfin quiere que inicies sesión de nuevo.",
+  "jellyfin_recent": "Escuchadas hace poco",
+  "jellyfin_some": "Algo distinto",
+  "jellyfin_quick": "Entrar con un código",
+  "jellyfin_enter": "Escribe {code} en Jellyfin donde ya tengas la sesión iniciada: tu perfil y luego Conexión rápida.",
+  "jellyfin_no_code": "Este servidor no permite entrar con un código.",
+  "jellyfin_late": "Ha tardado demasiado. Pide otro código."
+}

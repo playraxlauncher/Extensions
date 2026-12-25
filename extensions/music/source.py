@@ -1,0 +1,173 @@
+"""Where music comes from. Every kind of it answers the same few questions, and is told the same few things.
+
+Asking (:meth:`Source.home`, :meth:`Source.open`, :meth:`Source.search`) is
+done on a worker and may take its time. Telling (:meth:`Source.play` and what
+follows it) is done on the interface thread and returns at once.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QObject, Signal
+
+from .model import Now, Shelf, Thing
+
+
+class Trouble(Exception):
+    """Something could not be had, in words for whoever asked for it."""
+
+
+class Source(QObject):
+    #: What is playing has changed, or whether it plays.
+    changed = Signal()
+    #: What there is has changed: an account, a folder, a like.
+    stocked = Signal()
+
+    id = ""
+    name = ""
+    icon = "music"
+    #: Whether there is anything to look through. One that only shows what is playing has nothing.
+    browsed = True
+    searched = True
+    order = 0
+
+    def __init__(self, hub):
+        super().__init__()
+        self.hub, self.api = hub, hub.api
+        self.now = Now()
+
+    # ── how it stands ──
+    @property
+    def ready(self) -> bool:
+        """Whether it can be asked for anything."""
+        return True
+
+    @property
+    def waiting(self) -> str:
+        """What it is waiting for while it is not ready, as a sentence."""
+        return ""
+
+    def ways(self) -> list[tuple[str, str, object]]:
+        """``(what it says, icon, what it does)`` for whatever can be done to get it going, or about it."""
+        return []
+
+    def looked_at(self) -> None:
+        """Somebody has opened its page."""
+
+    # ── asking, on a worker ──
+    def home(self) -> list[Shelf]:
+        return []
+
+    def open(self, thing: Thing) -> list[Shelf]:
+        """What is in it. One shelf without a title for a list of songs."""
+        return []
+
+    def search(self, words: str) -> list[Shelf]:
+        return []
+
+    def cover(self, ref: str) -> bytes | None:
+        """A picture that has no address of its own: ``ref`` is what follows ``own:<id>:`` in a thing's ``cover``."""
+        return None
+
+    # ── telling ──
+    def play(self, things: list[Thing], at: int = 0, of: Thing | None = None, *, shuffle: bool = False) -> None:
+        """Play ``things`` from the one at ``at``. ``of`` is what they are from, and may be all there is to go by."""
+
+    def toggle(self) -> None:
+        (self.pause if self.now.playing else self.resume)()
+
+    def pause(self) -> None: ...
+
+    def resume(self) -> None: ...
+
+    def next(self) -> None: ...
+
+    def previous(self) -> None: ...
+
+    def seek(self, seconds: float) -> None: ...
+
+    def set_volume(self, loud: float) -> None: ...
+
+    def set_shuffle(self, on: bool) -> None: ...
+
+    def set_repeat(self, how: str) -> None: ...
+
+    def like(self, thing: Thing, on: bool) -> None: ...
+
+    def can_like(self, thing: Thing) -> bool:
+        return False
+
+    def liked(self, thing: Thing) -> bool | None:
+        """Whether it is, as far as that is known without asking."""
+        return None
+
+    def enqueue(self, thing: Thing) -> bool:
+        """Play it after what is playing. ``False`` when that is not possible."""
+        return False
+
+    def upcoming(self) -> list[Thing]:
+        """What is played next, as far as it is known."""
+        return []
+
+    def jump(self, i: int) -> None:
+        """Go to one of :meth:`upcoming`."""
+
+    def close(self) -> None:
+        """Playrax is closing, or the extension is being switched off."""
+
+
+class Streamed(Source):
+    """A source that has files or addresses, which Playrax plays itself. It only has to say where: :meth:`address`."""
+
+    def address(self, thing: Thing) -> str:
+        """The file or the address to play a song from."""
+        return ""
+
+    def heard(self, thing: Thing, seconds: float, *, ended: bool) -> None:
+        """A song has begun (0 seconds), or is over. For servers that count."""
+
+    @property
+    def engine(self):
+        return self.hub.engine
+
+    @property
+    def mine(self) -> bool:
+        return self.engine.source is self
+
+    def play(self, things, at=0, of=None, *, shuffle=False) -> None:
+        self.engine.play(self, [t for t in things if t.played], at, of.title if of is not None else "", shuffle=shuffle)
+
+    def pause(self) -> None:
+        self.engine.pause() if self.mine else None
+
+    def resume(self) -> None:
+        self.engine.resume() if self.mine else None
+
+    def next(self) -> None:
+        self.engine.next() if self.mine else None
+
+    def previous(self) -> None:
+        self.engine.previous() if self.mine else None
+
+    def seek(self, seconds) -> None:
+        self.engine.seek(seconds) if self.mine else None
+
+    def set_volume(self, loud) -> None:
+        self.engine.set_volume(loud)
+
+    def set_shuffle(self, on) -> None:
+        self.engine.set_shuffle(on)
+
+    def set_repeat(self, how) -> None:
+        self.engine.set_repeat(how)
+
+    def enqueue(self, thing) -> bool:
+        return self.engine.enqueue(self, thing)
+
+    def upcoming(self) -> list[Thing]:
+        return self.engine.upcoming() if self.mine else []
+
+    def jump(self, i) -> None:
+        self.engine.jump(i) if self.mine else None
+
+
+__all__ = ["Source", "Streamed", "Trouble"]

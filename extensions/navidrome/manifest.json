@@ -1,0 +1,45 @@
+{
+  "id": "navidrome",
+  "name": "Navidrome",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "tool",
+  "entry": "__init__.py:NavidromeExtension",
+  "description": "Music from your own server in Playrax: playlists, albums, search and likes, in the window, in console mode and over a game. For Navidrome, and for others that speak Subsonic: Gonic, Airsonic, Funkwhale, Nextcloud Music.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Music",
+    "Quality of life"
+  ],
+  "keywords": [
+    "navidrome",
+    "subsonic",
+    "opensubsonic",
+    "airsonic",
+    "gonic",
+    "funkwhale",
+    "music",
+    "self-hosted"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.28",
+  "requires": [
+    {
+      "id": "music",
+      "version": ">=1.0"
+    }
+  ],
+  "capabilities": [
+    "network",
+    "ui"
+  ],
+  "default_enabled": true,
+  "status": "working"
+}

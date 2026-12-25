@@ -1,0 +1,23 @@
+{
+  "id": "spotify",
+  "name": "Spotify",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "tool",
+  "entry": "__init__.py:SpotifyExtension",
+  "description": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game. Works with a free account. It goes through the Spotify that is installed, with an add-on that Spicetify loads into it, and Playrax sets that up when you ask for it.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": ["Music", "Quality of life"],
+  "keywords": ["spotify", "spicetify", "music", "playlist", "podcast"],
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png",
+  "platforms": ["linux"],
+  "playrax": ">=2.28",
+  "requires": [{"id": "music", "version": ">=1.0"}],
+  "capabilities": ["network", "filesystem", "process", "ui"],
+  "default_enabled": true,
+  "status": "working"
+}

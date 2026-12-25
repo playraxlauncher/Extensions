@@ -1,0 +1,317 @@
+"""Where all the music meets: which source plays, what was asked of each, and what happens when a game starts."""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+
+import shiboken6
+from PySide6.QtCore import QObject, QTimer, Signal
+
+from .covers import Covers
+from .engine import Engine
+from .model import Now, Shelf, Thing
+from .mpris import Bus, Others
+from .source import Source, Streamed, Trouble
+
+#: How long an answer is believed, in seconds, and how long one that failed is left alone.
+KEPT, FAILED = 300.0, 20.0
+
+
+@dataclass
+class Found:
+    """An answer, or that it is on its way."""
+
+    shelves: list[Shelf] = field(default_factory=list)
+    busy: bool = False
+    trouble: str = ""
+    when: float = -1e9
+    asked: bool = False
+    again: bool = False                           # there was news while it was on its way
+
+    @property
+    def things(self) -> list[Thing]:
+        return [t for shelf in self.shelves for t in shelf.things]
+
+
+class Hub(QObject):
+    #: What is playing is something else, or plays or not.
+    changed = Signal()
+    #: There is something else to look at: an answer, an account, a cover.
+    stocked = Signal()
+    #: What could not be done, for whoever tried.
+    said = Signal(str)
+
+    def __init__(self, api):
+        super().__init__()
+        self.api = api
+        self._sources: dict[str, Source] = {}
+        self.current: Source | None = None
+        self._was: dict[str, bool] = {}                  # whether each source was playing when it was last heard of
+        self._answers: dict[tuple, Found] = {}
+        self._wanted: Source | None = None               # what somebody here has just asked to play
+        self._held: Source | None = None                 # what was paused for a game
+        self._hushed: tuple[Source, float] | None = None
+        self._games: set[str] = set()
+        self._song = ""
+        self.bus = Bus()
+        self.bus.voice, self.bus.command = self._voice, self._commanded
+        self.covers = Covers(self)
+        self.covers.came.connect(self.stocked)
+        self.engine = Engine(api, lambda key: self._sources.get(key) if isinstance(self._sources.get(key), Streamed) else None)
+        self.engine.trouble.connect(lambda title: self.said.emit(api.tr("music_not_played", title=title)))
+        self._at = 0.0
+        self.engine.changed.connect(self._announce)
+        self.others = Others(self)
+        self.add(self.others)
+
+    def start(self) -> None:
+        self.bus.start()
+
+    def close(self) -> None:
+        self.engine.stop()
+        for source in list(self._sources.values()):
+            source.close()
+        self.bus.close()
+
+    # ── the sources ──
+    def add(self, source: Source) -> None:
+        self._sources[source.id] = source
+        source.changed.connect(lambda s=source: self._heard(s))
+        source.stocked.connect(lambda s=source: self._restocked(s))
+        if isinstance(source, Streamed) and self.engine.restore() and self.current is None:
+            self.current = source
+        self.stocked.emit()
+        self.changed.emit()
+
+    def remove(self, source_id: str) -> None:
+        source = self._sources.pop(source_id, None)
+        if source is None:
+            return
+        if isinstance(source, Streamed):
+            self.engine.forget(source)
+        if self.current is source:
+            self.current = None
+        self._was.pop(source_id, None)
+        self._answers = {k: v for k, v in self._answers.items() if k[0] != source_id}
+        source.close()
+        source.changed.disconnect()
+        source.stocked.disconnect()
+        self.stocked.emit()
+        self.changed.emit()
+
+    def source(self, source_id: str) -> Source | None:
+        return self._sources.get(source_id)
+
+    def sources(self) -> list[Source]:
+        """Those there is something to look through in."""
+        return sorted((s for s in self._sources.values() if s.browsed), key=lambda s: (s.order, s.name))
+
+    # ── what is playing ──
+    @property
+    def now(self) -> Now:
+        return self.current.now if self.current is not None else Now()
+
+    def _heard(self, source: Source) -> None:
+        playing, before = source.now.playing, self._was.get(source.id, False)
+        self._was[source.id] = playing
+        if playing and not before:
+            old, self.current = self.current, source
+            if old is not source and old is not None and old.now.playing and (self._wanted is source or old is not self.others and source is not self.others):
+                old.pause()                              # one thing at a time, except for what a browser does by itself
+            self._wanted = None
+            if self._held is not None and source is not self._held:
+                self._held = None                        # somebody has put something else on in the meantime
+        elif self.current is None and source.now.track is not None:
+            self.current = source
+        elif self.current is source and source.now.track is None:
+            self.current = max((s for s in self._sources.values() if s.now.track is not None), key=lambda s: s.now.playing, default=None)
+        if source is self.current:
+            self._new_song()
+            self.changed.emit()
+
+    def _new_song(self) -> None:
+        track = self.now.track
+        song = f"{track.source} {track.id}" if track is not None and self.now.playing else self._song
+        if song != self._song:
+            self._song = song
+            if self._games and self.api.config.get("say_songs") and not self.now.advert:
+                # Its cover may still be on its way.
+                QTimer.singleShot(700, lambda: self.api.ui.screen_notice(track.title, track.by, icon=self.covers.file(track.cover)))
+
+    # ── telling whoever plays ──
+    def play(self, things: list[Thing], at: int = 0, of: Thing | None = None, *, shuffle: bool = False) -> None:
+        first = things[min(at, len(things) - 1)] if things else of
+        source = self._sources.get(first.source) if first is not None else None
+        if source is None:
+            return
+        self._wanted = source
+        if self.current is not None and self.current is not source and self.current.now.playing:
+            self.current.pause()
+        self.current = source
+        source.play(things, at, of, shuffle=shuffle)
+
+    def play_all(self, thing: Thing, *, shuffle: bool = False) -> None:
+        """Play what is in an album or a playlist, without anybody having opened it."""
+        source = self._sources.get(thing.source)
+        if source is None:
+            return
+        if thing.played:
+            self.play([thing])
+            return
+
+        def done(shelves: list[Shelf]) -> None:
+            songs = [t for shelf in shelves for t in shelf.things if t.played]
+            if songs:
+                self.play(songs, 0, thing, shuffle=shuffle)
+            else:
+                self.said.emit(self.api.tr("music_nothing_in", title=thing.title))
+        self.api.jobs.run_async(source.open, thing, on_done=done, on_error=lambda exc: self.said.emit(self._words(source, exc)))
+
+    def _do(self, what: str, *args) -> None:
+        if self.current is not None:
+            getattr(self.current, what)(*args)
+
+    def toggle(self) -> None:
+        self._held = None
+        if self.current is not None and not self.now.playing:
+            self._wanted = self.current
+        self._do("toggle")
+
+    def next(self) -> None:
+        self._do("next")
+
+    def previous(self) -> None:
+        self._do("previous")
+
+    def seek(self, seconds: float) -> None:
+        self._do("seek", max(0.0, min(seconds, self.now.length or seconds)))
+
+    def set_volume(self, loud: float) -> None:
+        self._do("set_volume", max(0.0, min(1.0, loud)))
+
+    def louder(self, way: int) -> None:
+        if self.now.volume is not None:
+            self.set_volume(round(self.now.volume * 20 + way) / 20)
+
+    def shuffle(self) -> None:
+        self._do("set_shuffle", not self.now.shuffle)
+
+    def repeat(self) -> None:
+        self._do("set_repeat", {"off": "all", "all": "one"}.get(self.now.repeat or "off", "off"))
+
+    def like(self) -> None:
+        now = self.now
+        if now.track is not None and now.liked is not None:
+            self._do("like", now.track, not now.liked)
+            if self.current is not None:
+                self.current.now = self.current.now.but(liked=not now.liked)
+            self.changed.emit()
+
+    def enqueue(self, thing: Thing) -> None:
+        """After what is playing. Where nothing does, it is what plays."""
+        source = self._sources.get(thing.source)
+        if source is None:
+            return
+        if source is self.current and source.now.track is not None and source.enqueue(thing):
+            self.said.emit(self.api.tr("music_queued", title=thing.title))
+        else:
+            self.play([thing])
+
+    # ── asking them ──
+    def look(self, source: Source, what: str = "home", about: Thing | str | None = None) -> Found:
+        """What is there, as far as it is known. It is asked for when it is not, and ``stocked`` says when it has come."""
+        key = (source.id, what, about.id if isinstance(about, Thing) else about or "")
+        found = self._answers.get(key)
+        if found is None:
+            while len(self._answers) > 200:
+                self._answers.pop(next(iter(self._answers)))
+            found = self._answers[key] = Found()
+        age = time.monotonic() - found.when
+        if not found.busy and source.ready and age > (FAILED if found.trouble else KEPT):
+            found.busy = True
+            args = () if what == "home" else (about,)
+            self.api.jobs.run_async(getattr(source, what), *args, on_done=lambda shelves: self._answered(key, found, shelves, ""),
+                                    on_error=lambda exc: self._answered(key, found, None, self._words(source, exc)))
+        return found
+
+    def _words(self, source: Source, exc: Exception) -> str:
+        if isinstance(exc, Trouble):
+            return str(exc)
+        self.api.log.warning("%s: %r", source.id, exc)
+        return self.api.tr("music_unreachable", name=source.name)
+
+    def _answered(self, key: tuple, found: Found, shelves: list[Shelf] | None, trouble: str) -> None:
+        if not shiboken6.isValid(self):
+            return
+        found.busy, found.when, found.trouble, found.asked, found.again = False, -1e9 if found.again else time.monotonic(), trouble, True, False
+        if shelves is not None:
+            found.shelves = shelves
+        self.stocked.emit()
+
+    def _restocked(self, source: Source) -> None:
+        for (source_id, _what, _about), found in self._answers.items():
+            if source_id == source.id:
+                found.when, found.again = -1e9, found.busy
+        self.stocked.emit()
+
+    # ── the desktop's own controls ──
+    def _voice(self) -> Now | None:
+        now = self.engine.source.now if self.engine.source is not None else None
+        if now is not None and now.track is not None:
+            art = self.covers._files.get(now.track.cover, "") or (now.track.cover if now.track.cover.startswith("http") else "")
+            now.track.data["art"] = art
+        return now
+
+    def _announce(self) -> None:
+        now = self._voice()
+        at = now.position if now is not None else 0.0
+        self.bus.announce(jumped=abs(at - self._at) > 1.5)
+        self._at = at
+
+    def _commanded(self, what: str, value) -> None:
+        source = self.engine.source
+        if source is None:
+            return
+        now = source.now
+        simple = {"Next": source.next, "Previous": source.previous, "Pause": source.pause, "Stop": source.pause, "Play": source.resume, "PlayPause": source.toggle}
+        if what in simple:
+            simple[what]()
+        elif what == "Seek":
+            source.seek(now.position + value / 1e6)
+        elif what == "SetPosition":
+            source.seek(value / 1e6)
+        elif what == "Volume":
+            source.set_volume(float(value))
+        elif what == "Shuffle":
+            source.set_shuffle(bool(value))
+        elif what == "LoopStatus":
+            source.set_repeat({"None": "off", "Playlist": "all", "Track": "one"}.get(value, "off"))
+
+    # ── games ──
+    def game_started(self, game) -> None:
+        first = not self._games
+        self._games.add(game.id)
+        how = self.api.config.get("in_games")
+        if not first or self.current is None or not self.now.playing:
+            return
+        if how == "pause":
+            self._held = self.current
+            self.current.pause()
+        elif how == "quiet" and self.now.volume:
+            self._hushed = (self.current, self.now.volume)
+            self.current.set_volume(self.now.volume * 0.5)
+
+    def game_stopped(self, game) -> None:
+        self._games.discard(game.id)
+        if self._games:
+            return
+        held, self._held = self._held, None
+        if held is not None and held is self.current and not held.now.playing:
+            held.resume()
+        hushed, self._hushed = self._hushed, None
+        if hushed is not None and hushed[0].now.volume is not None and abs(hushed[0].now.volume - hushed[1] * 0.5) < 0.02:
+            hushed[0].set_volume(hushed[1])              # unless somebody has turned it since
+
+
+__all__ = ["Found", "Hub"]

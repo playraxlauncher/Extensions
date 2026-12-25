@@ -1,0 +1,652 @@
+"""Music: what files say, the player, what happens when a game starts, and Spotify, Navidrome and Jellyfin against stand-ins for each."""
+
+import hashlib
+import json
+import os
+import struct
+import sys
+import threading
+import time
+import wave
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
+from urllib.parse import parse_qsl, urlparse
+
+import pytest
+from PySide6.QtCore import QUrl
+from PySide6.QtNetwork import QNetworkRequest
+from PySide6.QtWebSockets import QWebSocket
+
+
+def until(qapp, what, seconds=6.0):
+    end = time.monotonic() + seconds
+    while not (found := what()) and time.monotonic() < end:
+        qapp.processEvents()
+        time.sleep(0.005)
+    return found
+
+
+@pytest.fixture(scope="module")
+def music(qapp, manager):
+    return manager.require("music")
+
+
+@pytest.fixture
+def hub(music):
+    """The one that runs, with nothing of an earlier test in it."""
+    it = music._running
+    hub = it.hub
+    for key in ("in_games", "say_songs", "folders"):
+        if it.config.get(key) is not None:
+            it.config.set(key, None)
+    hub.engine.stop()
+    hub.engine.source, hub.engine.queue, hub.engine.order, hub.engine.at = None, [], [], -1
+    hub.engine.shuffle, hub.engine.repeat = False, "off"
+    hub.current = hub._held = hub._hushed = None
+    for source in hub._sources.values():
+        source.now = music.Now()
+    hub._games.clear()
+    hub._was.clear()
+    hub._answers.clear()
+    yield hub
+    hub.engine.stop()
+
+
+def tone(path, seconds=0.4):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as f:
+        f.setnchannels(1), f.setsampwidth(2), f.setframerate(8000)
+        f.writeframes(b"\0\0" * int(8000 * seconds))
+    return path
+
+
+# ── what files say ───────────────────────────────────────────────────────────
+PNG = b"\x89PNG\r\n\x1a\n" + b"picture"
+
+
+def id3(frames: dict, version=3) -> bytes:
+    body = b""
+    for name, data in frames.items():
+        size = len(data)
+        body += name.encode() + (bytes((size >> s) & 0x7F for s in (21, 14, 7, 0)) if version == 4 else struct.pack(">I", size)) + b"\0\0" + data
+    return b"ID3" + bytes((version, 0, 0)) + bytes((len(body) >> s) & 0x7F for s in (21, 14, 7, 0)) + body
+
+
+@pytest.mark.parametrize("version", [3, 4])
+def test_an_mp3_says_what_it_is_and_how_long(music, tmp_path, version):
+    from playrax_ext_music import tags
+    words = {"TIT2": "Tïtle 日本", "TPE1": "One", "TALB": "Album", "TPE2": "Many", "TRCK": "3/12", "TYER": "2019"}
+    frames = {k: b"\x01" + v.encode("utf-16") for k, v in words.items()} | {"APIC": b"\0image/png\0\x03\0" + PNG}
+    path = tmp_path / "a.mp3"
+    path.write_bytes(id3(frames, version) + (b"\xff\xfb\x90\x00" + b"\0" * 413) * 100)          # a hundred frames of 128 kbit/s at 44.1 kHz
+    said = tags.read(path)
+    assert (said.title, said.artist, said.album, said.albumartist, said.track, said.year) == ("Tïtle 日本", "One", "Album", "Many", 3, "2019")
+    assert said.pictured and tags.picture(path) == PNG
+    assert abs(said.seconds - 100 * 1152 / 44100) < 0.05
+
+
+def test_flac_says_the_same_and_a_nameless_file_goes_by_its_name(music, tmp_path):
+    from playrax_ext_music import tags
+    comments = [b"TITLE=Song", b"ARTIST=One", b"ARTIST=Two", b"ALBUM=Album", b"TRACKNUMBER=7", b"DATE=1999-01-02"]
+    body = struct.pack("<I", 0) + struct.pack("<I", len(comments)) + b"".join(struct.pack("<I", len(c)) + c for c in comments)
+    info = bytes(10) + ((44100 << 44) | (1 << 41) | (15 << 36) | (44100 * 5)).to_bytes(8, "big") + bytes(16)
+    picture = struct.pack(">I", 3) + struct.pack(">I", 9) + b"image/png" + struct.pack(">I", 0) + bytes(16) + struct.pack(">I", len(PNG)) + PNG
+    path = tmp_path / "a.flac"
+    path.write_bytes(b"fLaC" + b"\0" + len(info).to_bytes(3, "big") + info + b"\x04" + len(body).to_bytes(3, "big") + body + b"\x86" + len(picture).to_bytes(3, "big") + picture)
+    said = tags.read(path)
+    assert (said.title, said.artist, said.album, said.track, said.year, said.seconds) == ("Song", "One, Two", "Album", 7, "1999", 5.0) and tags.picture(path) == PNG
+    said = tags.read(tone(tmp_path / "04 - Some One - A Song.wav"))
+    assert (said.track, said.artist, said.title, said.seconds) == (4, "Some One", "A Song", 0.4)
+    (tmp_path / "broken.mp3").write_bytes(b"ID3\x04\0\0\x7f\x7f\x7f\x7fTIT2")
+    assert tags.read(tmp_path / "broken.mp3").title == "broken"
+
+
+# ── the music on this computer ───────────────────────────────────────────────
+@pytest.fixture
+def shelf(hub, tmp_path):
+    for name in ("Album One/01 First.wav", "Album One/02 Second.wav", "Album One/10 Tenth.wav", "loose.wav", "Album Two/01 Other.wav"):
+        tone(tmp_path / name)
+    (tmp_path / "Album One/cover.jpg").write_bytes(b"x")
+    (tmp_path / "mix.m3u").write_text("#EXTM3U\nAlbum One/02 Second.wav\nnot there.wav\nhttp://radio.example/stream\nloose.wav\n")
+    local = hub.source("local")
+    local.set_folders([tmp_path])
+    local._files = {}
+    yield local
+    local._likes.clear()
+
+
+def test_folders_become_albums_and_lists(shelf, tmp_path):
+    found = {s.title: s.things for s in shelf.home()}
+    albums = found["Albums"]
+    assert [a.title for a in albums] == ["Album One", "Album Two"] and albums[0].cover.endswith("cover.jpg")
+    assert [t.title for t in shelf.open(albums[0])[0].things] == ["First", "Second", "Tenth"]
+    mix = found["Playlists"][0]
+    assert [(t.kind, t.title) for t in shelf.open(mix)[0].things] == [("track", "Second"), ("station", "radio.example"), ("track", "loose")]
+    assert [t.title for t in shelf.search("tenth")[0].things] == ["Tenth"] and not shelf.search("nothing like it")
+    song = shelf.open(albums[0])[0].things[1]
+    shelf.like(song, True)
+    assert shelf.home()[0].things[0].title == "Second" and shelf.liked(song)
+    (tmp_path / "Album One/02 Second.wav").unlink()
+    shelf.look_again()
+    assert "Second" not in [t.title for s in shelf.home() for t in s.things]
+
+
+# ── the player ───────────────────────────────────────────────────────────────
+def test_songs_follow_each_other_and_the_controls_do_what_they_say(qapp, hub, shelf):
+    songs = [t for t in shelf.open(SimpleNamespace(id="all:songs", kind="folder"))[0].things]
+    heard = []
+    shelf.heard = lambda thing, seconds, *, ended: heard.append((thing.title, ended))
+    try:
+        hub.play(songs, 1)
+        assert hub.current is shelf and hub.now.playing and hub.now.track.title == songs[1].title
+        assert until(qapp, lambda: hub.now.track.title == songs[2].title), "the next one by itself"
+        assert (songs[1].title, True) in heard
+        assert until(qapp, lambda: not hub.now.playing), "and quiet at the end of all of it"
+        assert hub.now.track.title == songs[0].title
+        hub.play(songs, 0)
+        hub.next()
+        assert hub.now.track.title == songs[1].title
+        hub.previous()
+        assert hub.now.track.title == songs[0].title
+        hub.toggle()
+        assert not hub.now.playing
+        hub.enqueue(songs[3])
+        assert [t.title for t in shelf.upcoming()][:2] == [songs[3].title, songs[1].title]
+        hub.shuffle()
+        assert hub.now.shuffle and len(shelf.upcoming()) == len(songs) and hub.now.track.title == songs[0].title
+        hub.shuffle()
+        assert hub.now.track.title == songs[0].title and [t.title for t in shelf.upcoming()][:2] == [songs[1].title, songs[2].title]
+        hub.repeat(), hub.repeat()
+        assert hub.now.repeat == "one"
+        hub.toggle()
+        time.sleep(0.05)
+        assert until(qapp, lambda: heard.count((songs[0].title, True)) >= 2) and hub.now.track.title == songs[0].title
+    finally:
+        del shelf.heard
+
+
+def test_a_file_that_cannot_be_played_is_passed_over(qapp, hub, shelf, tmp_path, music):
+    bad = [music.Thing(str(tmp_path / f"no{i}.mp3"), "track", f"No {i}", source="local") for i in range(2)]
+    good = shelf.open(SimpleNamespace(id="all:songs", kind="folder"))[0].things[0]
+    said = []
+    hub.said.connect(said.append)
+    hub.play([*bad, good], 0)
+    assert until(qapp, lambda: hub.now.track.title == good.title) and not said
+    hub.play(bad, 0)
+    assert until(qapp, lambda: said) and not hub.now.playing
+    hub.said.disconnect(said.append)
+
+
+def test_what_was_playing_is_there_the_next_time(qapp, hub, shelf, music):
+    from playrax_ext_music.engine import Engine
+    songs = shelf.open(SimpleNamespace(id="all:songs", kind="folder"))[0].things
+    hub.play(songs, 2)
+    hub.toggle()
+    hub.engine.save()
+    again = Engine(hub.api, lambda key: shelf if key == "local" else None)
+    assert again.restore() and again.track.title == songs[2].title and not again._playing and len(again.queue) == len(songs)
+    kept = (hub.api.storage.dir / "queue.json").read_text()
+    assert "token" not in kept
+
+
+def test_going_to_a_place_before_the_file_is_open(qapp, hub, shelf, tmp_path, music):
+    long = music.Thing(str(tone(tmp_path / "long.wav", 60)), "track", "Long", seconds=60, source="local")
+    hub.play([long])
+    hub.seek(30)
+    assert 29.9 < hub.now.position < 31
+    assert until(qapp, lambda: hub.engine._players[hub.engine._turn][0].position() > 30_050) and hub.now.position < 33
+    hub.toggle()
+    hub.seek(10)
+    assert 9.9 < hub.now.position < 10.5
+
+
+# ── one thing at a time ──────────────────────────────────────────────────────
+class Fake:
+    def __new__(cls, music, hub, source_id):
+        class It(music.Source):
+            id = name = source_id
+
+            def play(self, things, at=0, of=None, *, shuffle=False):
+                self.now = music.Now(things[at], True, volume=0.8)
+                self.changed.emit()
+
+            def pause(self):
+                self.now = self.now.but(playing=False)
+                self.changed.emit()
+
+            def resume(self):
+                self.now = self.now.but(playing=True)
+                self.changed.emit()
+
+            def set_volume(self, loud):
+                self.now = self.now.but(volume=loud)
+                self.changed.emit()
+        it = It(hub)
+        hub.add(it)
+        return it
+
+
+@pytest.fixture
+def two(music, hub):
+    one, other = Fake(music, hub, "one"), Fake(music, hub, "other")
+    yield one, other, lambda source: hub.play([music.Thing("a", "track", "A", source=source.id)])
+    hub.remove("one"), hub.remove("other")
+
+
+def test_one_pauses_for_the_other(hub, two):
+    one, other, play = two
+    play(one)
+    play(other)
+    assert hub.current is other and other.now.playing and not one.now.playing
+    one.resume()                                         # in its own window
+    assert hub.current is one and not other.now.playing
+    hub.remove("one")
+    assert hub.current is None
+
+
+@pytest.mark.parametrize("how, during", [("keep", (True, 0.8)), ("pause", (False, 0.8)), ("quiet", (True, 0.4))])
+def test_a_game_starts_and_ends(music, hub, two, how, during):
+    one, _other, play = two
+    hub.api.config.set("in_games", how)
+    play(one)
+    game = SimpleNamespace(id="g")
+    hub.game_started(game)
+    assert (one.now.playing, one.now.volume) == during
+    hub.game_stopped(game)
+    assert (one.now.playing, one.now.volume) == (True, 0.8)
+
+
+def test_what_somebody_paused_during_a_game_stays_so(hub, two):
+    one, _other, play = two
+    hub.api.config.set("in_games", "pause")
+    play(one)
+    hub.game_started(SimpleNamespace(id="g"))
+    hub.toggle(), hub.toggle()
+    hub.game_stopped(SimpleNamespace(id="g"))
+    assert not one.now.playing
+
+
+# ── other programs ───────────────────────────────────────────────────────────
+def test_other_players_are_seen_once_they_play(music, hub):
+    from playrax_ext_music.mpris import PREFIX
+    bus, others = hub.bus, hub.others
+    said = {"PlaybackStatus": "Paused", "Metadata": {"xesam:title": ("s", "A video"), "mpris:length": ("x", 60_000_000), "xesam:artist": ("as", ["Someone"])}, "Position": 5_000_000, "CanSeek": True}
+    bus._take("met", PREFIX + "firefox.instance_1", {"owner": ":1.5", "root": {"Identity": "Firefox"}, "said": said})
+    assert not others.ready, "a tab that is only open is not music"
+    bus._take("props", ":1.5", {"PlaybackStatus": "Playing"})
+    assert hub.current is others and hub.now.track.title == "A video" and hub.now.track.by == "Someone" and 4.9 < hub.now.position < 6 and hub.now.of == "Firefox"
+    told = []
+    bus.tell, was = (lambda player, member, sig=None, body=(): told.append((member, body))), bus.tell
+    try:
+        hub.toggle(), hub.next(), hub.seek(30)
+        assert [t[0] for t in told] == ["Pause", "Next", "Seek"] and 24e6 < told[2][1][0] < 25.2e6
+    finally:
+        bus.tell = was
+    bus._take("met", PREFIX + "spotify", {"owner": ":1.6", "root": {}, "said": {**said, "PlaybackStatus": "Playing"}})
+    assert others.player.key == "firefox", "Spotify has a source of its own"
+    bus._take("gone", PREFIX + "firefox.instance_1", None)
+    bus._take("gone", PREFIX + "spotify", None)
+    assert not others.ready and hub.now.track is None
+
+
+# ── on the console ───────────────────────────────────────────────────────────
+def test_the_console_has_a_player_shelves_and_a_search(qapp, music, hub, shelf):
+    console = music._running.console
+    assert console.card() is not None and not console.card().controls and [r.words for r in console.lists()][:1]
+    page = console.page()
+    assert [t[0] for t in page.tabs][0] == "Now playing" and page.tabs[-1][0] == "Search"
+    assert until(qapp, lambda: [r for r in console.found(shelf) if r.head])
+    rows = console.found(shelf)
+    album = next(r for r in rows if r.words == "Album One")
+    assert album.look == "cover"
+    assert until(qapp, lambda: len(album.page().rows) == 5), "play, shuffle and three songs"
+    inside = album.page()
+    inside.rows[3].run()
+    player = console.playing()[0]
+    assert player.words == "Second" and player.small == "This computer" and [c.main for c in player.controls].count(True) == 1 and player.under == "Album One"
+    assert album.page().rows[3].value == "Playing"
+    card = console.card()
+    assert card.title == "Second" and [c.icon for c in card.controls] == ["previous", "pause", "next", "heart", "list"]
+    names = [r.words for r in card.controls[-1].rows()]
+    assert names[:4] == ["Music volume", "Shuffle", "Repeat", "Up next"] and "This computer" in names
+    next(c for c in player.controls if c.icon == "heart").run()
+    assert hub.now.liked
+    search = console.searching()[0]
+    search.write("tenth")
+    assert until(qapp, lambda: any(r.words == "Tenth" for r in console.searching()))
+    search.write("")
+
+
+# ── Spotify ──────────────────────────────────────────────────────────────────
+@pytest.fixture
+def spotify(qapp, hub, manager):
+    manager.require("spotify")
+    ext = hub.source("spotify").ext
+    assert ext.bridge.port, "it listens"
+    yield ext
+    ext.bridge._lost()
+
+
+class Page:
+    """What runs inside Spotify, as far as Playrax can tell."""
+
+    def __init__(self, qapp, ext, *, origin="https://xpui.app.spotify.com", key=None):
+        self.said, self.answers = [], {}
+        self.socket = QWebSocket(origin)
+        self.socket.textMessageReceived.connect(self._heard)
+        request = QNetworkRequest(QUrl(f"ws://127.0.0.1:{ext.bridge.port}/{ext.setup.mine if key is None else key}"))
+        self.closed = []
+        self.socket.disconnected.connect(lambda: self.closed.append(1))
+        self.socket.open(request)
+        self.ext, self.qapp = ext, qapp
+
+    def _heard(self, words):
+        said = json.loads(words)
+        self.said.append(said)
+        if "key" in said:
+            self.known = said["key"] == self.ext.setup.theirs
+            self.send(hello=self.ext.api.version)
+        elif "ask" in said:
+            found = self.answers.get(said["ask"])
+            self.send(id=said["id"], **({"found": found} if found is not None else {"failed": "it does not know"}))
+
+    def send(self, **what):
+        self.socket.sendTextMessage(json.dumps(what))
+
+    def told(self):
+        return [(s["tell"], s["with"]) for s in self.said if "tell" in s]
+
+
+def test_only_spotify_with_the_key_gets_in(qapp, spotify):
+    for page in (Page(qapp, spotify, origin="https://evil.example"), Page(qapp, spotify, key="guess"), Page(qapp, spotify, key="")):
+        assert until(qapp, lambda: page.closed or page.socket.error() and page.socket.state().value == 0)
+        assert not page.said and not spotify.bridge.connected, "and hears nothing"
+
+
+def test_what_is_in_spotify_and_what_it_is_told(qapp, hub, spotify, music):
+    source = spotify.source
+    page = Page(qapp, spotify)
+    song = {"id": "spotify:track:1", "kind": "track", "title": "One", "by": "Somebody", "seconds": 100, "data": {"uid": "u1"}}
+    page.answers = {"library": {"liked": 2, "things": [{"id": "spotify:playlist:p", "kind": "playlist", "title": "Mine", "by": "Me"}]}, "home": [{"title": "For you", "things": [{"id": "spotify:album:a", "kind": "album", "title": "New"}]}],
+                    "open": [{"title": "", "things": [song, {**song, "id": "spotify:track:2", "title": "Two", "data": {"uid": "u2"}}]}], "liked": [True, False]}
+    assert until(qapp, lambda: source.ready) and page.known
+    found = hub.look(source)
+    assert until(qapp, lambda: found.shelves)
+    assert [(s.title, [t.title for t in s.things]) for s in found.shelves] == [("Playlists", ["Songs you like", "Mine"]), ("For you", ["New"])]
+    mine = found.shelves[0].things[1]
+    inside = hub.look(source, "open", mine)
+    assert until(qapp, lambda: inside.shelves) and source.liked(inside.things[0]) and source.liked(inside.things[1]) is False
+    hub.play(inside.things, 1, mine)
+    assert until(qapp, lambda: page.told()) and page.told()[-1] == ("play", {"uri": "spotify:track:2", "of": "spotify:playlist:p", "uid": "u2"})
+    page.send(now={"track": song, "playing": True, "at": 10, "length": 100, "volume": 0.5, "shuffle": False, "repeat": "off", "liked": True, "of": "Mine", "up": [song], "next": False, "advert": False})
+    assert until(qapp, lambda: hub.now.playing)
+    assert hub.current is source and hub.now.track.title == "One" and not hub.now.skips and [t.title for t in source.upcoming()] == ["One"]
+    hub.toggle(), hub.like(), hub.seek(50), hub.repeat()
+    assert until(qapp, lambda: len(page.told()) >= 5)
+    assert page.told()[1:] == [("pause", {}), ("like", {"uri": "spotify:track:1", "on": False}), ("seek", {"to": 50}), ("repeat", {"how": "all"})] and 49 < hub.now.position < 52
+    failed = hub.look(source, "search", "xyz")
+    assert until(qapp, lambda: failed.trouble) and failed.trouble == "Spotify did not answer."
+    page.socket.close()
+    assert until(qapp, lambda: not source.ready) and hub.now.track is None
+
+
+FAKE = """#!{python}
+import sys, os, pathlib, configparser
+conf = pathlib.Path(os.environ["SPICETIFY_CONFIG"]) / "config-xpui.ini"
+c = configparser.ConfigParser(interpolation=None); c.read(conf)
+a = [x for x in sys.argv[1:] if x != "-n"]
+log = conf.parent / "log"; log.write_text((log.read_text() if log.exists() else "") + " ".join(sys.argv[1:]) + "\\n")
+apps = pathlib.Path(c["Setting"]["spotify_path"]) / "Apps"
+if a[0] == "config" and len(a) == 3:
+    section = "Setting" if c.has_option("Setting", a[1]) else "AdditionalOptions"
+    some = [e for e in c[section].get(a[1], "").split("|") if e]
+    if a[1] == "extensions":
+        c[section][a[1]] = "|".join([e for e in some if e != a[2][:-1]] if a[2].endswith("-") else [*some, a[2]])
+    else:
+        c[section][a[1]] = a[2]
+    c.write(conf.open("w"))
+if "apply" in a:
+    if (apps / "xpui.spa").exists():
+        if "backup" not in a: print("error You haven't backed up"); sys.exit(1)
+        (apps / "xpui.spa").unlink()
+    (apps / "xpui/extensions").mkdir(parents=True, exist_ok=True)
+    some = [e for e in c["AdditionalOptions"]["extensions"].split("|") if e]
+    for e in some: (apps / "xpui/extensions" / e).write_text((conf.parent / "Extensions" / e).read_text())
+    (apps / "xpui/index.html").write_text(" ".join(f"<script src='extensions/{{e}}'>" for e in some))
+"""
+
+
+def test_the_add_on_goes_in_and_out_and_comes_back_after_an_update(spotify, tmp_path, monkeypatch):
+    from playrax.api.run import Progress, StepError
+    setup, conf, files = spotify.setup, tmp_path / "conf", tmp_path / "spotify"
+    (conf / "Extensions").mkdir(parents=True), (files / "Apps").mkdir(parents=True)
+    (conf / "Extensions/mine.js").write_text("// somebody's own")
+    (conf / "config-xpui.ini").write_text(f"[Setting]\nspotify_path = {files}\nprefs_path = /x\n[AdditionalOptions]\nextensions = mine.js\n")
+    (files / "Apps/xpui.spa").write_text("as it comes")
+    tool = tmp_path / "spicetify"
+    tool.write_text(FAKE.format(python=sys.executable))
+    tool.chmod(0o755)
+    monkeypatch.setenv("SPICETIFY_CONFIG", str(conf))
+    monkeypatch.setattr(setup, "spicetify", lambda: str(tool))
+    assert not setup.loaded()
+    setup.put_in(Progress())
+    assert setup.loaded() and setup.was_put
+    put = (files / "Apps/xpui/extensions/playrax.js").read_text()
+    assert setup.mine in put and setup.theirs in put and "/*" not in put.split("\n", 6)[4] and "38917, 38918, 38919" in put
+    assert (conf / "Extensions/playrax.js").stat().st_mode & 0o077 == 0
+    # An update of Spotify puts its files back.
+    (files / "Apps/xpui.spa").write_text("newer")
+    (files / "Apps/xpui/index.html").unlink()
+    assert not setup.loaded()
+    setup.put_in(Progress())
+    assert setup.loaded() and (conf / "config-xpui.ini").read_text().count("playrax.js") == 1
+    setup.take_out(Progress())
+    assert not setup.loaded() and not setup.was_put and "mine.js" in (files / "Apps/xpui/index.html").read_text() and not (conf / "Extensions/playrax.js").exists()
+    (files / "Apps").chmod(0o555)
+    try:
+        if os.getuid():
+            with pytest.raises(StepError, match="sudo chmod"):
+                setup.put_in(Progress())
+    finally:
+        (files / "Apps").chmod(0o755)
+
+
+# ── somebody's own server ────────────────────────────────────────────────────
+@pytest.fixture
+def serve():
+    servers = []
+
+    def start(answer):
+        asked = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def _do(self):
+                url = urlparse(self.path)
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                asked.append((self.command, url.path, dict(parse_qsl(url.query)), json.loads(body) if body else None, dict(self.headers)))
+                status, kind, data = answer(*asked[-1])
+                self.send_response(status)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            do_GET = do_POST = do_DELETE = _do
+
+            def log_message(self, *_):
+                pass
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        servers.append(server)
+        return f"127.0.0.1:{server.server_port}", asked
+    yield start
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
+def said(what, status=200):
+    return status, "application/json", json.dumps(what).encode()
+
+
+def sign_in(qapp, source, *with_):
+    came = []
+    source.enter(*with_, came.append)
+    assert until(qapp, lambda: came)
+    return came[0]
+
+
+def test_navidrome(qapp, hub, manager, serve, tmp_path):
+    manager.require("navidrome")
+    source = hub.source("navidrome")
+    song = {"id": "s1", "title": "Song", "artist": "By", "album": "Al", "coverArt": "c1", "duration": 200, "starred": "2024-01-01"}
+    parts = {"ping": {"type": "navidrome"}, "getStarred2": {"starred2": {"song": [song]}}, "getPlaylists": {"playlists": {"playlist": [{"id": "p1", "name": "List", "songCount": 1}]}},
+             "getAlbumList2": {"albumList2": {"album": [{"id": "a1", "name": "Al", "artist": "By", "year": 2001}]}}, "getArtists": {"artists": {"index": [{"name": "B", "artist": [{"id": "r1", "name": "By", "albumCount": 2}]}]}},
+             "getAlbum": {"album": {"song": [song]}}, "search3": {"searchResult3": {"song": [song]}}, "getPlaylist": {"playlist": {"entry": [song]}}, "scrobble": {}, "star": {}, "unstar": {}}
+
+    def answer(_method, path, query, _body, _head):
+        what = path.removeprefix("/rest/").removesuffix(".view")
+        if query["t"] != hashlib.md5(("right" + query["s"]).encode()).hexdigest():
+            return said({"subsonic-response": {"status": "failed", "error": {"code": 40, "message": "no"}}})
+        if what == "getCoverArt":
+            return 200, "image/png", PNG
+        if what not in parts:
+            return said({"subsonic-response": {"status": "failed", "error": {"code": 0, "message": "no such thing"}}})
+        return said({"subsonic-response": {"status": "ok", **parts[what]}})
+    address, asked = serve(answer)
+    assert not source.ready and source.ways()
+    assert sign_in(qapp, source, address, "me", "wrong") == "The user name or the password is not right."
+    assert sign_in(qapp, source, address, "me", "right") == "" and source.ready
+    kept = source.own.storage.path("account.json")
+    assert kept.stat().st_mode & 0o077 == 0 and "right" not in kept.read_text()
+    assert all(q["f"] == "json" and q["c"] == "Playrax" and "p" not in q for _m, _p, q, _b, _h in asked)
+    home = {s.title: [t.title for t in s.things] for s in source.home()}
+    assert home["Playlists"] == ["Songs you like", "List"] and home["New"] == ["Al"] and home["Artists"] == ["By"]
+    album = next(t for s in source.home() for t in s.things if t.kind == "album")
+    song_ = source.open(album)[0].things[0]
+    assert (song_.title, song_.by, song_.seconds, song_.cover) == ("Song", "By", 200.0, "own:navidrome:c1") and source.liked(song_) and source.cover("c1") == PNG
+    assert source.address(song_).startswith(f"http://{address}/rest/stream.view?") and "id=s1" in source.address(song_)
+    source.heard(song_, 0.0, ended=False), source.heard(song_, 20, ended=False), source.heard(song_, 110, ended=False)
+    source.like(song_, False)
+    assert until(qapp, lambda: any(a[1].endswith("unstar.view") for a in asked)) and until(qapp, lambda: sum(a[1].endswith("scrobble.view") for a in asked) == 2)
+    assert sorted(a[2]["submission"] for a in asked if a[1].endswith("scrobble.view")) == ["false", "true"]
+    source.leave()
+    assert not source.ready and "token" not in kept.read_text()
+
+
+def test_jellyfin(qapp, hub, manager, serve, music):
+    manager.require("jellyfin")
+    source = hub.source("jellyfin")
+    song = {"Id": "s1", "Type": "Audio", "Name": "Song", "Artists": ["By"], "Album": "Al", "AlbumId": "a1", "AlbumPrimaryImageTag": "t", "RunTimeTicks": 2_000_000_000, "UserData": {"IsFavorite": False}}
+    album = {"Id": "a1", "Type": "MusicAlbum", "Name": "Al", "AlbumArtist": "By", "ImageTags": {"Primary": "t"}, "ProductionYear": 2001}
+    user, code = {"User": {"Name": "me", "Id": "u1"}, "AccessToken": "TOKEN"}, {"n": 0}
+
+    def answer(method, path, query, body, head):
+        key = head.get("Authorization", "")
+        assert key.startswith('MediaBrowser Client="Playrax"') and 'DeviceId="' in key
+        if path == "/Users/AuthenticateByName":
+            return said(user) if body == {"Username": "me", "Pw": "right"} else said({}, 401)
+        if path == "/QuickConnect/Initiate":
+            return said({"Code": "123456", "Secret": "S"})
+        if path == "/QuickConnect/Connect":
+            code["n"] += 1
+            return said({"Authenticated": query["secret"] == "S" and code["n"] > 1})
+        if path == "/Users/AuthenticateWithQuickConnect":
+            return said(user) if body == {"Secret": "S"} else said({}, 401)
+        if 'Token="TOKEN"' not in key:
+            return said({}, 401)
+        if path in ("/Items", "/Artists/AlbumArtists", "/Playlists/p1/Items"):
+            assert query["userId"] == "u1"
+            kind = query.get("includeItemTypes", "")
+            some = {"Audio": [song], "MusicAlbum": [album], "Playlist": [{"Id": "p1", "Type": "Playlist", "Name": "List", "MediaType": "Audio"}, {"Id": "v", "Type": "Playlist", "Name": "Films", "MediaType": "Video"}]}.get(kind, [])
+            return said({"Items": [] if query.get("filters") else some})
+        return 204, "text/plain", b""
+    address, asked = serve(answer)
+    assert "password" in sign_in(qapp, source, address, "me", "wrong")
+    assert sign_in(qapp, source, address, "me", "right") == ""
+    kept = source.own.storage.path("account.json")
+    assert "right" not in kept.read_text() and kept.stat().st_mode & 0o077 == 0
+    home = {s.title: [t.title for t in s.things] for s in source.home()}
+    assert home["Playlists"] == ["List"] and home["New"] == ["Al"]
+    song_ = source.open(music.Thing("a1", "album", "Al"))[0].things[0]
+    assert (song_.title, song_.by, song_.seconds, song_.cover) == ("Song", "By", 200.0, "own:jellyfin:a1")
+    assert "/Audio/s1/stream?static=true&ApiKey=TOKEN" in source.address(song_)
+    source.like(song_, True), source.heard(song_, 0.0, ended=False), source.heard(song_, 200.0, ended=True)
+    assert until(qapp, lambda: {("POST", "/UserFavoriteItems/s1"), ("POST", "/Sessions/Playing"), ("POST", "/Sessions/Playing/Stopped")} <= {a[:2] for a in asked})
+    source.leave()
+    assert until(qapp, lambda: any(a[1] == "/Sessions/Logout" for a in asked)) and not source.ready
+    where, shown, secret = source.code(address)
+    assert shown == "123456" and source.wait_for_code(where, secret, lambda: True)["token"] == "TOKEN"
+
+
+def test_a_password_only_goes_out_encrypted(music):
+    assert music.addresses("music.example.com") == ["https://music.example.com"]
+    assert music.addresses("192.168.1.4:4533/")[0] == "http://192.168.1.4:4533" and music.addresses("nas.local")[0] == "http://nas.local"
+    assert music.addresses("http://music.example.com") == ["http://music.example.com"] and not music.addresses("  ")
+
+
+def test_a_server_that_is_not_there_is_not_written_down_with_its_key(hub, manager, caplog):
+    manager.require("navidrome")
+    source = hub.source("navidrome")
+    source.account = {"address": "http://127.0.0.1:9", "user": "me", "salt": "SALT", "token": "SECRET"}
+    try:
+        with pytest.raises(Exception) as failed:
+            source.home()
+        assert "SECRET" not in str(failed.value) + caplog.text and "Navidrome" in str(failed.value)
+    finally:
+        source.account = {}
+
+
+# ── in the window ────────────────────────────────────────────────────────────
+def test_the_page_and_the_bar_are_painted_in_every_state(qapp, hub, shelf, music):
+    ext = music._running
+    page, bar = ext._page(None), ext._bar(None)
+    page.resize(1100, 700), bar.resize(1100, 74)
+    page.to_source("local")
+    page.grab(), bar.grab()
+    assert until(qapp, lambda: hub.look(shelf).shelves) and not bar.isVisibleTo(bar.parentWidget())
+    qapp.processEvents()
+    page.refresh()
+    album = next(t for s in hub.look(shelf).shelves for t in s.things if t.kind == "album")
+    page.open(album, [album])
+    assert until(qapp, lambda: hub.look(shelf, "open", album).shelves)
+    page.refresh()
+    page.grab()
+    hub.play(hub.look(shelf, "open", album).things, 0, album)
+    page.show_now()
+    page.refresh()
+    page.grab(), bar.grab()
+    assert bar.title.fullText() == "First" and page.back.isVisibleTo(page)
+    page.search.setText("second")
+    page._look_for()
+    assert until(qapp, lambda: hub.look(shelf, "search", "second").shelves)
+    page.refresh()
+    page.grab()
+    page.go_back(), page.go_back()
+    assert page.here.what == "open"
+    for wide in (420, 800, 1600):
+        bar.resize(wide, 74), page.resize(wide, 500)
+        page.grab(), bar.grab()
+    page.deleteLater(), bar.deleteLater()
+
+
+def test_the_settings_pages(qapp, hub, music, manager):
+    ext = music._running
+    page = ext._settings(None)
+    page.how.setCurrentIndex(2)
+    assert ext.config.get("in_games") == "pause"
+    page.deleteLater()
+    for name in ("spotify", "navidrome", "jellyfin"):
+        manager.require(name)
+    ext.config.set("radio", False)
+    assert hub.source("radio") is None
+    ext.config.set("radio", True)
+    assert hub.source("radio") is not None
+    for name in ("navidrome", "jellyfin"):
+        page = music.ServerSettings(hub.source(name))
+        page._enter()
+        assert page.trouble.text()
+        page.grab()
+        page.deleteLater()
+    page = hub.source("spotify").ext._settings(None)
+    page.grab()
+    page.deleteLater()

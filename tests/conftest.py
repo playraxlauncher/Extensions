@@ -70,10 +70,16 @@ def qapp():
     return QApplication.instance() or QApplication([])
 
 
+_kept: list = []                                      # the application, which goes when nobody has it any more
+
+
 @pytest.fixture(scope="session")
 def manager():
-    """One extension manager for the whole run, with everything switched on."""
+    """One extension manager for the whole run, with everything switched on. After the application, as in Playrax: what listens or waits needs one."""
+    from PySide6.QtWidgets import QApplication
+
     from playrax.ext import ExtensionManager
+    _kept.append(QApplication.instance() or QApplication([]))
     mgr = ExtensionManager()
     mgr.discover()
     for ext_id in list(mgr.extensions):

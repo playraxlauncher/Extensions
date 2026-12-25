@@ -191,6 +191,22 @@ paths of files, because the menu over a game is drawn by a process of its own.
 It takes on the look of the console theme by itself. Playrax has this since
 2.24: check `hasattr(self.api.ui, "home_card")`, or ask for `"playrax": ">=2.24"`.
 
+Since 2.28 a card can have a square `cover` and buttons of its own. Left and right go
+from one to the next, and the `main` one is chosen to begin with:
+
+```python
+from playrax.api.types import Control, HomeCard
+
+HomeCard(song.title, song.artist, share=0.4, cover="/path/of/cover.jpg", controls=[
+    Control("previous", "Previous", self.previous),
+    Control("pause", "Pause", self.pause, main=True),
+    Control("next", "Next", self.next),
+    Control("list", "Playlists", rows=self.playlists)])      # opens a list instead
+```
+
+A `HomeRow` can open another list (`rows`), have a tick (`on`), and be a slider: give it
+a `share` and a `turn`, which is called with -1 or 1.
+
 ### A page in console mode
 
 Say what is on the page, and Playrax paints it in the console theme and lets
@@ -220,10 +236,53 @@ button (`more`). A page is asked for about once a second while it is open, on th
 interface thread, so answer from what is known already. `home_changed()` has it
 asked again at once.
 
+Since 2.28 there is more to put among the rows. A `ConsolePlayer` is something that
+plays, large, with its cover, its bar and round buttons. `look="cover"` on a row, or
+`cards="covers"` on the page, makes square pictures. A row with `turn` and `share` is a
+slider, and one with `write` brings up the keyboard and is given what was typed:
+
+```python
+from playrax.api.types import ConsolePlayer, ConsoleRow, Control
+
+[ConsolePlayer(song.title, song.artist, picture=cover, under=song.album, share=0.4,
+               ends=("1:12", "3:05"), turn=self.skip, controls=[Control("pause", "Pause", self.pause, main=True)]),
+ ConsoleRow("Volume", value="60 %", share=0.6, turn=self.louder),
+ ConsoleRow("Search", text=self.words, write=self.search)]
+```
+
 For what cannot be said as a list, return a widget. It is shown as it is, with a
 pointer that the controller moves. The tabs a game has in the window are in its
 options in console mode that way without your doing anything. Playrax has this
 since 2.25: check `hasattr(self.api.ui, "console_page")`.
+
+### A source of music
+
+The Music extension takes more sources than it comes with. Ask for `music` in your
+manifest's `requires`, and bring one along:
+
+```python
+from playrax.api import Extension, require
+music = require("music")
+
+class Mine(music.Streamed):
+    id, name = "mine", "My server"
+    def home(self):                                      # on a worker, and so is open and search
+        return [music.Shelf("Albums", [music.Thing("7", "album", "Seven", source=self.id)])]
+    def open(self, thing):
+        return [music.Shelf("", [music.Thing("71", "track", "One", seconds=200, source=self.id)])]
+    def address(self, thing):                            # Playrax plays it from there
+        return f"https://music.example.com/{thing.id}"
+
+class MyExtension(Extension):
+    def activate(self):
+        music.add(Mine)
+    def deactivate(self):
+        music.remove("mine", Mine)
+```
+
+It is then in the window, in console mode, on the home menu and in the search.
+`music.Server` is a `Streamed` with an account, and `music.ServerSettings` the page to
+enter it on. A program that plays by itself is a `music.Remote`.
 
 ### A shop
 

@@ -1,0 +1,13 @@
+{
+  "_lang_code": "en",
+  "_language_name": "English",
+  "jellyfin_about": "The music on your Jellyfin server. Your password is not kept.",
+  "jellyfin_not_one": "That address answers, but not like a Jellyfin server.",
+  "jellyfin_again": "Jellyfin wants you to sign in again.",
+  "jellyfin_recent": "Played lately",
+  "jellyfin_some": "Something else",
+  "jellyfin_quick": "Sign in with a code",
+  "jellyfin_enter": "Enter {code} in Jellyfin where you are signed in already: your profile, then Quick Connect.",
+  "jellyfin_no_code": "This server does not allow signing in with a code.",
+  "jellyfin_late": "That took too long. Ask for another code."
+}

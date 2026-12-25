@@ -1,0 +1,11 @@
+{
+  "_lang_code": "es",
+  "_language_name": "Español",
+  "navidrome_about": "Música de tu propio servidor. Funciona con Navidrome y con otros que hablan Subsonic: Gonic, Airsonic, Funkwhale, Nextcloud Music. Tu contraseña no se guarda.",
+  "navidrome_not_one": "Esa dirección responde, pero no como un servidor de música.",
+  "navidrome_albums": "{count} álbumes",
+  "navidrome_recent": "Escuchados hace poco",
+  "navidrome_often": "Escuchados a menudo",
+  "navidrome_some": "Algo distinto",
+  "navidrome_top": "Populares"
+}

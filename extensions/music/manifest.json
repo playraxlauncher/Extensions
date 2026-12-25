@@ -1,0 +1,22 @@
+{
+  "id": "music",
+  "name": "Music",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "tool",
+  "entry": "__init__.py:Music",
+  "description": "Music in the window, in console mode and on the menu over a game. Plays the music on this computer and radio stations from all over, and controls whatever else plays: a browser, YouTube Music, Tidal and most other players. Spotify, Navidrome and Jellyfin are extensions that add to it.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": ["Music", "Quality of life"],
+  "keywords": ["music", "player", "radio", "mp3", "flac", "playlist", "mpris", "console"],
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png",
+  "platforms": ["linux"],
+  "playrax": ">=2.28",
+  "capabilities": ["network", "filesystem", "ui"],
+  "default_enabled": true,
+  "status": "working"
+}
