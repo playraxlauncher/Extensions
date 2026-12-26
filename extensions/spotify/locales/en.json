@@ -19,7 +19,6 @@
   "spotify_show": "Show Spotify's window",
   "spotify_quit": "Close Spotify",
   "spotify_disconnect": "Remove the connection",
-  "spotify_lost": "Spotify has lost its connection",
   "spotify_failed": "Spotify did not do that.",
   "spotify_no_answer": "Spotify did not answer.",
   "spotify_shows": "Podcasts",

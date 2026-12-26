@@ -48,6 +48,7 @@ class Engine(QObject):
         self._failed = 0
         self._playing = False
         self._length = 0.0
+        self._new = True                                 # whether what plays has only just been started
         self._start_at = 0.0                             # where to go on in a song from last time
         self._keep = QTimer(self)
         self._keep.setSingleShot(True)
@@ -95,6 +96,9 @@ class Engine(QObject):
         station = track is not None and track.kind == "station"
         length = self._length or (track.seconds if track is not None else 0.0)
         if station:                                      # it goes on for ever, but the song that is on there may not
+            # Its own clock: the one of the player begins anew wherever the station does, which with some is every song.
+            was = self.source.now
+            at = was.position if was.track is not None and was.track.id == track.id and not self._new and was.length <= 0 else 0.0
             track, length = self.source.live(track), 0.0
             if track.data.get("began") and track.data.get("lasts"):
                 length = float(track.data["lasts"])
@@ -170,6 +174,7 @@ class Engine(QObject):
             players[1 - self._turn][0].stop()
             players[self._turn][0].setSource(self._url(self.track))
         self._ready = None
+        self._new = True
         player = players[self._turn][0]
         self._length = player.duration() / 1000
         self._playing = True
@@ -177,6 +182,7 @@ class Engine(QObject):
         self._to_place()
         self.source.heard(self.track, 0.0, ended=False)
         self._tell()
+        self._new = False
 
     def _to_place(self) -> None:
         """Go to where it is to go on from. A file that is still being opened has no places yet, and forgets that it was asked."""

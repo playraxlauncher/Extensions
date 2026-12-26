@@ -62,6 +62,9 @@ def source(source_id: str) -> Source | None:
     """One that is there, by its name."""
     return _running.hub.source(source_id) if _running is not None else None
 
+#: How long after Playrax has started the services are asked whether whoever was signed in still is, in milliseconds.
+ASKS = 15_000
+
 
 class Music(Extension):
     def activate(self) -> None:
@@ -100,6 +103,7 @@ class Music(Extension):
             hub.add(make(hub))
         hub.start()
         self.api.events.on("app_started", self._moved_out)
+        self.api.events.on("app_started", lambda: QTimer.singleShot(ASKS, hub, hub.check))
 
     def deactivate(self) -> None:
         global _running

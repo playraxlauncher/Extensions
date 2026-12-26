@@ -2,6 +2,7 @@
 
 The sound is an ordinary stream. What is on is said beside it, over a
 websocket of theirs: https://github.com/LISTEN-moe/documentation
+Whoever has an account can give hearts, and ask for a song: :mod:`.account`.
 """
 
 from __future__ import annotations
@@ -14,10 +15,10 @@ from urllib.parse import quote
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from PySide6.QtWebSockets import QWebSocket
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from playrax.api import Extension, require, tr
-from playrax.api.ui import Card, ToggleRow, button
+
+from .account import Account, SignedOut
 
 music = require("music")
 
@@ -29,6 +30,8 @@ PICTURES = "https://cdn.listen.moe"
 LOOKS = 120_000
 #: How long to wait before asking again after the line was cut, in milliseconds: longer each time, up to the last.
 AGAIN = (3_000, 8_000, 20_000, 60_000)
+#: How long the hearts are believed before they are looked up again, in seconds.
+BELIEVED = 1800.0
 
 
 def named(one: dict) -> str:
@@ -36,15 +39,28 @@ def named(one: dict) -> str:
     return str(one.get("nameRomaji") or one.get("name") or "")
 
 
+def picture_of(song: dict) -> str:
+    return next((f"{PICTURES}/covers/{quote(a['image'])}" for a in song.get("albums") or [] if a.get("image")), "") or next((f"{PICTURES}/artists/{quote(a['image'])}" for a in song.get("artists") or [] if a.get("image")), "")
+
+
+def began_at(said: str, lasts: float, now: float) -> float:
+    """When a song has begun. What they call ``startTime`` is when it *ends*. Should they ever put that right, it is
+    taken for what it says: a song that is on cannot have been over for longer than it lasts."""
+    try:
+        ends = datetime.fromisoformat(said.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return now
+    began = ends - lasts
+    if lasts and now - began > lasts + 45 and 0 <= now - ends <= lasts:
+        began = ends
+    return min(now, began)
+
+
 def song_of(said: dict) -> dict:
     """What a station says is on, as far as it is shown here."""
     song = said.get("song") or {}
-    artists, albums = song.get("artists") or [], song.get("albums") or []
-    cover = next((f"{PICTURES}/covers/{quote(a['image'])}" for a in albums if a.get("image")), "") or next((f"{PICTURES}/artists/{quote(a['image'])}" for a in artists if a.get("image")), "")
-    try:
-        began = datetime.fromisoformat(str(said.get("startTime")).replace("Z", "+00:00")).timestamp()
-    except ValueError:
-        began = 0.0
+    artists, albums, cover = song.get("artists") or [], song.get("albums") or [], picture_of(song)
+    began = began_at(str(said.get("startTime")), float(song.get("duration") or 0), time.time())
     return {"song": str(song.get("id") or ""), "title": str(song.get("title") or ""), "roman": str(song.get("titleRomaji") or ""), "by": ", ".join(filter(None, map(named, artists))), "album": named(albums[0]) if albums else "",
             "cover": cover, "began": began, "lasts": float(song.get("duration") or 0), "listeners": int(said.get("listeners") or 0), "event": str((said.get("event") or {}).get("name") or "")}
 
@@ -119,32 +135,114 @@ class ListenMoe(music.Streamed):
         self._looked.setInterval(LOOKS)
         self._looked.timeout.connect(self._follow)
         self.changed.connect(self._follow)
+        self.account = Account(api)
+        self._hearts: dict[str, dict[str, dict]] = {}           # by station, the songs with a heart
+        self._hearts_at = -1e9
 
     def settings(self, parent=None):
-        """The one thing there is to choose, and the way to their website."""
-        page = QWidget(parent)
-        lay = QVBoxLayout(page)
-        lay.setContentsMargins(20, 14, 20, 14)
-        lay.setSpacing(14)
-        card = Card()
-        toggle = ToggleRow(tr("listen_moe_roman"), tr("listen_moe_roman_hint"), bool(self.own.config.get("roman")))
-        toggle.toggled.connect(self._write_so)
-        card.add(toggle)
-        lay.addWidget(card)
-        row = QHBoxLayout()
-        row.addWidget(button("listen.moe", icon_name="external", on_click=lambda: self.own.ui.open_url("https://listen.moe")))
-        row.addStretch()
-        lay.addLayout(row)
-        lay.addStretch()
-        return page
+        from .page import Settings
+        return Settings(self, parent)
 
-    def _write_so(self, on: bool) -> None:
+    def write_so(self, on: bool) -> None:
         self.own.config.set("roman", bool(on))
         self.engine.renew(self)
         self.stocked.emit()
 
     def _title(self, on: dict) -> str:
         return on["roman"] if on.get("roman") and self.own.config.get("roman") else on.get("title", "")
+
+    # ── an account ──
+    def ways(self) -> list:
+        return [] if self.account else [(tr("music_sign_in"), "user", lambda: self.own.ui.open_settings(f"ext:{self.own.id}:{self.id}"))]
+
+    def enter(self, user: str, password: str, done, *, waits: str = "", code: str = "") -> None:
+        """Sign in. ``done`` is told ``("in")``, ``("code", what it is to be sent with)`` or ``("wrong", why)``."""
+        def work():
+            return ("in", self.account.code(waits, code, user)) if waits else self.account.sign_in(user, password)
+
+        def good(said) -> None:
+            how, what = said
+            if how == "in":
+                self.account.keep(what)
+                self.found()
+                self._look_up(True)
+                self.stocked.emit()
+            done(how, what["token"] if how == "code" else "")
+        self.own.jobs.run_async(work, on_done=good, on_error=lambda exc: done("wrong", str(exc) if isinstance(exc, music.Trouble) else tr("music_unreachable", name=self.name)))
+
+    def leave(self) -> None:
+        self.account.keep({})
+        self._hearts, self._hearts_at = {}, -1e9
+        self.found()
+        self.engine.renew(self)
+        self.stocked.emit()
+
+    def check(self) -> None:
+        if self.account:
+            self.own.jobs.run_async(self.account.check, on_error=self._wrong)
+
+    def _wrong(self, exc: Exception) -> None:
+        if isinstance(exc, SignedOut):
+            self.lost()
+
+    def _look_up(self, now: bool = False) -> None:
+        """Which songs have a heart."""
+        if not self.account or not now and time.monotonic() - self._hearts_at < BELIEVED:
+            return
+        self._hearts_at = time.monotonic()
+
+        def came(some: dict) -> None:
+            self._hearts = some
+            self.engine.renew(self)
+            self.stocked.emit()
+        self.own.jobs.run_async(lambda: {station: {str(s["id"]): s for s in self.account.favourites(station == "kpop")} for station in STATIONS}, on_done=came, on_error=self._wrong)
+
+    @staticmethod
+    def _which(thing) -> tuple[str, str]:
+        """The station and the song a thing is about."""
+        return (thing.id, str(thing.data.get("song") or "")) if thing.kind == "station" else (str(thing.data.get("station") or ""), str(thing.data.get("song") or ""))
+
+    def can_like(self, thing) -> bool:
+        return bool(self.account and self._which(thing)[1])
+
+    def liked(self, thing):
+        station, song = self._which(thing)
+        return song in self._hearts.get(station, {}) if self.can_like(thing) else None
+
+    def like(self, thing, on: bool) -> None:
+        station, song = self._which(thing)
+        if not song or not self.account or on == (song in self._hearts.get(station, {})):
+            return
+        some = self._hearts.setdefault(station, {})
+        was = some.get(song)
+        if on:
+            some[song] = {"id": int(song), "title": thing.title, "duration": thing.data.get("lasts") or thing.seconds, "artists": [{"name": thing.by}] if thing.by else [], "albums": [], "cover": thing.cover}
+        else:
+            some.pop(song, None)
+
+        def failed(exc: Exception) -> None:
+            some.pop(song, None) if on else some.__setitem__(song, was)
+            self._wrong(exc)
+            self.hub.said.emit(str(exc) if isinstance(exc, music.Trouble) else tr("music_unreachable", name=self.name))
+            self.engine.renew(self)
+            self.stocked.emit()
+        self.own.jobs.run_async(self.account.turn, int(song), on_done=lambda _n: self._look_up(True), on_error=failed)
+        self.stocked.emit()
+
+    def _song(self, station: str, song: dict):
+        title = song.get("titleRomaji") if self.own.config.get("roman") and song.get("titleRomaji") else song.get("title")
+        albums = song.get("albums") or []
+        return music.Thing(f"{station}:{song['id']}", "track", str(title or "?"), ", ".join(filter(None, map(named, song.get("artists") or []))), named(albums[0]) if albums else "", song.get("cover") or picture_of(song) or f"own:{self.id}:{station}",
+                           float(song.get("duration") or 0), source=self.id, data={"song": str(song["id"]), "station": station})
+
+    def _request(self, thing) -> None:
+        """A single song cannot be started on a station, only asked for: it comes when it is its turn."""
+        station, song = self._which(thing)
+
+        def failed(exc: Exception) -> None:
+            self._wrong(exc)
+            self.hub.said.emit(str(exc) if isinstance(exc, music.Trouble) else tr("music_unreachable", name=self.name))
+        self.own.jobs.run_async(self.account.request, int(song), station == "kpop", on_done=lambda _n: self.hub.said.emit(tr("listen_moe_requested", title=thing.title)), on_error=failed)
 
     # ── what is on ──
     def _station(self, station: str):
@@ -172,6 +270,11 @@ class ListenMoe(music.Streamed):
         self.stocked.emit()
 
     def _follow(self) -> None:
+        if self.mine and self.now.playing:
+            self._look_up()
+        self._listen()
+
+    def _listen(self) -> None:
         """Have the line open of what plays, and of both while somebody is looking at them."""
         plays = self.engine.track.id if self.mine and self.engine.track is not None and self.now.playing else ""
         for station, line in self.lines.items():
@@ -186,7 +289,21 @@ class ListenMoe(music.Streamed):
         return [music.Shelf(tr("listen_moe_stations"), self.stations())]
 
     def library(self) -> list:
-        return self.home()
+        """The stations, and the songs with a heart. A worker asks for it."""
+        if self.account and time.monotonic() - self._hearts_at > 60:
+            try:
+                self._hearts = {station: {str(s["id"]): s for s in self.account.favourites(station == "kpop")} for station in STATIONS}
+                self._hearts_at = time.monotonic()
+            except SignedOut:
+                self.lost()
+            except music.Trouble as exc:
+                self.own.log.info("the hearts did not come: %s", exc)
+        out = self.home()
+        for station in STATIONS:
+            some = [self._song(station, s) for s in list(self._hearts.get(station, {}).values())] if self.account else []
+            if some:
+                out.append(music.Shelf(tr("listen_moe_hearts", station=tr(f"listen_moe_{station}")), some))
+        return out
 
     def cover(self, ref: str) -> bytes | None:
         file = ASSETS / f"{ref}.png"
@@ -195,7 +312,14 @@ class ListenMoe(music.Streamed):
     # ── playing ──
     def play(self, things, at=0, of=None, *, shuffle=False) -> None:
         """Both of them are in the queue, so that "next" goes from one to the other."""
-        some, wanted = self.stations(), things[at].id if things and at < len(things) else ""
+        first = things[at] if things and at < len(things) else None
+        if first is not None and first.kind == "track":
+            self._request(first)
+            station = first.data.get("station")
+            if self.mine and self.now.playing and self.engine.track is not None and self.engine.track.id == station:
+                return
+            first = self._station(station)
+        some, wanted = self.stations(), first.id if first is not None else ""
         super().play(some, next((i for i, one in enumerate(some) if one.id == wanted), 0))
 
     def address(self, thing) -> str:
@@ -230,4 +354,4 @@ class ListenMoeExtension(Extension):
         music.remove(ListenMoe.id, self._make)
 
 
-__all__ = ["Gateway", "ListenMoe", "ListenMoeExtension", "song_of"]
+__all__ = ["Gateway", "ListenMoe", "ListenMoeExtension", "began_at", "song_of"]

@@ -1,7 +1,7 @@
 {
   "id": "jellyfin",
   "name": "Jellyfin",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "api": 3,
   "kind": "tool",
   "entry": "__init__.py:JellyfinExtension",
@@ -29,7 +29,7 @@
   "requires": [
     {
       "id": "music",
-      "version": ">=3.0"
+      "version": ">=3.2"
     }
   ],
   "capabilities": [

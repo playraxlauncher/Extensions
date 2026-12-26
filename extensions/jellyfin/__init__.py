@@ -40,6 +40,8 @@ class Jellyfin(music.Server):
             raise music.Trouble(tr("music_signed_out"))
         answer = self.fetch(method, f"{address}/{what}", params=wanted, json=body, headers=self._head(self.account.get("token", "") if token is None else token))
         if answer.status_code in (401, 403):
+            if token is None:                            # it was the token that was kept
+                self.lost(tr("jellyfin_again"))
             raise self.refused(tr("music_wrong_password") if token == "" else tr("jellyfin_again"))
         if not answer.ok:
             raise music.Trouble(tr("jellyfin_not_one") if token == "" else tr("music_unreachable", name=self.name))
@@ -49,6 +51,9 @@ class Jellyfin(music.Server):
             return answer.json()
         except ValueError:
             raise music.Trouble(tr("jellyfin_not_one")) from None
+
+    def ask_who(self) -> None:
+        self._ask("Users/Me")
 
     def _account(self, address: str, said) -> dict:
         try:

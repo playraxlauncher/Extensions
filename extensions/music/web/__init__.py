@@ -51,6 +51,8 @@ HERE = Path(__file__).parent
 OPENS, ANSWERS = 40.0, 25.0
 #: How long it may take from being told to play until something does, in seconds.
 STARTS = 15.0
+#: How long a page may say that nobody is signed in before that is believed, in milliseconds. Some do so for a moment while they load.
+LOST = 20_000
 #: How long one that plays nothing and is asked nothing is kept open, in minutes.
 IDLE = 12
 #: A song that was to play and does not get any further: after how many seconds its button is pressed again, the song is started
@@ -315,6 +317,7 @@ class Web(Source):
             shutil.rmtree(folder, ignore_errors=True)
         QTimer.singleShot(1500, clear)                # Qt lets go of its files a moment after
         self._is(None)
+        self.found()
         self.stocked.emit()
 
     def show(self) -> None:
@@ -342,6 +345,10 @@ class Web(Source):
 
     def _is(self, who: str | None) -> None:
         if (who or "") != self.who:
+            if who:
+                self.found()
+            elif self._profile is not None:           # not because of "sign out": that lets go of it first
+                QTimer.singleShot(LOST, self, lambda: self.lost() if not self.signed_in and self._profile is not None else None)
             self.who = who or ""
             self.own.storage.save("account.json", {"who": self.who})
             self.stocked.emit()

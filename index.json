@@ -523,7 +523,7 @@
     {
       "id": "jellyfin",
       "name": "Jellyfin",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "kind": "tool",
       "summary": "The music on your Jellyfin server in Playrax: playlists, albums, search and favourites, in the window, in console mode and over a game.",
       "description": "The music on your Jellyfin server in Playrax: playlists, albums, search and favourites, in the window, in console mode and over a game. Sign in with a password, or with a code from a device where you are signed in already.",
@@ -541,17 +541,17 @@
       "requires": [
         "music"
       ],
-      "download": "dist/jellyfin-1.2.1.zip",
-      "sha256": "bff1b859ece687e5780c11447de304efb7631bff1433b016e08ed7bf143d9f63",
-      "size": 120086
+      "download": "dist/jellyfin-1.3.0.zip",
+      "sha256": "c65a81189dc6fafdf107dbea7b0c0ed11dfe2661d3754bc32aef603fc174ea41",
+      "size": 120133
     },
     {
       "id": "listen_moe",
       "name": "LISTEN.moe",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "kind": "tool",
       "summary": "LISTEN.moe in Playrax: Japanese and Korean pop, day and night, without adverts and without an account.",
-      "description": "LISTEN.moe in Playrax: Japanese and Korean pop, day and night, without adverts and without an account. The song that is on is shown with its cover, in the window, in console mode and over a game.",
+      "description": "LISTEN.moe in Playrax: Japanese and Korean pop, day and night, without adverts and without an account. The song that is on is shown with its cover, in the window, in console mode and over a game. With an account you can give songs a heart and ask for them.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -566,9 +566,9 @@
       "requires": [
         "music"
       ],
-      "download": "dist/listen_moe-1.0.0.zip",
-      "sha256": "349ae872f1743f638c342826c27f033ace3eb9912fd20cbf98f7f3548479d7c0",
-      "size": 193650
+      "download": "dist/listen_moe-1.1.0.zip",
+      "sha256": "d3971eea74561b74ee56611a73bdcbaf6a535cbadbe7e9a952341ec993c5a834",
+      "size": 199511
     },
     {
       "id": "luanti",
@@ -717,7 +717,7 @@
     {
       "id": "music",
       "name": "Music",
-      "version": "3.1.0",
+      "version": "3.2.0",
       "kind": "tool",
       "summary": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing.",
       "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, LISTEN.moe, Navidrome and Jellyfin are extensions of their own that you add from in here.",
@@ -732,14 +732,14 @@
       "icon": "extensions/music/assets/icon.png",
       "banner": "extensions/music/assets/banner.png",
       "playrax": ">=2.36",
-      "download": "dist/music-3.1.0.zip",
-      "sha256": "5d339d164ad6160ea1227e7523fa1150bd19f3f3ff4a3db57357b568831c75df",
-      "size": 191468
+      "download": "dist/music-3.2.0.zip",
+      "sha256": "4a15c3409f341809d5d9de67e77195e286aae8b848f7baaf637c9e94367955b2",
+      "size": 193185
     },
     {
       "id": "navidrome",
       "name": "Navidrome",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "kind": "tool",
       "summary": "Music from your own server in Playrax: playlists, albums, search and likes, in the window, in console mode and over a game.",
       "description": "Music from your own server in Playrax: playlists, albums, search and likes, in the window, in console mode and over a game. For Navidrome, and for others that speak Subsonic: Gonic, Airsonic, Funkwhale, Nextcloud Music.",
@@ -757,9 +757,9 @@
       "requires": [
         "music"
       ],
-      "download": "dist/navidrome-1.2.1.zip",
-      "sha256": "75c812a858e4d193d33e64ed4f5f63e854bb2e4720b890d834109af3e9c68e2f",
-      "size": 116338
+      "download": "dist/navidrome-1.3.0.zip",
+      "sha256": "2c99f2f2d148ba7263ab25326404f41abdf3ceda20530310c5a5aaa1f7fee8c1",
+      "size": 116371
     },
     {
       "id": "neverness_to_everness",
@@ -863,7 +863,7 @@
     {
       "id": "spotify",
       "name": "Spotify",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "kind": "tool",
       "summary": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game.",
       "description": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game. It plays in Playrax itself, through Spotify's own web player, and needs no other program. Best with Premium, and it works with a free account. If you would rather, it goes through the Spotify that is installed.",
@@ -881,9 +881,9 @@
       "requires": [
         "music"
       ],
-      "download": "dist/spotify-2.1.0.zip",
-      "sha256": "ac7c9e2b9a122f01990b929ad7cfb75ca2e66687977175799922a3ea80db6fdc",
-      "size": 116994
+      "download": "dist/spotify-2.2.0.zip",
+      "sha256": "9128b70f1353bc1de444bd412a04221fe55d99bed7c0ad39c55f9e6a6e5f245a",
+      "size": 117028
     },
     {
       "id": "steam_library",

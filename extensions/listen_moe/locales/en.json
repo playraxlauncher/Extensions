@@ -7,5 +7,15 @@
   "listen_moe_kpop": "LISTEN.moe K-pop",
   "listen_moe_note": "Day and night",
   "listen_moe_roman": "Titles in Latin letters",
-  "listen_moe_roman_hint": "Where the station has them."
+  "listen_moe_roman_hint": "Where the station has them.",
+  "listen_moe_user": "User name or email",
+  "listen_moe_code": "Code",
+  "listen_moe_code_text": "Enter the code from your authenticator app.",
+  "listen_moe_wrong_code": "That code is not right, or it has run out.",
+  "listen_moe_new": "Make an account",
+  "listen_moe_out_text": "The stations play without an account. With one you can give songs a heart and ask for them to be played. Your password is only used to sign in and is not kept.",
+  "listen_moe_in_text": "The heart beside a song adds it to your favourites on LISTEN.moe. Playing one of them asks the station for it.",
+  "listen_moe_over": "LISTEN.moe has signed you out.",
+  "listen_moe_hearts": "Favourites on {station}",
+  "listen_moe_requested": "{title} was requested and will be on soon"
 }

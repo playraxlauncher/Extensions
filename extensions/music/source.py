@@ -23,6 +23,9 @@ class Source(QObject):
     changed = Signal()
     #: What there is has changed: an account, a folder, a like.
     stocked = Signal()
+    #: Somebody was signed in, or connected, and has to do that again; and that they have. See :meth:`lost`.
+    gone = Signal(str)
+    back = Signal()
 
     id = ""
     name = ""
@@ -62,6 +65,18 @@ class Source(QObject):
     def ways(self) -> list[tuple[str, str, object]]:
         """``(what it says, icon, what it does)`` for whatever can be done to get it going, or about it."""
         return []
+
+    def lost(self, why: str = "") -> None:
+        """Somebody was signed in, or connected, and is not any more without having wanted that. They are told, once,
+        with the first of :meth:`ways` as what can be done about it. From any thread. ``why`` is a sentence, where more is known than that."""
+        self.gone.emit(why)
+
+    def found(self) -> None:
+        """It is there again, or nobody wants it any more: what :meth:`lost` has said is taken back."""
+        self.back.emit()
+
+    def check(self) -> None:
+        """Playrax has started: find out, without anybody waiting for it, whether whoever was signed in still is. Only where one small question is enough for it."""
 
     @property
     def mark(self) -> str:

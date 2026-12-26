@@ -7,5 +7,15 @@
   "listen_moe_kpop": "LISTEN.moe K-pop",
   "listen_moe_note": "Día y noche",
   "listen_moe_roman": "Títulos en letras latinas",
-  "listen_moe_roman_hint": "Cuando la emisora los tiene."
+  "listen_moe_roman_hint": "Cuando la emisora los tiene.",
+  "listen_moe_user": "Nombre de usuario o correo",
+  "listen_moe_code": "Código",
+  "listen_moe_code_text": "Escribe el código de tu aplicación de autenticación.",
+  "listen_moe_wrong_code": "Ese código no es correcto o ha caducado.",
+  "listen_moe_new": "Crear una cuenta",
+  "listen_moe_out_text": "Las emisoras suenan sin cuenta. Con una puedes marcar canciones como favoritas y pedir que suenen. Tu contraseña solo se usa para iniciar sesión y no se guarda.",
+  "listen_moe_in_text": "El corazón junto a una canción la añade a tus favoritas en LISTEN.moe. Al reproducir una de ellas se le pide a la emisora.",
+  "listen_moe_over": "LISTEN.moe ha cerrado tu sesión.",
+  "listen_moe_hearts": "Favoritas en {station}",
+  "listen_moe_requested": "Se ha pedido {title}; sonará pronto"
 }

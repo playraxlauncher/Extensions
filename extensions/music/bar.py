@@ -94,8 +94,11 @@ class Bar(QWidget):
         super().__init__(parent)
         self.hub = hub
         self.setFixedHeight(74)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(12, 8, 14, 8)
+        # Three parts that are put in their places by hand: what stands on one side is never as wide as what stands on
+        # the other, and the buttons are to be in the middle of the bar, not in the middle of what the two leave over.
+        self._sides = [QWidget(self) for _ in range(3)]
+        row = QHBoxLayout(self._sides[0])
+        row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(12)
 
         self.cover = CoverOf(hub, pictures, 54)
@@ -118,9 +121,10 @@ class Bar(QWidget):
         self.heart.clicked.connect(hub.like)
         left.addWidget(self.heart)
         left.addStretch(1)
-        row.addLayout(left, 3)
+        row.addLayout(left, 1)
 
-        middle = QVBoxLayout()
+        middle = QVBoxLayout(self._sides[1])
+        middle.setContentsMargins(0, 0, 0, 0)
         middle.setSpacing(0)
         buttons = QHBoxLayout()
         buttons.setSpacing(8)
@@ -148,8 +152,10 @@ class Bar(QWidget):
         line.addWidget(self.line, 1)
         line.addWidget(self.left)
         middle.addLayout(line)
-        row.addLayout(middle, 5)
 
+        row = QHBoxLayout(self._sides[2])
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(12)
         self.queue = IconButton("queue", tr("music_up_next"), 32, 17)
         self.queue.clicked.connect(lambda: show("now"))
         row.addStretch(1)
@@ -199,8 +205,11 @@ class Bar(QWidget):
         self.words.setMaximumWidth(max(w.fontMetrics().horizontalAdvance(w.fullText()) for w in (self.title, self.by)) + 14)
         self.heart.setVisible(now.liked is not None)
         sign(self.heart, "heart_filled" if now.liked else "heart", bool(now.liked))
-        self.shuffle.setVisible(now.shuffle is not None and self.width() > 760)
-        self.repeat.setVisible(now.repeat is not None and self.width() > 760)
+        for button, there_is, other in ((self.shuffle, now.shuffle is not None, now.repeat), (self.repeat, now.repeat is not None, now.shuffle)):
+            keeps = button.sizePolicy()                  # where there is only one of the two, the place of the other stays, or "play" would move
+            keeps.setRetainSizeWhenHidden(other is not None and self.width() > 760)
+            button.setSizePolicy(keeps)
+            button.setVisible(there_is and self.width() > 760)
         sign(self.shuffle, "shuffle", bool(now.shuffle))
         sign(self.repeat, "repeat_one" if now.repeat == "one" else "repeat", now.repeat in ("all", "one"))
         self.before.setEnabled(now.returns)
@@ -213,6 +222,7 @@ class Bar(QWidget):
         self.play.setToolTip(tr("music_loading") if now.loading else tr("music_pause" if now.playing else "music_play"))
         self.cover.update()
         self._tick()
+        self._place()
         self._clock.start() if now.playing else self._clock.stop()
 
     def _tick(self) -> None:
@@ -228,6 +238,19 @@ class Bar(QWidget):
     def resizeEvent(self, e):                                    # noqa: N802
         super().resizeEvent(e)
         self.refresh()
+        self._place()
+
+    def _place(self) -> None:
+        """The buttons in the middle, and on each side of them the same room."""
+        left, middle, right = self._sides
+        whole, tall = self.width() - 12 - 14, self.height() - 16
+        needs = right.sizeHint().width()
+        wide = max(230, min(640, round(whole * 0.42), whole - 2 * (needs + 16)))
+        x = round((self.width() - wide) / 2)
+        middle.setGeometry(x, 8, wide, tall)
+        left.setGeometry(12, 8, max(60, x - 16 - 12), tall)
+        room = self.width() - 14 - (x + wide + 16)
+        right.setGeometry(self.width() - 14 - min(needs, room), 8, min(needs, room), tall)
 
     def paintEvent(self, _e):                                    # noqa: N802
         t, p = theme.current(), QPainter(self)

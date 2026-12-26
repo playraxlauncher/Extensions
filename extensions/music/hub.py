@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
+from functools import partial
 
 import shiboken6
 from PySide6.QtCore import QObject, QTimer, Signal
@@ -57,6 +58,7 @@ class Hub(QObject):
         super().__init__()
         self.api = api
         self._sources: dict[str, Source] = {}
+        self._missed: set[str] = set()                   # those that somebody was told of that they have to sign in to them again
         self.current: Source | None = None
         self._ready: tuple[float, list[Source]] = (-1.0, [])
         self.stocked.connect(self._anew)                 # before anybody else hears of it
@@ -105,10 +107,36 @@ class Hub(QObject):
         self._sources[source.id] = source
         source.changed.connect(lambda s=source: self._heard(s))
         source.stocked.connect(lambda s=source: self._restocked(s))
+        source.gone.connect(partial(self._gone, source))
+        source.back.connect(partial(self._back, source))
         if isinstance(source, Streamed) and self.engine.restore() and self.current is None:
             self.current = source
         self.stocked.emit()
         self.changed.emit()
+
+    def check(self) -> None:
+        """Have those that can say so find out whether whoever was signed in still is."""
+        for source in list(self._sources.values()):
+            source.check()
+
+    def _gone(self, source: Source, why: str = "") -> None:
+        """One has to be signed in to again, or connected. That is said where it is seen, and not only on its own page."""
+        if source.id in self._missed or self.api.config.get("tell_lost", True) is False:
+            return
+        self._missed.add(source.id)
+        ways = source.ways()
+
+        def go() -> None:
+            now = source.ways()
+            if now:
+                now[0][2]()
+        self.api.ui.notify(self.api.tr("music_lost", name=source.name), why or self.api.tr("music_lost_text", name=source.name), key=f"lost.{source.id}", action=(ways[0][0], go) if ways else None)
+        source.stocked.emit()
+
+    def _back(self, source: Source) -> None:
+        if source.id in self._missed:
+            self._missed.discard(source.id)
+            self.api.ui.withdraw(f"lost.{source.id}")
 
     def remove(self, source_id: str) -> None:
         source = self._sources.pop(source_id, None)
@@ -121,8 +149,9 @@ class Hub(QObject):
         self._was.pop(source_id, None)
         self._answers = {k: v for k, v in self._answers.items() if k[0] != source_id}
         source.close()
-        source.changed.disconnect()
-        source.stocked.disconnect()
+        for signal in (source.changed, source.stocked, source.gone, source.back):
+            signal.disconnect()
+        self._back(source)
         self.stocked.emit()
         self.changed.emit()
 

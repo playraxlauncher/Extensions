@@ -212,5 +212,9 @@
   "music_unqueue": "Remove from up next",
   "music_hours": "{hours} h {minutes} min",
   "music_minutes": "{minutes} min",
-  "music_about_listen_moe": "Japanese and Korean pop, day and night, without adverts or an account."
+  "music_about_listen_moe": "Japanese and Korean pop, day and night, without adverts or an account.",
+  "music_lost": "{name} needs you again",
+  "music_lost_text": "You are not signed in to {name} any more.",
+  "music_tell_lost": "Say when a service needs you again",
+  "music_tell_lost_hint": "When it has signed you out, or has lost its connection."
 }

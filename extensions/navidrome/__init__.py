@@ -32,6 +32,9 @@ class Navidrome(music.Server):
         said = self._ask("ping", account=account)
         return {**account, "kind": str(said.get("type") or "")}
 
+    def ask_who(self) -> None:
+        self._ask("ping")
+
     def _known(self, account: dict) -> dict:
         return {"u": account["user"], "t": account["token"], "s": account["salt"], "v": "1.16.1", "c": "Playrax", "f": "json"}
 
@@ -47,6 +50,8 @@ class Navidrome(music.Server):
         if said.get("status") != "ok":
             error = said.get("error") or {}
             if error.get("code") in WRONG:
+                if account is self.account:
+                    self.lost()
                 raise self.refused(tr("music_wrong_password") if error["code"] == 40 else str(error.get("message") or tr("music_wrong_password")))
             raise music.Trouble(str(error.get("message") or tr("music_unreachable", name=self.name)))
         return said

@@ -1485,7 +1485,7 @@ def moe(hub, manager, monkeypatch):
 def test_a_station_says_what_is_on(hub, moe, music):
     from datetime import UTC, datetime
     said = json.loads(json.dumps(SAID))
-    said["d"]["startTime"] = datetime.fromtimestamp(time.time() - 60, UTC).isoformat().replace("+00:00", "Z")
+    said["d"]["startTime"] = datetime.fromtimestamp(time.time() - 60 + 241, UTC).isoformat().replace("+00:00", "Z")         # which is when it ends
     assert [t.id for t in moe.home()[0].things] == ["jpop", "kpop"] and moe.cover("jpop") and moe.cover("../manifest") is None
     hub.play([moe.stations()[0]])
     assert hub.now.track.title == "LISTEN.moe J-pop" and moe.lines["jpop"].wanted and not moe.lines["kpop"].wanted, "only the line of what plays is open"
@@ -1496,10 +1496,13 @@ def test_a_station_says_what_is_on(hub, moe, music):
     now = hub.now
     assert (now.track.title, now.track.by, now.track.album) == ("魂の部屋", "Eri Sasaki", "Colon") and now.track.cover == "https://cdn.listen.moe/covers/Colon%20image.jpg"
     assert now.length == 241 and 58 < now.position < 63 and not now.seeks and now.shuffle is None
+    for _ in range(3):                                     # the player says something: the song does not begin anew
+        hub.engine._tell()
+    assert 58 < hub.now.position < 63
     assert music._running.over.about()["song"] != first, "it is another song, and what is shown over a game knows"
-    moe._write_so(True)
+    moe.write_so(True)
     assert hub.now.track.title == "Tamashii no Heya"
-    moe._write_so(False)
+    moe.write_so(False)
     hub.next()
     assert hub.engine.track.id == "kpop" and moe.lines["kpop"].wanted and not moe.lines["jpop"].wanted
     assert moe.address(hub.engine.track) == "https://listen.moe/kpop/fallback"
@@ -1518,3 +1521,151 @@ def test_a_line_that_was_cut_is_picked_up_again(moe):
         line._heard(words)
     line.want(False)
     assert not line._again.isActive()
+
+
+def test_when_a_song_on_the_station_has_begun(moe):
+    """What they call the time it starts is when it ends. Should they put that right one day, it is still right here."""
+    from datetime import UTC, datetime
+    began = sys.modules["playrax_ext_listen_moe"].began_at
+    said = lambda at: datetime.fromtimestamp(at, UTC).isoformat().replace("+00:00", "Z")          # noqa: E731
+    now = 1_800_000_000.0
+    for gone in (0, 1, 100, 199, 200, 230):
+        assert abs(now - began(said(now - gone + 200), 200, now) - gone) < 0.01, "as it is"
+    assert abs(now - began(said(now - 120), 200, now) - 120) < 0.01, "as it would be if the name were true"
+    assert began("nonsense", 200, now) == now and began(said(now + 900), 200, now) == now
+
+
+def test_the_clock_of_a_station_does_not_go_back(hub, music, monkeypatch):
+    """Some stations begin anew with every song, and with them the clock of the player."""
+    radio, place = hub.source("radio"), [0]
+    monkeypatch.setattr(hub.engine, "_start", lambda at: (setattr(hub.engine, "at", at), setattr(hub.engine, "_playing", True), setattr(hub.engine, "_new", True), hub.engine._tell(), setattr(hub.engine, "_new", False)))
+    player = type("P", (), {"position": lambda _s: place[0], "mediaStatus": lambda _s: None, "source": lambda _s: type("U", (), {"isLocalFile": lambda _s: True})(), "stop": lambda _s: None, "pause": lambda _s: None, "setSource": lambda _s, _u: None})()
+    monkeypatch.setattr(hub.engine, "_players", [(player, None), (player, None)])
+    hub.play([music.Thing("x", "station", "One", source="radio", data={"url": "http://127.0.0.1:9/x"})])
+    radio.now = radio.now.but(at=83.0)
+    for at in (90_000, 0, 1_000):
+        place[0] = at
+        hub.engine._tell()
+        assert 83 <= hub.now.position < 85
+    hub.play([music.Thing("y", "station", "Two", source="radio", data={"url": "http://127.0.0.1:9/y"})])
+    assert hub.now.position < 1
+    hub.engine.clear()
+
+
+# ── an account at LISTEN.moe ─────────────────────────────────────────────────
+class Theirs:
+    """What LISTEN.moe would answer. ``mfa`` has it ask for a code, ``over`` has it know nobody."""
+
+    def __init__(self):
+        self.asked, self.hearts, self.mfa, self.over, self.wrong = [], {False: [26401], True: []}, False, False, ""
+
+    def post(self, _address, json, headers, timeout):
+        what, about, token = json["query"], json["variables"], headers.get("Authorization", "")
+        self.asked.append((what.split("(")[0] if "mutation" not in what else what.split("{ ")[1].split("(")[0], about, token))
+        song = lambda i: {"song": {"id": i, "title": f"Song {i}", "titleRomaji": None, "duration": 100, "artists": [{"name": "A"}], "albums": []}}      # noqa: E731
+        nobody = {"errors": [{"message": "Not logged in.", "extensions": {"code": "UNAUTHENTICATED"}}], "data": None}
+        if "login(" in what:
+            said = {"data": {"login": {"mfa": self.mfa, "token": "temp" if self.mfa else "t1"}}} if about["password"] == "right" else {"errors": [{"message": "Invalid username or password."}], "data": {"login": None}}
+        elif "loginMFA" in what:
+            said = {"data": {"loginMFA": {"token": "t1"}}} if (about["code"], token) == ("123456", "Bearer temp") else {"errors": [{"message": "Invalid code."}], "data": None}
+        elif self.over or token != "Bearer t1":
+            said = nobody if "mutation" in what else {"data": {"user": None}}
+        elif "username displayName" in what:
+            said = {"data": {"user": {"username": "swift", "displayName": "Swift"}}}
+        elif "favorites(" in what:
+            said = {"data": {"user": {"favorites": {"favorites": [song(i) for i in self.hearts[about["kpop"]]]}}}}
+        elif "favoriteSong" in what:
+            some = self.hearts[False]
+            some.remove(about["id"]) if about["id"] in some else some.append(about["id"])
+            said = {"data": {"favoriteSong": {"id": about["id"]}}}
+        else:
+            said = {"errors": [{"message": self.wrong}], "data": {"requestSong": None}} if self.wrong else {"data": {"requestSong": {"id": about["id"]}}}
+        return type("A", (), {"json": lambda _s: said})()
+
+
+@pytest.fixture
+def theirs(moe, monkeypatch):
+    one = Theirs()
+    monkeypatch.setattr(moe.account, "_web", one)
+    monkeypatch.setattr(moe.own.jobs, "run_async", at_once)
+    monkeypatch.setattr(moe.api.jobs, "run_async", at_once)
+    yield one
+    moe.leave()
+
+
+def at_once(fn, *args, on_done=None, on_error=None, **kwargs):
+    try:
+        found = fn(*args, **kwargs)
+    except Exception as exc:                                       # noqa: BLE001
+        on_error(exc) if on_error else None
+    else:
+        on_done(found) if on_done else None
+
+
+def test_signing_in_to_the_station(moe, theirs):
+    said = []
+    moe.enter("swift", "wrong", lambda *a: said.append(a))
+    assert said[-1][0] == "wrong" and not moe.account and not moe.can_like(moe.stations()[0])
+    theirs.mfa = True
+    moe.enter("swift", "right", lambda *a: said.append(a))
+    assert said[-1] == ("code", "temp") and not moe.account
+    moe.enter("swift", "right", lambda *a: said.append(a), waits="temp", code="000000")
+    assert said[-1][0] == "wrong"
+    moe.enter("swift", "right", lambda *a: said.append(a), waits="temp", code="123456")
+    assert said[-1] == ("in", "") and moe.account.name == "Swift"
+    file = moe.own.data_dir / "account.json"
+    assert file.stat().st_mode & 0o777 == 0o600 and "right" not in file.read_text() and json.loads(file.read_text())["token"] == "t1"
+    moe.leave()
+    assert not moe.account and "t1" not in file.read_text()
+
+
+def test_a_heart_for_what_is_on(hub, moe, theirs, music):
+    said = json.loads(json.dumps(SAID))
+    hub.play([moe.stations()[0]])
+    moe.lines["jpop"]._heard(json.dumps(said))
+    assert hub.now.liked is None, "nobody is signed in"
+    moe.enter("swift", "right", lambda *_: None)
+    assert hub.now.liked is True
+    hub.like()
+    assert theirs.hearts[False] == [] and hub.now.liked is False
+    hub.like()
+    assert theirs.hearts[False] == [26401] and hub.now.liked is True
+    assert sum(a[0] == "favoriteSong" for a in theirs.asked) == 2
+    moe.like(moe.live(moe.stations()[0]), True)
+    assert sum(a[0] == "favoriteSong" for a in theirs.asked) == 2, "there is one switch for both, so it is not pressed for what is so already"
+
+
+def test_a_favourite_is_asked_for(hub, moe, theirs):
+    moe.enter("swift", "right", lambda *_: None)
+    hearts = next(s for s in moe.library() if s.things and s.things[0].kind == "track")
+    words = []
+    hub.said.connect(words.append)
+    hub.play([hearts.things[0]])
+    assert theirs.asked[-1][:2] == ("requestSong", {"id": 26401, "kpop": False}) and "Song 26401" in words[-1]
+    assert hub.engine.track.id == "jpop", "and its station is on"
+    theirs.wrong = "All requests used for today."
+    hub.play([hearts.things[0]])
+    assert words[-1] == "All requests used for today."
+
+
+def test_a_service_that_needs_somebody_again_says_so_once(hub, moe, theirs, music, monkeypatch):
+    told, taken = [], []
+    monkeypatch.setattr(hub.api.ui, "notify", lambda title, text="", **k: told.append((title, k["key"], k["action"][0] if k["action"] else "")))
+    monkeypatch.setattr(hub.api.ui, "withdraw", taken.append)
+    hub.check()
+    assert not told, "nobody was signed in"
+    moe.enter("swift", "right", lambda *_: None)
+    hub.check()
+    assert not told
+    theirs.over = True
+    hub.check()
+    hub.check()
+    assert told == [("LISTEN.moe needs you again", "lost.listen_moe", "Sign in")] or len(told) == 1 and told[0][1] == "lost.listen_moe", told
+    theirs.over = False
+    moe.enter("swift", "right", lambda *_: None)
+    assert taken == ["lost.listen_moe"]
+    hub.api.config.set("tell_lost", False)
+    theirs.over = True
+    hub.check()
+    hub.api.config.set("tell_lost", None)
+    assert len(told) == 1

@@ -81,7 +81,15 @@ class Server(Streamed):
             os.chmod(path, 0o600)
         self.own.storage.save(ACCOUNT, account)
         self._likes.clear()
+        self.found()
         self.stocked.emit()
+
+    def check(self) -> None:
+        if self.account:
+            self.own.jobs.run_async(self.ask_who, on_error=lambda exc: self.own.log.info("%s: %s", self.name, exc))
+
+    def ask_who(self) -> None:
+        """One small question that is only answered to whoever is signed in. On a worker."""
 
     def enter(self, address: str, user: str, password: str, done: Callable[[str], None]) -> None:
         """Sign in. ``done`` is told what was wrong, or nothing."""

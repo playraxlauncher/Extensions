@@ -212,5 +212,9 @@
   "music_unqueue": "Quitar de la lista",
   "music_hours": "{hours} h {minutes} min",
   "music_minutes": "{minutes} min",
-  "music_about_listen_moe": "Pop japonés y coreano, día y noche, sin anuncios ni cuenta."
+  "music_about_listen_moe": "Pop japonés y coreano, día y noche, sin anuncios ni cuenta.",
+  "music_lost": "{name} te necesita otra vez",
+  "music_lost_text": "Ya no tienes la sesión iniciada en {name}.",
+  "music_tell_lost": "Avisar cuando un servicio te necesite otra vez",
+  "music_tell_lost_hint": "Cuando ha cerrado tu sesión o ha perdido la conexión."
 }

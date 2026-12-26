@@ -258,7 +258,7 @@ class Spotify(Catalogue, music.Remote):
     def _joined(self) -> None:
         self._starting = -1e9
         self.ext.note()
-        self.api.ui.withdraw("lost")
+        self.found()
         if self.bridge.version != self.api.version:
             self.ext.renew()
         self.stocked.emit()
@@ -280,7 +280,12 @@ class Spotify(Catalogue, music.Remote):
     def _lost_it(self) -> None:
         """Spotify runs, was connected once, and does not come: an update has put its files back."""
         if self.player is not None and not self.ready and self.setup.was_put:
-            self.ext.look(then=lambda put: None if put else self.api.ui.notice("lost", tr("spotify_lost"), tr("spotify_again_text"), action=(tr("spotify_again"), self.ext.connect), standing=True))
+            self.ext.look(then=lambda put: None if put or self.ext.working else self.lost(tr("spotify_again_text")))
+
+    def check(self) -> None:
+        """An update of Spotify takes the connection out again, and nobody would know before they want to hear something."""
+        if self._program is not None and self.setup.was_put:
+            self.ext.look(then=lambda put: None if put or self.ready or self.ext.working else self.lost(tr("spotify_again_text")))
 
     def _thing(self, said: dict):
         return music.Thing.unpack({**said, "source": self.id})
@@ -438,7 +443,8 @@ class SpotifyExtension(Extension):
         if self.began_it:
             end(running())
             self.mine(False)
-        self.api.ui.withdraw("lost")
+        if source is not None:
+            source.found()
 
     def _began(self) -> None:
         if self.through == PROGRAM and self.config.get("through") is None:
