@@ -148,6 +148,14 @@ python3 tools/build_index.py
 CI runs the same command on every push and commits the result, so a change to
 an extension reaches the store as soon as its version is bumped.
 
+## Made with AI
+
+Playrax and the extensions here are made with the help of AI. Today that is Claude, by Anthropic, through Claude Code. Before it, Grok (xAI) and
+DeepSeek were used. They write code, texts and tests; Swight decides what is made and tries it out.
+
+Since 22 December 2026 every commit an AI had a part in says so with a `Co-Authored-By` line. Older ones do not say it, and
+AI was used for many of them as well.
+
 ## Contributing
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has all of it: what an extension needs before it can be in here, how to send one, and how
