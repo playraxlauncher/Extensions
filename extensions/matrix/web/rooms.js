@@ -111,7 +111,10 @@ export function touch(id) {
     tell();
 }
 
+// Everything, from the beginning. What was said before is forgotten first: Playrax takes this for all there is, and
+// a list of only what had changed since the last time was every other chat gone.
 export function all() {
+    said.clear();
     for (const room of here.client.getRooms()) news.add(room.roomId);
     here.first = true;
     tell();

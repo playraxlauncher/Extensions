@@ -127,5 +127,11 @@
   "matrix_camera_on": "Encender cámara",
   "matrix_camera_off": "Apagar cámara",
   "matrix_deaf_on": "Volver a oír",
-  "matrix_deaf_off": "Ensordecer"
+  "matrix_deaf_off": "Ensordecer",
+  "matrix_share_on": "Compartir una pantalla o ventana",
+  "matrix_share_off": "Dejar de compartir",
+  "matrix_hand": "Reacciones y levantar la mano",
+  "matrix_call_settings": "Micrófono, cámara y más",
+  "matrix_call_full": "Pantalla completa",
+  "matrix_call_full_off": "Salir de pantalla completa"
 }

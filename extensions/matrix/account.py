@@ -50,6 +50,7 @@ class Matrix(chats.Account):
         self.why = ""                                    # why nobody is signed in any more
         self.share = 0.0                                 # how much of what it needs is there
         self.deaf = False
+        self.hands: dict = {"sharing": False, "some": set()}     # whether a screen is shown to the others, and which buttons the call has
         self.calls = False                               # whether the server has what calls need
         self.manage = ""                                 # the server's own page about the account
         self._there: dict[str, str] = {}                 # the files that are there
@@ -101,6 +102,19 @@ class Matrix(chats.Account):
         self.engine.ask("start", {"session": session, "strict": bool(self.api.config.get("strict"))}, failed=lambda wrong: (self.api.log.warning("Matrix did not begin: %s", wrong.kind or wrong.words), self.is_("broken")))
         self._tidy.start()
 
+    def refresh(self) -> None:
+        """Have all of it told again; and where nobody answers, begin anew."""
+        if self.engine.ready and self.on:
+            self.engine.ask("refresh", failed=lambda _w: self.again())
+        elif self.engine.session is not None:
+            self.again()
+
+    def _missing(self) -> None:
+        """Signed in, in touch with the server, and not a single chat: that is asked about once, for almost nobody has none."""
+        if self.how == "on" and not self.chats and self.engine.ready:
+            self.api.log.info("Matrix has said nothing of any chats, so it is asked again")
+            self.engine.ask("refresh", failed=lambda _w: None)
+
     def again(self) -> None:
         """Try once more, from the beginning."""
         self.engine.shut()
@@ -149,8 +163,10 @@ class Matrix(chats.Account):
             if said["how"] == "none":
                 return self._out(said.get("why") or "")
             self._falls = 0 if said["how"] == "on" else self._falls
-            if said["how"] == "on" and self.how != "on" and self.api.config.get("shun"):
-                self.engine.ask("trust.shun", {"on": True})
+            if said["how"] == "on" and self.how != "on":
+                if self.api.config.get("shun"):
+                    self.engine.ask("trust.shun", {"on": True})
+                QTimer.singleShot(5000, self, self._missing)
             self.is_(said["how"])
         elif what == "rooms":
             if said.get("whole"):
@@ -182,9 +198,12 @@ class Matrix(chats.Account):
         elif what == "call":
             before, self.call = self.call, chats.of(chats.Call, said["call"])
             if not self.call.room:
-                self.speaking, self.deaf = set(), False
+                self.speaking, self.deaf, self.hands = set(), False, {"sharing": False, "some": set()}
                 if before.room and self.engine.page is not None:
                     self.engine.page.setAudioMuted(False)
+            self.called.emit()
+        elif what == "hands":
+            self.hands = {"sharing": bool(said.get("sharing")), "some": set(said.get("some") or [])}
             self.called.emit()
         elif what == "speaking":
             loud, others = set(said.get("who") or []), [p for p in self.call.people if p["id"] != self.me.id]

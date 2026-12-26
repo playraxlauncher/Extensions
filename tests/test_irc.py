@@ -132,7 +132,7 @@ def test_a_server_that_is_really_there(irc, qapp, manager, tmp_path):
     server = socket.create_server(("127.0.0.1", 0))
 
     def serve():
-        for _ in range(2):
+        for _ in range(3):
             wire, _a = server.accept()
             ends.append(wire)
             file = wire.makefile("rb")
@@ -162,6 +162,9 @@ def test_a_server_that_is_really_there(irc, qapp, manager, tmp_path):
         first = got.count("CAP END")
         ends[0].shutdown(socket.SHUT_RDWR)
         assert until(qapp, lambda: got.count("CAP END") > first and account.how == "on", 5)
+        first, some = got.count("CAP END"), set(account.chats)
+        account.refresh()
+        assert until(qapp, lambda: got.count("CAP END") > first and account.how == "on", 5) and set(account.chats) == some
     finally:
         account.drop(id)
     assert account.how == "none" and not account.chats and json.loads(kept.read_text()) == []

@@ -289,9 +289,10 @@ def test_over_a_game_only_who_wrote_is_shown_unless_somebody_wants_more(ext, not
     ext.config.reset()
 
 
-def test_what_somebody_writes_is_no_markup_in_a_notice(ext, notices):
-    ext.account.news.emit(NEWS)
-    assert notices[0][0] == "desk" and "&lt;b&gt;" in notices[0][2]
+def test_what_somebody_writes_is_in_a_notice_as_they_wrote_it(ext, notices):
+    """Playrax sees to it that it is no markup, so it is not to be done here as well: "I'm" was "I&#x27;m" on the screen."""
+    ext.account.news.emit({**NEWS, "text": "I'm <b> & you"})
+    assert notices[0][0] == "desk" and "I'm <b> & you" in notices[0][2]
 
 
 def test_a_call_rings_is_answered_and_stops(ext, chats, notices, qapp):

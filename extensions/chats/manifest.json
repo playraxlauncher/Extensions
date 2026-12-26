@@ -1,7 +1,7 @@
 {
   "id": "chats",
   "name": "Chats",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "api": 3,
   "kind": "tool",
   "entry": "__init__.py:Chats",
@@ -15,7 +15,7 @@
   "icon": "assets/icon.png",
   "banner": "assets/banner.png",
   "platforms": ["linux"],
-  "playrax": ">=2.36",
+  "playrax": ">=2.37",
   "capabilities": ["network", "filesystem", "ui"],
   "default_enabled": true,
   "status": "working"

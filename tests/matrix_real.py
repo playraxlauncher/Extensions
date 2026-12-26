@@ -2,7 +2,7 @@
 
 Never against anybody's own account. It wants a homeserver of one's own where anybody can register without being asked for more::
 
-    PLAYRAX_MATRIX=http://127.0.0.1:8008 python3 tests/matrix_real.py talk rooms again call
+    PLAYRAX_MATRIX=http://127.0.0.1:8008 python3 tests/matrix_real.py talk still rooms again call
 
 ``call`` needs Synapse with ``matrix_rtc`` and lk-jwt-service set up, and looks at LiveKit itself when it is told the way:
 ``LIVEKIT=http://127.0.0.1:7880 LIVEKIT_KEY=… LIVEKIT_SECRET=…``. ``PLAYRAX_MATRIX_PARTS`` is a folder to keep the parts in.
@@ -231,6 +231,45 @@ def again() -> None:
     right("all of it is there again, on the same device", a.me["device"] == device)
 
 
+def still() -> None:
+    """The chats are all there: after Playrax was closed, and whenever all of them are told again. And what is seen while somebody types and reads."""
+    a, b, room = together("Still")
+    more = [a.ask("people.make", name=f"Room {i}", hidden=False, people=[]) for i in range(3)]
+    a.until(lambda: all(r in a.rooms for r in more), "four rooms")
+    a.ask("people.leave", room=more.pop())                                   # so that there is one that has gone as well
+    a.until(lambda: len(a.rooms) == 3, "one of them being gone")
+    b.ask("room.typing", room=room, on=True)
+    a.until(lambda: a.views["v"]["typing"], "somebody typing")
+    right("whoever types is named", len(a.views["v"]["typing"]) == 1)
+    b.ask("room.write", room=room, text="are you there?")
+    a.until(lambda: any(m["text"] == "are you there?" for m in a.list()) and not a.views["v"]["typing"], "what was typed, and the end of the typing")
+    a.until(lambda: a.rooms[room]["unread"] > 0, "it being new")
+    a.ask("room.seen", room=room)
+    a.until(lambda: a.rooms[room]["unread"] == 0, "it being read")
+    b.until(lambda: any(a.id in [x["id"] for x in some] for some in b.views["v"]["seen"].values()), "the other one knowing that")
+    session, folder = a.engine.session, a.engine.folder
+    a.engine.close()
+    wait(lambda: not Path(a.engine.room).exists(), 5, "the first one being closed")
+    a.engine = Engine(folder, Path(HOME) / "again-cache", PARTS)
+    a.engine.said.connect(a._heard)
+    a.rooms, a.how, told = {}, "", []
+    a.engine.said.connect(lambda m: told.append((m["whole"], len(m["changed"]), len(a.rooms))) if m["what"] == "rooms" else None)
+    a.ask("start", session=session, strict=False)
+    a.until(lambda: a.how == "on" and a.rooms, "being online again")
+    fetch_until = time.monotonic() + 4
+    wait(lambda: time.monotonic() > fetch_until, 6, "whatever else is told")
+    right(f"all of them are there after a new start: {told}", len(a.rooms) == 3)
+    a.ask("people.ignore", who=b.id, on=True)
+    fetch_until = time.monotonic() + 3
+    wait(lambda: time.monotonic() > fetch_until, 6, "what is told of that")
+    right(f"and after all of them were told again: {told}", len(a.rooms) >= 2 and all(r in a.rooms for r in more))
+    if "refresh" in (Path(__file__).resolve().parents[1] / "extensions/matrix/web/engine.js").read_text():
+        a.ask("people.ignore", who=b.id, on=False)
+        a.rooms = {}
+        a.ask("refresh")
+        a.until(lambda: len(a.rooms) == 3, "all of them after asking for them")
+
+
 def rooms() -> None:
     a, b, room = together("Games", topic="talk")
     p = lambda one: next((m for m in one.list() if m["kind"] == "poll"), None)                       # noqa: E731
@@ -325,7 +364,7 @@ if __name__ == "__main__":
     if not PARTS.there:
         from playrax.api.run import download
         PARTS.fetch(lambda url, to, _progress, sha256: download(url, to, sha256=sha256))
-    for name in sys.argv[1:] or ("talk", "rooms", "again", "call"):
+    for name in sys.argv[1:] or ("talk", "still", "rooms", "again", "call"):
         print(name, flush=True)
-        {"talk": talk, "rooms": rooms, "again": again, "call": call}[name]()
+        {"talk": talk, "still": still, "rooms": rooms, "again": again, "call": call}[name]()
     leave(0)

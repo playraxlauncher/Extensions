@@ -374,5 +374,9 @@
   "chats_set_look": "Mensajes",
   "chats_set_look_": "Como en cada servicio",
   "chats_set_look_bubbles": "Burbujas",
-  "chats_set_look_lines": "Líneas"
+  "chats_set_look_lines": "Líneas",
+  "chats_refresh": "Actualizar",
+  "chats_refreshing": "Pidiendo tus chats de nuevo.",
+  "chats_none_like_that": "Ningún chat coincide.",
+  "chats_none": "Aquí no hay chats. Si debería haberlos, pulsa la flecha redonda de arriba."
 }

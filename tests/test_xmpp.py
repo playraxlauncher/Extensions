@@ -212,5 +212,9 @@ def test_the_account_is_kept_only_once_it_has_worked(xmpp, manager, monkeypatch)
     file = account.api.data_dir / "account.json"
     assert file.stat().st_mode & 0o777 == 0o600 and json.loads(file.read_text())["address"] == ME and account.how == "on"
     account._stream = None
+    seen = []
+    monkeypatch.setattr(account, "_connect", lambda about: (seen.append(about["address"]), account.is_("offline" if account._tries and not account._new else "starting")))
+    account.refresh()
+    assert seen == [ME] and account.on, "the chats are to stay where they are while it asks again"
     account.sign_out()
     assert not file.exists() and account.how == "none"

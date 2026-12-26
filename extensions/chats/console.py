@@ -113,10 +113,16 @@ class Pages:
             if "make" in a.can:
                 out.append(ConsoleRow(tr("chats_way_make"), hint=tr("chats_make_console"), icon="plus", id=f"{a.id} make", write=lambda words, a=a: self._go(a, "make", {"name": words.strip(), "hidden": "encrypt" in a.can})))
             out += a.console_rows() if hasattr(a, "console_rows") else []
+        if self.hub.on:
+            out.append(ConsoleRow(tr("chats_refresh"), icon="refresh", id="refresh", run=self._renew))
         for a in self.hub.accounts:
             if a.how == "none":
                 out.append(ConsoleRow(tr("chats_sign_in_to", name=a.name), icon=self.ext.api.ui.mark(a.letter, a.colour), id=f"{a.id} in", page=lambda a=a: ConsolePage(a.name, note=a.about, rows=a.front_rows())))
         return [*out, *(ConsoleRow(tr("chats_add_service", name=s.name), hint=s.about, icon=self.ext.api.ui.mark(s.letter, s.colour), id=f"add {s.ext_id}", run=lambda s=s: self.ext.fetch(s)) for s in self.ext.offers())]
+
+    def _renew(self) -> None:
+        self.hub.refresh()
+        self.ext.say(tr("chats_refreshing"))
 
     def _go(self, account: Account, what: str, about: dict) -> None:
         def there(_room) -> None:
@@ -187,6 +193,7 @@ class Pages:
         last = (view.order[-1] if view.order else "", view.chat.unread, view.chat.mentions, view.chat.marked)
         if getattr(view, "told", None) != last:
             view.told = last
+            self.ext.read(view.chat.id)
             view.chat.account.do("seen", {"room": view.chat.id, "thread": view.thread, "quietly": not self.ext.config.get("receipts")}, None, lambda _w: None)
 
     def _earlier(self, view: View) -> None:

@@ -243,6 +243,11 @@ class Account(QObject):
     def close(self) -> None:
         """Let go of everything."""
 
+    def refresh(self) -> None:
+        """Somebody thinks that something is missing: ask the service for all of it again."""
+        self.close()
+        self.start()
+
     def front(self, parent):
         """A widget to sign in with, while nobody is."""
         return None

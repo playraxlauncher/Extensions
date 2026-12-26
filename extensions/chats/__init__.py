@@ -6,7 +6,6 @@ from in here. What one has to write is in :mod:`.model`.
 
 from __future__ import annotations
 
-import html
 from dataclasses import dataclass
 
 
@@ -20,6 +19,7 @@ from .console import Pages
 from .hub import Hub
 from .model import Account, Ask, Call, Chat, Message, Person, Ring, View, Wrong, explain, of
 from .pictures import Pictures, colour_of, face, letters
+from .round import Round, line_of
 from .voice import Bell, Voice, silent
 from .words import SIGNS, formatted, line
 
@@ -77,6 +77,7 @@ class Chats(Extension):
         self.hub, self.voice, self.bell = Hub(api), Voice(), Bell(self.asset("ring.wav"))
         self.pages = Pages(self)
         self._game, self._menu, self._told, self._called = False, False, (), False
+        self._noted: dict[str, bool] = {}                # the rooms there is a notice of, and whether they have been new since
         self._soon = QTimer()
         self._soon.setSingleShot(True)
         self._soon.setInterval(120)
@@ -182,7 +183,22 @@ class Chats(Extension):
         self._menu = bool(there)
         self._over()
 
+    def read(self, room: str) -> None:
+        """Somebody has it before them, so nobody has to be told of it any more."""
+        if self._noted.pop(room, None) is not None:
+            self.api.ui.withdraw(f"chat.{room}")
+
+    def _read_elsewhere(self) -> None:
+        """What was new and is not any more was read on another device, or in another way."""
+        for room, was_new in list(self._noted.items()):
+            chat = next((c for a in self.hub.accounts for c in [a.chats.get(room)] if c is not None), None)
+            if chat is not None and chat.new:
+                self._noted[room] = True
+            elif chat is None or was_new:
+                self.read(room)
+
     def _changed(self) -> None:
+        self._read_elsewhere()
         self.api.ui.home_changed()
         hears = (self.hub.in_call is not None, bool(self.hub.ringing))
         if hears != self._hears:
@@ -219,7 +235,8 @@ class Chats(Extension):
         if self._game:
             self.api.ui.screen_notice(title, said, note=account.name, icon=account.picture(what.get("picture") or "") if what.get("picture") else "")
         else:
-            self.api.ui.notify(title, html.escape(said), key=f"chat.{what['room']}", action=(tr("chats_open"), lambda: self.show(room)) if room is not None else None)
+            self._noted.setdefault(what["room"], False)
+            self.api.ui.notify(title, said, key=f"chat.{what['room']}", action=(tr("chats_open"), lambda: self.show(room)) if room is not None else None)
 
     def show(self, chat: Chat) -> None:
         """Open the page at a chat."""
@@ -242,7 +259,7 @@ class Chats(Extension):
             if self._game:
                 self.api.ui.screen_notice(title, words, note=tr("chats_calls_note"), icon=r.account.picture(r.picture) if r.picture else "", seconds=12, highlight=True)
             elif self.api.window is None or not self.api.window.isActiveWindow():
-                self.api.ui.notify(title, html.escape(words), key="call", action=(tr("chats_answer"), lambda r=r: self.hub.answer(r)))
+                self.api.ui.notify(title, words, key="call", action=(tr("chats_answer"), lambda r=r: self.hub.answer(r)))
 
 
 class Accounts(QWidget):
@@ -321,4 +338,4 @@ class Accounts(QWidget):
         return out
 
 
-__all__ = ["Account", "Accounts", "Ask", "Call", "Chat", "Chats", "Message", "Person", "Pictures", "Ring", "View", "Wrong", "add", "explain", "face", "formatted", "hub", "line", "of", "remove", "silent"]
+__all__ = ["Account", "Accounts", "Ask", "Call", "Chat", "Chats", "Message", "Person", "Pictures", "Ring", "Round", "View", "Wrong", "add", "explain", "face", "formatted", "hub", "line", "line_of", "of", "remove", "silent"]

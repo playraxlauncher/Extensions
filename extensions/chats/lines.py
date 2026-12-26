@@ -5,6 +5,7 @@ from __future__ import annotations
 import html as _html
 import math
 import re
+import time
 from urllib.parse import unquote
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
@@ -17,11 +18,14 @@ from playrax.api.ui import IconButton
 from .composer import plain
 from .model import Message, View
 from .pictures import colour_of, face
+from .round import Pulse
 from .words import clock, day, folded, happened, line as in_one, linked, locked, long, many, moment, shield, signs_only, size
 
 LEFT, FACE, EDGE, WIDEST = 64, 38, 22, 760
 #: Of what is said in bubbles: how wide one gets, what is round the words in it, how large a face is, and how wide all of it gets on a large screen.
 MOST, PAD, SMALL, COLUMN = 560.0, 13.0, 32.0, 1040.0
+#: How much room somebody who is typing has at the foot, and the sign beside one's own that says how far it has got.
+TYPES, SENT = 46.0, 15.0
 PICTURE, STICKER, BAR = QSize(420, 300), 150, 320
 #: Written by the same person within this many milliseconds is one thing.
 TOGETHER = 5 * 60_000
@@ -29,6 +33,14 @@ VLEFT = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
 QUIET = ("event", "call")
 #: What is not right with a message in a way that is said in words under it. The rest is a small sign beside it, which says so when it is pointed at.
 SERIOUS = ("open", "5", "7", "8")
+
+
+def wheel(p: QPainter, middle: QPointF, size: float, colour: QColor, thick: float) -> None:
+    """Something is on its way. Whoever paints it has to go on doing so."""
+    at = time.monotonic()
+    p.setPen(QPen(colour, thick, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawArc(QRectF(middle.x() - size / 2, middle.y() - size / 2, size, size), round(-at * 360 % 360 * 16), 250 * 16)
 
 
 class Line:
@@ -193,7 +205,7 @@ class Line:
             self.answer = QRectF(x, y + 1, room, 40)
             self.spots.append((self.answer, "goto", m.answers.get("id")))
             wide, y = max(wide, min(room, quoted)), y + 46
-        end = tiny.horizontalAdvance(self.tail_words()) + (17 if m.shield else 0)
+        end = tiny.horizontalAdvance(self.tail_words()) + (17 if m.shield else 0) + (SENT if self.own else 0)
         beside = False                                   # whether when it was has room behind the last words
         if written:
             doc = self.doc
@@ -310,7 +322,7 @@ class Line:
                 p.drawPixmap(QPointF(box.left() - 6, y + 7), icons.pixmap("phone" if m.kind == "call" else "chevron_right", 12, t.c("text_faint")))
             return
         if m.status == "sending":
-            p.setOpacity(0.55)
+            p.setOpacity(0.72)
         if not self.face.isEmpty():
             face(p, self.face, self.sheet.pictures, self.sheet.account.picture(m.picture) if m.picture else "", m.name)
         if not self.bare:
@@ -330,7 +342,9 @@ class Line:
             self._paint_poll(p, m)
         p.setFont(theme.font(8.2))
         p.setPen(t.c("text", 0.52))
-        p.drawText(self.tail, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, self.tail_words())
+        p.drawText(self.tail.adjusted(0, 0, -SENT if self.own else 0, 0), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, self.tail_words())
+        if self.own:
+            self._paint_sent(p)
         if m.shield:
             self._sign(p, self.tail.left(), self.tail.top() + 1.5)
         if not self.foot.isEmpty():
@@ -342,6 +356,15 @@ class Line:
             self._paint_thread(p, m)
         p.setOpacity(1.0)
         self._paint_seen(p, width)
+
+    def _paint_sent(self, p: QPainter) -> None:
+        """How far it has got: a wheel while it is on its way, a tick once the server has it, and a cross when it never will."""
+        middle, t = QPointF(self.tail.right() - 5.5, self.tail.center().y() + 0.5), theme.current()
+        if self.message.status == "sending":
+            wheel(p, middle, 9.5, t.c("text", 0.75), 1.5)
+        else:
+            wrong = self.message.status == "failed"
+            p.drawPixmap(QPointF(middle.x() - 5.5, middle.y() - 5.5), icons.pixmap("close" if wrong else "check", 11, t.c("danger") if wrong else t.c("text", 0.6)))
 
     def _paint_quote(self, p: QPainter) -> None:
         """What it answers, in a box of its own: whose it was, and what."""
@@ -450,6 +473,10 @@ class Line:
             p.setFont(theme.font(8.2))
             p.setPen(t.c("text_faint"))
             p.drawText(QRectF(0, y + 2, self.left - 12, 18), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, clock(m.time))
+        if m.status == "sending":
+            p.setOpacity(1.0)
+            wheel(p, QPointF(self.left - 20, self.tall - 12), 11, t.c("text_muted"), 1.6)
+            p.setOpacity(0.55)
         if m.answers:
             self._paint_answer(p)
         if self.doc is not None:
@@ -701,11 +728,27 @@ class Lines(QAbstractScrollArea):
         self._later = QTimer(self)
         self._later.setSingleShot(True)
         self._later.timeout.connect(self._unflash)
+        self._pulse = Pulse(self, self.viewport().update)    # for what is being sent, and for somebody who types
+        self._held: Line | None = None                       # its menu is open: it stays as it was when that was asked for
         hub.came.connect(self.viewport().update)
         if voice is not None:
             voice.moved.connect(self.viewport().update)
         theme.on_change(self._dressed)
         self.destroyed.connect(lambda *_, f=self._dressed: theme.stop_watching(f))
+
+    @property
+    def typing(self) -> list[str]:
+        return self.view.typing if self.view is not None and self.view.live else []
+
+    def hold(self, message: Message | None) -> None:
+        """Leave a message lit, with its buttons, for as long as something that belongs to it is open."""
+        self._held = self._by.get(message.id) if message is not None else None
+        if self._held is not None:
+            self._over = self._held
+        elif not self.underMouse():
+            self._over = None
+        self._place_bar()
+        self.viewport().update()
 
     @property
     def speaks(self) -> bool:
@@ -731,7 +774,7 @@ class Lines(QAbstractScrollArea):
     def show_view(self, view: View | None) -> None:
         if view is not self.view:
             self.view, self.account = view, view.chat.account if view is not None else None
-            self.lines, self._by, self.chosen, self._end, self._turn, self._over = [], {}, None, True, -1, None
+            self.lines, self._by, self.chosen, self._end, self._turn, self._over, self._held = [], {}, None, True, -1, None, None
             self.bar.hide()
         self.refresh()
 
@@ -759,6 +802,7 @@ class Lines(QAbstractScrollArea):
             some.append(line)
             before = m
         self.lines, self._by = some, {line.message.id: line for line in some}
+        self._pulse.want(bool(self.typing) or any(line.message.status == "sending" for line in some))
         self._lay()
 
     def _first_new(self, view: View) -> str:
@@ -777,11 +821,11 @@ class Lines(QAbstractScrollArea):
         for line in self.lines:
             line.lay(width)
         whole = sum(line.tall for line in self.lines)
-        y = max(8.0, self.viewport().height() - whole - 12)      # little is written at the foot, where the next will be
+        y = max(8.0, self.viewport().height() - whole - 12 - (TYPES if self.typing else 0))      # little is written at the foot, where the next will be
         for line in self.lines:
             line.top = y
             y += line.tall
-        tall = y + 12
+        tall = y + 12 + (TYPES if self.typing else 0)
         scroll.blockSignals(True)
         scroll.setPageStep(self.viewport().height())
         scroll.setRange(0, max(0, round(tall - self.viewport().height())))
@@ -847,6 +891,32 @@ class Lines(QAbstractScrollArea):
                 p.fillRect(QRectF(-self._off, line.head, width + 2 * self._off, line.tall - line.head), theme.color("accent", 0.14))
             line.paint(p, width, line is self._over)
             p.restore()
+        if self.typing:
+            foot = self.lines[-1].top + self.lines[-1].tall if self.lines else 8.0
+            p.translate(self._off, foot - at)
+            self._paint_typing(p, width)
+
+    def _paint_typing(self, p: QPainter, width: float) -> None:
+        """Somebody is writing something at this moment: three dots that come and go, and who that is."""
+        t, some, now = theme.current(), self.typing, time.monotonic()
+        left = float(EDGE if self.speaks and self.alone else LEFT)
+        if left == LEFT:
+            for i, name in enumerate(some[:3]):
+                known = next((line.message for line in reversed(self.lines) if line.message.name == name), None)
+                face(p, QRectF(left - SMALL - 11 - i * 9, 8, SMALL, SMALL), self.pictures, self.account.picture(known.picture) if known is not None and known.picture else "", name)
+        box = QRectF(left, 8, 56, 32)
+        r = min(16.0, t.round(16))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(theme.mix(t.c("base"), t.c("text"), 0.085 if t.dark else 0.065))
+        p.drawRoundedRect(box, r, r)
+        for i in range(3):
+            up = max(0.0, math.sin(now * 6.5 - i * 0.75))
+            p.setBrush(t.c("text", 0.38 + 0.5 * up))
+            p.drawEllipse(QPointF(box.left() + 18 + i * 10, box.center().y() - 3 * up), 3.1, 3.1)
+        p.setFont(theme.font(8.8))
+        p.setPen(t.c("text_muted"))
+        words = tr("chats_types", name=some[0]) if len(some) == 1 else many("chats_type", len(some))
+        p.drawText(QRectF(box.right() + 10, box.top(), width - box.right() - 20, box.height()), VLEFT, p.fontMetrics().elidedText(words, Qt.TextElideMode.ElideRight, round(width - box.right() - 20)))
 
     def resizeEvent(self, e):                                    # noqa: N802
         super().resizeEvent(e)
@@ -886,7 +956,7 @@ class Lines(QAbstractScrollArea):
         self.bar.raise_()
 
     def viewportEvent(self, e):                                  # noqa: N802
-        if e.type() == QEvent.Type.Leave and not self.bar.underMouse():
+        if e.type() == QEvent.Type.Leave and not self.bar.underMouse() and self._held is None:
             self._over = None
             self._place_bar()
             self.viewport().update()
@@ -908,7 +978,7 @@ class Lines(QAbstractScrollArea):
                 self.chosen = (begun.message.id, *sorted((start, end)))
                 self.viewport().update()
             return
-        if line is not self._over:
+        if line is not self._over and self._held is None:
             self._over = line
             self._place_bar()
             self.viewport().update()

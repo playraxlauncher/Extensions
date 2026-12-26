@@ -374,5 +374,9 @@
   "chats_set_look": "Messages",
   "chats_set_look_": "As the service has them",
   "chats_set_look_bubbles": "Bubbles",
-  "chats_set_look_lines": "Lines"
+  "chats_set_look_lines": "Lines",
+  "chats_refresh": "Refresh",
+  "chats_refreshing": "Asking for your chats again.",
+  "chats_none_like_that": "No chat fits that.",
+  "chats_none": "There are no chats here. If there should be some, press the round arrow above."
 }

@@ -5,9 +5,10 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+import shiboken6
 from PySide6.QtCore import QPoint, QRectF, Qt, QTimer
-from PySide6.QtGui import QFont, QGuiApplication, QPainter
-from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QSplitter, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtGui import QFont, QGuiApplication, QKeySequence, QPainter, QShortcut
+from PySide6.QtWidgets import QAbstractButton, QApplication, QFileDialog, QHBoxLayout, QSplitter, QStackedWidget, QVBoxLayout, QWidget, QWidgetAction
 
 from playrax.api import icons, on_gui, theme, tr
 from playrax.api.ui import Chip, ElidedLabel, EmptyState, IconButton, ScrollArea, SearchField, Spinner, button, confirm, discard, label, make_menu, popup_below
@@ -18,6 +19,7 @@ from .lines import COLUMN, Lines
 from .model import Account, Chat, Message, Person, View, Wrong, explain, of
 from .pictures import face
 from .rail import Rail, Side, Start
+from .round import Few, Round
 from .sheets import Look, NewChat, Pick, Poll, Pressed, Room, Somebody, empty
 from .signs import QUICK
 from .words import happened, line as in_one, many, moment
@@ -29,7 +31,7 @@ ONLY = ("", "new", "people", "rooms")
 class Note(QWidget):
     """Something that needs somebody, over what is written: a call, or what an account asks for."""
 
-    def __init__(self, icon: str, title: str, text: str, ways, *, loud: bool = False):
+    def __init__(self, icon: str, title: str, text: str, ways, *, loud: bool = False, rounds=()):
         super().__init__()
         self.loud = loud
         row = QHBoxLayout(self)
@@ -46,6 +48,10 @@ class Note(QWidget):
         row.addLayout(words, 1)
         for i, (words_, run) in enumerate(ways):
             row.addWidget(button(words_, "primary" if not i else None, compact=True, on_click=lambda _=False, run=run: run()))
+        for sign_, kind, words_, run in rounds:
+            one = Round(sign_, words_, 40, 18, kind)
+            one.clicked.connect(lambda _=False, run=run: run())
+            row.addWidget(one)
 
     def paintEvent(self, _):                                     # noqa: N802 – Qt
         p, t = QPainter(self), theme.current()
@@ -144,7 +150,7 @@ class Talk(QWidget):
         chat = view.chat = self.account.chats.get(view.chat.id, view.chat)
         self.lines.refresh()
         who = view.typing
-        self.typing.setText("" if not who else tr("chats_types", name=who[0]) if len(who) == 1 else many("chats_type", len(who)))
+        self.typing.setText("" if not who or self.lines.at_end else tr("chats_types", name=who[0]) if len(who) == 1 else many("chats_type", len(who)))
         self.composer.setVisible(chat.writes and chat.there == "join")
         self.closed.setText("" if chat.writes or chat.there != "join" else tr("chats_goes_on") if chat.next else tr("chats_no_writing"))
         self.closed.setVisible(bool(self.closed.text()))
@@ -238,10 +244,7 @@ class Talk(QWidget):
         elif what == "edit":
             self.composer.edit(m)
         elif what == "react":
-            some = Signs(self)
-            some.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
-            some.picked.connect(lambda sign: self._like(m, sign))
-            some.at(about)
+            self._signs(m, about)
         elif what == "like":
             self._do("like", id=m.id, key=about["key"], mine=about.get("mine") or "")
         elif what == "thread":
@@ -259,6 +262,15 @@ class Talk(QWidget):
         elif what == "failed":
             self._menu(m, self.cursor().pos())
 
+    def _signs(self, m: Message, under: QWidget) -> None:
+        """All the signs there are, to answer it with one."""
+        some = Signs(self)
+        some.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        some.picked.connect(lambda sign: self._like(m, sign))
+        self.lines.hold(m)
+        some.destroyed.connect(lambda *_: shiboken6.isValid(self) and self.lines.hold(None))
+        some.at(under)
+
     def _like(self, m: Message, sign: str) -> None:
         had = next((like for like in m.likes if like["key"] == sign), {})
         self._do("like", id=m.id, key=sign, mine=had.get("mine") or "")
@@ -269,21 +281,34 @@ class Talk(QWidget):
             menu.addAction(tr("chats_again"), lambda: self._do("again", id=m.id))
             menu.addAction(tr("chats_drop"), lambda: self._do("drop", id=m.id))
         if "like" in can and good:
-            for sign in QUICK:
-                menu.addAction(f"{sign}", lambda sign=sign: self._like(m, sign))
+            few, row, under = Few(QUICK, {like["key"] for like in m.likes if like.get("mine")}), QWidgetAction(menu), where if isinstance(where, QWidget) else self.lines.bar
+            few.picked.connect(lambda sign: (menu.close(), self._like(m, sign)))
+            few.more.connect(lambda: (menu.close(), QTimer.singleShot(0, self, lambda: self._signs(m, under))))
+            row.setDefaultWidget(few)
+            menu.addAction(row)
             menu.addSeparator()
         some = [("chats_reply", "reply" in can and good, lambda: self.composer.reply(m)), ("chats_thread", "thread" in can and good and not self.view.thread, lambda: self.page.open_thread(m.id)),
                 ("chats_edit", "edit" in can and good and m.mine and m.kind in ("text", "emote", "notice"), lambda: self.composer.edit(m)), ("chats_copy_marked", bool(self.lines.marked()), lambda: QGuiApplication.clipboard().setText(self.lines.marked())),
                 ("chats_copy", good and bool(m.text), lambda: QGuiApplication.clipboard().setText(m.text)), ("chats_save", good and bool(m.file), lambda: self.page.save(self.view.chat, m)), ("chats_forward", "forward" in can and good, lambda: self.page.forward(self.view.chat, m)),
                 ("chats_unpin" if m.pinned else "chats_pin", "pin" in can and good, lambda: self._do("pin", id=m.id, on=not m.pinned)), ("chats_copy_link", "link" in can and good, lambda: QGuiApplication.clipboard().setText(self.account.link(self.view.chat.id, m.id))),
                 ("chats_poll_end", m.kind == "poll" and m.mine and not (m.poll or {}).get("over"), lambda: self._do("close_poll", id=m.id)), ("chats_source", "source" in can and not m.status, lambda: self.page.source(self.view.chat, m)), ("chats_delete", m.deletes and good and "remove" in can, lambda: self._delete(m))]
+        signs = {"chats_reply": "reply", "chats_thread": "thread", "chats_edit": "pencil", "chats_copy_marked": "copy", "chats_copy": "copy", "chats_save": "download", "chats_forward": "external", "chats_pin": "pin", "chats_unpin": "pin", "chats_copy_link": "link",
+                 "chats_poll_end": "poll", "chats_source": "terminal", "chats_delete": "trash"}
         for words, there, run in some:
             if there:
-                menu.addAction(tr(words), run)
-        if isinstance(where, QPoint):
-            menu.exec(where)
-        else:
-            popup_below(menu, where)
+                if words == "chats_delete":
+                    menu.addSeparator()
+                menu.addAction(icons.icon(signs[words], 15, theme.color("danger" if words == "chats_delete" else "text_muted")), tr(words), run)
+        self.lines.hold(m)                               # what it is about stays lit, with the button it came from
+        if isinstance(where, QAbstractButton):
+            where.setDown(True)
+        try:
+            menu.exec(where) if isinstance(where, QPoint) else popup_below(menu, where)
+        finally:
+            if shiboken6.isValid(self):
+                if isinstance(where, QAbstractButton) and shiboken6.isValid(where):
+                    where.setDown(False)
+                self.lines.hold(None)
 
     def _delete(self, m: Message) -> None:
         if confirm(self.window(), tr("chats_delete"), tr("chats_delete_sure"), ok_text=tr("chats_delete"), danger=True):
@@ -322,11 +347,23 @@ class ChatsPage(QWidget):
         for signal, run in ((self.hub.changed, self.refresh), (self.hub.accounts_changed, self.refresh), (self.hub.viewed, self._viewed), (self.hub.rings, self._notes), (self.hub.called, self._called), (self.hub.said, self.say)):
             signal.connect(run)
         extension.config.on_change(self._set)
+        QApplication.instance().applicationStateChanged.connect(self._came_back)      # what came in the meantime is looked at now
+        self.renews = QShortcut(QKeySequence("F5"), self, self.renew, context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self.refresh()
         self._called()
 
+    def _came_back(self, state) -> None:
+        if state == Qt.ApplicationState.ApplicationActive and shiboken6.isValid(self) and self.isVisible():
+            self.read_soon()
+
+    def renew(self) -> None:
+        """Ask every service for everything anew, because something seems to be missing."""
+        self.again.setEnabled(False)
+        QTimer.singleShot(2500, self, lambda: self.again.setEnabled(True))
+        self.hub.refresh()
+        self.say(tr("chats_refreshing"))
+
     def _set(self, _values: dict, changed: set) -> None:
-        import shiboken6
         if "look" in changed and shiboken6.isValid(self):
             for talk in (self.talk, self.beside):
                 talk.lines.set_look(str(self.ext.config.get("look") or ""))
@@ -359,6 +396,9 @@ class ChatsPage(QWidget):
         self.of_space = plain(IconButton("more", tr("chats_more"), 34, 18))
         self.of_space.clicked.connect(lambda: self._space_menu(self.of_space))
         top.addWidget(self.of_space)
+        self.again = plain(IconButton("refresh", tr("chats_refresh"), 34, 16))
+        self.again.clicked.connect(self.renew)
+        top.addWidget(self.again)
         self.plus = plain(IconButton("pencil", tr("chats_new_chat"), 34, 17))
         self.plus.clicked.connect(lambda: self.new_chat(space=self.space))
         top.addWidget(self.plus)
@@ -523,6 +563,8 @@ class ChatsPage(QWidget):
         self.name.setText(self.space.name if self.space is not None else tr("chats_title"))
         for only, chip in self.chips.items():
             chip.setChecked(only == self.only)
+        waits = any(account.how in ("starting", "getting") for account in self.hub.accounts)
+        self.column.nothing = tr("chats_none_yet") if waits else tr("chats_none_like_that") if self.only or self.search.text().strip() or self.space is not None else tr("chats_none")
         self.column.show_parts(self.hub.sorted(space=self.space, only=self.only, words=self.search.text()))
         shown = [a for a in self.hub.accounts if a.how != "none"]
         if [w.account for w in self._feet()] != shown:
@@ -575,7 +617,8 @@ class ChatsPage(QWidget):
         while self.notes.count():
             discard(self.notes.takeAt(0).widget())
         for r in self.hub.ringing:
-            self.notes.addWidget(Note("phone", tr("chats_calls", who=r.who), r.name if r.name != r.who else "", [(tr("chats_answer"), lambda r=r: self._answer(r, False)), (tr("chats_answer_video"), lambda r=r: self._answer(r, True)), (tr("chats_decline"), lambda r=r: self.hub.decline(r))], loud=True))
+            self.notes.addWidget(Note("phone", tr("chats_calls", who=r.who), r.name if r.name != r.who else "", [], loud=True, rounds=[
+                ("phone", "good", tr("chats_answer"), lambda r=r: self._answer(r, False)), ("video", "good", tr("chats_answer_video"), lambda r=r: self._answer(r, True)), ("phone_off", "danger", tr("chats_decline"), lambda r=r: self.hub.decline(r))]))
         for ask in self.hub.asks():
             self.notes.addWidget(Note(ask.icon, ask.title, ask.text, ask.ways))
 
@@ -706,6 +749,7 @@ class ChatsPage(QWidget):
             if view is None or not view.there or not view.live or not talk.lines.at_end or not talk.isVisible() or "seen" not in view.chat.account.can:
                 continue
             last = view.order[-1] if view.order else ""
+            self.ext.read(view.chat.id)
             if (view.chat.new or view.thread) and getattr(view, "told", None) != (last, view.chat.new):
                 view.told = (last, view.chat.new)
                 view.chat.account.do("seen", {"room": view.chat.id, "thread": view.thread, "quietly": not self.ext.config.get("receipts")}, None, lambda _w: None)

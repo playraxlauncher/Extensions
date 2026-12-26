@@ -68,6 +68,12 @@ class Hub(QObject):
     def on(self) -> list[Account]:
         return [a for a in self.accounts if a.on]
 
+    def refresh(self) -> None:
+        """Ask every service for all of its chats again, because something seems to be missing."""
+        for account in self.accounts:
+            if account.how != "none":
+                account.refresh()
+
     # ── the chats ──
     def chat(self, key: str) -> Chat | None:
         id, _, room = key.partition(":")

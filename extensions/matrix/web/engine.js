@@ -165,6 +165,11 @@ async function out(why = "") {           // everything that was kept here goes w
 // ── what Playrax asks for ──
 const DOES = {
     look, enter, web, returned, start: ({ session, strict }) => ((here.strict = strict), start(session)), out: () => out(), stop,
+    refresh() {                          // somebody has the feeling that something is missing
+        here.client.retryImmediately();
+        rooms.all();
+        myself();
+    },
     picture: media.picture, file: media.file,
     ...Object.fromEntries(Object.entries({ room: room.does, people: people.does, trust: trust.does, call: call.does }).flatMap(([part, does]) => Object.entries(does).map(([name, run]) => [`${part}.${name}`, run]))),
 };

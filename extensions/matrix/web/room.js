@@ -199,6 +199,8 @@ const each = (room, run) => {
 export function listen(client) {
     client.on(RoomEvent.Timeline, (event, room, start, _removed, data) => {
         if (start || !data?.liveEvent) return each(room, (v) => v.tell());
+        const by = room?.getMember(event.getSender());
+        if (by?.typing) by.typing = false;                   // it has been written, whatever the server still thinks
         each(room, (view) => {
             if (view.window && data.timeline.getTimelineSet() === view.set) view.window.paginate(Direction.Forward, 1, false).then(() => view.tell(), () => {});
             else view.tell();

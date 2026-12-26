@@ -171,6 +171,14 @@ class Xmpp(chats.Account):
         if stream is not None:
             stream.close()
 
+    def refresh(self) -> None:
+        """Another connection asks for everything again. What is there already stays to be seen in the meantime."""
+        if not self.kept:
+            return
+        self.close()
+        self._new, self._tries = False, max(1, self._tries)
+        self.start()
+
     # ── what the client says ──
     def _me(self) -> None:
         c = self.client

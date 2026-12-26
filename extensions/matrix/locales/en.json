@@ -127,5 +127,11 @@
   "matrix_camera_on": "Turn camera on",
   "matrix_camera_off": "Turn camera off",
   "matrix_deaf_on": "Undeafen",
-  "matrix_deaf_off": "Deafen"
+  "matrix_deaf_off": "Deafen",
+  "matrix_share_on": "Share a screen or a window",
+  "matrix_share_off": "Stop sharing",
+  "matrix_hand": "Reactions and raising a hand",
+  "matrix_call_settings": "Microphone, camera and more",
+  "matrix_call_full": "Full screen",
+  "matrix_call_full_off": "Leave full screen"
 }

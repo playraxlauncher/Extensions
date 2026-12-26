@@ -16,6 +16,7 @@ from playrax.api.ui import ElidedLabel, IconButton, ScrollArea, SearchField, lab
 
 from .model import Message
 from .pictures import face
+from .round import Round
 from .signs import PARTS, QUICK, each, find
 from .voice import Spoken
 from .words import formatted, line, long
@@ -235,8 +236,10 @@ class Composer(QWidget):
         row = QHBoxLayout(self.box)
         row.setContentsMargins(6, 5, 6, 5)
         row.setSpacing(2)
-        self.clip, self.smile, self.mic, self.send = (plain(IconButton(icon, tr(words), 34, 18)) for icon, words in (("clip", "chats_attach"), ("smile", "chats_signs"), ("mic", "chats_speak"), ("send", "chats_send")))
-        theme.styled(self.send, lambda t: f"QToolButton{{border:none;background:{t.accent};border-radius:{min(15, t.round(15)):g}px;margin:1px;}}QToolButton:hover{{background:{t.accent_hover};}}QToolButton:disabled{{background:transparent;}}")
+        self.clip, self.smile, self.mic = (Round(icon, tr(words), 34, 18) for icon, words in (("clip", "chats_attach"), ("smile", "chats_signs"), ("mic", "chats_speak")))
+        for one in (self.clip, self.smile, self.mic):
+            one.quiet = True
+        self.send = Round("send", tr("chats_send"), 34, 17, "accent")
         self.paper = Paper()
         self.paper.setFont(theme.font(10.6))
         self.paper.setAccessibleName(tr("chats_write"))
@@ -373,11 +376,6 @@ class Composer(QWidget):
         self.mic.setVisible(speaks or self.spoken.on)
         self.send.setVisible(not speaks or self.spoken.on)
         self.send.setEnabled(bool(words.strip()) or self.spoken.on)
-        ready = self.send.isEnabled()
-        if ready != getattr(self, "_lit", None):
-            self._lit = ready
-            self.send._icon_name = icons.icon("send", 18, theme.current().on_accent) if ready else "send"
-            self.send.refresh_icon()
         self._types(bool(words) and not words.startswith("/"))
         self._offer()
 
@@ -483,8 +481,7 @@ class Composer(QWidget):
         self.paper.setVisible(not on)
         self.said.setVisible(on)
         self.said.setText(tr("chats_speaking", time=long(self.spoken.long)))
-        self.mic.setIcon(icons.icon("close" if on else "mic", 18))
-        self.mic.setToolTip(tr("chats_cancel" if on else "chats_speak"))
+        self.mic.be("close" if on else "mic", words=tr("chats_cancel" if on else "chats_speak"))
         self._changed()
 
     def _was_spoken(self, file: str, took: int, wave: list) -> None:

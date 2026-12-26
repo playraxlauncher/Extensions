@@ -73,6 +73,7 @@ class Engine(QObject):
     said = Signal(dict)                                        # what the page has to say, on the interface thread
     gone = Signal()                                            # the page has crashed, and with it whatever was asked
     asks_screen = Signal(object)                               # the call wants to show a screen: which one?
+    full = Signal(bool)                                        # a picture in the call is to have the whole screen, or not any more
 
     def __init__(self, folder: Path, cache: Path, parts: Parts, parent=None):
         super().__init__(parent)
@@ -111,13 +112,14 @@ class Engine(QObject):
             on = QWebEngineSettings.WebAttribute
             for what, wanted in ((on.PlaybackRequiresUserGesture, False), (on.ScreenCaptureEnabled, True), (on.FullScreenSupportEnabled, True), (on.ErrorPageEnabled, False), (on.WebRTCPublicInterfacesOnly, False), (on.AllowRunningInsecureContent, True)):
                 made.settings().setAttribute(what, wanted)
-            ears = QWebEngineScript()                          # says who is speaking in a call, from inside of it
-            ears.setName("ears")
-            ears.setSourceCode((Path(__file__).parent / "web" / "ears.js").read_text(encoding="utf-8"))
-            ears.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
-            ears.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)      # it has to be there before the call has its connections
-            ears.setRunsOnSubFrames(True)
-            made.scripts().insert(ears)
+            for name in ("ears", "hands") if self.reaches else ("ears",):     # who is speaking in a call, from inside of it, and its buttons
+                part = QWebEngineScript()
+                part.setName(name)
+                part.setSourceCode((Path(__file__).parent / "web" / f"{name}.js").read_text(encoding="utf-8"))
+                part.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+                part.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)      # it has to be there before the call has its connections
+                part.setRunsOnSubFrames(True)
+                made.scripts().insert(part)
             self.profile = made
 
         class Page(QWebEnginePage):
@@ -137,7 +139,7 @@ class Engine(QObject):
         page.permissionRequested.connect(self._permit)
         page.renderProcessTerminated.connect(self._crashed)
         page.newWindowRequested.connect(self._outside)
-        page.fullScreenRequested.connect(lambda ask: ask.accept())
+        page.fullScreenRequested.connect(self._full)
         if hasattr(page, "desktopMediaRequested"):
             page.desktopMediaRequested.connect(self._screens)
         page.setVisible(True)                                  # or it is told once a minute what is new
@@ -146,6 +148,22 @@ class Engine(QObject):
         page.setHtml(words.replace("@SERVER@", self.server.address).replace("@NAMES@", json.dumps({"imports": self.server.names()})), QUrl(f"{ORIGIN}/"))
         self._look.start()
         self._until = time.monotonic() + BEGINS
+
+    @property
+    def reaches(self) -> bool:
+        """Whether something can be pressed in the page of a call, which is a page inside of this one: since Qt 6.8."""
+        from PySide6.QtWebEngineCore import QWebEnginePage
+        return hasattr(QWebEnginePage, "mainFrame")
+
+    def press(self, what: str) -> None:
+        """One of the buttons the call has of its own: "screen", "settings" or "hand"."""
+        if self.page is not None and self.reaches:
+            for frame in self.page.mainFrame().children():
+                frame.runJavaScript(f"window.playraxCall && window.playraxCall({json.dumps(what)})", 0, lambda _said: None)
+
+    def _full(self, asks) -> None:
+        asks.accept()
+        self.full.emit(bool(asks.toggleOn()))
 
     def _permit(self, asks) -> None:
         """Microphone, camera and speakers for a call somebody has gone into. Nothing else, and for nobody else."""

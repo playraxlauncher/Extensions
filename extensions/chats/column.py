@@ -29,6 +29,7 @@ class Column(QAbstractScrollArea):
         self.shut: set[str] = set()               # the parts that are folded up
         self.rows: list[tuple[float, float, object]] = []       # top, height, and a Chat or (name, how many, how many are new)
         self._parts: list[tuple[str, list[Chat]]] = []
+        self.nothing = ""                         # what is said where there are none
         self.marks = False                        # whose a chat is, where there is more than one account
         self.setFrameShape(QAbstractScrollArea.Shape.NoFrame)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -67,6 +68,10 @@ class Column(QAbstractScrollArea):
         p, t, at = QPainter(self.viewport()), theme.current(), self.verticalScrollBar().value()
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
         width = self.viewport().width()
+        if not self.rows and self.nothing:
+            p.setFont(theme.font(9.6))
+            p.setPen(t.c("text_faint"))
+            p.drawText(QRectF(18, 14, width - 36, 120), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, self.nothing)
         for i, (y, tall, what) in enumerate(self.rows):
             box = QRectF(0, y - at, width, tall)
             if box.bottom() < 0 or box.top() > self.viewport().height():
