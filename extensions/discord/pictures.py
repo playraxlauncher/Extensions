@@ -26,6 +26,12 @@ class Pictures(QObject):
         self._soon.setInterval(120)
         self._soon.timeout.connect(self.came)
         api.jobs.run_async(self._tidy)
+        api.events.on("cache_cleared", self._emptied)
+
+    def _emptied(self) -> None:
+        self._there.clear()
+        self._on_the_way.clear()
+        self.came.emit()
 
     def _tidy(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -43,7 +49,7 @@ class Pictures(QObject):
             return str(file)
         if address not in self._on_the_way:
             self._on_the_way.add(address)
-            self.api.jobs.run_async(self.api.net.download, address, file, on_done=lambda _f: self._came(address), on_error=lambda _exc: None)
+            self.api.jobs.run_async(self.api.net.download, address, file, on_done=lambda _f: self._came(address), on_error=lambda _exc: QTimer.singleShot(30_000, self, lambda: self._on_the_way.discard(address)))
         return ""
 
     def _came(self, address: str) -> None:

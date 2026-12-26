@@ -96,6 +96,7 @@ async function start(session, fresh = false) {
             rooms.all();
             trust.tell();
             myself();
+            setTimeout(() => here.client === client && trust.keys(), 1500);
         }
         if (state !== before) say("how", { how: state === SyncState.Error || state === SyncState.Reconnecting ? "offline" : here.synced ? "on" : "starting", user: session.user });
     });

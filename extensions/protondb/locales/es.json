@@ -41,5 +41,6 @@
   "protondb_often": "Consultarlas otra vez",
   "protondb_often_hint": "Hasta entonces, lo consultado se guarda en este ordenador.",
   "protondb_every": "Cada {n} días",
-  "protondb_by_hand": "Solo cuando yo lo diga"
+  "protondb_by_hand": "Solo cuando yo lo diga",
+  "protondb_without": "Todavía nadie ha escrito lo suficiente sobre estos, o no están en Steam: {names}"
 }

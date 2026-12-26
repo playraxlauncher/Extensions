@@ -53,7 +53,7 @@ is safe.
 | 🎮 | **Roblox** | Through Sober, the Vinegar team's Flatpak. |
 | 🎮 | **Vintage Story** | Instances and mods. |
 | 🎮 | **Yandere Simulator** | The developer's own build, kept up to date, under Proton. |
-| 🔧 | **Achievements** | Steam-style achievements for games that are not on Steam – Windows or native Linux – read from Goldberg, GSE, CODEX, RUNE, TENOKE or Online-Fix. |
+| 🔧 | **Achievements** | Steam-style achievements for games on Steam and games that are not, Windows or native Linux, also when they are played offline. |
 | 🔧 | **Amazon Music** | For Music. Picking any song you like needs Music Unlimited. |
 | 🔧 | **Apple Music** | For Music. Needs a subscription. |
 | 🔧 | **Chats** | All your chats in one place, in the window, in console mode and over a game. Every service is an extension that you add from in there. |

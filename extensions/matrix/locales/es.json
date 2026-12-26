@@ -87,6 +87,7 @@
   "matrix_is_new": "El cifrado aún no está configurado.",
   "matrix_backup_on": "Las claves de tus mensajes tienen copia en tu servidor, cifrada.",
   "matrix_backup_off": "Las claves de tus mensajes no tienen copia.",
+  "matrix_keys": "Obteniendo las claves de los mensajes antiguos: {n} de {of}",
   "matrix_backing": "Quedan {count}",
   "matrix_fingerprint": "Dispositivo {device}  ·  {print}",
   "matrix_set_strict": "Leer solo mensajes de dispositivos confirmados",

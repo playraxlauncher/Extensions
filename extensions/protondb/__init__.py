@@ -14,13 +14,13 @@ from playrax.api import Extension, LibraryFilter, on_gui, tr
 
 from .ratings import ORDER, TIERS, Unknown, Unreachable, fetch, words
 
-KEPT = "ratings.json"
+KEPT, FOUND = "ratings.json", "numbers.json"
 #: Between two questions, in seconds. It is somebody else's server.
 PAUSE = 0.4
 #: One nobody has written about yet is asked for again after this many days, and all are left alone for this long after ProtonDB did not answer.
 NOBODY, SULKS = 14, 900.0
 DAYS = (3, 7, 14, 30, 90, 0)
-SETTINGS = [{"key": "show", "type": "bool", "default": True}, {"key": "native", "type": "bool", "default": False}, {"key": "days", "type": "int", "default": 14}, {"key": "tell", "type": "bool", "default": False}]
+SETTINGS = [{"key": "show", "type": "bool", "default": True}, {"key": "native", "type": "bool", "default": True}, {"key": "days", "type": "int", "default": 14}, {"key": "tell", "type": "bool", "default": False}]
 
 
 class ProtonDB(Extension):
@@ -29,8 +29,11 @@ class ProtonDB(Extension):
         kept = self.api.storage.load(KEPT, {})
         #: By the number on Steam: what ProtonDB says and when that was, or only when, for one nobody has written about.
         self.known: dict[str, dict] = {str(k): v for k, v in kept.items() if isinstance(v, dict)} if isinstance(kept, dict) else {}
-        self._numbers: dict[str, str] = {}
+        #: Games from elsewhere that were looked for on Steam by their name: the number, or nothing, and when that was.
+        found = self.api.storage.load(FOUND, {})
+        self.found: dict[str, dict] = {str(k): v for k, v in found.items() if isinstance(v, dict)} if isinstance(found, dict) else {}
         self._busy = self._stopped = False
+        self._waiting: dict[str, object] = {}            # games that were asked for while others were being looked up
         self._not_before = 0.0
         self.api.ui.region("game.hero", self._badge, id="rating", order=10, predicate=self.handles)
         self.api.ui.settings_page("ProtonDB", self._settings, icon="shield", id="protondb")
@@ -38,7 +41,9 @@ class ProtonDB(Extension):
         for i, tier in enumerate(TIERS):
             self.api.library.filter(LibraryFilter(f"protondb_{tier}", f"ProtonDB: {words(tier)}", lambda game, tier=tier: (self.rating(game) or {}).get("tier") == tier, i))
         self.api.commands.add("refresh", tr("protondb_again_one"), lambda: self.look_up([g for g in [self.api.library.selected()] if g is not None], anyway=True))
+        self.on("app_started", lambda: self.look_up(self.api.library.all()))         # also right after it was installed
         self.on("library_loaded", lambda games: self.look_up(games))
+        self.on("game_added", lambda game: self.look_up([game]))
         self.on("game_selected", lambda game: self.look_up([game]) if game is not None else None)
 
     def deactivate(self) -> None:
@@ -47,11 +52,19 @@ class ProtonDB(Extension):
 
     # ── what is known ──
     def number(self, game) -> str:
-        """A game's number on Steam, also of one from elsewhere that Playrax has found there."""
-        found = self._numbers.get(game.id)
-        if not found:
-            found = self._numbers[game.id] = str(self.api.metadata.steam_appid(game) or "")
-        return found
+        """A game's number on Steam, also of one from elsewhere that Playrax or this extension has found there."""
+        return str(self.api.metadata.steam_appid(game) or "") or str((self.found.get(self._name(game)) or {}).get("number") or "")
+
+    @staticmethod
+    def _name(game) -> str:
+        return " ".join(str(game.name).casefold().split())
+
+    def nameless(self, game) -> bool:
+        """One without a number that nobody has looked for on Steam yet, or not for a long time."""
+        if self.number(game) or not self._name(game) or getattr(game, "source", "") == "steam":
+            return False
+        said = self.found.get(self._name(game))
+        return said is None or time.time() - float(said.get("when") or 0) > 86400        # Steam may just not have answered
 
     def rating(self, game) -> dict | None:
         said = self.known.get(self.number(game)) or {}
@@ -62,7 +75,10 @@ class ProtonDB(Extension):
 
     def concerns(self, game) -> bool:
         """Whether Proton has anything to do with it. A game made for Linux only counts where somebody wants to know all the same."""
-        return bool(self.number(game)) and (getattr(game, "platform", "") != "linux" or bool(self.config.get("native")))
+        return bool(self.number(game)) and self._wanted(game)
+
+    def _wanted(self, game) -> bool:
+        return getattr(game, "platform", "") != "linux" or bool(self.config.get("native"))
 
     def old(self, number: str) -> bool:
         said = self.known.get(number)
@@ -73,10 +89,22 @@ class ProtonDB(Extension):
 
     # ── asking ──
     def look_up(self, games, *, anyway: bool = False, done=None) -> bool:
-        """Those that are not known, or not any more. One pass at a time."""
-        wanted = {self.number(g): g for g in games if self.concerns(g)}
-        wanted = {n: g for n, g in wanted.items() if anyway or self.old(n)}
-        if self._busy or not wanted or not anyway and time.monotonic() < self._not_before:
+        """Those that are not known, or not any more. One pass at a time: what comes in between has its turn after it."""
+        wanted: dict[str, object] = {}
+        for g in games:
+            if not self._wanted(g):
+                continue
+            number = self.number(g)
+            if number and (anyway or self.old(number)):
+                wanted.setdefault(number, g)
+            elif not number and self._name(g) and getattr(g, "source", "") != "steam" and (anyway or self.nameless(g)):
+                wanted.setdefault(f"name {self._name(g)}", g)
+        if not wanted:
+            return False
+        if self._busy:
+            self._waiting.update({g.id: g for g in wanted.values()})
+            return False
+        if not anyway and time.monotonic() < self._not_before:
             return False
         self._busy = True
         many = len(wanted)
@@ -90,6 +118,12 @@ class ProtonDB(Extension):
                     time.sleep(PAUSE)
                 if many > 3:
                     self.api.ui.status(tr("protondb_looking", n=i, of=many, game=game.name))
+                if number.startswith("name "):           # from another store: which one it is on Steam
+                    name, number = number[5:], self.api.metadata.search_steam(game.name)
+                    on_gui(self._named, name, number)
+                    if not number or not self.old(number) and not anyway:
+                        on_gui(self._learned, number, game, None, False)
+                        continue
                 try:
                     said = {**fetch(number), "when": int(time.time())}
                     found += 1
@@ -107,11 +141,21 @@ class ProtonDB(Extension):
                 self.log.info("ProtonDB: %s", exc)
             if done is not None:
                 done(found, exc)
+            if exc is None and self._waiting and not self._stopped:
+                some, self._waiting = list(self._waiting.values()), {}
+                self.look_up(some)
         self.run_async(work, on_done=over, on_error=lambda exc: over(0, exc))
         return True
 
-    def _learned(self, number: str, game, said: dict, save: bool) -> None:
+    def _named(self, name: str, number: str) -> None:
+        self.found[name] = {"number": number, "when": int(time.time())}
+
+    def _learned(self, number: str, game, said: dict | None, save: bool) -> None:
         if self._stopped:
+            return
+        if said is None:                                 # it is another one of a game that is known
+            if number:
+                self.api.games.updated(game)
             return
         before, self.known[number] = self.known.get(number) or {}, said
         if save:
@@ -124,6 +168,7 @@ class ProtonDB(Extension):
 
     def _save(self) -> None:
         self.api.storage.save(KEPT, self.known)
+        self.api.storage.save(FOUND, self.found)
 
     def redraw(self) -> None:
         game = self.api.library.selected()

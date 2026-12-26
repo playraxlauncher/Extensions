@@ -1,10 +1,10 @@
 {
   "id": "achievements",
   "name": "Achievements",
-  "version": "2.14.0",
+  "version": "2.14.1",
   "api": 3,
   "kind": "tool",
-  "description": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux. Reads what a Steam emulator writes – Goldberg, GSE, CODEX, RUNE, TENOKE or Online-Fix – finding which one a game uses from its own folder, and for real Steam games reads Steam's own cached files, so a list appears with Steam closed and nothing asked for. Names, icons and how rare each one is come from Steam when a game needs them. Can unlock and re-lock achievements by hand, for Steam games and emulated ones alike.",
+  "description": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux. Also for Steam games you play offline. Names, icons and how rare each one is come from Steam when a game needs them. Can unlock and re-lock achievements by hand, for Steam games and emulated ones alike.",
   "author": "Playrax",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -16,12 +16,8 @@
   "keywords": [
     "achievements",
     "goldberg",
-    "codex",
-    "rune",
     "gse",
     "trophies",
-    "tenoke",
-    "onlinefix",
     "native"
   ],
   "icon": "assets/icon.png",

@@ -2,7 +2,7 @@
 
 Never against anybody's own account. It wants a homeserver of one's own where anybody can register without being asked for more::
 
-    PLAYRAX_MATRIX=http://127.0.0.1:8008 python3 tests/matrix_real.py talk still rooms again call
+    PLAYRAX_MATRIX=http://127.0.0.1:8008 python3 tests/matrix_real.py talk past still rooms again call
 
 ``call`` needs Synapse with ``matrix_rtc`` and lk-jwt-service set up, and looks at LiveKit itself when it is told the way:
 ``LIVEKIT=http://127.0.0.1:7880 LIVEKIT_KEY=… LIVEKIT_SECRET=…``. ``PLAYRAX_MATRIX_PARTS`` is a folder to keep the parts in.
@@ -212,6 +212,34 @@ def talk() -> None:
     right("signed out from afar, and nothing is left", c.why == "out" and not (c.engine.folder / "session.json").exists())
 
 
+def past() -> None:
+    """A long past in many keys, looked at from a new device. How long it takes is said, for it once took minutes."""
+    a = One(f"ann{secrets.token_hex(3)}")
+    key = a.ask("trust.begin", password=PASSWORD)["key"]
+    secret = {"type": "m.room.encryption", "state_key": "", "content": {"algorithm": "m.megolm.v1.aes-sha2", "rotation_period_msgs": 5}}
+    room = fetch(f"{SERVER}/_matrix/client/v3/createRoom", {"name": "Past", "preset": "private_chat", "initial_state": [secret]}, Authorization=f"Bearer {a.token()}")["room_id"]
+    a.until(lambda: room in a.rooms, "the room")
+    a.ask("room.open", view="v", room=room)
+    many = int(os.environ.get("MANY", "300"))
+    for i in range(many):
+        a.ask("room.write", room=room, text=f"old {i}")
+    raw = lambda: fetch(f"{SERVER}/_matrix/client/v3/room_keys/version", Authorization=f"Bearer {a.token()}")["count"]             # noqa: E731
+    a.until(lambda: raw() >= many // 5, "the keys being put away", 30)
+    c = One(a.name, "second", new=False)
+    c.ask("trust.recover", words=key)
+    began = time.monotonic()
+    c.ask("room.open", view="v", room=room)
+    here = lambda: [m for m in c.list() if m["kind"] in ("text", "locked")]             # noqa: E731
+    c.until(here, "something to look at")
+    print(f"      the first {len(here())} after {time.monotonic() - began:.1f} s")
+    while len(here()) < many and time.monotonic() - began < 40:
+        c.ask("room.earlier", view="v")
+    print(f"      all {len(here())} after {time.monotonic() - began:.1f} s, {sum(m['kind'] == 'locked' for m in here())} of them locked")
+    c.until(lambda: len(here()) == many and all(m["kind"] == "text" for m in here()), "all of them being read", 60)
+    print(f"      all can be read after {time.monotonic() - began:.1f} s")
+    right("and in their order", [m["text"] for m in here()] == [f"old {i}" for i in range(many)])
+
+
 def again() -> None:
     """Playrax is closed and started once more."""
     a, b, room = together("Again")
@@ -364,7 +392,7 @@ if __name__ == "__main__":
     if not PARTS.there:
         from playrax.api.run import download
         PARTS.fetch(lambda url, to, _progress, sha256: download(url, to, sha256=sha256))
-    for name in sys.argv[1:] or ("talk", "still", "rooms", "again", "call"):
+    for name in sys.argv[1:] or ("talk", "past", "still", "rooms", "again", "call"):
         print(name, flush=True)
-        {"talk": talk, "still": still, "rooms": rooms, "again": again, "call": call}[name]()
+        {"talk": talk, "past": past, "still": still, "rooms": rooms, "again": again, "call": call}[name]()
     leave(0)

@@ -296,7 +296,7 @@ def test_the_console_has_a_player_shelves_and_a_search(qapp, music, hub, shelf):
     console = music._running.console
     assert console.card().title == "Music" and console.card().page is not None
     page = console.page()
-    assert [t[0] for t in page.tabs] == ["Listen", "Your music", "Search", "Services", "Over a game"] and [t[0] for t in console.over().tabs] == ["Listen", "Your music", "Search"]
+    assert [t[0] for t in page.tabs] == ["Listen", "Your music", "History", "Search", "Services", "Over a game"] and [t[0] for t in console.over().tabs] == ["Listen", "Your music", "Search"]
     assert until(qapp, lambda: hub.library("albums")[0])
     console.part = "albums"
     rows = console.library()
@@ -1744,3 +1744,91 @@ def test_the_page_about_listening(music, tmp_path, monkeypatch):
     assert any(f.words == "With music" and f.value == "50 %" for f in alone[0].items)
     assert page(Ask(book, Period.of("day"), owner="music", games=names)) == []
     book.close()
+
+
+# ── what was heard ───────────────────────────────────────────────────────────
+@pytest.fixture
+def heard(hub, music):
+    ext = music._running
+    ext.history.forget()
+    hub.current = hub.source("radio")
+
+    def play(title, by="Ann", liked=False, kind="track", source="radio"):
+        hub.source("radio").now = music.Now(music.Thing(title.lower(), kind, title, by, album="Best of", source=source), True, liked=liked)
+        ext.history.heard()
+    yield ext.history, play
+    ext.history.forget()
+
+
+def test_songs_are_remembered_and_found_again(hub, music, heard):
+    history, play = heard
+    play("One", liked=True)
+    hub._games = {"g": "Hades"}
+    play("Two", "Bob")
+    play("Two", "Bob")                                   # paused and gone on with
+    hub._games = {}
+    play("Three")
+    assert [h.thing.title for h in history.find()] == ["Three", "Two", "One"]
+    assert [h.thing.title for h in history.find(liked=True)] == ["One"] and [h.game for h in history.find(games=True)] == ["Hades"]
+    assert [h.thing.title for h in history.find(words="bob two")] == ["Two"] and not history.find(service="Elsewhere")
+    source = hub.source("radio")
+    source.now = source.now.but(liked=True)
+    hub.changed.emit()
+    assert [h.thing.title for h in history.find(liked=True)] == ["Three", "One"], "liked while it was on"
+    history.liked(history.find(words="one")[0].thing, False)
+    history._flush()
+    again = type(history)(hub)
+    assert [(h.thing.title, h.liked, h.game) for h in again.find()] == [("Three", True, ""), ("Two", False, "Hades"), ("One", False, "")]
+
+
+def test_a_history_that_was_cut_off_is_still_read(hub, heard):
+    history, play = heard
+    play("One")
+    history._flush()
+    with history.path.open("a") as file:
+        file.write('{"id": "x", "when": 12')
+    assert len(type(history)(hub).some) == 1
+
+
+def test_nothing_is_remembered_where_nobody_wants_that(hub, music, heard):
+    history, play = heard
+    music._running.config.set("history", False)
+    try:
+        play("One")
+        assert not history.some
+    finally:
+        music._running.config.set("history", None)
+
+
+def test_the_page_shows_what_was_heard(hub, music, heard, qapp, monkeypatch):
+    from playrax.api import tr
+    history, play = heard
+    play("One", liked=True)
+    play("Two")
+    history.some[0].when -= 86400
+    page = music._running._page(None)
+    page.to("history")
+    lists = [w for n, (_s, w) in page._made.items() if n.startswith("heard ")]
+    assert [[t.title for t in w.things] for w in lists] == [["Two"], ["One"]] and "♥" in lists[1].things[0].album and ":" in lists[0].things[0].by
+    played = []
+    monkeypatch.setattr(hub, "play", lambda things, *a, **k: played.append(things[0]))
+    hub.source("radio").now = music.Now()
+    page._again(lists[1].real[id(lists[1].things[0])])
+    assert played[0].album == "Best of" and played[0].by == "Ann", "what is played is the song itself"
+    page.which = "liked"
+    page.refresh()
+    assert sum(n.startswith("heard ") for n in page._made) == 1
+    rows = music._running.console.heard()
+    assert [r.words for r in rows if getattr(r, "id", "").startswith("heard")] == ["Two", "One"] and rows[0].words == tr("music_history_all")
+    page._again(music.Thing("z", "track", "Gone", "Eve", source="others"))
+    assert page.here.what == "search" and page.here.about == "Gone Eve"
+    page.deleteLater()
+
+
+def test_covers_come_again_after_the_cache_was_emptied(hub, tmp_path):
+    import shutil
+    covers = hub.covers
+    assert covers._fetch("drawn:One", covers.folder / "a.jpg")
+    shutil.rmtree(covers.folder)
+    covers.emptied()
+    assert not covers._files and covers._fetch("drawn:One", covers.folder / "a.jpg") and (covers.folder / "a.jpg").is_file()

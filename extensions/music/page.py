@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPixmap
@@ -13,6 +13,7 @@ from playrax.api import theme, tr
 from playrax.api.ui import Chip, ElidedLabel, EmptyState, FlowLayout, IconButton, ScrollArea, SearchField, Spinner, button, discard, icon, label, make_menu, popup_below, turning
 
 from .bar import plain
+from .history import day_name
 from .hub import PARTS
 from .stage import Behind, Stage
 from .model import Shelf, Thing, songs as counted
@@ -21,7 +22,9 @@ from .widgets import MarkChip, Quick, Row, Songs, Tabs, Wall, cover, mark
 #: How many shelves of one source are on the first page, where all of them are, and where it is the only one.
 SHELVES, ALL = 3, 12
 #: The parts of the page, in the order they are beside each other.
-PARTED = ("listen", "library", "now", "services")
+PARTED = ("listen", "library", "history", "now", "services")
+#: How many songs of the history are on the page at first, and how many more each time.
+HEARD, MORE = 100, 200
 
 
 @dataclass
@@ -197,7 +200,7 @@ class MusicPage(QWidget):
         self.back = plain(IconButton("chevron_left", tr("music_back"), 34, 18))
         self.back.clicked.connect(self.go_back)
         top.addWidget(self.back)
-        self.tabs = Tabs([("listen", tr("music_listen")), ("library", tr("music_library")), ("now", tr("music_now")), ("services", tr("music_services"))])
+        self.tabs = Tabs([("listen", tr("music_listen")), ("library", tr("music_library")), ("history", tr("music_history")), ("now", tr("music_now")), ("services", tr("music_services"))])
         self.tabs.chosen.connect(self.to)
         top.addWidget(self.tabs)
         top.addStretch(1)
@@ -234,6 +237,8 @@ class MusicPage(QWidget):
         self._soon.timeout.connect(self.refresh)
         self.hub.stocked.connect(self._soon.start)
         self.hub.changed.connect(self._soon.start)
+        extension.history.changed.connect(self._soon.start)
+        self.which, self.wanted, self.upto = "", "", HEARD       # what of the history is shown: which songs, with which words, and how many
         self.pictures.came.connect(self.update)
         self.refresh()
 
@@ -435,7 +440,7 @@ class MusicPage(QWidget):
             self.update()
             return
         parts: list[tuple[str, object, Callable[[], QWidget], Callable | None]] = []
-        {"listen": self._listen, "library": self._library, "now": self._now, "services": self._services, "search": self._search, "open": self._open}[self.here.what](parts)
+        {"listen": self._listen, "library": self._library, "history": self._history, "now": self._now, "services": self._services, "search": self._search, "open": self._open}[self.here.what](parts)
         names = [name for name, *_rest in parts]
         for name in [n for n in self._made if n not in names]:
             _sign, widget = self._made.pop(name)
@@ -553,11 +558,11 @@ class MusicPage(QWidget):
             self.scroll.verticalScrollBar().setValue(0)
 
     @staticmethod
-    def _spaced(widget: QWidget, over: int, under: int) -> QWidget:
+    def _spaced(widget: QWidget, over: int, under: int, *, wide: bool = True) -> QWidget:
         holder = QWidget()
         lay = QVBoxLayout(holder)
         lay.setContentsMargins(0, over, 0, under)
-        lay.addWidget(widget)
+        lay.addWidget(widget, 0, Qt.AlignmentFlag(0) if wide else Qt.AlignmentFlag.AlignLeft)
         return holder
 
     def _chips(self, parts: list, name: str, some: list[tuple[str, str]], on: str, pick: Callable[[str], None]) -> None:
@@ -617,6 +622,89 @@ class MusicPage(QWidget):
         elif not some:
             self._say(parts, "none", "music", tr("music_no_sources"), tr("music_no_sources_text"))
             self._service_rows(parts)
+
+    def _history(self, parts: list) -> None:
+        """What was heard, by day. Pressing one plays it; one that cannot be played from here is looked for."""
+        history = self.ext.history
+        services = history.services()
+
+        def pick(key: str) -> None:
+            self.which, self.upto = key, HEARD
+            self.scroll.verticalScrollBar().setValue(0)
+            self.refresh()
+
+        def write(words: str) -> None:
+            self.wanted, self.upto = words.strip(), HEARD
+            self._soon.start()
+
+        def field() -> QWidget:
+            search = SearchField(tr("music_history_find"))
+            search.setText(self.wanted)
+            search.setMaximumWidth(420)
+            search.textChanged.connect(write)
+            return self._spaced(search, 6, 2)
+        if self.which.partition(":")[0] == "of" and self.which[3:] not in services:
+            self.which = ""
+        if history.some:
+            parts.append(("history find", None, field, None))
+            self._chips(parts, "history which", [("", tr("music_history_all")), ("liked", tr("music_history_liked")), ("games", tr("music_history_games")), *([(f"of:{s}", s) for s in services] if len(services) > 1 else [])], self.which, pick)
+        found = history.find(liked=self.which == "liked", games=self.which == "games", service=self.which[3:] if self.which.startswith("of:") else "", words=self.wanted)
+        days: dict = {}
+        for one in found[:self.upto]:
+            days.setdefault(one.day, []).append(one)
+        for day, some in days.items():
+            self._heading(parts, day_name(day), name=f"day {day}")
+            self._heard_songs(parts, f"heard {day}", some)
+        if not found:
+            self._say(parts, "none", "clock", tr("music_history_none" if not history.some else "music_history_nothing"), tr("music_history_none_text" if self.ext.history.on else "music_history_off") if not history.some else "")
+        elif len(found) > self.upto:
+            def more() -> None:
+                self.upto += MORE
+                self.refresh()
+            parts.append(("history more", len(found) - self.upto, lambda: self._spaced(button(tr("music_history_more", n=len(found) - self.upto), icon_name="chevron_down", on_click=more), 10, 4, wide=False), None))
+        if history.some:
+            parts.append(("history forget", None, lambda: self._spaced(button(tr("music_history_forget"), icon_name="trash", compact=True, on_click=self._forget), 18, 6, wide=False), None))
+
+    def _forget(self) -> None:
+        if self.ext.api.ui.confirm(tr("music_history_forget"), tr("music_history_forget_text"), ok_text=tr("music_history_forget_yes"), danger=True):
+            self.ext.history.forget()
+
+    def _heard_songs(self, parts: list, name: str, some: list) -> None:
+        def shown() -> tuple[list[Thing], dict[int, Thing]]:
+            things = []
+            for h in some:
+                source = self.hub.source(h.thing.source)
+                heart = h.liked and not (source is not None and source.can_like(h.thing) and source.liked(h.thing))        # its own heart is drawn where it has one
+                things.append(replace(h.thing, by="  ·  ".join(filter(None, (h.clock, h.thing.by))), album="  ·  ".join(filter(None, ("♥" if heart else "", tr("music_history_during", game=h.game) if h.game else h.thing.album)))))
+            return things, {id(t): h.thing for t, h in zip(things, some, strict=True)}
+
+        def put(widget) -> None:
+            things, widget.real = shown()
+            widget.put(things)
+
+        def make() -> QWidget:
+            things, real = shown()
+            listed = Songs(things, self.pictures, self.hub, tagged=True)
+            listed.real = real
+            listed.named = len(self.ext.history.services()) > 1
+            listed.marks = listed.marks and listed.named
+            for signal in (listed.opened, listed.played):
+                signal.connect(lambda t: self._again(listed.real.get(id(t), t)))
+            listed.asked.connect(lambda t, at: self._menu(listed.real.get(id(t), t), at, [(tr("music_history_search"), lambda: self._look_up(listed.real.get(id(t), t)))]))
+            listed.liked.connect(lambda t: self.ext.like(listed.real.get(id(t), t)))
+            return listed
+        parts.append((name, tuple((h.id, h.liked) for h in some), make, put))
+
+    def _again(self, thing: Thing) -> None:
+        source = self.hub.source(thing.source)
+        if source is None or not source.ready or thing.source == "others":
+            self._look_up(thing)
+        else:
+            self.open(thing, [thing])
+
+    def _look_up(self, thing: Thing) -> None:
+        self.only = ""
+        self.go(Place("search", " ".join(filter(None, (thing.title, thing.by)))[:120]))
 
     def _search(self, parts: list) -> None:
         found, busy, troubles = self.hub.find(str(self.here.about), self.only)

@@ -87,6 +87,7 @@
   "matrix_is_new": "Encryption is not set up yet.",
   "matrix_backup_on": "The keys of your messages are backed up on your server, encrypted.",
   "matrix_backup_off": "The keys of your messages are not backed up.",
+  "matrix_keys": "Fetching the keys to older messages: {n} of {of}",
   "matrix_backing": "{count} left",
   "matrix_fingerprint": "Device {device}  ·  {print}",
   "matrix_set_strict": "Only read messages from confirmed devices",

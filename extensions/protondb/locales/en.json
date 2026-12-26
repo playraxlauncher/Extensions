@@ -41,5 +41,6 @@
   "protondb_often": "Look them up again",
   "protondb_often_hint": "Until then what was looked up is kept on this computer.",
   "protondb_every": "Every {n} days",
-  "protondb_by_hand": "Only when I say so"
+  "protondb_by_hand": "Only when I say so",
+  "protondb_without": "Nobody has written enough about these yet, or they are not on Steam: {names}"
 }

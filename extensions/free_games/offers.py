@@ -21,6 +21,7 @@ import requests
 EPIC = "https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=en-US&country=US"
 STEAM = "https://store.steampowered.com/search/results/?query&start=0&count=50&maxprice=free&specials=1&infinite=1&cc=us&l=english"
 STEAM_ABOUT = "https://store.steampowered.com/api/appdetails?appids={app}&cc=us&filters=basic"
+STEAM_ONE = "https://store.steampowered.com/search/results/?count=8&infinite=1&cc=us&l=english&category1=998"
 ITCH = ("https://itch.io/games/on-sale.xml", "https://itch.io/games/new-and-popular/on-sale.xml")
 OTHERS = "https://www.gamerpower.com/api/giveaways?platform=pc"
 CREDIT = "https://www.gamerpower.com"
@@ -165,6 +166,26 @@ def others(said: list | None = None) -> list[Offer]:
         out.append(Offer(shop, _TAIL.sub("", name).strip() or name, str(one["open_giveaway_url"]), str(one.get("image") or one.get("thumbnail") or ""), "" if worth == "N/A" else worth, ends=moment(str(one.get("end_date")).replace(" ", "T")) if one.get("end_date") != "N/A" else 0.0,
                          extra=one.get("type") != "Game", where=named[1] if shop == "other" and named else "", about=html.unescape(str(one.get("description") or ""))[:300], listed=True))
     return out
+
+
+class Enough(Exception):
+    """Steam has been asked too often, and wants to be left alone for a while."""
+
+
+def reviews(title: str, said: dict | None = None) -> tuple[int, int] | None:
+    """How many of a hundred like it on Steam, and how many have said so: from its own search, which has both in one
+    answer. ``None`` where there is no game that is called that, or nobody has written about it."""
+    if said is None:
+        answer = requests.get(STEAM_ONE, params={"term": title}, headers={"User-Agent": "Playrax"}, timeout=20)
+        if answer.status_code in (403, 429):
+            raise Enough(answer.status_code)
+        answer.raise_for_status()
+        said = answer.json()
+    for row in str(said.get("results_html") or "").split("<a href=")[1:]:
+        name, found = re.search(r'<span class="title">(.*?)</span>', row, re.S), re.search(r"(\d+)% of the ([\d,.]+) user reviews", row)
+        if name is not None and plain(html.unescape(name[1])) == plain(title):
+            return (int(found[1]), int(re.sub(r"\D", "", found[2]))) if found else None
+    return None
 
 
 SOURCES: dict[str, Callable[[], list[Offer]]] = {"epic": epic, "steam": steam, "itch": itch, "others": others}

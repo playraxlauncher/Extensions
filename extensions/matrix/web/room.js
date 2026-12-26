@@ -6,7 +6,7 @@ import { attach } from "./media.js";
 import { calling, touch } from "./rooms.js";
 import { written } from "./words.js";
 
-const PAGE = 40, MOST = 400;
+const PAGE = 40, MOST = 600, FETCH = 100, AHEAD = 120;       // on the page at once, at most there, asked of the server at once, and kept ready above
 const views = new Map();                // by the name Playrax has given each
 const fetched = new Map();              // what is answered and is not on the page, by its id
 const shields = new Map();              // how far each can be trusted, by its id
@@ -59,15 +59,38 @@ class View {
         }
         this.window = new TimelineWindow(here.client, this.set, { windowLimit: MOST });
         await this.window.load(at, PAGE);
-        if (this.window.getEvents().filter((e) => this.shown(e)).length < 12) await this.earlier();
-        this.look();
+        this.look();                                       // what there is already, while the rest is on its way
+        if (this.count() < 30) await this.earlier();
+        else this.ahead();
     }
 
     async earlier() {
-        for (let i = 0, had = this.count(); i < 6 && this.window.canPaginate(Direction.Backward); i++) {
-            if (!(await this.window.paginate(Direction.Backward, PAGE)) || this.count() - had >= 10) break;       // what nobody sees does not count
+        for (let i = 0, had = this.count(); i < 12 && this.window.canPaginate(Direction.Backward); i++) {
+            if (!this.above()) await this.fetch();
+            if (!(await this.window.paginate(Direction.Backward, PAGE)) || this.count() - had >= 20) break;       // what nobody sees does not count
         }
         this.look();
+        this.ahead();
+    }
+
+    above() {                            // how many are here already, over the first on the page
+        const at = this.window.getTimelineIndex(Direction.Backward);
+        return at ? Math.max(0, at.index - at.minIndex()) : 0;
+    }
+
+    fetch() {
+        const at = this.window.getTimelineIndex(Direction.Backward)?.timeline;
+        return at?.getPaginationToken(Direction.Backward) ? here.client.paginateEventTimeline(at, { backwards: true, limit: FETCH }) : Promise.resolve(false);
+    }
+
+    async ahead() {                      // what comes next is fetched before somebody has scrolled there
+        if (this.busy) return;
+        this.busy = true;
+        try {
+            for (let i = 0; i < 3 && views.get(this.name) === this && this.above() < AHEAD; i++) if (!(await this.fetch())) break;
+        } catch { /* it is asked for again by whoever scrolls */ } finally {
+            this.busy = false;
+        }
     }
 
     async later() {

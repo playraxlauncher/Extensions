@@ -11,11 +11,12 @@ import time
 from collections import defaultdict
 from datetime import datetime
 
-from PySide6.QtCore import QObject, QTimer
+from PySide6.QtCore import QObject, QTimer, Signal
 
 from playrax.api import tr
 from playrax.api.stats import Ask, Bar, Bars, Columns, Facts, Figure, Figures, Series, Shares, Week, long, number, percent
 
+from .history import SOON
 from .model import songs
 
 #: How often it is looked what plays, and how often that is handed on, in seconds.
@@ -25,6 +26,9 @@ HEARD = 30.0
 
 
 class Listening(QObject):
+    #: What plays has been on for long enough to be remembered.
+    began = Signal()
+
     def __init__(self, extension):
         super().__init__()
         self.ext, self.hub, self.stats = extension, extension.hub, extension.api.stats
@@ -44,6 +48,8 @@ class Listening(QObject):
         if self._song and 0 < passed < LOOKS * 4:        # longer than that, and the computer was asleep
             self._heard[self._song] += passed
             before, self._long = self._long, self._long + passed
+            if before < SOON <= self._long:
+                self.began.emit()
             if before < HEARD <= self._long:
                 self.stats.count("songs", label=self._called(self._song), part=self._song[2])
         track, source = playing.track, self.hub.current

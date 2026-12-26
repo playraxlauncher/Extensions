@@ -7,7 +7,7 @@ import time
 import shiboken6
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 from playrax.api import tr
 from playrax.api.ui import Card, EmptyState, FormRow, IconButton, ScrollArea, ToggleRow, button, discard, icon, label, picture, theme
@@ -16,13 +16,19 @@ from .offers import CREDIT, SHOPS, Offer
 
 #: How wide one is at least, how much is between two, and how much higher than its picture it is.
 LEAST, GAP, UNDER = 250, 16, 88
-WORTH = (0, 1, 3, 5, 10, 15, 20)
+WORTH, RATINGS, MANY = (0, 1, 3, 5, 10, 15, 20), (0, 50, 60, 70, 80, 90), (0, 10, 50, 200, 1000, 5000)
+
+
+def looked(ext) -> str:
+    """When the shops were asked the last time."""
+    age = int((time.time() - ext.when) / 60)
+    return tr("free_never") if not ext.when else tr("free_just_now") if age < 2 else tr("free_ago_minutes", n=age) if age < 90 else tr("free_ago_hours", n=round(age / 60))
 
 
 def groups(ext) -> list[tuple[str, list[Offer]]]:
     """What there is now, what is coming, and what somebody has already."""
     some = sorted(ext.shown(), key=lambda o: (list(SHOPS).index(o.shop), -o.price))
-    now, later, had = [o for o in some if not o.later and o.key not in ext.had], [o for o in some if o.later], [o for o in some if not o.later and o.key in ext.had]
+    now, later, had = [o for o in some if not o.later and not ext.has(o)], [o for o in some if o.later], [o for o in some if not o.later and ext.has(o)]
     return [(title, part) for title, part in ((tr("free_now"), now), (tr("free_later"), sorted(later, key=lambda o: o.begins)), (tr("free_had"), had)) if part]
 
 
@@ -41,7 +47,7 @@ class OfferCard(QWidget):
         self.tick = IconButton("check", tr("free_have_not" if one.key in ext.had else "free_have"), 30, 15)
         self.tick.setParent(self)
         self.tick.clicked.connect(lambda: ext.have(one, one.key not in ext.had))
-        self.tick.setVisible(not one.later)
+        self.tick.setVisible(not one.later and not ext.owned(one))
 
     def resizeEvent(self, e):                                    # noqa: N802 – Qt
         super().resizeEvent(e)
@@ -50,7 +56,7 @@ class OfferCard(QWidget):
     def paintEvent(self, _e):                                    # noqa: N802
         t, p, one = theme(), QPainter(self), self.one
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform | QPainter.RenderHint.TextAntialiasing)
-        box, near, had = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), self.underMouse() or self.hasFocus(), one.key in self.ext.had
+        box, near, had = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), self.underMouse() or self.hasFocus(), self.ext.has(one)
         shape = QPainterPath()
         shape.addRoundedRect(box, t.round(12), t.round(12))
         p.fillPath(shape, t.c("elevated" if near else "surface"))
@@ -84,8 +90,11 @@ class OfferCard(QWidget):
         x += self._write(p, x, top + 25, room, tr("free_free"), 9.2, t.c("success"), bold=True) + 9 if not one.later else 0
         if one.extra:
             self._write(p, x, top + 25, left + room - x, tr("free_extra"), 9.2, t.c("text_muted"))
+        liked = self.ext.rating(one)
+        if liked is not None and not one.extra:
+            self._write(p, x, top + 25, left + room - x, tr("free_good", n=liked[0]), 9.2, t.c("success" if liked[0] >= 70 else "warning" if liked[0] >= 40 else "danger"))
         soon = not one.later and 0 < one.ends - time.time() < 48 * 3600
-        self._write(p, left, top + 47, room - 40, self.ext.until(one), 8.8, t.c("warning" if soon and not had else "text_muted"))
+        self._write(p, left, top + 47, room - 40, f"{tr('free_owned')}  ·  {self.ext.owned(one)}" if self.ext.owned(one) else self.ext.until(one), 8.8, t.c("warning" if soon and not had else "text_muted"))
         p.setPen(QPen(t.c("accent") if near else t.c("border"), 1.4 if near else 1))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(shape)
@@ -222,15 +231,14 @@ class FreeGamesPage(QWidget):
         if not shiboken6.isValid(self):
             return
         some = groups(self.ext)
-        now = tuple((title, tuple((o.key, self.ext.until(o)) for o in part)) for title, part in some)
+        now = tuple((title, tuple((o.key, self.ext.until(o), self.ext.rating(o), self.ext.has(o)) for o in part)) for title, part in some)
         if now != self._shown:
             self._shown = now
             self.wall.put(self.ext)
         self.wall.setVisible(bool(some))
         self.empty.setVisible(not some and not self.ext.busy)
         self.again.setEnabled(not self.ext.busy)
-        age = int((time.time() - self.ext.when) / 60)
-        self.said.setText(tr("free_looking") if self.ext.busy else tr("free_never") if not self.ext.when else tr("free_just_now") if age < 2 else tr("free_ago_minutes", n=age) if age < 90 else tr("free_ago_hours", n=round(age / 60)))
+        self.said.setText(tr("free_looking") if self.ext.busy else looked(self.ext))
         if self.isVisible():
             self.ext.looked_at()
 
@@ -253,6 +261,18 @@ class Settings(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(20, 14, 20, 14)
         lay.setSpacing(14)
+        self.ext = ext
+        card = Card()                                    # looking now, and when that was the last time
+        row = QHBoxLayout()
+        self.go = button(tr("free_check"), "primary", icon_name="refresh", on_click=ext.look)
+        row.addWidget(self.go)
+        row.addSpacing(8)
+        self.said = label("", "muted", size=9.4)
+        row.addWidget(self.said, 1)
+        row.addWidget(button(tr("free_look_at"), icon_name="gift", on_click=lambda: ext.api.ui.show_page("free")))
+        card.body.addLayout(row)
+        lay.addWidget(card)
+        ext.news.changed.connect(self.refresh)
 
         def toggles(card: Card, some) -> None:
             for key, words, hint in some:
@@ -273,14 +293,35 @@ class Settings(QWidget):
         lay.addWidget(card)
         card = Card()
         card.add(label(tr("free_set_shops"), bold=True))
-        toggles(card, [(f"shop_{key}", name or tr("free_elsewhere"), tr("free_elsewhere_hint") if key == "other" else "") for key, (name, _colour) in SHOPS.items()])
+        some = [(f"shop_{key}", name or tr("free_elsewhere"), tr("free_elsewhere_hint") if key == "other" else "") for key, (name, _colour) in SHOPS.items()]
+        toggles(card, [some[0], ("epic_weekly", tr("free_set_epic_weekly"), tr("free_set_epic_weekly_hint")), *some[1:]])
         lay.addWidget(card)
         card = Card()
         toggles(card, (("extras", tr("free_set_extras"), tr("free_set_extras_hint")),))
         choice(card, "worth", tr("free_set_worth"), [(n, f"${n}" if n else tr("free_any")) for n in WORTH], tr("free_set_worth_hint"))
+        without = QLineEdit(str(config.get("without") or ""))
+        without.setPlaceholderText(tr("free_set_without_example"))
+        without.editingFinished.connect(lambda: config.set("without", without.text().strip()) if without.text().strip() != (config.get("without") or "") else None)
+        card.add(FormRow(tr("free_set_without"), without, tr("free_set_without_hint")))
+        lay.addWidget(card)
+        card = Card()
+        card.add(label(tr("free_set_ratings"), bold=True))
+        choice(card, "rating", tr("free_set_rating"), [(n, tr("free_set_rating_of", n=n) if n else tr("free_any")) for n in RATINGS], tr("free_set_rating_hint"))
+        choice(card, "many", tr("free_set_many"), [(n, tr("free_set_many_of", n=f"{n:,}".replace(",", " ")) if n else tr("free_any")) for n in MANY])
+        toggles(card, (("unrated", tr("free_set_unrated"), tr("free_set_unrated_hint")),))
+        lay.addWidget(card)
+        card = Card()
+        toggles(card, (("own", tr("free_set_own"), tr("free_set_own_hint")), ("own_anywhere", tr("free_set_own_anywhere"), tr("free_set_own_anywhere_hint"))))
         lay.addWidget(card)
         lay.addWidget(label(tr("free_where_from"), "muted", wrap=True, size=9))
         lay.addStretch()
+        self.refresh()
+
+    def refresh(self) -> None:
+        if shiboken6.isValid(self):
+            self.go.setEnabled(not self.ext.busy)
+            now = sum(not o.later and not self.ext.has(o) for o in self.ext.shown())
+            self.said.setText(tr("free_looking") if self.ext.busy else f"{looked(self.ext)}  ·  {tr('free_count', n=now)}" if self.ext.when else tr("free_never"))
 
 
 __all__ = ["FreeGamesPage", "OfferCard", "Settings", "Wall", "groups"]

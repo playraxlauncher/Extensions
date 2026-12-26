@@ -29,6 +29,7 @@ from PySide6.QtCore import QTimer
 from playrax.api import Extension, tr
 
 from .console import Console
+from .history import History
 from .hub import Hub
 from .listening import Listening
 from .listening import page as listened
@@ -96,6 +97,8 @@ class Music(Extension):
         api.ui.settings_page(tr("music_over_page"), self._over_settings, icon="gamepad", id="over")
         self.over = Over(self)
         self.listening = Listening(self)
+        self.history = History(hub)
+        self.listening.began.connect(self.history.heard)
         api.stats.page(tr("music_title"), listened, id="music", icon="music", order=60)
         for name, run in (("toggle", hub.toggle), ("next", hub.next), ("previous", hub.previous), ("overlay", self.over.switch)):
             api.commands.add(name, tr(f"music_command_{name}"), run)
@@ -115,6 +118,7 @@ class Music(Extension):
         self._soon.stop()
         self.over.close()
         self.listening.close()
+        self.history.close()
         self.hub.close()
 
     @property
@@ -200,6 +204,7 @@ class Music(Extension):
             return
         on = not source.liked(thing)
         source.like(thing, on)
+        self.history.liked(thing, on)
         now = self.hub.now
         if now.track is not None and (now.track.source, now.track.id) == (thing.source, thing.id):
             source.now = now.but(liked=on)

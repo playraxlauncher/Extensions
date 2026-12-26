@@ -86,6 +86,14 @@ class Covers(QObject):
         self._web = requests.Session()
         self._web.headers["User-Agent"] = "Playrax"
         hub.api.jobs.run_async(self._tidy)
+        hub.api.events.on("cache_cleared", self.emptied)
+
+    def emptied(self) -> None:
+        """Somebody has emptied the cache, and all of them are fetched again when they are next looked at."""
+        self._files.clear()
+        self._asked.clear()
+        self._failed.clear()
+        self.came.emit()
 
     def of(self, thing: Thing | None) -> str:
         """The picture of a thing, and one that is drawn where it has none or its own could not be had."""
@@ -128,6 +136,7 @@ class Covers(QObject):
         self._soon.start()
 
     def _fetch(self, ref: str, path: Path) -> bool:
+        self.folder.mkdir(parents=True, exist_ok=True)
         if ref.startswith("drawn:"):
             part = path.with_suffix(f".{threading.get_ident()}.part")
             if not drawn(ref[6:]).save(str(part), "JPG", 92):
@@ -165,6 +174,7 @@ class Covers(QObject):
     def _tidy(self) -> None:
         """Let go of the ones nobody has looked at for longest, once there are too many."""
         found = []
+        self.folder.mkdir(parents=True, exist_ok=True)
         for path in self.folder.iterdir():
             try:
                 stat = path.stat()

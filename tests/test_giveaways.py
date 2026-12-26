@@ -17,7 +17,8 @@ def stamp(hours: float) -> str:
 def free(manager, qapp):
     ext = manager.require("free_games") and manager.extensions["free_games"].instance
     ext._timer.stop()
-    ext.offers, ext.told, ext.seen, ext.had, ext.reminded, ext.when, ext.silent, ext.busy = [], {}, {}, {}, {}, 0.0, [], False
+    ext.offers, ext.told, ext.seen, ext.had, ext.reminded, ext.when, ext.silent, ext.busy, ext.ratings = [], {}, {}, {}, {}, 0.0, [], False, {}
+    ext._rating = True                                   # nobody is asked for it here
     yield ext
     ext._timer.stop()
     ext.config.reset()
@@ -146,11 +147,86 @@ def test_the_page_shows_them(free, offers, said, qapp, monkeypatch):
     one.deleteLater()
 
 
+def test_only_the_weekly_game_of_epic(free, offers):
+    free.offers = [offers.Offer("epic", "Weekly", "https://x"), offers.Offer("epic", "Some Promotion", "https://x", listed=True), offers.Offer("gog", "Other", "https://x", listed=True)]
+    assert len(free.shown()) == 3
+    free.config.set("epic_weekly", True)
+    assert [o.title for o in free.shown()] == ["Weekly", "Other"]
+    free.config.set("without", "horror, OTHER")
+    assert [o.title for o in free.shown()] == ["Weekly"]
+
+
+def test_only_what_enough_people_like(free, offers, said, monkeypatch):
+    module = importlib.import_module("playrax_ext_free_games")
+    monkeypatch.setattr(module, "PAUSE", 0)
+    monkeypatch.setattr(module, "on_gui", lambda fn, *a: fn(*a))
+    some = [offers.Offer("epic", "Good", "https://x"), offers.Offer("steam", "Bad", "https://store.steampowered.com/app/7/"), offers.Offer("itch", "Unknown", "https://x"), offers.Offer("steam", "Hat", "https://x", extra=True)]
+    asked = []
+    monkeypatch.setattr(module, "reviews", lambda app: asked.append(app) or {"Good": (93, 4000), "Bad": (31, 90)}.get(app))
+    free.ratings = {}
+    free.offers = some
+    free._rate(some)
+    assert asked == ["Good", "Bad", "Unknown"] and free.rating(some[0]) == (93, 4000) and free.rating(some[2]) is None
+    free._rate(some)
+    assert len(asked) == 3, "what is known is not asked again"
+    free.config.set("rating", 70)
+    assert [o.title for o in free.shown()] == ["Good", "Unknown"]
+    free.ratings, free._rating, later = {}, False, []
+    monkeypatch.setattr(free, "run_async", lambda fn, *a, on_done=None, **_k: later.append((fn, a, on_done)))
+    free._found((some, []))
+    assert not said, "nobody knows yet whether they are any good"
+    later[0][0](*later[0][1])
+    later[0][2]()
+    assert said == [("2 games are being given away", "new")]
+    free.config.set("unrated", False)
+    assert [o.title for o in free.shown()] == ["Good"]
+    free.config.set("many", 5000)
+    assert not free.shown()
+
+
+def test_what_steam_says_of_a_game(offers, monkeypatch):
+    row = lambda name, about="": f'<a href="x"><span class="title">{name}</span><span class="search_review_summary" data-tooltip-html="Very Positive&lt;br&gt;{about}"></span></a>'            # noqa: E731
+    page = {"results_html": row("Hades II", "97% of the 90,000 user reviews for this game are positive.") + row("Hades&trade;", "98% of the 261,384 user reviews for this game are positive.")}
+    assert offers.reviews("Hades", page) == (98, 261384) and offers.reviews("Hades III", page) is None and offers.reviews("New", {"results_html": row("New", "No user reviews")}) is None
+    monkeypatch.setattr(offers.requests, "get", lambda *_a, **_k: SimpleNamespace(status_code=429))
+    with pytest.raises(offers.Enough):
+        offers.reviews("Hades")
+
+
+def test_what_is_in_the_library_is_not_news(free, offers, said, monkeypatch):
+    monkeypatch.setattr(free.api.library, "all", lambda: [SimpleNamespace(name="Hades®", source="Epic Games"), SimpleNamespace(name="Celeste", source="steam")])
+    free._library()
+    some = [offers.Offer("epic", "Hades", "https://x"), offers.Offer("epic", "Celeste", "https://x"), offers.Offer("epic", "New", "https://x")]
+    assert [free.has(o) for o in some] == [True, False, False]
+    free.config.set("own_anywhere", True)
+    assert [free.has(o) for o in some] == [True, True, False]
+    free._found((some, []))
+    assert "New" in str(said) or said and said[0][1] == "new"
+    assert free.unseen() == 1
+    free.config.set("own", False)
+    assert free.unseen() == 3
+    free._owned = None
+
+
+def test_it_can_be_looked_from_the_settings(free, qapp, monkeypatch):
+    page, looked = importlib.import_module("playrax_ext_free_games.page"), []
+    monkeypatch.setattr(free, "look", lambda: looked.append(1))
+    one = page.Settings(free)
+    one.go.click()
+    assert looked == [1] and one.go.isEnabled()
+    free.busy = True
+    free.news.changed.emit()
+    assert not one.go.isEnabled() and "Looking" in one.said.text()
+    one.deleteLater()
+
+
 # ── ProtonDB ─────────────────────────────────────────────────────────────────
 @pytest.fixture
 def proton(manager, monkeypatch, qapp):
     ext = manager.require("protondb") and manager.extensions["protondb"].instance
-    ext.known, ext._numbers, ext._busy, ext._not_before = {}, {}, False, 0.0
+    ext.known, ext.found, ext._busy, ext._waiting, ext._not_before = {}, {}, False, {}, 0.0
+    ext.config.set("native", False)
+    monkeypatch.setattr(ext.api.metadata, "search_steam", lambda _title: "")
     monkeypatch.setattr(ext.api.metadata, "steam_appid", lambda game: game.number)
 
     def at_once(fn, *a, on_done=None, on_error=None):
@@ -205,6 +281,40 @@ def test_ratings_are_kept_until_they_are_old(proton, monkeypatch):
     ext.config.set("native", True)
     ext.look_up(games)
     assert asked[5:] == ["3"]
+
+
+def test_games_from_other_stores_are_found_by_their_name(proton, monkeypatch):
+    """Chivalry 2 from Epic had no rating, for nobody knew its number on Steam."""
+    ext, module = proton
+    asked, looked = answer(monkeypatch, module, "gold"), []
+    monkeypatch.setattr(ext.api.metadata, "search_steam", lambda title: looked.append(title) or {"Chivalry 2": "1824220"}.get(title, ""))
+    games = [windows("", id="a", name="Chivalry 2", source="epic"), windows("", id="b", name="Only On Epic", source="epic"), windows("", id="c", name="Tool", source="steam")]
+    ext.look_up(games)
+    assert looked == ["Chivalry 2", "Only On Epic"] and asked == ["1824220"] and ext.rating(games[0])["tier"] == "gold" and not ext.handles(games[1])
+    ext.look_up(games)
+    assert len(looked) == 2 and len(asked) == 1
+    ext.look_up(games, anyway=True)
+    assert looked[2:] == ["Only On Epic"] and len(asked) == 2
+
+
+def test_what_is_asked_for_in_between_has_its_turn(proton, monkeypatch):
+    ext, module = proton
+    asked = answer(monkeypatch, module, "gold")
+    first, second = windows("1"), windows("2")
+    ext._busy = True
+    ext.look_up([second])
+    ext._busy = False
+    ext.look_up([first])
+    assert asked == ["1", "2"]
+
+
+def test_right_after_installing_all_games_are_looked_up(proton, manager, monkeypatch):
+    ext, module = proton
+    asked = answer(monkeypatch, module, "gold")
+    monkeypatch.setattr(ext.api.library, "all", lambda: [windows("1"), windows("3", platform="linux")])
+    ext.config.reset()
+    manager.events.send_to("protondb", "app_started")
+    assert asked == ["1", "3"], "those made for Linux as well"
 
 
 def test_a_service_that_does_not_answer_is_left_alone(proton, monkeypatch):

@@ -276,3 +276,24 @@ def test_files_are_encrypted_and_a_changed_one_is_not_opened(run):
 def test_for_real(what):
     done = subprocess.run([sys.executable, str(HERE / "matrix_real.py"), what], capture_output=True, text=True, timeout=120, check=False)
     assert done.returncode == 0 and "WRONG" not in done.stdout and "FAILED" not in done.stdout, done.stdout[-3000:]
+
+
+def test_a_face_arrives_although_the_cache_was_emptied(manager, qapp, monkeypatch):
+    """The folder had gone, no face could be written any more, and none was shown until Playrax was restarted."""
+    import shutil
+    manager.require("matrix")
+    account = next(a for a in manager.extensions["chats"].instance.hub.accounts if a.id == "matrix")
+    asked = []
+    monkeypatch.setattr(account.engine, "ready", True, raising=False)
+    monkeypatch.setattr(account.engine, "ask", lambda what, about=None, done=None, failed=None: asked.append((about["name"], done)))
+    account.engine.room.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(account.faces, ignore_errors=True)
+    assert account.picture("mxc://x/one") == ""
+    name, done = asked[0]
+    (account.engine.room / name).write_bytes(b"face")
+    done(None)
+    file = account.picture("mxc://x/one")
+    assert file and open(file, "rb").read() == b"face"
+    account._none.add("fzz")
+    manager.events.emit("cache_cleared")
+    assert not account._there.get(name) and "fzz" not in account._none

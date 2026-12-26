@@ -6,6 +6,7 @@ from playrax.api import tr
 from playrax.api.layer import PLACES
 from playrax.api.types import ConsolePage, ConsolePlayer, ConsoleRow, Control, HomeCard, HomeRow
 
+from .history import day_name
 from .hub import PARTS
 from .model import Shelf, Thing, clock, songs as counted
 from .over import LEFT
@@ -23,6 +24,7 @@ class Console:
         self.ext, self.hub = extension, extension.hub
         self.words = ""                                  # what was looked for last
         self.part = "playlists"                          # which part of the library is open
+        self.which = "all"                               # and which of what was heard
         self.only = ""                                   # and the one source that is looked in, where somebody chose one
 
     # ── buttons ──
@@ -94,7 +96,7 @@ class Console:
     # ── the page, and its parts ──
     def page(self, _game=None) -> ConsolePage:
         now = self.hub.now.track
-        return ConsolePage(tr("music_title"), tabs=[(tr("music_listen"), self.listen), (tr("music_library"), self.library), (tr("music_find"), self.searching), (tr("music_services"), self.services), (tr("music_over"), self.overlay)],
+        return ConsolePage(tr("music_title"), tabs=[(tr("music_listen"), self.listen), (tr("music_library"), self.library), (tr("music_history"), self.heard), (tr("music_find"), self.searching), (tr("music_services"), self.services), (tr("music_over"), self.overlay)],
                            menu=self.choices, tint=self.hub.covers.of(now) if now is not None else "")
 
     def player(self) -> list:
@@ -160,6 +162,26 @@ class Console:
         things = there[self.part][0]
         out: list = [*choose, *([HomeRow("", head=True)] if choose else []), *self.parts(parts, pick)]
         return out + [self.row(t, things, tagged=True, look="line" if self.part == "songs" else "cover") for t in things[:600]]
+
+    def heard(self) -> list:
+        """What was heard, by day, with those that were liked to be had by themselves."""
+        history, hub = self.ext.history, self.hub
+        if not history.some:
+            return [HomeRow(tr("music_history_none"), dim=True)]
+
+        def pick(key: str) -> None:
+            self.which = key
+        out: list = [ConsoleRow(tr(f"music_history_{key}"), look="pill", id=f"which {key}", strong=self.which == key, run=lambda key=key: pick(key)) for key in ("all", "liked", "games")]
+        day = None
+        for one in history.find(liked=self.which == "liked", games=self.which == "games")[:300]:
+            if one.day != day:
+                day = one.day
+                out.append(HomeRow(day_name(day), head=True))
+            source = hub.source(one.thing.source)
+            plays = source is not None and source.ready and one.thing.source != "others"
+            out.append(ConsoleRow(one.thing.title, "  ·  ".join(filter(None, (one.thing.by, one.service, one.game))), ("♥  " if one.liked else "") + one.clock, SIGNS.get(one.thing.kind, "music"), picture=hub.covers.of(one.thing), id=f"heard {one.id}",
+                                  run=(lambda t=one.thing: hub.play([t])) if plays else None))
+        return out if day is not None else [*out, HomeRow(tr("music_history_nothing"), dim=True)]
 
     def parts(self, parts: list[str], pick) -> list:
         return [ConsoleRow(tr(f"music_part_{part}"), look="pill", id=f"part {part}", strong=part == self.part, run=lambda part=part: pick(part)) for part in parts]

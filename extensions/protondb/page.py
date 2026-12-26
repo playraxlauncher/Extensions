@@ -86,7 +86,8 @@ class Settings(QWidget):
         self.refresh()
 
     def refresh(self) -> None:
-        games = [g for g in self.ext.api.library.all() if self.ext.concerns(g)]
+        library = self.ext.api.library.all()
+        games = [g for g in library if self.ext._wanted(g)]
         rated = [r for g in games if (r := self.ext.rating(g)) is not None]
         self.shelf.many = Counter(r["tier"] for r in rated)
         self.shelf.update()
@@ -94,6 +95,9 @@ class Settings(QWidget):
         words_ = tr("protondb_known", n=len(rated), of=len(games))
         if time.time() - oldest >= 2 * 86400 and oldest:
             words_ += " " + tr("protondb_oldest", n=int((time.time() - oldest) / 86400))
+        without = [g.name for g in library if self.ext._wanted(g) and self.ext.rating(g) is None]
+        if without:                                      # it is said which, and not only how many are missing
+            words_ += "\n" + tr("protondb_without", names=", ".join(sorted(without)[:12]) + ("…" if len(without) > 12 else ""))
         self.said.setText(words_)
 
     def _set(self, key: str, value: bool, redraw: bool) -> None:

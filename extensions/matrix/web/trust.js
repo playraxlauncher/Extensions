@@ -21,6 +21,31 @@ export async function stand() {
     return { how: signed ? "good" : has ? "prove" : "new", recovery: Boolean(storage) && status.privateKeysInSecretStorage, backup: Boolean(backup), device: client.getDeviceId(), key: (await crypto.getOwnDeviceKeys()).ed25519 };
 }
 
+// All the keys that are kept on the server, at once. Without this the library asks for one after the other, whenever a
+// message needs it, and a room with a long past stays locked for minutes. It is done once for each device and backup.
+let fetching = null;
+export function keys(again = false) {
+    const { client, session } = here, crypto = client?.getCrypto();
+    if (!crypto || fetching) return fetching;
+    fetching = (async () => {
+        await crypto.checkKeyBackupAndEnable();
+        const version = await crypto.getActiveSessionBackupVersion();
+        if (!version || !again && session.keys === version || !(await crypto.getSessionBackupPrivateKey())) return;
+        let last = 0;
+        const got = await crypto.restoreKeyBackup({ progressCallback: (p) => {
+            if (p.total && Date.now() - last > 400) last = Date.now(), say("keys", { done: p.successes + p.failures, of: p.total });
+        } });
+        if (here.client !== client) return;
+        session.keys = version;
+        await say("session", { session });
+        say("keys", { done: got.imported, of: got.imported, over: true });
+    })().catch((e) => {
+        console.warn("the keys could not be fetched", e);
+        say("keys", { done: 0, of: 0, over: true });
+    }).finally(() => { fetching = null; });
+    return fetching;
+}
+
 let before = "";
 export const tell = soon(300, async () => {
     if (!here.client || !here.synced) return;
@@ -80,6 +105,7 @@ function hold(request) {
 export function listen(client) {
     client.on(CryptoEvent.VerificationRequestReceived, (request) => hold(request));
     for (const what of [CryptoEvent.UserTrustStatusChanged, CryptoEvent.KeysChanged, CryptoEvent.KeyBackupStatus, CryptoEvent.DevicesUpdated]) client.on(what, tell);
+    client.on(CryptoEvent.KeyBackupDecryptionKeyCached, () => setTimeout(keys, 500));       // another device of theirs has just handed it over
     client.on(CryptoEvent.KeyBackupSessionsRemaining, (left) => say("backing", { left }));
 }
 
@@ -131,6 +157,7 @@ export const does = {
         } finally {
             unlocked = null;
         }
+        keys(true);
         tell();
         return stand();
     },

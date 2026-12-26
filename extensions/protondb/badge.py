@@ -15,7 +15,7 @@ from .ratings import ORDER, TIERS, told, words
 
 #: Between it and what another extension has over the art.
 BESIDE = 8
-HIGH, EDGE = 36, 13
+EDGE = 14
 
 
 def medal(p: QPainter, at: QPointF, size: float, tier: str) -> None:
@@ -65,7 +65,12 @@ class Badge(QWidget):
 
     def sizeHint(self) -> QSize:                                 # noqa: N802 – Qt
         (name, small), (tier, count) = self._fonts(), self._parts()
-        return QSize(round(BESIDE + EDGE + 20 + 8 + QFontMetricsF(name).horizontalAdvance(tier) + 9 + QFontMetricsF(small).horizontalAdvance(count) + (18 if self._turn() else 0) + EDGE), HIGH)
+        return QSize(round(BESIDE + EDGE + 20 + 8 + QFontMetricsF(name).horizontalAdvance(tier) + 9 + QFontMetricsF(small).horizontalAdvance(count) + (18 if self._turn() else 0) + EDGE), self._high(name, small))
+
+    @staticmethod
+    def _high(name: QFont, small: QFont) -> int:
+        """As high as the times of HowLongToBeat, which are next to it as often as not."""
+        return int(max(QFontMetricsF(name).height(), QFontMetricsF(small).height(), 22) + 14)
 
     def _turn(self) -> int:
         """Whether it has become better or worse lately."""

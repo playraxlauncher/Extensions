@@ -6,10 +6,10 @@
     {
       "id": "achievements",
       "name": "Achievements",
-      "version": "2.14.0",
+      "version": "2.14.1",
       "kind": "tool",
       "summary": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux.",
-      "description": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux. Reads what a Steam emulator writes – Goldberg, GSE, CODEX, RUNE, TENOKE or Online-Fix – finding which one a game uses from its own folder, and for real Steam games reads Steam's own cached files, so a list appears with Steam closed and nothing asked for. Names, icons and how rare each one is come from Steam when a game needs them. Can unlock and re-lock achievements by hand, for Steam games and emulated ones alike.",
+      "description": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux. Also for Steam games you play offline. Names, icons and how rare each one is come from Steam when a game needs them. Can unlock and re-lock achievements by hand, for Steam games and emulated ones alike.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -21,9 +21,9 @@
       "icon": "extensions/achievements/assets/icon.png",
       "banner": "extensions/achievements/assets/banner.png",
       "playrax": ">=2.39",
-      "download": "dist/achievements-2.14.0.zip",
-      "sha256": "9539d9bff101a290c5d80ea61f78b7e12847f951591b84f7641638bf6d79fd17",
-      "size": 140297
+      "download": "dist/achievements-2.14.1.zip",
+      "sha256": "855a8bbc17fffcc5c6e894dab637200f3a0ffa422f8f5cabaa103c88511bd5ad",
+      "size": 140155
     },
     {
       "id": "amazon_games",
@@ -154,7 +154,7 @@
     {
       "id": "chats",
       "name": "Chats",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "kind": "tool",
       "summary": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call.",
       "description": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call. Matrix, XMPP and IRC are extensions of their own that you add from in here.",
@@ -169,9 +169,9 @@
       "icon": "extensions/chats/assets/icon.png",
       "banner": "extensions/chats/assets/banner.png",
       "playrax": ">=2.37",
-      "download": "dist/chats-1.3.0.zip",
-      "sha256": "b8a87759cbb7f398463ed66ea6c028c3829547a2cdeee913bba2cefafee7fe43",
-      "size": 239474
+      "download": "dist/chats-1.3.1.zip",
+      "sha256": "d72f9b624d7b98f1cfa214a63c5ea1bc3eaa34f53aacddfe0f237303b066af63",
+      "size": 239480
     },
     {
       "id": "deezer",
@@ -201,7 +201,7 @@
     {
       "id": "discord",
       "name": "Discord",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "kind": "tool",
       "summary": "Your Discord chats, servers and calls in Playrax: in the window, in console mode and over a game.",
       "description": "Your Discord chats, servers and calls in Playrax: in the window, in console mode and over a game. Read and write, join voice channels, mute yourself, watch streams, and see who is speaking while you play. It uses the Discord app that is installed on this computer and does not ask for your password. Playrax is not made or endorsed by Discord.",
@@ -216,9 +216,9 @@
       "icon": "extensions/discord/assets/icon.png",
       "banner": "extensions/discord/assets/banner.png",
       "playrax": ">=2.36",
-      "download": "dist/discord-1.1.0.zip",
-      "sha256": "f126264dd77d50cfa5352398d1a68bfc678f210a6b49c10768f44613eb61f70e",
-      "size": 104363
+      "download": "dist/discord-1.1.1.zip",
+      "sha256": "ac6e62b4cb11854e2be7aa0e501edc8293fdbe409553628b02ad68cde29e1d9a",
+      "size": 104433
     },
     {
       "id": "emulation",
@@ -271,7 +271,7 @@
     {
       "id": "free_games",
       "name": "Free Games",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "kind": "tool",
       "summary": "Tells you when a game that costs something is given away on Steam, Epic, GOG, itch.io or elsewhere, with a page of all of them: what they cost otherwise, how long there is, and what comes next on Epic.",
       "description": "Tells you when a game that costs something is given away on Steam, Epic, GOG, itch.io or elsewhere, with a page of all of them: what they cost otherwise, how long there is, and what comes next on Epic. You choose which shops, how often to look and what is worth a notification.",
@@ -286,9 +286,9 @@
       "icon": "extensions/free_games/assets/icon.png",
       "banner": "extensions/free_games/assets/banner.png",
       "playrax": ">=2.40",
-      "download": "dist/free_games-1.0.0.zip",
-      "sha256": "84e7f85a79c63b6cf4d51d8cba97e7c1c4f2bcdbfc264fe4f0c6520ef803f8b7",
-      "size": 87071
+      "download": "dist/free_games-1.1.0.zip",
+      "sha256": "10e1ef6127bd0253fbfb1b5e994829951a1d7cc2c9dbb432b75a1729575e588c",
+      "size": 90577
     },
     {
       "id": "game_roulette",
@@ -620,7 +620,7 @@
     {
       "id": "matrix",
       "name": "Matrix",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "kind": "tool",
       "summary": "Matrix in Playrax: chats, rooms and spaces on any server, encrypted from end to end, in the window, in console mode and over a game.",
       "description": "Matrix in Playrax: chats, rooms and spaces on any server, encrypted from end to end, in the window, in console mode and over a game. With voice and video calls through Element Call, which are encrypted as well, sharing your screen, threads, polls, voice messages and comparing keys. It fetches about 16 MB from npm once: the Matrix foundation's own library and Element Call. Playrax is not made by the Matrix foundation or by Element.",
@@ -639,9 +639,9 @@
         "chats"
       ],
       "install_size": "50 MB",
-      "download": "dist/matrix-1.1.0.zip",
-      "sha256": "39d381d5b2f7019bfaf79bb0db2a6e83954257c163c0dd41e1c6b032d8df6bef",
-      "size": 133315
+      "download": "dist/matrix-1.2.0.zip",
+      "sha256": "7132aaa21f5f95521f738147318984f9b73ebae1134bc38b4e93b56027df2439",
+      "size": 134470
     },
     {
       "id": "migoto_mods",
@@ -739,7 +739,7 @@
     {
       "id": "music",
       "name": "Music",
-      "version": "3.3.0",
+      "version": "3.4.0",
       "kind": "tool",
       "summary": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing.",
       "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, LISTEN.moe, Navidrome and Jellyfin are extensions of their own that you add from in here.",
@@ -754,9 +754,9 @@
       "icon": "extensions/music/assets/icon.png",
       "banner": "extensions/music/assets/banner.png",
       "playrax": ">=2.39",
-      "download": "dist/music-3.3.0.zip",
-      "sha256": "aea0595030441ffa2cfa275569845111feb4f0b228cce00d8a811592a620f89f",
-      "size": 196491
+      "download": "dist/music-3.4.0.zip",
+      "sha256": "96f7ff43c6eb9b6e2cc92d161426c3b9958a84740b30f62f2bb951ec0462a8a0",
+      "size": 202309
     },
     {
       "id": "navidrome",
@@ -836,7 +836,7 @@
     {
       "id": "protondb",
       "name": "ProtonDB",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "kind": "metadata",
       "summary": "How well each Windows game runs on Linux, by the people who play it there: a medal over its art, with the reports, the trend and how sure that is behind it.",
       "description": "How well each Windows game runs on Linux, by the people who play it there: a medal over its art, with the reports, the trend and how sure that is behind it. Filters the library by rating. What was looked up is kept, and looked up again only as often as you want.",
@@ -852,9 +852,9 @@
       "icon": "extensions/protondb/assets/icon.png",
       "banner": "extensions/protondb/assets/banner.png",
       "playrax": ">=2.36",
-      "download": "dist/protondb-1.0.0.zip",
-      "sha256": "88ccd810428074837940f9fe2925273cf434dffcaa63a712cce8bba07f8931aa",
-      "size": 107482
+      "download": "dist/protondb-1.1.0.zip",
+      "sha256": "faf85bc289e473b23df04faa57aab201dc281efaeb96e3e1e7ffd71d5d3ab5da",
+      "size": 108439
     },
     {
       "id": "roblox_sober",

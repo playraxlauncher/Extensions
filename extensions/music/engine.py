@@ -6,6 +6,8 @@ has the next one open, so that an album made to go on does.
 
 from __future__ import annotations
 
+import contextlib
+import ctypes
 import os
 import random
 import time
@@ -20,6 +22,14 @@ from .source import Streamed
 AHEAD = 12000
 #: How many that cannot be played are passed over before it is given up.
 PATIENCE = 4
+
+
+def hush() -> None:
+    """Have FFmpeg, which Qt plays with, keep to itself what it finds odd in a stream: it wrote a line to the terminal
+    for every small hiccup of a station. What cannot be played at all still says so by way of the player."""
+    with contextlib.suppress(OSError, AttributeError, IndexError):
+        for path in {line.split(maxsplit=5)[5].strip() for line in open("/proc/self/maps", encoding="utf-8", errors="replace") if "/libavutil" in line}:
+            ctypes.CDLL(path).av_log_set_level(8)        # AV_LOG_FATAL
 
 
 def silent() -> bool:
@@ -152,6 +162,7 @@ class Engine(QObject):
                 player.errorOccurred.connect(lambda _e, words, n=n: self._error(n, words))
                 player.playbackStateChanged.connect(lambda state, n=n: self._state(n, state))
                 self._players.append((player, sound))
+            hush()
         return self._players
 
     def _loudness(self) -> float:

@@ -61,6 +61,14 @@ class Matrix(chats.Account):
         self._tidy.setInterval(60_000)
         self._tidy.timeout.connect(lambda: api.jobs.run_async(self.engine.tidy))
         api.config.on_change(self._chosen)
+        api.events.on("cache_cleared", self._emptied)
+
+    def _emptied(self) -> None:
+        """Somebody has emptied the cache: every face is fetched again."""
+        for name in [n for n in (*self._there, *self._none) if n.startswith("f")]:
+            self._there.pop(name, None)
+            self._none.discard(name)
+        self.came.emit()
 
     # ── beginning and ending ──
     def start(self) -> None:
@@ -164,6 +172,7 @@ class Matrix(chats.Account):
                 return self._out(said.get("why") or "")
             self._falls = 0 if said["how"] == "on" else self._falls
             if said["how"] == "on" and self.how != "on":
+                self._none.clear()                       # what could not be had while the server was away
                 if self.api.config.get("shun"):
                     self.engine.ask("trust.shun", {"on": True})
                 QTimer.singleShot(5000, self, self._missing)
@@ -191,6 +200,8 @@ class Matrix(chats.Account):
         elif what == "backing":
             self.backing = said["left"]
             self.changed.emit()
+        elif what == "keys":
+            self.api.ui.status("" if said.get("over") else tr("matrix_keys", n=said["done"], of=said["of"]))
         elif what == "news":
             self.news.emit(said)
         elif what == "ring":
@@ -290,6 +301,7 @@ class Matrix(chats.Account):
             put = self.engine.room / name
             if file.parent != put.parent:                # it is nobody's secret, and may be kept
                 try:
+                    file.parent.mkdir(parents=True, exist_ok=True)       # the cache may have been emptied in the meantime
                     file.write_bytes(put.read_bytes())
                     put.unlink()
                 except OSError:

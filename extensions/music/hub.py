@@ -73,7 +73,7 @@ class Hub(QObject):
         self._wanted: Source | None = None               # what somebody here has just asked to play
         self._held: Source | None = None                 # what was paused for a game
         self._hushed: tuple[Source, float] | None = None
-        self._games: set[str] = set()
+        self._games: dict[str, str] = {}                 # those that run, by what they are called
         #: What somebody has closed that is still there, because another program has it: the source, and which song that was.
         self._put_away_at = -1e9
         self.on_stage = False
@@ -400,6 +400,7 @@ class Hub(QObject):
 
     def _words(self, source: Source, exc: Exception) -> str:
         if isinstance(exc, Trouble):
+            self.api.log.info("%s: %s", source.id, exc)
             return str(exc)
         self.api.log.warning("%s: %r", source.id, exc)
         return self.api.tr("music_unreachable", name=source.name)
@@ -467,9 +468,14 @@ class Hub(QObject):
     def in_game(self) -> bool:
         return bool(self._games)
 
+    @property
+    def playing_game(self) -> str:
+        """The name of the game that was started last and still runs."""
+        return next(reversed(self._games.values()), "")
+
     def game_started(self, game) -> None:
         first = not self._games
-        self._games.add(game.id)
+        self._games[game.id] = str(getattr(game, "name", "") or "")
         self.changed.emit()                              # what is shown over a game wants to know
         how = self.api.config.get("in_games")
         if not first or self.current is None or not self.now.playing:
@@ -482,7 +488,7 @@ class Hub(QObject):
             self.current.set_volume(self.now.volume * 0.5)
 
     def game_stopped(self, game) -> None:
-        self._games.discard(game.id)
+        self._games.pop(game.id, None)
         self.changed.emit()
         if self._games:
             return

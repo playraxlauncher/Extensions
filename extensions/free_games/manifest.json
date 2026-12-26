@@ -1,7 +1,7 @@
 {
   "id": "free_games",
   "name": "Free Games",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "api": 3,
   "kind": "tool",
   "entry": "__init__.py:FreeGames",

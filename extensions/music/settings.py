@@ -34,7 +34,7 @@ class General(QWidget):
         self.how.setCurrentIndex(max(0, self.how.findData(config.get("in_games") or "keep")))
         self.how.currentIndexChanged.connect(lambda _i: config.set("in_games", self.how.currentData()))
         card.add(FormRow(tr("music_in_games"), self.how))
-        for key, title, hint in (("bar", "music_bar", "music_bar_hint"), ("marks", "music_marks", "music_marks_hint"), ("radio", "music_radio_on", "music_radio_on_hint"), ("others", "music_others_on", "music_others_on_hint"), ("tell_lost", "music_tell_lost", "music_tell_lost_hint")):
+        for key, title, hint in (("bar", "music_bar", "music_bar_hint"), ("marks", "music_marks", "music_marks_hint"), ("radio", "music_radio_on", "music_radio_on_hint"), ("others", "music_others_on", "music_others_on_hint"), ("tell_lost", "music_tell_lost", "music_tell_lost_hint"), ("history", "music_history_on", "music_history_on_hint")):
             toggle = ToggleRow(tr(title), tr(hint), config.get(key, True) is not False)
             toggle.toggled.connect(lambda on, key=key: config.set(key, bool(on)))
             card.add(toggle)

@@ -870,7 +870,7 @@ class Lines(QAbstractScrollArea):
             self._end = end
             self.ended.emit(end)
         if self.view is not None:
-            if at < 500 and self.view.more and not self.view.busy:
+            if at < max(1200, 2 * self.viewport().height()) and self.view.more and not self.view.busy:
                 self.older.emit()
             if end and not self.view.live and not self.view.busy:
                 self.newer.emit()
