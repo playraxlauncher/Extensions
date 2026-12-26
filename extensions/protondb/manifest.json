@@ -1,0 +1,38 @@
+{
+  "id": "protondb",
+  "name": "ProtonDB",
+  "version": "1.0.0",
+  "api": 3,
+  "kind": "metadata",
+  "entry": "__init__.py:ProtonDB",
+  "description": "How well each Windows game runs on Linux, by the people who play it there: a medal over its art, with the reports, the trend and how sure that is behind it. Filters the library by rating. What was looked up is kept, and looked up again only as often as you want.",
+  "author": "Playrax",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/playraxlauncher/Extensions",
+  "repository": "https://github.com/playraxlauncher/Extensions",
+  "tags": [
+    "Metadata",
+    "Library",
+    "Quality of life"
+  ],
+  "keywords": [
+    "protondb",
+    "proton",
+    "linux",
+    "compatibility",
+    "rating"
+  ],
+  "icon": "assets/icon.png",
+  "banner": "assets/banner.png",
+  "platforms": [
+    "linux"
+  ],
+  "playrax": ">=2.36",
+  "capabilities": [
+    "network",
+    "ui",
+    "library"
+  ],
+  "default_enabled": true,
+  "status": "working"
+}

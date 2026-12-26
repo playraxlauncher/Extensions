@@ -59,6 +59,7 @@ is safe.
 | 🔧 | **Chats** | All your chats in one place, in the window, in console mode and over a game. Every service is an extension that you add from in there. |
 | 🔧 | **Deezer** | For Music. Needs Deezer Premium for whole songs. |
 | 🔧 | **Discord** | Your chats, servers and calls in the window, in console mode and over a game. Uses the Discord app that is installed. |
+| 🔧 | **Free Games** | Says when a game that costs something is given away on Steam, Epic, GOG, itch.io or elsewhere, with a page of all of them. With the help of [GamerPower](https://www.gamerpower.com). |
 | 🔧 | **Game Roulette** | A dice in the toolbar that picks something to play. |
 | 🔧 | **HowLongToBeat** | How long each game takes, over its artwork. |
 | 🔧 | **IRC** | For Chats. Libera.Chat, OFTC, Twitch chat and any other network, several at once. |
@@ -67,6 +68,7 @@ is safe.
 | 🔧 | **Matrix** | For Chats. Rooms, spaces and people on any Matrix server, encrypted from end to end, with encrypted voice and video calls through Element Call. |
 | 🔧 | **Music** | All your music in one place, in the window, in console mode and over a game, with an overlay that shows what is playing. Files and radio are in it, and every service is an extension that you add from in there. |
 | 🔧 | **Navidrome** | Music from your own server, for Music. Also Gonic, Airsonic, Funkwhale and others that speak Subsonic. |
+| 🔧 | **ProtonDB** | How well each Windows game runs on Linux, by the people who play it there, over its artwork and as a filter. |
 | 🔧 | **SoundCloud** | For Music. Needs an account, and a free one is enough. |
 | 🔧 | **Spotify** | Your playlists, search and likes, for Music. Plays in Playrax itself, best with Premium, or through the Spotify that is installed. |
 | 🔧 | **Tidal** | For Music. Needs a subscription. |

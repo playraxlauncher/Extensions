@@ -178,6 +178,49 @@ def howlongtobeat(p, c):
             p.drawRoundedRect(QRectF(start, at.y() - 30 + row * 30, long, 13), 6.5, 6.5)
 
 
+def medal(p: QPainter, at: QPointF, size: float, metal: QColor, ink: QColor) -> None:
+    g = QLinearGradient(at.x() - size / 2, at.y() - size / 2, at.x() + size / 2, at.y() + size / 2)
+    for where, colour in ((0, metal.lighter(130)), (0.55, metal), (1, metal.darker(130))):
+        g.setColorAt(where, colour)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(g)
+    p.drawEllipse(at, size / 2, size / 2)
+    stroke(p, ink, size * 0.09)
+    s = size * 0.2
+    p.drawPolyline(QPolygonF([QPointF(at.x() - s * 1.15, at.y() + s * 0.05), QPointF(at.x() - s * 0.3, at.y() + s * 0.85), QPointF(at.x() + s * 1.2, at.y() - s * 0.8)]))
+
+
+def protondb(p, c):
+    for at, i, _side in along(3, 142):
+        metal = mix(DARK, QColor(("#cfb53b", "#a6a6a6", "#cd7f32", "#8a4a3a")[min(i, 3)]), 0.8 - i * 0.18)
+        medal(p, at, 104 - i * 14, metal, faint(DARK, 0.75))
+    medal(p, MID, 188, c, faint(DARK, 0.8))
+
+
+def gift(p: QPainter, at: QPointF, size: float, colour: QColor, ribbon: QColor) -> None:
+    """A box with a bow."""
+    s, x, y = size / 2, at.x(), at.y()
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(mix(colour, DARK, 0.18))
+    p.drawRoundedRect(QRectF(x - s * 0.84, y - s * 0.2, s * 1.68, s * 1.16), s * 0.12, s * 0.12)
+    p.setBrush(colour)
+    p.drawRoundedRect(QRectF(x - s, y - s * 0.46, s * 2, s * 0.44), s * 0.1, s * 0.1)
+    p.setBrush(ribbon)
+    p.drawRect(QRectF(x - s * 0.15, y - s * 0.46, s * 0.3, s * 1.42))
+    for side in (-1, 1):
+        path = QPainterPath(QPointF(x, y - s * 0.46))
+        path.cubicTo(x + side * s * 0.2, y - s * 1.2, x + side * s * 0.98, y - s * 1.14, x + side * s * 0.74, y - s * 0.68)
+        path.cubicTo(x + side * s * 0.62, y - s * 0.46, x + side * s * 0.3, y - s * 0.44, x, y - s * 0.46)
+        stroke(p, ribbon, s * 0.15)
+        p.drawPath(path)
+
+
+def free_games(p, c):
+    for at, i, side in along(3, 148):
+        gift(p, QPointF(at.x(), at.y() + 12), 112 - i * 15, mix(TILE, c, 0.44 - i * 0.12), mix(TILE, c, 0.8 - i * 0.2))
+    gift(p, QPointF(MID.x(), MID.y() + 16), 190, c, mix(c, QColor("white"), 0.78))
+
+
 def game_roulette(p, c):
     for at, i, side in along(4, 118):
         cover(p, QPointF(at.x() + side * 28, at.y() + i * i * 3), 142, mix(TILE, c, 0.4 - i * 0.08), side * (4 + i * 5))
@@ -419,7 +462,7 @@ def music_banner(name: str, letters: str):
     return paint
 
 
-BANNERS = {**{talk_banner(name, what): QColor(colour) for name, (what, colour) in TALK.items()}, chats: VIOLET, discord: QColor("#8590ff"), **{music_banner(name, letters): QColor(colour) for name, (letters, colour) in MUSIC.items()}, achievements: AMBER, howlongtobeat: BLUE, game_roulette: VIOLET,
+BANNERS = {**{talk_banner(name, what): QColor(colour) for name, (what, colour) in TALK.items()}, chats: VIOLET, discord: QColor("#8590ff"), **{music_banner(name, letters): QColor(colour) for name, (letters, colour) in MUSIC.items()}, achievements: AMBER, howlongtobeat: BLUE, protondb: QColor("#b4c7dc"), free_games: GREEN, game_roulette: VIOLET,
            demonstration_extension: GREEN, migoto_mods: PINK, anime_games: TEAL,
            storefronts: BLUE, emulation: GREEN,
            **{store_banner(name, letter): colour for name, (letter, colour) in STORES.items()}}
@@ -450,6 +493,7 @@ def music_icon(p, c, letters: str) -> None:
 
 ICONS = {**{name: (lambda p, c, what=what: talk_icon(p, c, what)) for name, (what, _c) in TALK.items()}, "chats": icon_chats, "discord": lambda p, c: headset(p, QPointF(128, 132), 214, c), **{name: (lambda p, c, letters=letters: music_icon(p, c, letters)) for name, (letters, _c) in MUSIC.items()}, "storefronts": lambda p, c: shop(p, QPointF(128, 130), 172, c), "emulation": lambda p, c: pad(p, QPointF(128, 128), 206, c),
          **{name: (lambda p, c, letter=letter: shop(p, QPointF(128, 130), 172, c, letter)) for name, (letter, _c) in STORES.items()},
+         "protondb": lambda p, c: medal(p, QPointF(128, 128), 212, c, faint(DARK, 0.8)), "free_games": lambda p, c: gift(p, QPointF(128, 146), 196, c, mix(c, QColor("white"), 0.78)),
          "game_roulette": icon_roulette, "demonstration_extension": icon_demonstration,
          "migoto_mods": lambda p, c: layers(p, QPointF(128, 134), 184, [mix(DARK, c, 0.42), mix(DARK, c, 0.7), c]),
          "anime_games": lambda p, c: (sparkle(p, QPointF(112, 142), 86, c), sparkle(p, QPointF(190, 72), 38, faint(c, 0.7)))}

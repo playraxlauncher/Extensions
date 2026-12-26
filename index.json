@@ -269,6 +269,28 @@
       "size": 86216
     },
     {
+      "id": "free_games",
+      "name": "Free Games",
+      "version": "1.0.0",
+      "kind": "tool",
+      "summary": "Tells you when a game that costs something is given away on Steam, Epic, GOG, itch.io or elsewhere, with a page of all of them: what they cost otherwise, how long there is, and what comes next on Epic.",
+      "description": "Tells you when a game that costs something is given away on Steam, Epic, GOG, itch.io or elsewhere, with a page of all of them: what they cost otherwise, how long there is, and what comes next on Epic. You choose which shops, how often to look and what is worth a notification.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Stores",
+        "Quality of life"
+      ],
+      "icon": "extensions/free_games/assets/icon.png",
+      "banner": "extensions/free_games/assets/banner.png",
+      "playrax": ">=2.40",
+      "download": "dist/free_games-1.0.0.zip",
+      "sha256": "84e7f85a79c63b6cf4d51d8cba97e7c1c4f2bcdbfc264fe4f0c6520ef803f8b7",
+      "size": 87071
+    },
+    {
       "id": "game_roulette",
       "name": "Game Roulette",
       "version": "3.2.1",
@@ -810,6 +832,29 @@
       "download": "dist/osu-1.0.3.zip",
       "sha256": "e369b44eb29e4b1c81bcb5705b33cd55b98c001df26db92f4e08ef7145be2474",
       "size": 732867
+    },
+    {
+      "id": "protondb",
+      "name": "ProtonDB",
+      "version": "1.0.0",
+      "kind": "metadata",
+      "summary": "How well each Windows game runs on Linux, by the people who play it there: a medal over its art, with the reports, the trend and how sure that is behind it.",
+      "description": "How well each Windows game runs on Linux, by the people who play it there: a medal over its art, with the reports, the trend and how sure that is behind it. Filters the library by rating. What was looked up is kept, and looked up again only as often as you want.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Metadata",
+        "Library",
+        "Quality of life"
+      ],
+      "icon": "extensions/protondb/assets/icon.png",
+      "banner": "extensions/protondb/assets/banner.png",
+      "playrax": ">=2.36",
+      "download": "dist/protondb-1.0.0.zip",
+      "sha256": "88ccd810428074837940f9fe2925273cf434dffcaa63a712cce8bba07f8931aa",
+      "size": 107482
     },
     {
       "id": "roblox_sober",
