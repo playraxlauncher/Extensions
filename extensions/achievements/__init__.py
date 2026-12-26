@@ -46,6 +46,7 @@ from . import sources
 from . import steamlocal
 from . import steamworks
 from .page import AchievementsPage, ToastStack
+from .stats import page as stats_page
 
 #: Where the pop-up over the game goes, and what each is called on the page.
 CORNERS = [("bottom-left", "Bottom left"), ("bottom-right", "Bottom right"),
@@ -136,6 +137,7 @@ class Achievements(Extension):
 
     def activate(self) -> None:
         self.config.declare(SETTINGS)
+        self.api.stats.page("Achievements", lambda ask: stats_page(self, ask), id="achievements", icon="trophy", order=55)
         self._schemas: dict[str, schema_mod.Schema] = {}
         #: Per game being watched: the file it was read from, and what was in it.
         self._seen: dict[str, tuple] = {}

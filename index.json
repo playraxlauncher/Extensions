@@ -6,7 +6,7 @@
     {
       "id": "achievements",
       "name": "Achievements",
-      "version": "2.13.1",
+      "version": "2.14.0",
       "kind": "tool",
       "summary": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux.",
       "description": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux. Reads what a Steam emulator writes – Goldberg, GSE, CODEX, RUNE, TENOKE or Online-Fix – finding which one a game uses from its own folder, and for real Steam games reads Steam's own cached files, so a list appears with Steam closed and nothing asked for. Names, icons and how rare each one is come from Steam when a game needs them. Can unlock and re-lock achievements by hand, for Steam games and emulated ones alike.",
@@ -20,10 +20,10 @@
       ],
       "icon": "extensions/achievements/assets/icon.png",
       "banner": "extensions/achievements/assets/banner.png",
-      "playrax": ">=2.30",
-      "download": "dist/achievements-2.13.1.zip",
-      "sha256": "1326aadf765671dfb8abe631da6207bb4a55158f77415b00f9f65df7b170bf96",
-      "size": 137960
+      "playrax": ">=2.39",
+      "download": "dist/achievements-2.14.0.zip",
+      "sha256": "9539d9bff101a290c5d80ea61f78b7e12847f951591b84f7641638bf6d79fd17",
+      "size": 140297
     },
     {
       "id": "amazon_games",
@@ -717,7 +717,7 @@
     {
       "id": "music",
       "name": "Music",
-      "version": "3.2.0",
+      "version": "3.3.0",
       "kind": "tool",
       "summary": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing.",
       "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, LISTEN.moe, Navidrome and Jellyfin are extensions of their own that you add from in here.",
@@ -731,10 +731,10 @@
       ],
       "icon": "extensions/music/assets/icon.png",
       "banner": "extensions/music/assets/banner.png",
-      "playrax": ">=2.36",
-      "download": "dist/music-3.2.0.zip",
-      "sha256": "4a15c3409f341809d5d9de67e77195e286aae8b848f7baaf637c9e94367955b2",
-      "size": 193185
+      "playrax": ">=2.39",
+      "download": "dist/music-3.3.0.zip",
+      "sha256": "aea0595030441ffa2cfa275569845111feb4f0b228cce00d8a811592a620f89f",
+      "size": 196491
     },
     {
       "id": "navidrome",

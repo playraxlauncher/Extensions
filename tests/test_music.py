@@ -1669,3 +1669,78 @@ def test_a_service_that_needs_somebody_again_says_so_once(hub, moe, theirs, musi
     hub.check()
     hub.api.config.set("tell_lost", None)
     assert len(told) == 1
+
+
+# ── what was listened to ─────────────────────────────────────────────────────
+@pytest.fixture
+def listening(hub, music, monkeypatch):
+    """Playrax's statistics with what Music says to them written down, and a clock that is moved by hand."""
+    module = sys.modules["playrax_ext_music.listening"]
+    one, clock, said = music._running.listening, [1000.0], []
+    one.say()
+    one._song = ()
+    monkeypatch.setattr(module.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(one.stats, "count", lambda what, amount=1, **k: said.append((what, round(amount), k.get("label"), k.get("part"))))
+    one._at = one._said = clock[0]
+
+    def go(seconds):
+        for _ in range(int(seconds / 5)):
+            clock[0] += 5
+            one.look()
+    yield one, go, said
+    one._song = ()
+    one._timer.stop()
+
+
+def test_what_is_heard_is_counted(hub, music, listening, monkeypatch):
+    one, go, said = listening
+    source = hub.source("radio")
+    song = music.Thing("x", "station", "One", "Ann", source="radio")
+    source.now = music.Now(song, True)
+    hub.current = source
+    one.look()
+    go(20)
+    source.now = music.Now(music.Thing("y", "station", "Two", source="radio"), True)
+    go(5)
+    assert ("listened", 25, "One – Ann", source.name) in said and ("artists", 25, "Ann", source.name) in said and not any(s[0] == "songs" for s in said), "it was only looked into"
+    said.clear()
+    go(65)
+    source.now = music.Now(source.now.track, False)
+    go(30)
+    assert sum(s[1] for s in said if s[0] == "listened") == 70 and [s[2] for s in said if s[0] == "songs"] == ["Two"]
+    assert not one._timer.isActive(), "nothing plays, and nobody looks"
+    source.now = music.Now(source.now.track, True, advert=True)
+    said.clear()
+    go(60)
+    one.say()
+    assert not said, "an advert is no song"
+
+
+def test_the_page_about_listening(music, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from playrax.core.stats.ask import Ask
+    from playrax.core.stats.log import PlayLog, Played
+    from playrax.core.stats.period import Period
+    page = sys.modules["playrax_ext_music.listening"].page
+    book, now = PlayLog(tmp_path / "s.db"), time.time() - 3 * 86400
+    book.open()
+    assert book.there.wait(5)
+    names = {g: SimpleNamespace(id=g, name=f"Game {g}") for g in "abc"}
+    book.add(Played("a", "Game a", now, now + 7200, 7200), Played("b", "Game b", now - 86400, now - 86400 + 20000, 20000))
+    for i in range(12):
+        for what, label in (("listened", f"Song {i % 2} – Ann"), ("artists", "Ann")):
+            book.count("music", what, 300, game="a", label=label, part="Spotify" if i % 3 else "Tidal", at=now + i * 300)
+        book.count("music", "songs", 1, game="a", label=f"Song {i % 2} – Ann", part="Spotify", at=now)
+    book.settle()
+    some = page(Ask(book, Period.of("all"), owner="music", games=names))
+    figures = {f.words: f.value for f in some[0].items}
+    assert figures["Listened"] == "1 h" and figures["Most used"] == "Spotify" and figures["Most heard"] == "Ann"
+    games = next(b for b in some if getattr(b, "title", "") == "Games with the most music")
+    assert [(o.game, o.note) for o in games.items] == [("a", "50 % of it")]
+    words = " ".join(w for b in some if type(b).__name__ == "Facts" for _i, w in b.lines)
+    assert "Ann is what you put on for Game a." in words and "You play Game b without any music." in words
+    alone = page(Ask(book, Period.of("all"), names["a"], owner="music", games=names))
+    assert any(f.words == "With music" and f.value == "50 %" for f in alone[0].items)
+    assert page(Ask(book, Period.of("day"), owner="music", games=names)) == []
+    book.close()

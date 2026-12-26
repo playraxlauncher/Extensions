@@ -30,6 +30,8 @@ from playrax.api import Extension, tr
 
 from .console import Console
 from .hub import Hub
+from .listening import Listening
+from .listening import page as listened
 from .local import Local
 from .model import Now, Shelf, Thing, clock, songs
 from .mpris import Player, Remote
@@ -93,6 +95,8 @@ class Music(Extension):
         api.ui.settings_page(tr("music_title"), self._settings, icon="music", id="music")
         api.ui.settings_page(tr("music_over_page"), self._over_settings, icon="gamepad", id="over")
         self.over = Over(self)
+        self.listening = Listening(self)
+        api.stats.page(tr("music_title"), listened, id="music", icon="music", order=60)
         for name, run in (("toggle", hub.toggle), ("next", hub.next), ("previous", hub.previous), ("overlay", self.over.switch)):
             api.commands.add(name, tr(f"music_command_{name}"), run)
         api.events.on("game_started", hub.game_started)
@@ -110,6 +114,7 @@ class Music(Extension):
         _running = None
         self._soon.stop()
         self.over.close()
+        self.listening.close()
         self.hub.close()
 
     @property

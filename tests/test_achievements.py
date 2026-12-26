@@ -1536,3 +1536,40 @@ def test_console_mode_has_them_for_one_game_and_for_all(manager, monkeypatch):
 
     assert ext.console_count(games["x:0"]) == "1 / 3" and ext.console_count(games["x:2"]) == ""
     assert [ext.known_to_have(g) for g in games.values()] == [True, False, False] and looked == ["x:2"], "one nobody knows about is looked at beside everything else"
+
+
+# ── in the statistics ────────────────────────────────────────────────────────
+def test_when_they_were_unlocked_is_in_the_statistics(ach, tmp_path):
+    """Nothing is counted for it: the files say when each of them was."""
+    import sys
+
+    from playrax.core.stats.ask import Ask
+    from playrax.core.stats.log import PlayLog, Played
+    from playrax.core.stats.period import Period
+    page = sys.modules["playrax_ext_achievements.stats"].page
+    now = time.time() - 5 * 86400
+    names = {g: SimpleNamespace(id=g, name=f"Game {g}") for g in "abc"}
+
+    def state_for(game):
+        if game.id == "b":
+            raise ValueError("something odd in its files")
+        if game.id == "c":
+            return None
+        some = {f"k{n}": ach.schema.Definition(key=f"k{n}", name=f"No {n}", percent=float(n + 1)) for n in range(4)}
+        states = {f"k{n}": ach.sources.Unlocked(f"k{n}", earned=n < 3, earned_at=int(now + n * 60) if n else 0) for n in range(4)}
+        return ach.schema.Schema(appid="1", entries=some), states, "Steam"
+    book = PlayLog(tmp_path / "s.db")
+    book.open()
+    assert book.there.wait(5)
+    book.add(*(Played(g, f"Game {g}", now - 60, now + 7140, 7200) for g in "abc"))
+    extension = SimpleNamespace(state_for=state_for)
+    some = page(extension, Ask(book, Period.of("all"), games=names))
+    figures = {f.words: (f.value, f.note) for f in some[0].items}
+    assert figures["Unlocked"][0] == "2", "one of the three has no date"
+    assert figures["Of all there are"] == ("75 %", "3 of 4") and figures["Rarest"] == ("2.0 %", "No 1") and figures["Complete"][0] == "0"
+    assert [b.items[0].game for b in some if getattr(b, "title", "") in ("By game", "Nearly complete")] == ["a", "a"]
+    alone = page(extension, Ask(book, Period.of("all"), names["a"], games=names))
+    assert alone[0].items[0].value == "2" and page(extension, Ask(book, Period.of("all"), names["c"], games=names)) == []
+    quiet = page(extension, Ask(book, Period.of("day"), games=names))
+    assert len(quiet) == 1 and quiet[0].items[0].value == "0"
+    book.close()
