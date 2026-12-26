@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QVBoxLayout, QW
 
 from playrax.api import anticheat, tr
 from playrax.api.run import dir_size, format_size
-from playrax.api.ui import PathField, PlayraxDialog, Segmented, Spinner, field, label, section_label
+from playrax.api.ui import Card, PathField, PlayraxDialog, Segmented, Spinner, button, field, label, section_label
 
 #: The languages offered first, and what is chosen when nobody has said: whatever Playrax itself is in.
 _PLATFORMS = {"windows": "Windows", "linux": "Linux"}
@@ -259,3 +259,33 @@ class UninstallDialog(PlayraxDialog):
     @property
     def prefix(self) -> bool:
         return bool(self._prefix and self._prefix.isChecked())
+
+
+class WhichSave(PlayraxDialog):
+    """Both the save here and the one in the cloud have changed. Only somebody who has played them knows which is the one."""
+
+    INSIDE = True
+
+    def __init__(self, store, here, there, parent=None):
+        super().__init__(tr("saves_ask"), parent, size=(620, 330), subtitle=tr("saves_ask_text"))
+        import time
+        self.chosen = ""
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        newer = "here" if here.when > there.when else "there"
+        for key, copy, words in (("here", here, tr("saves_from_here")), ("there", there, tr("saves_from_cloud_of", store=store.store_name))):
+            card = Card()
+            card.add(label(words, bold=True, size=11.5))
+            card.add(label(time.strftime("%Y-%m-%d  %H:%M", time.localtime(copy.when)) + (f"  ·  {tr('saves_newer')}" if key == newer else ""), size=10))
+            card.add(label(f"{tr('saves_file') if len(copy.files) == 1 else tr('saves_files', n=len(copy.files))}  ·  {format_size(copy.size)}", "muted", size=9))
+            card.body.addStretch()
+            card.add(button(tr("saves_take_this"), "primary" if key == newer else None, on_click=lambda _=False, key=key: self._take(key)))
+            row.addWidget(card, 1)
+        self.body.addLayout(row)
+        self.body.addWidget(label(tr("saves_ask_note"), "muted", wrap=True, size=9))
+        self.add_footer_button(tr("saves_not_now"), on_click=self.reject)
+
+    def _take(self, key: str) -> None:
+        self.chosen = key
+        self.accept()
+

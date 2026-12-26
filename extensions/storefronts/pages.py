@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QVBoxLayout, QWidget
@@ -9,7 +10,7 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QVBoxLayout, QWidget
 from playrax.api import tr
 from playrax.api.game import CompatPage, LaunchPage
 from playrax.api.run import format_last_played, format_size
-from playrax.api.ui import Card, FlowLayout, FormRow, PathField, ToggleRow, button, label
+from playrax.api.ui import Card, FlowLayout, FormRow, PathField, ToggleRow, button, confirm, label
 
 
 class AccountPage(QWidget):
@@ -53,6 +54,10 @@ class AccountPage(QWidget):
                                      bool(store.config.get("show_uninstalled", True)))
         self.uninstalled.toggled.connect(self._show_uninstalled)
         card.add(self.uninstalled)
+        if store.has_saves:
+            cloud = ToggleRow(tr("saves_on"), tr("saves_on_hint", store=store.store_name), bool(store.config.get("cloud_saves", True)))
+            cloud.toggled.connect(lambda on: store.config.set("cloud_saves", bool(on)))
+            card.add(cloud)
         store.account_rows(card)
         lay.addWidget(card)
 
@@ -191,6 +196,118 @@ class GamePage(QWidget):
         what(self.game.id)
 
 
+class SavesPage(QWidget):
+    """A game's saves: how it stands with the cloud, and all that was put by."""
+
+    def __init__(self, store, game, parent=None):
+        super().__init__(parent)
+        self.store, self.game, self.saves = store, game, store.saves
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(4, 12, 10, 12)
+        lay.setSpacing(14)
+        card = Card()
+        on = ToggleRow(tr("saves_this"), tr("saves_this_hint", store=store.store_name), store.launch_entry(game.id).get("cloud_saves") is not False)
+        on.toggled.connect(self._turn)
+        on.setEnabled(bool(store.config.get("cloud_saves", True)))
+        card.add(on)
+        self.said = label("", "muted", wrap=True, size=9.4)
+        card.add(self.said)
+        row = FlowLayout(h_spacing=8, v_spacing=8)
+        self.go = button(tr("saves_now"), "primary", icon_name="refresh", on_click=lambda: self._go())
+        self.mine = button(tr("saves_push"), icon_name="upload", on_click=lambda: self._go("here"))
+        self.theirs = button(tr("saves_pull"), icon_name="download", on_click=lambda: self._go("there"))
+        self.open = button(tr("saves_folder"), icon_name="folder", on_click=self._open)
+        for one in (self.go, self.mine, self.theirs, self.open):
+            row.addWidget(one)
+        card.body.addLayout(row)
+        lay.addWidget(card)
+        self.shelf = Card()
+        self.shelf.add(label(tr("saves_kept"), bold=True))
+        self.shelf.add(label(tr("saves_kept_hint"), "muted", wrap=True, size=9))
+        self.list = QVBoxLayout()
+        self.list.setSpacing(4)
+        self.shelf.body.addLayout(self.list)
+        lay.addWidget(self.shelf)
+        lay.addStretch()
+        self._places: list | None = None
+        self.saves.heard.append(self._heard)
+        store.api.jobs.run_async(self.saves.places, game.id, on_done=self._found, on_error=lambda exc: self._found([], str(exc)))
+        self.refresh()
+
+    def _found(self, places: list, wrong: str = "") -> None:
+        import shiboken6
+        if shiboken6.isValid(self):
+            self._places, self._wrong = places, wrong
+            self.refresh()
+
+    def _heard(self, key: str) -> None:
+        import shiboken6
+        if not shiboken6.isValid(self):
+            raise RuntimeError
+        if key == self.game.id:
+            self.refresh()
+
+    def refresh(self) -> None:
+        kind, words = self.saves.states.get(self.game.id, ("", ""))
+        some = (self.saves.kept.peek().get(self.game.id) or {}).values()
+        when = max((float(p.get("when") or 0) for p in some), default=0)
+        if self._places is None:
+            text = tr("saves_looking")
+        elif not self._places:
+            text = getattr(self, "_wrong", "") or tr("saves_none", name=self.game.title)
+        elif words:
+            text = words
+        else:
+            text = tr("saves_last", when=format_last_played(when)) if when else tr("saves_never")
+        self.said.setText(text)
+        there = bool(self._places)
+        for one in (self.go, self.mine, self.theirs):
+            one.setVisible(there)
+            one.setEnabled(kind != "busy" and self.saves.wanted(self.game.id))
+        self.open.setVisible(there)
+        while self.list.count():
+            old = self.list.takeAt(0).widget()
+            old.hide()
+            old.deleteLater()
+        kept = self.saves.archives(self.game.id)
+        for path, at, whose, size in kept:
+            line = QWidget()
+            row = QHBoxLayout(line)
+            row.setContentsMargins(0, 0, 0, 0)
+            row.addWidget(label(time.strftime("%Y-%m-%d  %H:%M", time.localtime(at))))
+            row.addWidget(label(f"{tr('saves_from_here' if whose == 'here' else 'saves_from_cloud')}  ·  {format_size(size)}", "muted", size=9))
+            row.addStretch()
+            row.addWidget(button(tr("saves_restore"), compact=True, on_click=lambda _=False, path=path: self._restore(path)))
+            self.list.addWidget(line)
+        self.shelf.setVisible(bool(kept))
+
+    def _turn(self, on: bool) -> None:
+        with self.store.chosen.edit() as data:
+            entry = data.setdefault(self.game.id, {})
+            entry.pop("cloud_saves", None)
+            if not on:
+                entry["cloud_saves"] = False
+        self.refresh()
+
+    def _go(self, force: str = "") -> None:
+        if force and not confirm(self.window(), tr("saves_push" if force == "here" else "saves_pull"), tr("saves_force_text"), ok_text=tr("saves_push" if force == "here" else "saves_pull")):
+            return
+        self.saves.now(self.game.id, force, done=lambda _what: self._heard(self.game.id))
+
+    def _open(self) -> None:
+        folder = next((p.folder for p in self._places or [] if p.folder.is_dir()), None)
+        if folder is not None:
+            self.store.api.ui.open_path(folder)
+
+    def _restore(self, path: Path) -> None:
+        if self.store.api.process.busy(self.store.api.games.find(self.game.id)):
+            self.store.api.ui.toast(tr("store_busy", name=self.game.title), "error")
+            return
+        if confirm(self.window(), tr("saves_restore"), tr("saves_restore_text"), ok_text=tr("saves_restore")):
+            self.store.api.jobs.run_async(self.saves.restore, self.game.id, path, on_done=lambda _n: (self.store.api.ui.toast(tr("saves_restored"), "success"), self._heard(self.game.id)),
+                                          on_error=lambda exc: self.store.api.ui.toast(str(exc), "error"))
+
+
 class _Launcher:
     """What :class:`LaunchPage` asks of a game's controller, answered for a game of a store."""
 
@@ -212,6 +329,8 @@ def store_pages(store, game, record: dict | None) -> list:
         pages.append((tr("prop_tab_compat"), lambda _g, parent: CompatPage(
             store.launch_entry(game.id), store.default_prefix(game),
             lambda values: store.save_launch_entry(game.id, values), parent, name=game.title, folder=(store.record(game.id) or record)["path"])))
+    if store.has_saves:
+        pages.append((tr("saves_tab"), lambda _g, parent: SavesPage(store, game, parent)))
     pages.append((tr("prop_tab_launch"), lambda _g, parent: LaunchPage(_Launcher(store, game.id), parent)))
     return pages
 

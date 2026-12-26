@@ -246,10 +246,10 @@
     {
       "id": "epic_games",
       "name": "Epic Games",
-      "version": "1.6.0",
+      "version": "1.7.0",
       "kind": "source",
       "summary": "Your Epic Games library in Playrax.",
-      "description": "Your Epic Games library in Playrax. Sign in on Epic's own page, then install, update, repair, move and play your games, with their DLC. Games installed by Heroic or legendary are taken over where they are. Uses legendary.",
+      "description": "Your Epic Games library in Playrax. Sign in on Epic's own page, then install, update, repair, move and play your games, with their DLC. Games installed by Heroic or legendary are taken over where they are. Uses legendary. With cloud saves, and a copy of whatever they replace.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -264,9 +264,9 @@
       "requires": [
         "storefronts"
       ],
-      "download": "dist/epic_games-1.6.0.zip",
-      "sha256": "72c6e5466139ac725d419dffc1ce30a99b5295e73f7228450c48b375ff6d0c76",
-      "size": 86216
+      "download": "dist/epic_games-1.7.0.zip",
+      "sha256": "0ed28b85acfb60b1dbb2edd37fa9cd9ae09463a87794ce0868b2a4bed43cb86b",
+      "size": 86938
     },
     {
       "id": "free_games",
@@ -342,10 +342,10 @@
     {
       "id": "gog",
       "name": "GOG",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "kind": "source",
       "summary": "Your GOG library in Playrax.",
-      "description": "Your GOG library in Playrax. Sign in on GOG's own page, then install, update, repair, move and play your games, Windows and Linux builds alike, in your language and with their DLC. Games installed by Heroic are taken over where they are. Uses gogdl.",
+      "description": "Your GOG library in Playrax. Sign in on GOG's own page, then install, update, repair, move and play your games, Windows and Linux builds alike, in your language and with their DLC. Games installed by Heroic are taken over where they are. Uses gogdl. With cloud saves, and a copy of whatever they replace.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -360,9 +360,9 @@
       "requires": [
         "storefronts"
       ],
-      "download": "dist/gog-1.4.0.zip",
-      "sha256": "1b2675e681af7963d386e774ab2be3d41c6f46b3cec47febc587b203c9b5cab3",
-      "size": 83000
+      "download": "dist/gog-1.5.0.zip",
+      "sha256": "546af592310c5547535d2bd6e2047795260054dda5f57cd594c88e8c09da3dab",
+      "size": 84104
     },
     {
       "id": "honkai_impact_3rd",
@@ -958,7 +958,7 @@
     {
       "id": "storefronts",
       "name": "Storefronts",
-      "version": "1.7.1",
+      "version": "1.8.0",
       "kind": "library",
       "summary": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton.",
       "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. Also their shops, as parts of Playrax's store. The stores that need it bring it along.",
@@ -973,9 +973,9 @@
       "icon": "extensions/storefronts/assets/icon.png",
       "banner": "extensions/storefronts/assets/banner.png",
       "playrax": ">=2.20",
-      "download": "dist/storefronts-1.7.1.zip",
-      "sha256": "6e1bbdc45349bc675e060fcf625a62098ba108af5c85b76a8a2f2144f64ca873",
-      "size": 120738
+      "download": "dist/storefronts-1.8.0.zip",
+      "sha256": "003a3229c01063eed030e47ccdfcc5d21f3c19f3c3fc33ccd551e12c8cbfd204",
+      "size": 130804
     },
     {
       "id": "tidal",

@@ -31,8 +31,8 @@ is safe.
 
 | | Extension | What it is |
 |---|---|---|
-| 🛒 | **Epic Games** | The Epic library: install, update, repair, move and play, with DLC. Through legendary. |
-| 🛒 | **GOG** | The GOG library, Windows and Linux builds, languages and DLC. Through gogdl. |
+| 🛒 | **Epic Games** | The Epic library: install, update, repair, move and play, with DLC and cloud saves. Through legendary. |
+| 🛒 | **GOG** | The GOG library, Windows and Linux builds, languages, DLC and cloud saves. Through gogdl. |
 | 🛒 | **Amazon Games** | What was claimed with Prime. Through nile. |
 | 🛒 | **Steam Library** | Every game in a Steam account, also those that are not installed. Through Aurelia, which is not made by Valve. |
 | 🛒 | **itch.io** | Bought games, bundles and collections. Through butler. |

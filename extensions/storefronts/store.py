@@ -28,6 +28,7 @@ from playrax.api.run import (Progress, Step, StepError, apply_wrappers, build_wi
 from playrax.api.ui import alert, confirm
 
 from . import gamesdb, windows
+from .saves import Saves
 from .shop import shops
 from .signin import Quiet, SignIn, SignInPage
 from .tools import Tool, ToolBox
@@ -260,6 +261,21 @@ class Store(Extension):
     def more_actions(self, game: StoreGame, record: dict | None) -> list:
         return []
 
+    #: Whether the store keeps saves in a cloud. One that does fills in the three below, which are only called on a worker.
+    has_saves = False
+
+    def save_places(self, game: StoreGame, record: dict) -> list:
+        """The folders an installed game saves in, as :class:`~.saves.Place`. None for a game that has nothing in the cloud."""
+        return []
+
+    def save_pull(self, game: StoreGame, place, into: Path) -> None:
+        """Fetch what is in the cloud into ``into``, which is empty, and leave it empty when there is nothing. Raises when any of it did not come."""
+        raise NotImplementedError
+
+    def save_push(self, game: StoreGame, place, out_of: Path) -> None:
+        """Put what is in ``out_of`` into the cloud, in place of what is there."""
+        raise NotImplementedError
+
     def account_rows(self, card) -> None:
         """More on the store's page in Settings."""
 
@@ -271,6 +287,7 @@ class Store(Extension):
         self.pending = self.api.storage.store("pending.json")       # {id: the choice of an install under way}
         self.known = self.api.storage.store("details.json")         # {id: what the games database says}
         self.box = ToolBox(self.api.storage.path("tools", "x").parent)
+        self.saves = Saves(self)
         self._looking: set[str] = set()
         self._adding: set[str] = set()
         self._refreshing = False
@@ -295,10 +312,18 @@ class Store(Extension):
         self.on("app_started", self._started)
         self.on("app_quit", self._closing)
         self.on("game_selected", self._selected)
+        if self.has_saves:
+            self.on("game_stopped", self._save_after)
         if shops() is not None:
             shops().add(self)
 
+    def _save_after(self, there, *_about) -> None:
+        if self.owns(there):
+            self.api.jobs.run_async(self.saves.after, there.entry.get("key", ""))
+
     def _started(self) -> None:
+        if self.has_saves:
+            QTimer.singleShot(25_000, self._soon_timer, lambda: self.api.jobs.run_async(self.saves.catch_up))
         if int(self.config.get("art_of") or 1) < self.art_of:
             gone = self.api.artwork.forget(self.api.games.mine())
             self.config.set("art_of", self.art_of)
@@ -682,6 +707,8 @@ class Store(Extension):
         if record:
             if self.can_verify:
                 out.append((tr("gameext_repair"), lambda _g: self.repair(key)))
+            if self.saves.wanted(key):
+                out.append((tr("saves_now"), lambda _g: self.saves.now(key)))
             out.append((tr("store_move"), lambda _g: self.ask_move(key)))
             out.append((tr("gameext_uninstall"), lambda _g: self.ask_uninstall(key)))
         elif self.can_import:
@@ -901,6 +928,8 @@ class Store(Extension):
             progress.text(title)
             if files and record.get("path") and self.safe_to_delete(key):
                 shutil.rmtree(record["path"], ignore_errors=True)
+            if prefix and self.has_saves:
+                self.saves.put_by(key)                     # they are in there, and may not be in the cloud
             if prefix and self.own_prefix(game) is not None:
                 shutil.rmtree(self.default_prefix(game), ignore_errors=True)
             try:
@@ -1021,6 +1050,7 @@ class Store(Extension):
                                     wineprefix=plan.wineprefix)
 
         def work():
+            self.saves.before(key, lambda text: self.api.process.preparing(there, text), called_off)
             return self.plan(key, Progress(report=lambda text, *_: self.api.process.preparing(there, text),
                                            log_line=lambda line: self.log.info("%s", line), cancel=called_off))
 

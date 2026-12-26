@@ -13,6 +13,7 @@
 from .catalogue import Catalogue, country, currency, day, price_of, words_of
 from .dialogs import InstallDialog, UninstallDialog
 from .gamesdb import fetch as fetch_from_gamesdb
+from .saves import Place, inside, windows_folders
 from .shop import Shops, shops
 from .signin import SignIn, SignInPage, web_available
 from .store import Choice, Details, Start, Store, StoreGame, make_runnable
@@ -20,7 +21,7 @@ from .tools import Answer, DownloadLog, Tool, ToolBox, ask, last_error, machine,
 from .windows import (Box, find_linux_program, find_windows_program, folder_name, kind_of, may_delete, move_folder,
                       need_runner, real_path)
 
-__all__ = ["Answer", "Box", "Catalogue", "Choice", "Details", "DownloadLog", "InstallDialog", "Shops", "SignIn", "SignInPage", "Start", "Store",
+__all__ = ["Answer", "Box", "Catalogue", "Choice", "Details", "DownloadLog", "InstallDialog", "Place", "Shops", "SignIn", "SignInPage", "Start", "Store",
            "StoreGame", "Tool", "ToolBox", "UninstallDialog", "ask", "country", "currency", "day", "fetch_from_gamesdb", "find_linux_program",
-           "find_windows_program", "folder_name", "kind_of", "last_error", "machine", "make_runnable", "may_delete",
-           "move_folder", "need_runner", "price_of", "real_path", "shops", "web_available", "words_of", "work"]
+           "find_windows_program", "folder_name", "inside", "kind_of", "last_error", "machine", "make_runnable", "may_delete",
+           "move_folder", "need_runner", "price_of", "real_path", "shops", "web_available", "windows_folders", "words_of", "work"]

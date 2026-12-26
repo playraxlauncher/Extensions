@@ -1,10 +1,10 @@
 {
   "id": "epic_games",
   "name": "Epic Games",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "api": 3,
   "kind": "source",
-  "description": "Your Epic Games library in Playrax. Sign in on Epic's own page, then install, update, repair, move and play your games, with their DLC. Games installed by Heroic or legendary are taken over where they are. Uses legendary.",
+  "description": "Your Epic Games library in Playrax. Sign in on Epic's own page, then install, update, repair, move and play your games, with their DLC. Games installed by Heroic or legendary are taken over where they are. Uses legendary. With cloud saves, and a copy of whatever they replace.",
   "author": "Playrax",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -19,7 +19,7 @@
     "linux"
   ],
   "playrax": ">=2.20",
-  "requires": [{"id": "storefronts", "version": ">=1.7"}],
+  "requires": [{"id": "storefronts", "version": ">=1.8"}],
   "default_enabled": true,
   "capabilities": [
     "network",

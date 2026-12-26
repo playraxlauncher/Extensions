@@ -1,7 +1,7 @@
 {
   "id": "storefronts",
   "name": "Storefronts",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "api": 3,
   "kind": "library",
   "entry": "__init__.py:Shops",

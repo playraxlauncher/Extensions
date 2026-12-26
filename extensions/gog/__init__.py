@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import time
@@ -38,6 +39,9 @@ BUILDS = "https://content-system.gog.com/products/{id}/os/{platform}/builds?gene
 PRODUCT = "https://api.gog.com/products/{id}?expand=downloads"
 USER = "https://users.gog.com/users/{user}"
 PLATFORMS = {"windows": "windows", "linux": "linux"}
+#: Where the saves of a game are, by the number it has as a program of GOG's.
+ABOUT_SAVES = "https://remote-config.gog.com/components/galaxy_client/clients/{client}?component_version=2.0.45"
+_ROOT = re.compile(r"^<\?(\w+)\?>[\\/]*(.*)$")
 
 
 def language_name(code: str) -> str:
@@ -373,6 +377,57 @@ class Gog(stores.Store):
             have = read_json(listing, {}) or {}
         by_id = {d.get("dependencyId"): d for d in have.get("depots") or []}
         return [by_id[name] for name in wanted if name in by_id]
+
+    # ── saves ────────────────────────────────────────────────────────────
+    has_saves = True
+
+    def save_places(self, game, record: dict) -> list:
+        """GOG only has them for the Windows version of a game."""
+        info = self._info(Path(record["path"]), game.id) or {} if record.get("path") and record.get("platform") != "linux" else {}
+        client = str(info.get("clientId") or "")
+        there = stores.windows_folders(self.compat_dir(game) / "pfx")
+        if not client.isdigit() or not there["user"].is_dir():
+            return []
+        about = self.api.storage.store("cloud.json")
+        said = (about.peek().get(client) or {})
+        if time.time() - float(said.get("at") or 0) > 14 * 86400:
+            try:
+                storage = (((self._get(ABOUT_SAVES.format(client=client)).get("content") or {}).get("Windows") or {}).get("cloudStorage") or {})
+            except (requests.RequestException, ValueError, AttributeError):
+                if not said:
+                    raise StepError(self.tr("saves_no_answer", store=self.store_name)) from None
+                storage = None
+            if storage is not None:
+                said = {"at": time.time(), "enabled": bool(storage.get("enabled")), "locations": [[str(p.get("name")), str(p.get("location"))] for p in storage.get("locations") or []]}
+                with about.edit() as data:
+                    data[client] = said
+        if not said.get("enabled"):
+            return []
+        roots = {"INSTALL": Path(record["path"]), "APPLICATION_DATA_LOCAL": there["local"], "APPLICATION_DATA_LOCAL_LOW": there["low"], "APPLICATION_DATA_ROAMING": there["roaming"],
+                 "SAVED_GAMES": there["saved"], "DOCUMENTS": there["documents"]}
+        out = []
+        for name, where in said.get("locations") or [["__default", f"<?APPLICATION_DATA_LOCAL?>/GOG.com/Galaxy/Applications/{client}/Storage/Shared/Files"]]:
+            found = _ROOT.match(where)
+            root = roots.get(found[1]) if found else None
+            folder = stores.inside(root, found[2]) if root is not None else None
+            if folder is None or folder in roots.values() or "<?" in found[2]:
+                self.log.info("%s saves somewhere that is not known here: %s", game.title, where)
+                continue
+            out.append(stores.Place(folder, name))
+        return out
+
+    def _saves(self, game, place, folder: Path, *how) -> None:
+        # The time is that of nothing at all: what is newer is decided by Playrax, and this only does as it is told.
+        answer = stores.ask(self._command("save-sync", str(folder), game.id, "--name", place.name, "--platform", "windows", "--ts", "0", *how), self._env(), 300)
+        if answer.code != 0 or answer.error:             # a file that did not come is an error it only mentions
+            raise StepError(answer.error or self.tr("saves_no_answer", store=self.store_name))
+
+    def save_pull(self, game, place, into: Path) -> None:
+        self.ensure_tools()
+        self._saves(game, place, into, "--skip-upload")
+
+    def save_push(self, game, place, out_of: Path) -> None:
+        self._saves(game, place, out_of, "--force-upload")
 
     # ── running it ───────────────────────────────────────────────────────
     @staticmethod

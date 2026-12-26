@@ -381,6 +381,44 @@ class Epic(stores.Store):
         with open(file, "w", encoding="utf-8") as f:
             config.write(f)
 
+    # ── saves ────────────────────────────────────────────────────────────
+    has_saves = True
+
+    def save_places(self, game, record: dict) -> list:
+        about = (read_json(self.home_dir / "metadata" / f"{game.id}.json", {}) or {}).get("metadata") or {}
+        said, account = attribute(about, "CloudSaveFolder").replace("\\", "/"), str(self.user().get("account_id") or "")
+        if not said or not account or not record.get("path"):
+            return []
+        there = stores.windows_folders(self.compat_dir(game) / "pfx")
+        if not there["user"].is_dir():
+            return []                                    # it was never started, and there is nowhere to put anything yet
+        roots = {"{installdir}": Path(record["path"]), "{appdata}": there["local"], "{userdir}": there["documents"], "{userprofile}": there["user"], "{usersavedgames}": there["saved"]}
+        first, _, rest = said.partition("/")
+        root = roots.get(first.lower())
+        rest = re.sub(r"\{epicid\}", account, rest, flags=re.I)
+        if root is None or "{" in rest or "%" in rest:
+            self.log.info("%s saves somewhere that is not known here: %s", game.title, said)
+            return []
+        listed = lambda name: [p.strip().replace("\\", "/") for p in attribute(about, name).split(",") if p.strip()]       # noqa: E731
+        folder, only = stores.inside(root, rest), listed("CloudIncludeList")
+        if folder in roots.values() and not only:
+            return []                                    # all of the game, or all of somebody's documents, is no save
+        return [stores.Place(folder, "epic", only, listed("CloudExcludeList"))]
+
+    def _saves(self, game, folder: Path, *how) -> stores.Answer:
+        answer = stores.ask(self.box.command(LEGENDARY, "-y", "sync-saves", game.id, "--save-path", str(folder), "--accept-path", *how), self._env(), 300)
+        # It ends well also when a part of it did not come, and only says so.
+        if answer.code != 0 or answer.error or "may be incomplete" in answer.err:
+            raise StepError(answer.error or self.tr("saves_no_answer", store=self.store_name))
+        return answer
+
+    def save_pull(self, game, place, into: Path) -> None:
+        self.ensure_tools()
+        self._saves(game, into, "--skip-upload")
+
+    def save_push(self, game, place, out_of: Path) -> None:
+        self._saves(game, out_of, "--skip-download", "--force-upload")
+
     # ── running it ───────────────────────────────────────────────────────
     def set_up(self, game, record: dict, box) -> None:
         box.run("reg", "add", LAUNCHER_KEY, "/f", text=self.tr("store_step_setup"))
