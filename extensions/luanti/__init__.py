@@ -40,3 +40,6 @@ class LuantiExtension(Extension):
     def activate(self) -> None:
         self.game = Luanti(folder=self.dir)
         self.game.setup(self.api)
+        if hasattr(self.api.library, "saves"):           # Playrax 2.44 backs them up
+            from .content import user_folder
+            self.api.library.saves(lambda game: {"worlds": user_folder() / "worlds"} if game.extension_id == self.id else {})

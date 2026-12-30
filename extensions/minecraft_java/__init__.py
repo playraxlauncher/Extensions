@@ -449,6 +449,8 @@ class MinecraftJava(Extension):
         tasks.under_way = getattr(self.api.jobs, "under_way", None)
         type(self).current = self
         self.api.games.provide(self.controller.games, id="minecraft_java")
+        if hasattr(self.api.library, "saves"):           # Playrax 2.44 backs them up
+            self.api.library.saves(self._worlds)
         self.api.events.on("game_stopped", self.controller.on_game_stopped)
         self.api.ui.settings_page("Minecraft", self._settings_page, icon="grid")
         self.controller.start()
@@ -458,6 +460,12 @@ class MinecraftJava(Extension):
             self.controller.stop()
         type(self).current = None
         self.controller = None
+
+    def _worlds(self, game) -> dict:
+        """The worlds of every instance."""
+        if game.extension_id != self.id or self.controller is None:
+            return {}
+        return {inst.id: inst.game_dir / "saves" for inst in self.controller.instances() if (inst.game_dir / "saves").is_dir()}
 
     def _settings_page(self, parent):
         from .ui_settings import SettingsPage

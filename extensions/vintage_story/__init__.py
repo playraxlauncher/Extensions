@@ -176,6 +176,8 @@ class VintageStory(Extension):
         self.controller = Controller(self.api)
         type(self).current = self
         self.api.games.provide(self.controller.games, id="vintage_story")
+        if hasattr(self.api.library, "saves"):           # Playrax 2.44 backs them up
+            self.api.library.saves(self._worlds)
         self.api.events.on("game_stopped", self.controller.on_game_stopped)
         self.api.ui.settings_page("Vintage Story", self._settings_page)
         # Anything the old standalone launcher left in ~/.vs_launcher comes
@@ -183,6 +185,12 @@ class VintageStory(Extension):
         # everything else: on another drive that is gigabytes to copy.
         if not self.controller.settings.get("dataFolder") and C.legacy_root() is not None:
             self.api.jobs.run_async(C.migrate_legacy, on_done=self._brought_in)
+
+    def _worlds(self, game) -> dict:
+        """The worlds of every instance."""
+        if game.extension_id != self.id or self.controller is None:
+            return {}
+        return {inst.id: inst.data_path / "Saves" for inst in self.controller.instances() if (inst.data_path / "Saves").is_dir()}
 
     def _brought_in(self, lines: list[str]) -> None:
         for line in lines:

@@ -80,3 +80,5 @@ class HytaleExtension(Extension):
     def activate(self) -> None:
         self.game = Hytale(folder=self.dir)
         self.game.setup(self.api)
+        if hasattr(self.api.library, "saves"):           # Playrax 2.44 backs them up
+            self.api.library.saves(lambda game: {"UserData": user_data() / "Saves"} if game.extension_id == self.id else {})

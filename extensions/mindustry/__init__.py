@@ -132,3 +132,6 @@ class MindustryExtension(Extension):
     def activate(self) -> None:
         self.game = Mindustry(folder=self.dir)
         self.game.setup(self.api)
+        if hasattr(self.api.library, "saves"):           # Playrax 2.44 backs them up
+            from .mods import data_folder
+            self.api.library.saves(lambda game: {"saves": data_folder() / "saves"} if game.extension_id == self.id else {})
