@@ -22,8 +22,8 @@ from urllib.parse import unquote, urlsplit
 
 from PySide6.QtCore import QTimer
 
-from playrax.api import ArtworkProvider, Extension, GameProvider, on_gui, paths, tr
-from playrax.api.run import (Progress, Step, StepError, apply_wrappers, build_windows_plan, format_size, resolve,
+from playrax.api import ArtworkProvider, Extension, GameProvider, Importer, on_gui, paths, tr
+from playrax.api.run import (Progress, Step, StepError, adopt_prefix, apply_wrappers, build_windows_plan, format_size, heroic_game, resolve,
                              split_command, umu_available)
 from playrax.api.ui import alert, confirm
 
@@ -305,6 +305,8 @@ class Store(Extension):
         self._signing = False                              # somebody is being asked to sign in at this moment
         self._quiet: Quiet | None = None
         self.api.games.provide(GameProvider(games=self._games, id=self.id, refresh=lambda: self.refresh(), source=self.store_name, icon=self.icon))
+        if self.can_import:
+            self.api.library.importer(Importer(self.store_name, self.to_import, self.take_over))
         # Last: SteamGridDB's are drawn for a library. A store's own are made for its shop window, with prices and
         # borders to go round them, and are what is left where nobody has drawn anything.
         self.api.artwork.provide(ArtworkProvider(name=self.id, fetch=self._art, handles=self.owns, last=True))
@@ -981,8 +983,13 @@ class Store(Extension):
         folder = self.api.ui.ask_folder(tr("store_import_where", name=game.title), str(self.games_folder().parent))
         return self.take_over(key, Path(folder)) if folder else False
 
-    def take_over(self, key: str, folder: Path) -> bool:
-        """Put a copy that is on the disk already in the library."""
+    def take_over(self, key: str, folder: Path, *, into: Path | None = None, prefix: str = "") -> bool:
+        """Put a copy that is on the disk already in the library.
+
+        ``into`` is a folder it is moved into after that. ``prefix`` is what
+        the launcher it is from keeps as its Windows folders: the saves are in
+        there, and the game goes on with them.
+        """
         game = self.game(key)
         if game is None:
             return False
@@ -993,6 +1000,9 @@ class Store(Extension):
             self.ensure_tools(progress)
             record = self.adopt(game, folder, progress)
             self.remember(key, {"platform": "windows", "installed_at": time.time(), "set_up": False, "imported": True, **record})
+            compat = adopt_prefix(prefix, f"{game.title} ({self.store_name})") if prefix else None
+            if compat is not None and compat != self.default_prefix(game):
+                self.save_launch_entry(key, {"prefix": str(compat)})
             try:
                 old = key in self.fetch_updates({key: self.record(key)})
             except Exception as exc:                       # noqa: BLE001 – it is found out the next time the store is asked
@@ -1006,6 +1016,8 @@ class Store(Extension):
             self._adding.discard(key)
             self.changed()
             self._tell_page()
+            if not error and into is not None and folder.parent != into:
+                self.move(key, into)
             if error:
                 alert(self.api.window, game.title, error, kind="error")
 
@@ -1028,12 +1040,19 @@ class Store(Extension):
             self.log.info("looking for another launcher's games: %s", exc)
             return {}
         records, mine = self.records.peek(), self.games_known()
-        there = {k: {**v, "title": mine[k].title} for k, v in found.items() if k in mine and k not in records and Path(v["path"]).is_dir()}
+        there = {k: {**(heroic_game(k) if v.get("by") == "Heroic" else {}), **v, "title": mine[k].title} for k, v in found.items() if k in mine and k not in records and Path(v["path"]).is_dir()}
         return dict(sorted(there.items(), key=lambda one: one[1]["title"].lower()))
 
     def take_over_all(self) -> int:
         found = self.found_elsewhere()
-        return sum(bool(self.take_over(key, Path(entry["path"]))) for key, entry in found.items() if not self.adding(key))
+        return sum(bool(self.take_over(key, Path(entry["path"]), prefix=entry.get("prefix") or "")) for key, entry in found.items() if not self.adding(key))
+
+    def to_import(self) -> list[dict]:
+        """The same games, for Playrax's own page with everything that can be brought over from other launchers."""
+        if self.needs_account and not self.account:
+            return []
+        return [{"key": key, "name": entry["title"], "path": entry["path"], "by": entry.get("by") or self.store_name, "platform": entry.get("platform") or "windows", "prefix": entry.get("prefix") or "", "seconds": entry.get("seconds") or 0, "last": entry.get("last") or 0}
+                for key, entry in self.found_elsewhere().items() if not self.adding(key)]
 
     # ── playing ──────────────────────────────────────────────────────────
     def play(self, there) -> None:

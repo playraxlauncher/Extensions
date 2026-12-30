@@ -284,6 +284,26 @@ def test_the_games_of_another_launcher_are_named(heroic, manager, qapp, monkeypa
     epic._page = None
 
 
+def test_a_game_of_another_launcher_keeps_its_saves_and_can_be_moved(heroic, manager, tmp_path, monkeypatch):
+    epic, game = heroic
+    (tmp_path / "pre/pfx/drive_c").mkdir(parents=True)
+    monkeypatch.setitem(type(epic).found_elsewhere.__globals__, "heroic_game", lambda key: {"prefix": str(tmp_path / "pre"), "seconds": 60, "last": 5.0})
+    one, = epic.to_import()
+    assert (one["key"], one["by"], one["prefix"], one["seconds"]) == ("Willow", "Heroic", str(tmp_path / "pre"), 60)
+    assert any(i.value.take == epic.take_over for i in manager.registry.get("importers"))
+    jobs, moved = [], []
+    monkeypatch.setattr(epic.api.jobs, "start", lambda _there, _title, steps, **more: jobs.append((steps, more)) or True)
+    monkeypatch.setattr(epic, "move", lambda key, folder: moved.append((key, folder)) or True)
+    for name, what in (("ensure_tools", None), ("do_set_up", None), ("adopt", {"path": str(game), "version": "1"}), ("fetch_updates", set())):
+        monkeypatch.setattr(epic, name, lambda *_a, what=what: what)
+    assert epic.take_over("Willow", game, into=tmp_path / "Drive", prefix=one["prefix"]) and epic.to_import() == []
+    jobs[0][0][0].run(Progress())
+    jobs[0][1]["on_success"]()
+    assert epic.compat_dir(epic.game("Willow")) == tmp_path / "pre" and moved == [("Willow", tmp_path / "Drive")]
+    with epic.chosen.edit() as data:
+        data.clear()
+
+
 def test_no_anti_cheat_is_installed_in_a_prefix(stores, tmp_path, monkeypatch):
     """Its window is black, and may never go away. Everything else a game asks for still is."""
     ran, said = [], []
