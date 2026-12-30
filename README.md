@@ -72,6 +72,7 @@ is safe.
 | 🔧 | **SoundCloud** | For Music. Needs an account, and a free one is enough. |
 | 🔧 | **Spotify** | Your playlists, search and likes, for Music. Plays in Playrax itself, best with Premium, or through the Spotify that is installed. |
 | 🔧 | **Tidal** | For Music. Needs a subscription. |
+| 🔧 | **Wishlist** | Games you want, with the best price in 14 shops, bundles, and a notification when one is cheap enough. With the help of [CheapShark](https://www.cheapshark.com) and [IsThereAnyDeal](https://isthereanydeal.com). |
 | 🔧 | **XMPP** | For Chats. Contacts and rooms on any XMPP (Jabber) server. Not encrypted from end to end. |
 | 🔧 | **YouTube Music** | For Music. Works without an account, with adverts. |
 | 📚 | **3dmigoto Mods** | The mod loader and Mods tab the five HoYoverse-style games share. |

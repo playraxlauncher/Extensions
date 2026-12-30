@@ -1026,6 +1026,28 @@
       "size": 1941092
     },
     {
+      "id": "wishlist",
+      "name": "Wishlist",
+      "version": "1.0.0",
+      "kind": "tool",
+      "summary": "Games you want, with the best price in 14 shops, the lowest price ever and Steam's price in your currency.",
+      "description": "Games you want, with the best price in 14 shops, the lowest price ever and Steam's price in your currency. Tells you when one is cheap enough, comes out, is given away or is in a bundle. Add games by name or bring your wishlist from Steam. No account needed.",
+      "author": "Playrax",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/playraxlauncher/Extensions",
+      "repository": "https://github.com/playraxlauncher/Extensions",
+      "tags": [
+        "Stores",
+        "Quality of life"
+      ],
+      "icon": "extensions/wishlist/assets/icon.png",
+      "banner": "extensions/wishlist/assets/banner.png",
+      "playrax": ">=2.40",
+      "download": "dist/wishlist-1.0.0.zip",
+      "sha256": "875c9479e870413519a6816ef1456d144c423d7260ea919bc8226a2555358e3d",
+      "size": 98604
+    },
+    {
       "id": "xmpp",
       "name": "XMPP",
       "version": "1.0.1",

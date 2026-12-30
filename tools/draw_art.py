@@ -221,6 +221,22 @@ def free_games(p, c):
     gift(p, QPointF(MID.x(), MID.y() + 16), 190, c, mix(c, QColor("white"), 0.78))
 
 
+def heart(p: QPainter, at: QPointF, s: float, colour: QColor) -> None:
+    x, y = at.x(), at.y()
+    path = QPainterPath(QPointF(x, y + s * 0.44))
+    path.cubicTo(x - s * 0.72, y - s * 0.02, x - s * 0.5, y - s * 0.56, x, y - s * 0.2)
+    path.cubicTo(x + s * 0.5, y - s * 0.56, x + s * 0.72, y - s * 0.02, x, y + s * 0.44)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(colour)
+    p.drawPath(path)
+
+
+def wishlist(p, c):
+    for at, i, side in along(3, 148):
+        cover(p, QPointF(at.x(), at.y() + i * 5), 150 - i * 14, mix(TILE, c, 0.36 - i * 0.09), side * (3 + i * 4), lambda q, i=i: heart(q, QPointF(0, 0), 46 - i * 5, mix(TILE, c, 0.75 - i * 0.18)))
+    heart(p, MID, 220, c)
+
+
 def game_roulette(p, c):
     for at, i, side in along(4, 118):
         cover(p, QPointF(at.x() + side * 28, at.y() + i * i * 3), 142, mix(TILE, c, 0.4 - i * 0.08), side * (4 + i * 5))
@@ -462,7 +478,7 @@ def music_banner(name: str, letters: str):
     return paint
 
 
-BANNERS = {**{talk_banner(name, what): QColor(colour) for name, (what, colour) in TALK.items()}, chats: VIOLET, discord: QColor("#8590ff"), **{music_banner(name, letters): QColor(colour) for name, (letters, colour) in MUSIC.items()}, achievements: AMBER, howlongtobeat: BLUE, protondb: QColor("#b4c7dc"), free_games: GREEN, game_roulette: VIOLET,
+BANNERS = {**{talk_banner(name, what): QColor(colour) for name, (what, colour) in TALK.items()}, chats: VIOLET, discord: QColor("#8590ff"), **{music_banner(name, letters): QColor(colour) for name, (letters, colour) in MUSIC.items()}, achievements: AMBER, howlongtobeat: BLUE, protondb: QColor("#b4c7dc"), free_games: GREEN, wishlist: QColor("#ff8fa8"), game_roulette: VIOLET,
            demonstration_extension: GREEN, migoto_mods: PINK, anime_games: TEAL,
            storefronts: BLUE, emulation: GREEN,
            **{store_banner(name, letter): colour for name, (letter, colour) in STORES.items()}}
@@ -494,7 +510,7 @@ def music_icon(p, c, letters: str) -> None:
 ICONS = {**{name: (lambda p, c, what=what: talk_icon(p, c, what)) for name, (what, _c) in TALK.items()}, "chats": icon_chats, "discord": lambda p, c: headset(p, QPointF(128, 132), 214, c), **{name: (lambda p, c, letters=letters: music_icon(p, c, letters)) for name, (letters, _c) in MUSIC.items()}, "storefronts": lambda p, c: shop(p, QPointF(128, 130), 172, c), "emulation": lambda p, c: pad(p, QPointF(128, 128), 206, c),
          **{name: (lambda p, c, letter=letter: shop(p, QPointF(128, 130), 172, c, letter)) for name, (letter, _c) in STORES.items()},
          "protondb": lambda p, c: medal(p, QPointF(128, 128), 212, c, faint(DARK, 0.8)), "free_games": lambda p, c: gift(p, QPointF(128, 146), 196, c, mix(c, QColor("white"), 0.78)),
-         "game_roulette": icon_roulette, "demonstration_extension": icon_demonstration,
+         "wishlist": lambda p, c: heart(p, QPointF(128, 134), 212, c), "game_roulette": icon_roulette, "demonstration_extension": icon_demonstration,
          "migoto_mods": lambda p, c: layers(p, QPointF(128, 134), 184, [mix(DARK, c, 0.42), mix(DARK, c, 0.7), c]),
          "anime_games": lambda p, c: (sparkle(p, QPointF(112, 142), 86, c), sparkle(p, QPointF(190, 72), 38, faint(c, 0.7)))}
 
