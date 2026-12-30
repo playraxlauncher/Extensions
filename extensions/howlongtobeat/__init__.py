@@ -60,6 +60,8 @@ class HowLongToBeat(Extension):
 
         # Over the hero, above the Play bar, on the right.
         self.api.ui.region("game.hero", self.strip, id="times", predicate=self.handles)
+        if hasattr(self.api.library, "length"):          # Playrax 2.43: suggestions and the backlog go by it
+            self.api.library.length(self.hours)
         # And the id it matched, where somebody would go to correct it.
         self.api.ui.region("metadata.ids", self.id_field, id="hltb_id")
         self.api.ui.settings_page("HowLongToBeat", self.settings_page, icon="clock")
@@ -84,6 +86,11 @@ class HowLongToBeat(Extension):
         """What this game's times are, if they have been looked up."""
         stored = self.record(game).get("times")
         return hltb.Times.from_dict(stored) if stored else None
+
+    def hours(self, game) -> float:
+        """How long its story takes, or all of it where it has none."""
+        found = self.times_for(game)
+        return (found.main or found.main_extra or found.all_styles or 0) / 3600 if found is not None else 0.0
 
     def handles(self, game) -> bool:
         """Only draw over art for a game we actually have figures for."""
