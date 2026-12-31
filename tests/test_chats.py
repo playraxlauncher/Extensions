@@ -310,6 +310,26 @@ def test_a_call_rings_is_answered_and_stops(ext, chats, notices, qapp):
     assert not ext.hub.ringing
 
 
+def test_a_call_answered_elsewhere_or_given_up_stops_ringing(ext, chats, qapp):
+    def ring():
+        ext.account.rang.emit(chats.Ring(ext.account, "dm", "r1", "Mika", until=time.time() * 1000 + 90000))
+        assert ext.hub.ringing
+    chat, me = ext.account.chats["dm"], ext.account.me.id
+    ring()                                        # answered on another device of theirs
+    chat.calling = ["@mika:x", me]
+    ext.account.changed.emit()
+    assert not ext.hub.ringing
+    chat.calling = ["@mika:x"]                    # and whoever called gives up, with most of its time left
+    ring()
+    ext.hub._rung_out()
+    chat.calling = []
+    ext.account.changed.emit()
+    assert not ext.hub.ringing
+    ring()                                        # the account says so itself
+    ext.account.hushed.emit("dm")
+    assert not ext.hub.ringing
+
+
 def test_who_speaks_is_shown_over_a_game_and_not_without_one(ext, chats, monkeypatch):
     told = []
     monkeypatch.setattr(ext.layer, "tell", lambda **k: told.append(k))

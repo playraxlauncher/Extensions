@@ -43,6 +43,8 @@ class Hub(QObject):
         account.came.connect(self.came)
         account.news.connect(lambda what: self.news.emit(account, what))
         account.rang.connect(self._rang)
+        account.hushed.connect(self.quiet)
+        account.changed.connect(self._rung_out)
         account.called.connect(self._called)
         account.trouble.connect(self.said)
         self.accounts_changed.emit()
@@ -174,18 +176,33 @@ class Hub(QObject):
         self.called.emit()
 
     def _rang(self, ring: Ring) -> None:
+        ring.came, ring.was_on = time.time() * 1000, False
         self.ringing = [r for r in self.ringing if r.room != ring.room] + [ring]
         self._over.start()
         self.rings.emit()
 
     def _rung_out(self) -> None:
         now = time.time() * 1000
-        left = [r for r in self.ringing if r.until > now and (chat := r.account.chats.get(r.room)) is not None and (chat.calling or r.until - now > 20000)]
+        left = [r for r in self.ringing if self._still(r, now)]
         if not left:
             self._over.stop()
         if len(left) != len(self.ringing):
             self.ringing = left
             self.rings.emit()
+
+    @staticmethod
+    def _still(ring: Ring, now: float) -> bool:
+        """Whether somebody still waits to be answered."""
+        chat = ring.account.chats.get(ring.room)
+        if chat is None or ring.until <= now:
+            return False
+        if ring.account.me.id in (chat.calling or []):
+            return False                             # answered, on this device or another of theirs
+        if chat.calling:
+            ring.was_on = True
+            return True
+        # Nobody is in it. Once somebody has been, the call was given up; before that the news of them may still be on its way.
+        return not ring.was_on and now - ring.came < 6000
 
     def quiet(self, room: str) -> None:
         """Nobody has to answer that any more."""

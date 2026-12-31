@@ -20,6 +20,7 @@ from .model import Message, View
 from .pictures import colour_of, face
 from .round import Pulse
 from .words import clock, day, folded, happened, line as in_one, linked, locked, long, many, moment, shield, signs_only, size
+from playrax.api import clock as clocks
 
 LEFT, FACE, EDGE, WIDEST = 64, 38, 22, 760
 #: Of what is said in bubbles: how wide one gets, what is round the words in it, how large a face is, and how wide all of it gets on a large screen.
@@ -963,7 +964,7 @@ class Lines(QAbstractScrollArea):
         elif e.type() == QEvent.Type.ToolTip:
             line, at = self._at(e.pos())
             found = self._spot(line, at)
-            words = shield(line.message)[1] if line is not None and line.message.shield and line.signed.contains(at) else "\n".join(found[1]["who"]) if found and found[0] == "like" else found[1] if found and found[0] == "link" and not found[1].startswith("spoiler:") else moment(line.message.time).strftime("%c") if line is not None and (line.tail.contains(at) if self.speaks else at.x() < LEFT + 260 and at.y() < line.head + 30 and not line.joined) else ""
+            words = shield(line.message)[1] if line is not None and line.message.shield and line.signed.contains(at) else "\n".join(found[1]["who"]) if found and found[0] == "like" else found[1] if found and found[0] == "link" and not found[1].startswith("spoiler:") else clocks.text(moment(line.message.time), "%a %d %b %Y, %H:%M:%S") if line is not None and (line.tail.contains(at) if self.speaks else at.x() < LEFT + 260 and at.y() < line.head + 30 and not line.joined) else ""
             QToolTip.showText(e.globalPos(), words, self) if words else QToolTip.hideText()
             return True
         return super().viewportEvent(e)

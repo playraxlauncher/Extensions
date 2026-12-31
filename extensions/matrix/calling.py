@@ -9,7 +9,7 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import QEvent, Qt, QTimer
-from PySide6.QtGui import QKeySequence, QPainter, QShortcut
+from PySide6.QtGui import QColor, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QStackedLayout, QVBoxLayout, QWidget
 
 from playrax.api import icons, require, theme, tr
@@ -17,6 +17,38 @@ from playrax.api.ui import EmptyState, Spinner, label
 
 chats = require("chats")
 Round, line_of = chats.Round, chats.line_of
+
+
+def colours(t) -> str:
+    """The theme as the names Element Call takes its colours from."""
+    def hexed(name: str) -> str:
+        return t.c(name).name()
+    named = {
+        "bg-canvas-default": "base", "bg-canvas-disabled": "surface", "bg-subtle-primary": "raised", "bg-subtle-secondary": "surface", "bg-subtle-primary-level-1": "raised",
+        "text-primary": "text", "text-secondary": "text_muted", "text-disabled": "text_faint", "text-placeholder": "text_faint", "icon-primary": "text", "icon-secondary": "text_muted",
+        "icon-tertiary": "text_faint", "bg-action-primary-rest": "accent", "bg-action-primary-hovered": "accent", "bg-action-primary-pressed": "accent", "bg-accent-rest": "accent",
+        "bg-accent-hovered": "accent", "icon-accent-primary": "accent", "text-action-accent": "accent", "border-focused": "accent", "bg-action-secondary-rest": "raised",
+        "bg-action-secondary-hovered": "elevated", "border-interactive-primary": "text_faint", "border-interactive-secondary": "elevated", "border-interactive-hovered": "text_muted",
+        "bg-critical-primary": "danger", "icon-critical-primary": "danger", "text-critical-primary": "danger", "icon-success-primary": "success", "text-success-primary": "success",
+    }
+    words = "".join(f"--cpd-color-{name}: {hexed(colour)} !important;" for name, colour in named.items())
+    words += f"--cpd-color-text-on-solid-primary: {hexed('base')} !important; --cpd-color-icon-on-solid-primary: {hexed('base')} !important; --video-tile-background: {hexed('surface')} !important;"
+    return f':root, [class*="cpd-theme-"] {{ {words} }} body, #root {{ background: {hexed("base")} !important; }}'
+
+
+class OfConsole:
+    """Console mode's colours under the names the window's have. Its panels are see-through, so they are laid on its background."""
+
+    def __init__(self, look):
+        self.look = look
+
+    def c(self, name: str) -> QColor:
+        base = self.look.color("background")
+        panel = self.look.color("panel")
+        if name in ("surface", "raised", "elevated", "input"):
+            share = min(1.0, panel.alphaF() * {"surface": 0.6, "raised": 1.0, "elevated": 1.6, "input": 1.0}[name])
+            return QColor(*(round(b + (p - b) * share) for b, p in zip((base.red(), base.green(), base.blue()), (panel.red(), panel.green(), panel.blue()))))
+        return {"base": base, "danger": QColor("#e5534b"), "success": self.look.color("running")}.get(name) or self.look.color(name)
 
 
 class Whole(QWidget):
@@ -91,6 +123,9 @@ class CallView(QWidget):
         account.called.connect(self.refresh)
         account.engine.asks_screen.connect(self._screen)
         account.engine.full.connect(self._picture_full)
+        self._dressing = QTimer(self)                    # the page of the call comes a while after the call does
+        self._dressing.setInterval(1500)
+        self._dressing.timeout.connect(self._dress)
         self.refresh()
 
     def _bar(self) -> QWidget:
@@ -161,8 +196,26 @@ class CallView(QWidget):
             self._clock.start()
         self._tick()
         self.stack.setCurrentIndex(1 if call.there or self._shown else 0)
+        if not self._dressing.isActive():
+            self._dressing.start()
+        self._dress()
         if self.isVisible() or self._over is not None:
             self._take()
+
+    def _dress(self) -> None:
+        """Put Playrax's colours on the call: the one the window has, or console mode's there."""
+        page = self.account.engine.page
+        if page is None or not self.account.call.room:
+            self._dressing.stop()
+            return
+        look, above = theme.of(self), self.parentWidget()
+        while above is not None:
+            own = getattr(above, "theme", None)
+            if hasattr(own, "color") and hasattr(own, "get"):        # console mode has colours of its own
+                look = OfConsole(own)
+                break
+            above = above.parentWidget()
+        self.account.engine.look(colours(look))
 
     def _tick(self) -> None:
         gone = int(time.monotonic() - self._since) if self._since else 0
@@ -174,18 +227,16 @@ class CallView(QWidget):
 
     # ── over the whole screen ──
     def _picture_full(self, on: bool) -> None:
-        """Somebody has pressed that on one of the pictures in the call. Nothing but the picture is seen then."""
+        """Somebody has pressed that on one of the pictures in the call. The buttons stay, so that there is a way out."""
         if self.isVisible() or self._over is not None:
-            self.set_full(on, bare=True)
+            self.set_full(on)
 
-    def set_full(self, on: bool, *, bare: bool = False) -> None:
+    def set_full(self, on: bool) -> None:
         if on == (self._over is not None):
-            if on:
-                self.bar.setVisible(not bare)
             return
         if on:
             self._over = Whole(self.window(), self.all, self._leave_full)
-            self.bar.setVisible(not bare)
+            self.bar.setVisible(True)
         else:
             over, self._over = self._over, None
             self._home.addWidget(self.all)
@@ -196,9 +247,7 @@ class CallView(QWidget):
 
     def _leave_full(self) -> None:
         """The way out is the same for both: what the page has over the whole screen it takes back itself."""
-        page = self.account.engine.page
-        if page is not None:
-            page.triggerAction(page.WebAction.ExitFullScreen)
+        self.account.engine.press("leave_full")
         self.set_full(False)
 
     def _take(self) -> None:

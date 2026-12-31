@@ -131,7 +131,7 @@ class Over(QObject):
                 self._last = {**self._last, "show": False}
                 self.layer.tell(show=False, stay=self.hub.in_game)
             return
-        said = {**about, **self.look(), "show": show, "stay": self.hub.in_game}         # a game waits whenever it comes or goes, so it only goes out of sight
+        said = {**about, **self.look(), "show": show, "stay": self.hub.in_game, "anywhere": self.trying or self.get("over_where") != "games"}         # a game waits whenever it comes or goes, so it only goes out of sight
         if self.get("over_screen"):
             said["screen"] = self.get("over_screen")
         at = now.position if now.track is not None else self._at

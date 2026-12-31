@@ -14,6 +14,7 @@ from playrax.api.ui import Card, Chip, EmptyState, FlowLayout, FormRow, IconButt
 
 from . import deals
 from .deals import PLACES, SHOPS
+from playrax.api import clock as clocks
 
 ORDERS = ("off", "price", "name", "added")
 #: What of the list is shown, and how many of it at once: more of them come as somebody scrolls.
@@ -743,7 +744,7 @@ class WishlistPage(QWidget):
         if ext.busy and not ext.when:
             self.list.addWidget(label(tr("wish_first_look"), "muted", wrap=True))
         elif time.time() < ext.wait_until:
-            self.list.addWidget(label(tr("wish_wait", time=time.strftime("%H:%M", time.localtime(ext.wait_until + 60))), "warning", wrap=True, size=9.4))
+            self.list.addWidget(label(tr("wish_wait", time=clocks.text(ext.wait_until + 60)), "warning", wrap=True, size=9.4))
         for one in some[:self._many]:
             self.list.addWidget(WishRow(self, one))
         if not some:

@@ -174,6 +174,10 @@ class Chats(Extension):
     def say(self, words: str) -> None:
         self.api.ui.toast(words)
 
+    def _away(self) -> bool:
+        """A game runs, and they are not looking at it. Playrax before 2.51 does not say."""
+        return getattr(self.api.process, "away", lambda: False)()
+
     # ── what is going on ──
     def _in_game(self, on: bool) -> None:
         self._game = on
@@ -228,11 +232,12 @@ class Chats(Extension):
         who, name = what["who"], what.get("name") or ""
         title = who if what.get("direct") or who == name else tr("chats_who_in", who=who, room=name)
         words = " ".join(filter(None, [SIGNS.get(what.get("kind") or "", ""), " ".join((what.get("text") or "").split())]))
-        how = self.config.get("over" if self._game else "notices")
+        over = self._game and not self._away()
+        how = self.config.get("over" if over else "notices")
         if how == "none":
             return
         said = words if how == "words" else tr("chats_wrote")
-        if self._game:
+        if over:
             self.api.ui.screen_notice(title, said, note=account.name, icon=account.picture(what.get("picture") or "") if what.get("picture") else "")
         else:
             self._noted.setdefault(what["room"], False)
@@ -256,7 +261,7 @@ class Chats(Extension):
                 continue
             r.told = True
             title, words = tr("chats_calls", who=r.who), r.name if r.name != r.who else ""
-            if self._game:
+            if self._game and not self._away():
                 self.api.ui.screen_notice(title, words, note=tr("chats_calls_note"), icon=r.account.picture(r.picture) if r.picture else "", seconds=12, highlight=True)
             elif self.api.window is None or not self.api.window.isActiveWindow():
                 self.api.ui.notify(title, words, key="call", action=(tr("chats_answer"), lambda r=r: self.hub.answer(r)))

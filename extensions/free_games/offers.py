@@ -168,6 +168,13 @@ def others(said: list | None = None) -> list[Offer]:
     return out
 
 
+def where_to(address: str) -> str:
+    """Where an address that only sends on leads. On a worker."""
+    answer = requests.head(address, headers={"User-Agent": "Playrax"}, timeout=15, allow_redirects=False)
+    there = str(answer.headers.get("Location") or "")
+    return there if there.startswith("https://") else address
+
+
 class Enough(Exception):
     """Steam has been asked too often, and wants to be left alone for a while."""
 
@@ -210,4 +217,4 @@ def everything() -> tuple[list[Offer], list[str]]:
     return [one for one in found.values() if not one.over], silent
 
 
-__all__ = ["CREDIT", "SHOPS", "SOURCES", "Offer", "epic", "everything", "itch", "moment", "others", "plain", "steam"]
+__all__ = ["CREDIT", "SHOPS", "SOURCES", "Offer", "epic", "everything", "itch", "moment", "others", "plain", "steam", "where_to"]

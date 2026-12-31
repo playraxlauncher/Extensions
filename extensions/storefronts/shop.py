@@ -925,6 +925,13 @@ def shops():
     return _running
 
 
+def _hosts(store) -> tuple:
+    """The addresses that are this shop's own, so that a link to one of its games is shown in it."""
+    from urllib.parse import urlsplit
+    found = {(urlsplit(address).hostname or "").removeprefix("www.") for address in (store.shop_home, store.home)}
+    return tuple(sorted(found - {""}))
+
+
 class Shops(Extension):
     """What the shops have in common. Each store puts its own into Playrax's store."""
 
@@ -977,7 +984,7 @@ class Shops(Extension):
         self.stores = dict(sorted(self.stores.items(), key=lambda one: one[1].store_name.lower()))
         there = web_available()
         store.api.ui.store_section(store.store_name, lambda parent: (ShopPage if there else NoBrowser)(self, store, parent), icon=store.icon, id="shop",
-                                   catalogue=store.catalogue(), web=there)
+                                   catalogue=store.catalogue(), web=there, hosts=_hosts(store))
 
     def remove(self, ext_id: str) -> None:
         store = self.stores.pop(ext_id, None)

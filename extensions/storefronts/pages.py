@@ -11,6 +11,7 @@ from playrax.api import tr
 from playrax.api.game import CompatPage, LaunchPage
 from playrax.api.run import format_last_played, format_size
 from playrax.api.ui import Card, FlowLayout, FormRow, PathField, ToggleRow, button, confirm, label
+from playrax.api import clock as clocks
 
 
 class AccountPage(QWidget):
@@ -274,7 +275,7 @@ class SavesPage(QWidget):
             line = QWidget()
             row = QHBoxLayout(line)
             row.setContentsMargins(0, 0, 0, 0)
-            row.addWidget(label(time.strftime("%Y-%m-%d  %H:%M", time.localtime(at))))
+            row.addWidget(label(clocks.text(at, "%Y-%m-%d  %H:%M")))
             row.addWidget(label(f"{tr('saves_from_here' if whose == 'here' else 'saves_from_cloud')}  ·  {format_size(size)}", "muted", size=9))
             row.addStretch()
             row.addWidget(button(tr("saves_restore"), compact=True, on_click=lambda _=False, path=path: self._restore(path)))

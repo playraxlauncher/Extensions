@@ -154,7 +154,7 @@
     {
       "id": "chats",
       "name": "Chats",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "kind": "tool",
       "summary": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call.",
       "description": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call. Matrix, XMPP and IRC are extensions of their own that you add from in here.",
@@ -168,10 +168,10 @@
       ],
       "icon": "extensions/chats/assets/icon.png",
       "banner": "extensions/chats/assets/banner.png",
-      "playrax": ">=2.37",
-      "download": "dist/chats-1.4.0.zip",
-      "sha256": "6972d38356342f69be9e720108d1807739efd0c3713ec251667d876251994bcf",
-      "size": 241684
+      "playrax": ">=2.51",
+      "download": "dist/chats-1.5.0.zip",
+      "sha256": "56014b040f1288f668ed17ed651f0e7bb122066702120dec337c94ada1819657",
+      "size": 242076
     },
     {
       "id": "deezer",
@@ -201,7 +201,7 @@
     {
       "id": "discord",
       "name": "Discord",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "kind": "tool",
       "summary": "Your Discord chats, servers and calls in Playrax: in the window, in console mode and over a game.",
       "description": "Your Discord chats, servers and calls in Playrax: in the window, in console mode and over a game. Read and write, join voice channels, mute yourself, watch streams, and see who is speaking while you play. It uses the Discord app that is installed on this computer and does not ask for your password. Playrax is not made or endorsed by Discord.",
@@ -215,10 +215,10 @@
       ],
       "icon": "extensions/discord/assets/icon.png",
       "banner": "extensions/discord/assets/banner.png",
-      "playrax": ">=2.36",
-      "download": "dist/discord-1.1.1.zip",
-      "sha256": "ac6e62b4cb11854e2be7aa0e501edc8293fdbe409553628b02ad68cde29e1d9a",
-      "size": 104433
+      "playrax": ">=2.51",
+      "download": "dist/discord-1.1.2.zip",
+      "sha256": "524cbfad66a101aa9d13b42e968557cc731d520d2db426039236d18b18f09e02",
+      "size": 104447
     },
     {
       "id": "emulation",
@@ -271,7 +271,7 @@
     {
       "id": "free_games",
       "name": "Free Games",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "kind": "tool",
       "summary": "Tells you when a game that costs something is given away on Steam, Epic, GOG, itch.io or elsewhere, with a page of all of them: what they cost otherwise, how long there is, and what comes next on Epic.",
       "description": "Tells you when a game that costs something is given away on Steam, Epic, GOG, itch.io or elsewhere, with a page of all of them: what they cost otherwise, how long there is, and what comes next on Epic. You choose which shops, how often to look and what is worth a notification.",
@@ -286,9 +286,9 @@
       "icon": "extensions/free_games/assets/icon.png",
       "banner": "extensions/free_games/assets/banner.png",
       "playrax": ">=2.40",
-      "download": "dist/free_games-1.1.0.zip",
-      "sha256": "10e1ef6127bd0253fbfb1b5e994829951a1d7cc2c9dbb432b75a1729575e588c",
-      "size": 90577
+      "download": "dist/free_games-1.2.0.zip",
+      "sha256": "dea4afd6dac647397a64262038cee2accdc323eb9ab708c8c41106f379a42e6e",
+      "size": 90869
     },
     {
       "id": "game_roulette",
@@ -620,7 +620,7 @@
     {
       "id": "matrix",
       "name": "Matrix",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "kind": "tool",
       "summary": "Matrix in Playrax: chats, rooms and spaces on any server, encrypted from end to end, in the window, in console mode and over a game.",
       "description": "Matrix in Playrax: chats, rooms and spaces on any server, encrypted from end to end, in the window, in console mode and over a game. With voice and video calls through Element Call, which are encrypted as well, sharing your screen, threads, polls, voice messages and comparing keys. It fetches about 16 MB from npm once: the Matrix foundation's own library and Element Call. Playrax is not made by the Matrix foundation or by Element.",
@@ -634,14 +634,14 @@
       ],
       "icon": "extensions/matrix/assets/icon.png",
       "banner": "extensions/matrix/assets/banner.png",
-      "playrax": ">=2.35",
+      "playrax": ">=2.51",
       "requires": [
         "chats"
       ],
       "install_size": "50 MB",
-      "download": "dist/matrix-1.2.0.zip",
-      "sha256": "7132aaa21f5f95521f738147318984f9b73ebae1134bc38b4e93b56027df2439",
-      "size": 134470
+      "download": "dist/matrix-1.3.0.zip",
+      "sha256": "93f531481b43dd04137456d791007207c98f2f6f8e8f91f79803cb8eee2b382d",
+      "size": 136679
     },
     {
       "id": "migoto_mods",
@@ -716,7 +716,7 @@
     {
       "id": "minecraft_java",
       "name": "Minecraft: Java Edition",
-      "version": "3.13.0",
+      "version": "3.13.1",
       "kind": "game",
       "summary": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure!",
       "description": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure! and Horizon, Minecraft in Rust; Modrinth mods and modpacks.",
@@ -731,15 +731,15 @@
       ],
       "icon": "extensions/minecraft_java/assets/icon.png",
       "banner": "extensions/minecraft_java/assets/hero.png",
-      "playrax": ">=2.8",
-      "download": "dist/minecraft_java-3.13.0.zip",
-      "sha256": "020fdb9277ef4cec9e5dbf0608a757190d0dae9cccc794e7ae4c65a147ae6258",
-      "size": 2625820
+      "playrax": ">=2.51",
+      "download": "dist/minecraft_java-3.13.1.zip",
+      "sha256": "e59a1ac9cc6d1cffa7934ff8441a2344b46b00e151b5ff14f483eeef46ca89df",
+      "size": 2625830
     },
     {
       "id": "music",
       "name": "Music",
-      "version": "3.5.0",
+      "version": "3.5.1",
       "kind": "tool",
       "summary": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing.",
       "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. What you listen to can go to Last.fm, ListenBrainz, Libre.fm or a server of your own. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, LISTEN.moe, Navidrome and Jellyfin are extensions of their own that you add from in here.",
@@ -753,10 +753,10 @@
       ],
       "icon": "extensions/music/assets/icon.png",
       "banner": "extensions/music/assets/banner.png",
-      "playrax": ">=2.39",
-      "download": "dist/music-3.5.0.zip",
-      "sha256": "12128e4bd37f701e49d893a4063b1cc44cea7a0a00e288f595e8c80dbbfaa492",
-      "size": 214422
+      "playrax": ">=2.51",
+      "download": "dist/music-3.5.1.zip",
+      "sha256": "a9867f7ea221548572e67d66d9fd861e7f0a58f17ef6659624a6ea95a3a4866a",
+      "size": 214437
     },
     {
       "id": "navidrome",
@@ -958,7 +958,7 @@
     {
       "id": "storefronts",
       "name": "Storefronts",
-      "version": "1.9.1",
+      "version": "1.10.0",
       "kind": "library",
       "summary": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton.",
       "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. Also their shops, as parts of Playrax's store. The stores that need it bring it along.",
@@ -972,10 +972,10 @@
       ],
       "icon": "extensions/storefronts/assets/icon.png",
       "banner": "extensions/storefronts/assets/banner.png",
-      "playrax": ">=2.42",
-      "download": "dist/storefronts-1.9.1.zip",
-      "sha256": "c01c82281c60ea5e9d8538b7b1f3d899d5ab858a90a4dd22dfb8c09762599761",
-      "size": 131550
+      "playrax": ">=2.51",
+      "download": "dist/storefronts-1.10.0.zip",
+      "sha256": "894c3d36e44f840fced99eab04b20a3fdd5f5ff761b89c27f4cd89baf0b5f45b",
+      "size": 131700
     },
     {
       "id": "tidal",
@@ -1028,7 +1028,7 @@
     {
       "id": "wishlist",
       "name": "Wishlist",
-      "version": "2.0.0",
+      "version": "2.0.1",
       "kind": "tool",
       "summary": "Games you want, with every official shop's price side by side and what each key is for, so that only the ones you can use count.",
       "description": "Games you want, with every official shop's price side by side and what each key is for, so that only the ones you can use count. Tells you when one is cheap enough, comes out, is given away or is in a bundle. Your Steam wishlist comes over with one press and stays in step. No account needed.",
@@ -1042,10 +1042,10 @@
       ],
       "icon": "extensions/wishlist/assets/icon.png",
       "banner": "extensions/wishlist/assets/banner.png",
-      "playrax": ">=2.50",
-      "download": "dist/wishlist-2.0.0.zip",
-      "sha256": "d4713f6c79533d05dbda95388ac7ae8545661fa4200174b3c29d089599103fe6",
-      "size": 111263
+      "playrax": ">=2.51",
+      "download": "dist/wishlist-2.0.1.zip",
+      "sha256": "66bbcdeb2f3bd2d80fd7a6f923efe94a925df8c51b3b31b54e542260366d9b72",
+      "size": 111271
     },
     {
       "id": "xmpp",

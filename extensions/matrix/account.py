@@ -206,6 +206,10 @@ class Matrix(chats.Account):
             self.news.emit(said)
         elif what == "ring":
             self.rang.emit(chats.of(chats.Ring, said, account=self))
+        elif what == "quiet":
+            self.hushed.emit(str(said.get("room") or ""))
+        elif what == "full":
+            self.engine.full.emit(bool(said.get("on")))
         elif what == "call":
             before, self.call = self.call, chats.of(chats.Call, said["call"])
             if not self.call.room:

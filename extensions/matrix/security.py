@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QCheckBox, QFileDialog, QHBoxLayout, QLineEdit, QS
 from playrax.api import require, theme, tr
 from playrax.api.types import ConsolePage, ConsoleRow
 from playrax.api.ui import Card, FormRow, PlayraxDialog, ScrollArea, Spinner, ToggleRow, ask_text, button, confirm, discard, label
+from playrax.api import clock as clocks
 
 chats = require("chats")
 WAITING = ("waiting", "ready")
@@ -434,7 +435,7 @@ class Settings(QWidget):
             words = QVBoxLayout()
             words.setSpacing(0)
             words.addWidget(label((d["name"] or d["id"]) + (f"  ·  {tr('matrix_this_one')}" if d["here"] else ""), size=10.4, bold=True))
-            seen = datetime.fromtimestamp(d["seen"] / 1000).strftime("%d.%m.%Y %H:%M") if d["seen"] else ""
+            seen = clocks.text(d["seen"] / 1000, "%d.%m.%Y %H:%M") if d["seen"] else ""
             words.addWidget(label("  ·  ".join(filter(None, [tr("matrix_known" if d["good"] else "matrix_unknown"), d["id"], seen, d["from"]])), "muted" if d["good"] else "error", size=9, wrap=True))
             row.addLayout(words, 1)
             if not d["here"]:

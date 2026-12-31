@@ -214,6 +214,7 @@ class Account(QObject):
     came = Signal()                               # a picture or a file that was asked for is there
     news = Signal(object)                         # a dict: room, name, who, text, kind, picture, loud, direct
     rang = Signal(object)                         # a Ring
+    hushed = Signal(str)                          # a room: answered elsewhere, or whoever called has given up
     called = Signal()                             # the call is another, or something about it is
     trouble = Signal(str)                         # something went wrong that nobody was waiting for
 

@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QVBoxLayout, QW
 from playrax.api import anticheat, tr
 from playrax.api.run import dir_size, format_size
 from playrax.api.ui import Card, PathField, PlayraxDialog, Segmented, Spinner, button, field, label, section_label
+from playrax.api import clock as clocks
 
 #: The languages offered first, and what is chosen when nobody has said: whatever Playrax itself is in.
 _PLATFORMS = {"windows": "Windows", "linux": "Linux"}
@@ -281,7 +282,7 @@ class WhichSave(PlayraxDialog):
                 card.body.addStretch()
                 row.addWidget(card, 1)
                 continue
-            card.add(label(time.strftime("%Y-%m-%d  %H:%M", time.localtime(copy.when)) + (f"  ·  {tr('saves_newer')}" if key == newer else ""), size=10))
+            card.add(label(clocks.text(copy.when, "%Y-%m-%d  %H:%M") + (f"  ·  {tr('saves_newer')}" if key == newer else ""), size=10))
             card.add(label(f"{tr('saves_file') if len(copy.files) == 1 else tr('saves_files', n=len(copy.files))}  ·  {format_size(copy.size)}", "muted", size=9))
             card.body.addStretch()
             card.add(button(tr("saves_take_this"), "primary" if key == newer else None, on_click=lambda _=False, key=key: self._take(key)))

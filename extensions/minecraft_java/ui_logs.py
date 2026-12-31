@@ -27,6 +27,7 @@ from playrax.api.ui import IconButton, SearchField, alert, button, confirm, labe
 from . import net, tasks
 from .instances import Instance
 from .ui_common import T
+from playrax.api import clock as clocks
 
 MAX_LINES = 60_000
 LEVELS = ("ERROR", "WARN", "INFO", "DEBUG")
@@ -331,7 +332,7 @@ class LogsPage(QWidget):
         for p, mtime, size in files:
             kind = p.parent.name if p.parent != self.inst.game_dir else "JVM"
             prefix = "💥 " if p.parent.name == "crash-reports" or p.name.startswith("hs_err") else ""
-            when = time.strftime("%Y-%m-%d %H:%M", time.localtime(mtime))
+            when = clocks.text(mtime, "%Y-%m-%d %H:%M")
             self.combo.addItem(f"{prefix}{kind}/{p.name}   ·   {when}   ·   {format_size(size)}", str(p))
         self.combo.blockSignals(False)
         if not files:

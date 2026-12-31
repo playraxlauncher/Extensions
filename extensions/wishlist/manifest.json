@@ -1,7 +1,7 @@
 {
   "id": "wishlist",
   "name": "Wishlist",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "api": 3,
   "kind": "tool",
   "entry": "__init__.py:Wishlist",
@@ -30,7 +30,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.50",
+  "playrax": ">=2.51",
   "capabilities": [
     "network",
     "ui"

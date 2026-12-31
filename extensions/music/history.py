@@ -18,6 +18,7 @@ from PySide6.QtCore import QObject, Signal
 from playrax.api import tr
 
 from .model import Thing
+from playrax.api import clock as clocks
 
 FILE = "history.jsonl"
 #: How many are kept, and how many more there may be before the oldest are let go of.
@@ -43,7 +44,7 @@ class Heard:
 
     @property
     def clock(self) -> str:
-        return datetime.fromtimestamp(self.when).strftime("%H:%M")
+        return clocks.text(self.when)
 
     def about(self, words: str) -> bool:
         there = f"{self.thing.title} {self.thing.by} {self.thing.album} {self.service} {self.game}".casefold()

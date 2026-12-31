@@ -90,6 +90,7 @@ async function start(session, fresh = false) {
     await client.initRustCrypto({ storageKey: key(session.lock), cryptoDatabasePrefix: session.store });
     trust.begin(here.strict);
     for (const part of [rooms, room, trust]) part.listen(client);
+    client.on(RoomEvent.Redaction, (event, it) => rings.get(it?.roomId)?.id === event.event.redacts && hush(it.roomId));
     client.on(ClientEvent.Sync, (state, before) => {
         if (state === SyncState.Prepared || state === SyncState.Syncing && !here.synced) {
             here.synced = true;
@@ -117,9 +118,44 @@ async function myself() {
 
 here.myself = myself;
 
+// ── ringing ──
+const DECLINE = "org.matrix.msc4310.rtc.decline";
+const rings = new Map();                // the rooms that ring, and how each is watched
+
+function watch(it, id, until) {
+    unwatch(it.roomId);
+    const began = Date.now(), me = here.client.getUserId();
+    let was = rooms.calling(it).length > 0, last = "";
+    const timer = setInterval(() => {
+        const live = rooms.calling(it), now = live.join(" ");
+        was ||= live.length > 0;
+        if (now !== last) { last = now; rooms.touch(it.roomId); }                            // Playrax is told who is in it now
+        if (live.includes(me) || !live.length && (was || Date.now() - began > 6000)) hush(it.roomId);     // answered elsewhere, or given up
+        else if (Date.now() > until) unwatch(it.roomId);
+    }, 800);
+    rings.set(it.roomId, { id, timer });
+}
+
+function unwatch(room) {
+    clearInterval(rings.get(room)?.timer);
+    rings.delete(room);
+}
+
+function hush(room) {
+    if (!rings.has(room)) return;
+    unwatch(room);
+    say("quiet", { room });
+}
+
 async function news(event, it) {         // something new, if somebody wants to be told
     const { client } = here;
-    if (!here.synced || !it || event.getSender() === client.getUserId() || Date.now() - event.getTs() > FRESH) return;
+    if (!here.synced || !it || Date.now() - event.getTs() > FRESH) return;
+    if (event.getSender() === client.getUserId()) {          // their own: all that matters is that a call was turned down on another device
+        if (!rings.has(it.roomId)) return;
+        if (event.isEncrypted()) await client.decryptEventIfNeeded(event).catch(() => {});
+        if (event.getType() === DECLINE) hush(it.roomId);
+        return;
+    }
     if (event.isEncrypted() || event.getType() === "m.room.encrypted") {
         await client.decryptEventIfNeeded(event).catch(() => {});
         if (event.getType() === "m.room.encrypted") return;
@@ -139,10 +175,12 @@ function ring(event, it) {               // somebody calls, or has begun a call
     if (!meant || Date.now() > until || call.inCall() === it.roomId || rooms.loudness(it) === "none") return;
     const live = rooms.calling(it);
     if (live.includes(me)) return;       // on another device of theirs
+    watch(it, event.getId(), until);
     say("ring", { room: it.roomId, name: it.name, id: event.getId(), who: event.sender?.name ?? event.getSender(), picture: event.sender?.getMxcAvatarUrl() ?? "", rings: about.notification_type === "ring", until, video: about["m.call.intent"] !== "audio" });
 }
 
 async function stop() {
+    for (const room of [...rings.keys()]) unwatch(room);
     await call.does.leave().catch(() => {});
     here.client?.stopClient();
     here.client = null;

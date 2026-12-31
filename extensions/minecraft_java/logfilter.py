@@ -10,6 +10,7 @@ from __future__ import annotations
 import html
 import re
 import time
+from playrax.api import clock as clocks
 
 _EVENT_START = re.compile(r'<log4j:Event\b([^>]*)>')
 _ATTR = re.compile(r'(\w+)="([^"]*)"')
@@ -72,7 +73,7 @@ class Log4jXmlFilter:
     def _render(self) -> list[str]:
         ev = self._event or {}
         try:
-            ts = time.strftime("%H:%M:%S", time.localtime(int(ev.get("timestamp", "0")) / 1000))
+            ts = clocks.text(int(ev.get("timestamp", "0")) / 1000, "%H:%M:%S")
         except ValueError:
             ts = "--:--:--"
         logger = ev.get("logger", "")

@@ -9,6 +9,7 @@ from playrax.api import tr
 from playrax.api.types import ConsoleMessage, ConsolePage, ConsoleRow, HomeCard
 
 from .app import NOTHING
+from playrax.api import clock as clocks
 
 STATES = {"online": "online", "streaming": "playing", "idle": "away", "dnd": "away"}
 
@@ -19,7 +20,7 @@ def when(stamp: str) -> str:
         there = datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone()
     except ValueError:
         return ""
-    return there.strftime("%H:%M" if there.date() == datetime.now().astimezone().date() else "%d.%m. %H:%M")
+    return clocks.text(there, "%H:%M" if there.date() == datetime.now().astimezone().date() else "%d.%m. %H:%M")
 
 
 class Pages:

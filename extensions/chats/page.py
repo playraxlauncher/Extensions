@@ -23,6 +23,7 @@ from .round import Few, Round
 from .sheets import Look, NewChat, Pick, Poll, Pressed, Room, Somebody, empty
 from .signs import QUICK
 from .words import happened, line as in_one, many, moment
+from playrax.api import clock as clocks
 
 HEAD = 66
 ONLY = ("", "new", "people", "rooms")
@@ -844,7 +845,7 @@ class ChatsPage(QWidget):
             self.side_list.insertWidget(0, label(tr("chats_nothing_found" if what == "search" else "chats_nothing_there"), "muted"))
         for one in some:
             m = of(Message, one)
-            about = Person(m.id, m.name, m.picture, note=f"{moment(m.time):%d.%m. %H:%M}  {in_one(m)}")
+            about = Person(m.id, m.name, m.picture, note=f"{clocks.text(moment(m.time), '%d.%m. %H:%M')}  {in_one(m)}")
             self.side_list.insertWidget(self.side_list.count() - 1, Pressed(Named(self.hub, view.chat.account, about), lambda m=m: self.open_thread(m.id) if what == "threads" else self.talk.lines.goto(m.id) or self.open_at(view.chat, m.id)))
 
     def _search(self) -> None:

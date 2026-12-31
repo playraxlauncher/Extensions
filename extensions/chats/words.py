@@ -7,6 +7,7 @@ import re
 from datetime import date, datetime, timedelta
 
 from playrax.api import tr
+from playrax.api import clock as clocks
 
 SIGNS = {"image": "🖼", "video": "🎬", "audio": "🎵", "file": "📎", "sticker": "", "poll": "📊", "place": "📍"}
 #: What a line that is nothing but these is written larger for.
@@ -24,7 +25,7 @@ def moment(ms: float) -> datetime:
 
 
 def clock(ms: float) -> str:
-    return moment(ms).strftime("%H:%M")
+    return clocks.text(moment(ms))
 
 
 def when(ms: float) -> str:
@@ -33,7 +34,7 @@ def when(ms: float) -> str:
         return ""
     then, today = moment(ms), date.today()
     if then.date() == today:
-        return then.strftime("%H:%M")
+        return clocks.text(then)
     if then.date() == today - timedelta(days=1):
         return tr("chats_yesterday")
     return then.strftime("%a") if today - then.date() < timedelta(days=7) else then.strftime("%d.%m.%y" if then.year != today.year else "%d.%m.")

@@ -9,7 +9,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from playrax.api import Extension, on_gui, tr
 from playrax.api.types import ConsolePage, ConsoleRow
 
-from .offers import SHOPS, Enough, Offer, everything, plain, reviews
+from .offers import CREDIT, SHOPS, Enough, Offer, everything, plain, reviews, where_to
 
 KEPT = "offers.json"
 HOURS = (1, 3, 6, 12, 24)
@@ -227,7 +227,13 @@ class FreeGames(Extension):
 
     # ── what can be done ──
     def open(self, one: Offer) -> None:
-        self.api.ui.open_url(one.address)
+        """In Playrax's own shop of that store where there is one, and otherwise in the browser."""
+        if one.address.startswith(CREDIT + "/open/"):          # an address that only sends on to the shop's
+            return self.run_async(where_to, one.address, on_done=self._go, on_error=lambda _why: self._go(one.address))
+        self._go(one.address)
+
+    def _go(self, address: str) -> None:
+        getattr(self.api.ui, "open_link", self.api.ui.open_url)(address)       # Playrax before 2.51 has the browser alone
 
     def have(self, one: Offer, yes: bool = True) -> None:
         """Somebody has it, and need not see it any more."""

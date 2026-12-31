@@ -161,6 +161,12 @@ class Engine(QObject):
             for frame in self.page.mainFrame().children():
                 frame.runJavaScript(f"window.playraxCall && window.playraxCall({json.dumps(what)})", 0, lambda _said: None)
 
+    def look(self, css: str) -> None:
+        """The colours of a call's own page."""
+        if self.page is not None and self.reaches:
+            for frame in self.page.mainFrame().children():
+                frame.runJavaScript(f"window.playraxLook && window.playraxLook({json.dumps(css)})", 0, lambda _said: None)
+
     def _full(self, asks) -> None:
         asks.accept()
         self.full.emit(bool(asks.toggleOn()))
