@@ -52,7 +52,7 @@ class Shelf(QWidget):
 class Settings(QWidget):
     def __init__(self, extension, parent=None):
         super().__init__(parent)
-        from . import DAYS
+        from . import DAYS, LEAVES
         self.ext, config = extension, extension.config
         lay = QVBoxLayout(self)
         lay.setContentsMargins(20, 14, 20, 14)
@@ -75,6 +75,15 @@ class Settings(QWidget):
             toggle = ToggleRow(tr(f"protondb_set_{key}"), tr(f"protondb_set_{key}_hint"), bool(config.get(key)))
             toggle.toggled.connect(lambda on, key=key, redraw=redraw: self._set(key, bool(on), redraw))
             card.add(toggle)
+        if hasattr(extension.api.library, "leave_out"):
+            leaves = QComboBox()
+            for how in LEAVES:
+                leaves.addItem(tr(f"protondb_leave_{how}"), how)
+            leaves.setCurrentIndex(max(0, leaves.findData(config.get("leave_out"))))
+            leaves.currentIndexChanged.connect(lambda _i: self._leave_out(leaves.currentData()))
+            card.add(FormRow(tr("protondb_leave"), leaves, tr("protondb_leave_hint")))
+            self.gone = label("", "muted", size=9.2)
+            card.add(self.gone)
         often = QComboBox()
         for days in DAYS:
             often.addItem(tr("protondb_every", n=days) if days else tr("protondb_by_hand"), days)
@@ -99,6 +108,15 @@ class Settings(QWidget):
         if without:                                      # it is said which, and not only how many are missing
             words_ += "\n" + tr("protondb_without", names=", ".join(sorted(without)[:12]) + ("…" if len(without) > 12 else ""))
         self.said.setText(words_)
+        if hasattr(self, "gone"):
+            many = self.ext.left_out()
+            self.gone.setText(tr("protondb_left_out", n=many) if many else "")
+            self.gone.setVisible(bool(many))
+
+    def _leave_out(self, how: str) -> None:
+        self.ext.config.set("leave_out", how)
+        self.ext.api.library.redraw()
+        self.refresh()
 
     def _set(self, key: str, value: bool, redraw: bool) -> None:
         self.ext.config.set(key, value)

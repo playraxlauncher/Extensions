@@ -25,7 +25,7 @@ from playrax.api import Extension, require, tr
 from playrax.api.run import Progress, Step
 
 from .bridge import Bridge, Refused
-from .setup import Setup, end, find_spotify, running
+from .setup import Setup, end, find_spotify, launching, running
 
 music = require("music")
 
@@ -34,6 +34,8 @@ WINDOW = "spotify"
 STARTED = "started.json"
 #: How long Spotify may take to be there and connected after it was started, in seconds.
 PATIENCE = 45.0
+#: When it is looked again whether it is there, after it was to start with Playrax, in seconds. It may have been closed by whatever closes the last one.
+AGAIN = (10, 25, 50)
 HERE = Path(__file__).parent
 #: Which way it plays.
 WEB, PROGRAM = "web", "program"
@@ -385,6 +387,7 @@ class SpotifyExtension(Extension):
         self.began_it = bool(kept) and running().get(kept.get("pid")) == kept.get("since")
         self.source: Spotify | SpotifyWeb | None = None
         self._listens = False
+        self._left_alone = False                         # somebody has closed it, or asked for its window
 
         def make(hub):
             self.source = Spotify(hub, self) if self.through == PROGRAM else SpotifyWeb(hub, self)
@@ -452,17 +455,34 @@ class SpotifyExtension(Extension):
         if self.config.get("with_playrax") and self.through == PROGRAM:
             self._start_with_playrax()
 
-    def _start_with_playrax(self) -> None:
-        """Start Spotify, unless it runs. Whether it does is looked up first: this early the desktop has not said yet who plays anything."""
-        def look() -> tuple[bool, bool]:
-            return self.setup.loaded(), bool(running())
+    def _start_with_playrax(self, turn: int = 0) -> None:
+        """Start Spotify, unless it runs. Whether it does is looked up first: this early the desktop has not said yet who plays anything.
 
-        def found(said: tuple[bool, bool]) -> None:
-            self.put, runs = said
+        And it is looked again a few times. Right after Playrax was restarted the Spotify of before may only just be closing, and
+        at the start of the desktop there may be no network yet, without which its launcher gives up."""
+        def look() -> tuple[bool, bool, bool]:
+            put = self.setup.loaded()
+            runs = bool(running()) or launching()
+            if not put and not runs and self.setup.was_put and not self.working:
+                try:                                     # an update of Spotify has taken the connection out. It was wanted, so it is put back
+                    self.setup.put_in(Progress())
+                    put = True
+                except Exception as exc:                 # noqa: BLE001 – it starts all the same, and says itself what is missing
+                    self.log.info("the connection was not put back: %s", exc)
+            return put, runs, bool(running()) or launching()
+
+        def found(said: tuple[bool, bool, bool]) -> None:
+            self.put, _was, runs = said
             self._changed()
             source = self.source
-            if isinstance(source, Spotify) and not runs and not source.running and not source.starting:
+            if not isinstance(source, Spotify) or not self.config.get("with_playrax") or self._left_alone:
+                return
+            if not runs and not source.running:
+                if turn:
+                    self.log.info("Spotify is not there, starting it again")
                 source.start()
+            if turn < len(AGAIN):
+                QTimer.singleShot(AGAIN[turn] * 1000, source, lambda: self._start_with_playrax(turn + 1))
         self.api.jobs.run_async(look, on_done=found)
 
     def _look_at_ways(self) -> None:
@@ -539,6 +559,7 @@ class SpotifyExtension(Extension):
     # ── Spotify's program ──
     def quit(self) -> None:
         """Close Spotify, for somebody who cannot see its window."""
+        self._left_alone = True
         self.mine(False)
         self.api.jobs.run_async(lambda: end(running()), on_done=lambda _n: self._changed())
 
@@ -552,6 +573,7 @@ class SpotifyExtension(Extension):
     def show(self) -> None:
         """Bring Spotify's own window up."""
         source = self.source
+        self._left_alone = True
         self.mine(False)                                 # it can be seen now, and is closed by whoever sees it
         if not self.api.process.show_window(WINDOW) and source is not None and source.player is not None:
             source.bus.bring_up(source.player)

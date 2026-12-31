@@ -18,7 +18,7 @@ from .composer import Composer, Named, Signs, plain
 from .lines import COLUMN, Lines
 from .model import Account, Chat, Message, Person, View, Wrong, explain, of
 from .pictures import face
-from .rail import Rail, Side, Start
+from .rail import Rail, Side, Start, mark
 from .round import Few, Round
 from .sheets import Look, NewChat, Pick, Poll, Pressed, Room, Somebody, empty
 from .signs import QUICK
@@ -82,6 +82,37 @@ class Me(QWidget):
 
     def mouseReleaseEvent(self, _):                              # noqa: N802
         self.page.ext.open_settings(self.account.id)
+
+
+class Everybody(QWidget):
+    """At the foot of the chats of several services: that all of them stand, or which does not. A press goes to the accounts."""
+
+    account = None
+
+    def __init__(self, page: "ChatsPage"):
+        super().__init__()
+        self.page = page
+        self.setFixedHeight(50)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def paintEvent(self, _):                                     # noqa: N802 – Qt
+        p, t, some = QPainter(self), theme.current(), self.page.hub.services
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
+        x = 14.0
+        for account in some[:4]:
+            p.setOpacity(1.0 if account.on else 0.45)
+            mark(p, QRectF(x, 15, 20, 20), account)
+            x += 24
+        p.setOpacity(1.0)
+        away = [a for a in some if not a.on]
+        words = f"{away[0].name}: {tr(f'chats_how_{away[0].how}')}" if away else tr("chats_all_stand", count=len(some))
+        p.setFont(theme.font(9.4))
+        p.setPen(t.c("warning" if any(a.how in ("offline", "broken") for a in away) else "text_muted"))
+        p.drawText(QRectF(x + 6, 0, self.width() - x - 44, self.height()), Qt.AlignmentFlag.AlignVCenter, p.fontMetrics().elidedText(words, Qt.TextElideMode.ElideRight, round(self.width() - x - 44)))
+        p.drawPixmap(self.width() - 32, 17, icons.pixmap("gear", 16, t.c("text_muted")))
+
+    def mouseReleaseEvent(self, _):                              # noqa: N802
+        self.page.ext.open_settings("")
 
 
 class Talk(QWidget):
@@ -154,7 +185,8 @@ class Talk(QWidget):
         self.composer.setVisible(chat.writes and chat.there == "join")
         self.closed.setText("" if chat.writes or chat.there != "join" else tr("chats_goes_on") if chat.next else tr("chats_no_writing"))
         self.closed.setVisible(bool(self.closed.text()))
-        self.composer.ask(tr("chats_write_hidden" if chat.hidden else "chats_write_to_in", name=chat.name) if not view.thread else tr("chats_write_thread"))
+        said = tr("chats_write_hidden" if chat.hidden else "chats_write_to_in", name=chat.name) if not view.thread else tr("chats_write_thread")
+        self.composer.ask(tr("chats_write_on", words=said, service=self.account.name) if len(self.hub.services) > 1 else said)
         self._end()
 
     def _end(self) -> None:
@@ -320,6 +352,7 @@ class ChatsPage(QWidget):
         super().__init__(parent)
         self.ext, self.hub, self.voice = extension, extension.hub, extension.voice
         self.space: Chat | None = None
+        self.who: Account | None = None                  # the service that is looked at alone, where there is more than one
         self.only = ""
         self.view: View | None = None
         self.drafts: dict[str, str] = {}
@@ -338,7 +371,7 @@ class ChatsPage(QWidget):
         self.split.addWidget(self._middle())
         self.split.addWidget(self._right())
         self.split.setStretchFactor(1, 1)
-        self.split.setSizes([max(330 if self.hub.spaces() else 0, int(extension.config.get("left") or 330)), 800, 330])
+        self.split.setSizes([max(330 if self.hub.spaces() or len(self.hub.services) > 1 else 0, int(extension.config.get("left") or 330)), 800, 330])
         self.split.splitterMoved.connect(lambda *_: extension.config.set("left", self.split.sizes()[0]))
         self._read = QTimer(self)
         self._read.setSingleShot(True)
@@ -558,21 +591,26 @@ class ChatsPage(QWidget):
         self.left.setVisible(on)
         if self.space is not None:
             self.space = self.space.account.chats.get(self.space.id)
-        self.rail.show_spaces(self.hub.spaces(), self.space)
+        services = self.hub.services
+        several = len(services) > 1
+        if self.who is not None and (not several or self.who not in services):
+            self.who = None
+        # With several services only the spaces of the one that is looked at are there: all of them together are nobody's list.
+        self.rail.show_spaces(self.hub.spaces(self.who) if not several or self.who is not None else [], self.space or self.who, services if several else None)
         self.of_space.setVisible(self.space is not None)
-        self.name.setText(self.space.name if self.space is not None else tr("chats_title"))
+        self.name.setText(self.space.name if self.space is not None else self.who.name if self.who is not None else tr("chats_title"))
         for only, chip in self.chips.items():
             chip.setChecked(only == self.only)
         waits = any(account.how in ("starting", "getting") for account in self.hub.accounts)
         self.column.nothing = tr("chats_none_yet") if waits else tr("chats_none_like_that") if self.only or self.search.text().strip() or self.space is not None else tr("chats_none")
-        self.column.show_parts(self.hub.sorted(space=self.space, only=self.only, words=self.search.text()))
-        shown = [a for a in self.hub.accounts if a.how != "none"]
+        self.column.show_parts(self.hub.sorted(account=self.who, space=self.space, only=self.only, words=self.search.text()), marks=several and self.who is None)
+        shown = [self.who] if self.who is not None else services if not several else [None]
         if [w.account for w in self._feet()] != shown:
             for one in self._feet():
                 self.feet.removeWidget(one)
                 discard(one)
             for account in shown:
-                self.feet.addWidget(Me(self, account))
+                self.feet.addWidget(Me(self, account) if account is not None else Everybody(self))
         for one in self._feet():
             one.update()
         self._show_front()
@@ -697,6 +735,8 @@ class ChatsPage(QWidget):
         chat, p = self.view.chat, QPainter(self.face)
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
         face(p, QRectF(0, 3, 40, 40), self.hub.pictures, chat.account.picture(chat.picture) if chat.picture else "", chat.name, state=chat.state, square=chat.kind != "person")
+        if len(self.hub.services) > 1:
+            mark(p, QRectF(0, 1, 15, 15), chat.account, around=theme.current().c("base"))
 
     def _head(self) -> None:
         chat = self.view.chat
@@ -706,7 +746,7 @@ class ChatsPage(QWidget):
         self.lock.setVisible(chat.hidden)
         self.lock.setToolTip(tr("chats_hidden_on"))
         state = tr(f"chats_state_{chat.state}") if chat.kind == "person" and chat.state else ""
-        self.under.setText("  ·  ".join(filter(None, [chat.note or state if chat.kind == "person" else many("chats_people", chat.people) if chat.people else "", " ".join(chat.topic.split())])))
+        self.under.setText("  ·  ".join(filter(None, [chat.account.name if len(self.hub.services) > 1 else "", chat.note or state if chat.kind == "person" else many("chats_people", chat.people) if chat.people else "", " ".join(chat.topic.split())])))
         calls = there and chat.account.call.room != chat.id
         for what, on in (("call", "call" in can and calls), ("video", "video" in can and calls), ("search", "search" in can and there), ("people", "members" in can and there), ("more", there)):
             self.tools[what].setVisible(on)
@@ -858,8 +898,10 @@ class ChatsPage(QWidget):
         menu.addAction(tr("chats_details"), lambda: Room(self.hub, self.space, self.window()).open())
         popup_below(menu, where) if isinstance(where, QWidget) else menu.exec(where)
 
-    def _to_space(self, space: Chat | None) -> None:
-        self.space = space
+    def _to_space(self, what) -> None:
+        """A space, a whole service, or everything there is."""
+        self.space = what if isinstance(what, Chat) else None
+        self.who = what if isinstance(what, Account) else what.account if isinstance(what, Chat) and len(self.hub.services) > 1 else None
         self.refresh()
 
     def _inside(self) -> None:
@@ -870,14 +912,14 @@ class ChatsPage(QWidget):
         sheet.open()
 
     def _first(self) -> None:
-        some = [c for _n, part in self.hub.sorted(space=self.space, only=self.only, words=self.search.text()) for c in part]
+        some = [c for _n, part in self.hub.sorted(account=self.who, space=self.space, only=self.only, words=self.search.text()) for c in part]
         if some:
             self.search.clear()
             self.open(some[0])
 
     def new_chat(self, space: Chat | None = None) -> None:
         if any(a.can & {"chat", "make", "join"} for a in self.hub.on):
-            NewChat(self.hub, self.open_room, self.window(), account=self.view.chat.account if self.view is not None else None, space=space).open()
+            NewChat(self.hub, self.open_room, self.window(), account=self.who if self.who is not None and self.who.can & {"chat", "make", "join"} else self.view.chat.account if self.view is not None and self.view.chat.account.can & {"chat", "make", "join"} else None, space=space).open()
 
     def _more(self) -> None:
         self._chat_menu(self.view.chat, self.tools["more"], here=True)

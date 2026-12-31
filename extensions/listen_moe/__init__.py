@@ -8,11 +8,14 @@ Whoever has an account can give hearts, and ask for a song: :mod:`.account`.
 from __future__ import annotations
 
 import json
+import re
 import time
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
+import requests
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from PySide6.QtWebSockets import QWebSocket
 
@@ -26,10 +29,20 @@ ASSETS = Path(__file__).parent / "assets"
 #: Each station, by the name it has here: what goes before the names of its stream and of its gateway.
 STATIONS = {"jpop": "", "kpop": "kpop/"}
 PICTURES = "https://cdn.listen.moe"
+#: Where a cover is looked for that LISTEN.moe does not have. Only the names of the song and its artist are sent.
+CATALOGUE = "https://itunes.apple.com/search"
 #: How long what is on is still followed after somebody has looked at the stations, in milliseconds.
 LOOKS = 120_000
 #: How long to wait before asking again after the line was cut, in milliseconds: longer each time, up to the last.
 AGAIN = (3_000, 8_000, 20_000, 60_000)
+#: How many heartbeats may go unanswered before the line is taken for dead. Nothing says so when it is.
+SILENT = 2.5
+#: How long after a song should have ended the next one may be announced, in seconds, before it is asked for.
+OVERDUE = 20.0
+#: How many seconds of music the stream sends at once. What is heard is behind by as much, and so is what is shown.
+AHEAD = 5.0
+#: How many of the songs before are kept, for whoever hears the station a little later.
+KEPT_SONGS = 6
 #: How long the hearts are believed before they are looked up again, in seconds.
 BELIEVED = 1800.0
 
@@ -61,8 +74,28 @@ def song_of(said: dict) -> dict:
     song = said.get("song") or {}
     artists, albums, cover = song.get("artists") or [], song.get("albums") or [], picture_of(song)
     began = began_at(str(said.get("startTime")), float(song.get("duration") or 0), time.time())
-    return {"song": str(song.get("id") or ""), "title": str(song.get("title") or ""), "roman": str(song.get("titleRomaji") or ""), "by": ", ".join(filter(None, map(named, artists))), "album": named(albums[0]) if albums else "",
+    names = list(filter(None, (str(a.get(k) or "") for a in artists for k in ("name", "nameRomaji"))))
+    return {"album_cover": any(a.get("image") for a in albums), "names": names, "song": str(song.get("id") or ""), "title": str(song.get("title") or ""), "roman": str(song.get("titleRomaji") or ""), "by": ", ".join(filter(None, map(named, artists))), "album": named(albums[0]) if albums else "",
             "cover": cover, "began": began, "lasts": float(song.get("duration") or 0), "listeners": int(said.get("listeners") or 0), "event": str((said.get("event") or {}).get("name") or "")}
+
+
+def plain(words: str) -> str:
+    """A name without what one catalogue writes another way than the next."""
+    return re.sub(r"[^\w]", "", re.sub(r"[(\[~].*?[)\]~]", "", unicodedata.normalize("NFKC", words or "").casefold()))
+
+
+def look_for_cover(title: str, roman: str, names: list[str]) -> str:
+    """The address of a song's cover in Apple's catalogue, or nothing. On a worker. It has to be that song by that artist: a wrong cover is worse than none."""
+    if not title or not names:
+        return ""
+    answer = requests.get(CATALOGUE, params={"term": f"{names[0]} {title}", "country": "JP", "media": "music", "entity": "song", "limit": 8}, headers={"User-Agent": "Playrax"}, timeout=12)
+    answer.raise_for_status()
+    titles, by = {plain(title), plain(roman)} - {""}, [n for n in map(plain, names) if n]
+    for one in answer.json().get("results") or []:
+        who = plain(str(one.get("artistName")))
+        if plain(str(one.get("trackName"))) in titles and who and any(n in who or who in n for n in by) and one.get("artworkUrl100"):
+            return str(one["artworkUrl100"]).replace("100x100", "600x600")
+    return ""
 
 
 class Gateway(QObject):
@@ -73,15 +106,20 @@ class Gateway(QObject):
     def __init__(self, station: str, log):
         super().__init__()
         self.address, self.log = f"wss://listen.moe/{STATIONS[station]}gateway_v2", log
-        self.on: dict = {}
+        self.on: dict = {}                               # what the station sends now
+        self.songs: list[dict] = []                      # that and the ones before it, the newest last
         self.wanted = False
         self._tries = 0
+        self._heard_at, self._answers = 0.0, False       # when it last said anything, and whether it answers heartbeats
         self._socket = QWebSocket("https://listen.moe")
         self._socket.setParent(self)
         self._socket.textMessageReceived.connect(self._heard)
         self._socket.disconnected.connect(self._cut)
         self._beat = QTimer(self)
-        self._beat.timeout.connect(lambda: self._socket.sendTextMessage('{"op":9}'))
+        self._beat.timeout.connect(self._pulse)
+        self._due = QTimer(self)                         # for a song that should have been announced by now
+        self._due.setSingleShot(True)
+        self._due.timeout.connect(self._anew)
         self._again = QTimer(self)
         self._again.setSingleShot(True)
         self._again.timeout.connect(self._open)
@@ -95,25 +133,51 @@ class Gateway(QObject):
         else:
             self._again.stop()
             self._beat.stop()
+            self._due.stop()
             self._socket.close()
 
     def _open(self) -> None:
         if self.wanted:
+            self._heard_at = time.monotonic()
             self._socket.open(QUrl(self.address))
+
+    def _pulse(self) -> None:
+        if self._answers and time.monotonic() - self._heard_at > self._beat.interval() / 1000 * SILENT:
+            self.log.info("LISTEN.moe does not answer any more")
+            self._anew()
+        else:
+            self._socket.sendTextMessage('{"op":9}')
+
+    def _anew(self) -> None:
+        """Hang up and call again: whoever does is told what is on."""
+        self._beat.stop()
+        self._tries = 0
+        self._socket.abort()                             # and what follows from that is in _cut
+
+    def at(self, moment: float) -> dict:
+        """The song that was sent at a moment."""
+        return next((one for one in reversed(self.songs) if one["began"] <= moment), self.songs[0] if self.songs else {})
 
     def _cut(self) -> None:
         self._beat.stop()
+        self._due.stop()
         if self.wanted:
             self._again.start(AGAIN[min(self._tries, len(AGAIN) - 1)])
             self._tries += 1
 
     def _heard(self, words: str) -> None:
+        self._heard_at = time.monotonic()
         try:
             said = json.loads(words)
-            if said.get("op") == 0:
+            if said.get("op") == 10:
+                self._answers = True
+            elif said.get("op") == 0:
                 self._beat.start(max(5_000, int(said["d"]["heartbeat"])))
             elif said.get("op") == 1 and str(said.get("t")).startswith("TRACK_UPDATE"):
                 self._tries, self.on = 0, song_of(said["d"])
+                self.songs = [*(one for one in self.songs if one["began"] < self.on["began"] - 1 and (one["song"], one["title"]) != (self.on["song"], self.on["title"])), self.on][-KEPT_SONGS:]
+                left = self.on["began"] + self.on["lasts"] - time.time() if self.on["lasts"] else 600.0
+                self._due.start(round(max(OVERDUE, left + OVERDUE) * 1000))
                 self.changed.emit()
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             self.log.info("LISTEN.moe said something odd: %r", exc)
@@ -122,6 +186,7 @@ class Gateway(QObject):
 class ListenMoe(music.Streamed):
     id, name, icon, order, letter, colour = "listen_moe", "LISTEN.moe", "radio", 58, "LM", "#e0245e"
     searched = False
+    ahead = AHEAD
 
     def __init__(self, hub, api):
         super().__init__(hub)
@@ -134,6 +199,10 @@ class ListenMoe(music.Streamed):
         self._looked.setSingleShot(True)
         self._looked.setInterval(LOOKS)
         self._looked.timeout.connect(self._follow)
+        self._later = QTimer(self)                       # the next song is announced before it is heard
+        self._later.setSingleShot(True)
+        self._later.timeout.connect(lambda: self._other_song(""))
+        self._found: dict[str, str] = {}                 # covers from elsewhere, by song; nothing where there is none
         self.changed.connect(self._follow)
         self.account = Account(api)
         self._hearts: dict[str, dict[str, dict]] = {}           # by station, the songs with a heart
@@ -251,18 +320,38 @@ class ListenMoe(music.Streamed):
         return music.Thing(station, "station", tr(f"listen_moe_{station}"), note=said or tr("listen_moe_note"), cover=f"own:{self.id}:{station}", source=self.id)
 
     @staticmethod
-    def _fresh(on: dict) -> bool:
+    def _fresh(on: dict, late: float = 0.0) -> bool:
         """Whether that is still what is on. It is old when nobody has listened to the line for a while."""
-        return bool(on.get("title")) and time.time() - on["began"] < (on["lasts"] or 600) + 90
+        return bool(on.get("title")) and time.time() - late - on["began"] < (on["lasts"] or 600) + 90
+
+    def _cover_of(self, on: dict) -> str:
+        """LISTEN.moe has no cover for many of its older songs. Apple's catalogue, which anybody can ask, often does."""
+        if on.get("album_cover") or not self.own.config.get("covers", True):
+            return on["cover"]
+        key = on["song"] or on["title"]
+        if key not in self._found:
+            self._found[key] = ""
+
+            def came(address: str) -> None:
+                self._found[key] = address
+                if address:
+                    self.engine.renew(self)
+                    self.stocked.emit()
+            self.own.jobs.run_async(look_for_cover, on["title"], on.get("roman", ""), on.get("names") or [], on_done=came, on_error=lambda exc: self.own.log.info("no cover from elsewhere: %s", type(exc).__name__))
+        return self._found[key] or on["cover"]
 
     def stations(self) -> list:
         return [self._station(station) for station in STATIONS]
 
     def live(self, thing):
-        on = self.lines[thing.id].on if thing.id in self.lines else {}
-        if not self._fresh(on):
+        line = self.lines.get(thing.id)
+        late = self.late
+        on = line.at(time.time() - late) if line is not None else {}
+        if line is not None and line.on and line.on is not on:       # the song that is heard is still the one before
+            self._later.start(round(max(0.2, line.on["began"] + late - time.time()) * 1000) + 100)
+        if not self._fresh(on, late):
             return thing
-        return music.Thing(thing.id, "station", self._title(on), on["by"], on["album"], note=tr(f"listen_moe_{thing.id}"), cover=on["cover"] or f"own:{self.id}:{thing.id}", source=self.id,
+        return music.Thing(thing.id, "station", self._title(on), on["by"], on["album"], note=tr(f"listen_moe_{thing.id}"), cover=self._cover_of(on) or f"own:{self.id}:{thing.id}", source=self.id,
                            data={k: on[k] for k in ("song", "began", "lasts")})
 
     def _other_song(self, station: str) -> None:
@@ -339,6 +428,7 @@ class ListenMoe(music.Streamed):
 
     def close(self) -> None:
         self._looked.stop()
+        self._later.stop()
         for line in self.lines.values():
             line.want(False)
         super().close()

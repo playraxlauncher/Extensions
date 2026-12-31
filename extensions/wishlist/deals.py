@@ -2,6 +2,11 @@
 
 None of them wants an account, and none learns more than which games were
 asked about. https://apidocs.cheapshark.com, https://isthereanydeal.com
+
+Most of the shops sell keys, and a key is for one place: nearly always Steam.
+Which it is comes with every price here. What the grey market asks is only
+looked up for somebody who has switched that on, at https://gg.deals, with a
+key of their own.
 """
 
 from __future__ import annotations
@@ -18,6 +23,8 @@ import requests
 SHARK = "https://www.cheapshark.com/api/1.0"
 DEAL = "https://www.cheapshark.com/redirect?dealID="
 STEAM = "https://api.steampowered.com"
+GREY = "https://api.gg.deals/v1/prices/by-steam-app-id/"
+GREY_KEY, GREY_PAGE = "https://gg.deals/settings/", "https://gg.deals/steam/app/{app}/"
 BUNDLES = "https://isthereanydeal.com/feeds/US/USD/bundles.rss"
 CREDITS = (("CheapShark", "https://www.cheapshark.com"), ("IsThereAnyDeal", "https://isthereanydeal.com"))
 #: Between two questions, in seconds. They are free, and to stay so.
@@ -25,11 +32,23 @@ PAUSE = 0.8
 #: As many games are asked about at once.
 AT_ONCE = 25
 #: The shops by CheapShark's numbers. What is not in here is not asked about any more.
-SHOPS = {"1": "Steam", "25": "Epic Games", "7": "GOG", "2": "GamersGate", "3": "Green Man Gaming", "15": "Fanatical", "11": "Humble Store", "13": "Ubisoft", "21": "WinGameStore", "23": "GameBillet", "27": "Gamesplanet", "30": "IndieGala", "32": "AllYouPlay", "35": "DreamGame"}
+SHOPS = {"1": "Steam", "25": "Epic Games", "7": "GOG", "2": "GamersGate", "3": "Green Man Gaming", "15": "Fanatical", "13": "Ubisoft", "21": "WinGameStore", "23": "GameBillet", "27": "Gamesplanet", "30": "IndieGala", "32": "AllYouPlay", "35": "DreamGame"}
+#: The shops whose games stay in a library of their own. All the others sell keys.
+OWN = {"1": "steam", "7": "gog", "25": "epic", "13": "ubisoft"}
+#: Where a game can end up.
+PLACES = {"steam": "Steam", "gog": "GOG", "epic": "Epic Games", "ubisoft": "Ubisoft Connect", "other": ""}
+
+
+class WrongKey(Exception):
+    """gg.deals does not know the key somebody has entered."""
 
 
 class Enough(Exception):
-    """They have been asked too often, and want to be left alone for a while."""
+    """They have been asked too often, and want to be left alone for a while: ``wait`` seconds, where they have said."""
+
+    def __init__(self, who: str, wait: float = 0.0):
+        super().__init__(who)
+        self.wait = wait
 
 
 @dataclass
@@ -38,6 +57,12 @@ class Deal:
     price: float
     usual: float
     id: str = ""
+    to: str = ""                                         # where it ends up: one of ``PLACES``, or nothing while that is not known
+
+    @property
+    def key(self) -> bool:
+        """Whether it is a key that has to be entered somewhere, and not a game in the shop's own library."""
+        return self.shop not in OWN
 
     @property
     def off(self) -> int:
@@ -59,9 +84,12 @@ class Prices:
     steam_usual: str = ""
     steam_off: int = 0
     when: float = 0.0
+    grey: float = 0.0                                    # the lowest on the grey market, in ``grey_money``
+    grey_money: str = ""
+    grey_page: str = ""
 
-    def best(self, shops: set[str] | None = None) -> Deal | None:
-        some = [d for d in self.deals if shops is None or d.shop in shops]
+    def best(self, shops: set[str] | None = None, places: set[str] | None = None) -> Deal | None:
+        some = [d for d in self.deals if (shops is None or d.shop in shops) and (places is None or (d.to or OWN.get(d.shop, "other")) in places)]
         return min(some, key=lambda d: (d.price, d.shop != "1"), default=None)
 
     def pack(self) -> dict:
@@ -101,6 +129,16 @@ class Bundle:
         return [g for _price, some in self.tiers for g in some]
 
     @property
+    def costs(self) -> tuple[str, str]:
+        """What the smallest part of it costs, and all of it. The same where there is only one part, and nothing for one that everybody puts together themself."""
+        some = [p for p, _games in self.tiers if p]
+        return (some[0], some[-1]) if some else ("", "")
+
+    @property
+    def own_choice(self) -> bool:
+        return not any(p for p, _games in self.tiers)
+
+    @property
     def over(self) -> bool:
         return 0 < self.ends < time.time()
 
@@ -112,7 +150,8 @@ def plain(title: str) -> str:
 def _get(address: str, **wanted) -> requests.Response:
     answer = requests.get(address, params=wanted, headers={"User-Agent": "Playrax"}, timeout=20)
     if answer.status_code == 429:
-        raise Enough(address.split("/")[2])
+        said = answer.headers.get("Retry-After", "")
+        raise Enough(address.split("/")[2], float(said) if said.isdigit() else 0.0)
     answer.raise_for_status()
     return answer
 
@@ -126,28 +165,68 @@ def search(words: str) -> list[Match]:
     return sorted(out, key=lambda m: (plain(m.title) != plain(words), not m.app))
 
 
-def by_app(app: str) -> Match | None:
-    """The same game at CheapShark by its number on Steam."""
-    found = _get(f"{SHARK}/games", steamAppID=app).json()
-    return Match(str(found[0]["external"]), str(found[0]["gameID"]), app, cover(app), float(found[0].get("cheapest") or 0)) if found else None
-
-
 def cover(app: str) -> str:
     return f"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{app}/header.jpg" if app else ""
 
 
 # ── prices ───────────────────────────────────────────────────────────────────
-def prices(sharks: list[str]) -> dict[str, Prices]:
-    """By CheapShark's numbers, a few at once."""
-    out = {}
+def numbers(apps: list[str], known: dict[str, str], *, steam_keys: dict[str, bool] | None = None, pause: float = PAUSE) -> None:
+    """CheapShark's numbers of games by those on Steam, put into ``known`` as they come: whoever is told to stop asking keeps what there is.
+
+    With ``steam_keys`` it is asked the other way: which shops' keys for these games are for Steam. ``{"number:shop": whether}``.
+    """
+    flag = {} if steam_keys is None else {"steamworks": 1}
+    for i in range(0, len(apps), 12):
+        if i:
+            time.sleep(pause)
+        some = apps[i:i + 12]
+        for one in _get(f"{SHARK}/deals", steamAppID=",".join(some), pageSize=60, **flag).json():
+            shark, app = str(one.get("gameID") or ""), str(one.get("steamAppID") or "")
+            if shark and app:
+                known.setdefault(app, shark)
+                if steam_keys is not None:
+                    steam_keys[f"{shark}:{one.get('storeID')}"] = True
+        for app in some:
+            known.setdefault(app, "")                    # asked for, and sold nowhere
+
+
+def prices(sharks: list[str], into: dict[str, Prices], *, pause: float = PAUSE) -> None:
+    """By CheapShark's numbers, a few at once, put into ``into`` as they come."""
     for i in range(0, len(sharks), AT_ONCE):
         if i:
-            time.sleep(PAUSE)
+            time.sleep(pause)
         said = _get(f"{SHARK}/games", ids=",".join(sharks[i:i + AT_ONCE])).json()
         for key, one in (said.items() if isinstance(said, dict) else ()):
             ever = one.get("cheapestPriceEver") or {}
-            out[str(key)] = Prices([Deal(str(d["storeID"]), float(d["price"]), float(d["retailPrice"]), str(d.get("dealID") or "")) for d in one.get("deals") or [] if str(d.get("storeID")) in SHOPS],
-                                   float(ever.get("price") or 0), float(ever.get("date") or 0), when=time.time())
+            into[str(key)] = Prices([Deal(shop, float(d["price"]), float(d["retailPrice"]), str(d.get("dealID") or ""), OWN.get(shop, "")) for d in one.get("deals") or [] if (shop := str(d.get("storeID"))) in SHOPS],
+                                    float(ever.get("price") or 0), float(ever.get("date") or 0), when=time.time())
+
+
+def grey(apps: list[str], key: str, country: str) -> dict[str, tuple[float, str, str]]:
+    """``{number: (price, money, page)}``: the lowest that anybody asks for a key on the grey market."""
+    out = {}
+    for i in range(0, len(apps), 100):
+        if i:
+            time.sleep(PAUSE)
+        answer = requests.get(GREY, params={"ids": ",".join(apps[i:i + 100]), "key": key, "region": country.lower()}, headers={"User-Agent": "Playrax"}, timeout=20)
+        if answer.status_code == 429:
+            raise Enough("gg.deals")
+        try:
+            said = answer.json()
+        except ValueError:
+            answer.raise_for_status()
+            raise
+        if not said.get("success"):
+            words = str((said.get("data") or {}).get("message") or "")
+            raise WrongKey(words) if "key" in words.casefold() else ValueError(words)
+        for app, one in (said.get("data") or {}).items():
+            asked = (one or {}).get("prices") or {}
+            try:
+                price = float(asked.get("currentKeyshops") or 0)
+            except (TypeError, ValueError):
+                continue
+            if price > 0:
+                out[str(app)] = (price, str(asked.get("currency") or ""), str(one.get("url") or GREY_PAGE.format(app=app)))
     return out
 
 
@@ -167,21 +246,16 @@ def on_steam(apps: list[str], country: str) -> dict[str, dict]:
     return out
 
 
-def steam_wishlist(who: str) -> list[str]:
-    """The games on a wishlist on Steam that anybody may see, by their numbers, the most wanted first. ``who`` is a number, a name or a page."""
-    found = re.search(r"(7656\d{13})", who)
-    number = found[1] if found else ""
-    if not number:
-        name = re.sub(r"^.*steamcommunity\.com/id/", "", who.strip()).strip("/ ").split("/")[0]
-        if not re.fullmatch(r"[\w-]{2,64}", name):
-            return []
-        page = _get(f"https://steamcommunity.com/id/{name}/", xml="1").text
-        found = re.search(r"<steamID64>(\d+)</steamID64>", page)
-        if found is None:
-            return []
-        number = found[1]
-    items = _get(f"{STEAM}/IWishlistService/GetWishlist/v1/", steamid=number).json().get("response", {}).get("items") or []
-    return [str(i["appid"]) for i in sorted(items, key=lambda i: (int(i.get("priority") or 0) or 1 << 30, -int(i.get("date_added") or 0)))]
+def on_steam_by_name(name: str, country: str = "US") -> dict:
+    """The number and the picture of a game in a bundle, which only has a name there. Nothing where Steam has none that is called like it."""
+    for words in dict.fromkeys((name, re.split(r"\s+[-–:]\s+|:\s+", name)[0])):
+        asked = {"query_name": "SearchSuggestions", "context": {"language": "english", "country_code": country}, "search_term": words, "max_results": 5, "data_request": {"include_assets": True},
+                 "filters": {"type_filters": {"include_games": True, "include_dlc": True, "include_software": True}}}
+        for one in _get(f"{STEAM}/IStoreQueryService/SearchSuggestions/v1/", input_json=json.dumps(asked)).json().get("response", {}).get("store_items") or []:
+            if plain(str(one.get("name") or "")) == plain(words):
+                shape, header = str((one.get("assets") or {}).get("asset_url_format") or ""), str((one.get("assets") or {}).get("header") or "")
+                return {"app": str(one["appid"]), "picture": f"https://shared.fastly.steamstatic.com/store_item_assets/{shape.replace('${FILENAME}', header)}" if shape and header else cover(str(one["appid"]))}
+    return {}
 
 
 # ── bundles ──────────────────────────────────────────────────────────────────
@@ -212,4 +286,4 @@ def _moment(said: str) -> float:
         return 0.0
 
 
-__all__ = ["Bundle", "CREDITS", "Deal", "Enough", "Match", "PAUSE", "Prices", "SHOPS", "bundles", "by_app", "cover", "on_steam", "plain", "prices", "search", "steam_wishlist"]
+__all__ = ["Bundle", "CREDITS", "Deal", "Enough", "GREY_KEY", "GREY_PAGE", "Match", "OWN", "PAUSE", "PLACES", "Prices", "SHOPS", "WrongKey", "bundles", "cover", "grey", "numbers", "on_steam", "on_steam_by_name", "plain", "prices", "search"]

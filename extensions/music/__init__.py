@@ -41,6 +41,7 @@ from .radio import Radio
 from .server import Server, ServerSettings, addresses
 from .services import SERVICES
 from .source import Source, Streamed, Trouble
+from .trackers import Trackers
 from .web import Web, WebExtension, prepare
 
 _running: "Music | None" = None
@@ -99,6 +100,8 @@ class Music(Extension):
         self.listening = Listening(self)
         self.history = History(hub)
         self.listening.began.connect(self.history.heard)
+        self.trackers = Trackers(hub)
+        api.ui.settings_page(tr("music_track_page"), self._track_settings, icon="chart", id="trackers")
         api.stats.page(tr("music_title"), listened, id="music", icon="music", order=60)
         for name, run in (("toggle", hub.toggle), ("next", hub.next), ("previous", hub.previous), ("overlay", self.over.switch)):
             api.commands.add(name, tr(f"music_command_{name}"), run)
@@ -118,6 +121,7 @@ class Music(Extension):
         self._soon.stop()
         self.over.close()
         self.listening.close()
+        self.trackers.close()
         self.history.close()
         self.hub.close()
 
@@ -145,6 +149,10 @@ class Music(Extension):
     def _over_settings(self, parent):
         from .settings import OverSettings
         return OverSettings(self, parent)
+
+    def _track_settings(self, parent):
+        from .track_page import TrackerSettings
+        return TrackerSettings(self, parent)
 
     def _show(self, what: str) -> None:
         self.api.ui.show_page("music")

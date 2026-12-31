@@ -705,6 +705,7 @@ def test_spotify_starts_with_playrax(qapp, hub, spotify, monkeypatch):
     """It used to ask whether Spotify was connected before anybody had looked, and so it never started."""
     home, began, runs = __import__(type(spotify).__module__, fromlist=["x"]), [], {}
     monkeypatch.setattr(home, "running", lambda: runs)
+    monkeypatch.setattr(home, "launching", lambda: False)
     monkeypatch.setattr(type(spotify.source), "start", lambda _self: began.append(True))
     monkeypatch.setattr(spotify.setup, "loaded", lambda: True)
     spotify.put = False
@@ -717,6 +718,19 @@ def test_spotify_starts_with_playrax(qapp, hub, spotify, monkeypatch):
     runs[4242] = "77"
     spotify._began()
     assert not until(qapp, lambda: len(began) > 1, 0.4), "one that is open already will do"
+    runs.clear()                                           # the Playrax before this one was only just closing it
+    spotify._start_with_playrax(1)
+    assert until(qapp, lambda: len(began) == 2), "so it is looked again, and started after all"
+    spotify._left_alone = True
+    spotify._start_with_playrax(2)
+    assert not until(qapp, lambda: len(began) > 2, 0.4), "but not after somebody has closed it"
+    spotify._left_alone = False
+    put = []
+    monkeypatch.setattr(spotify.setup, "loaded", lambda: False)
+    monkeypatch.setattr(type(spotify.setup), "was_put", property(lambda _s: True))
+    monkeypatch.setattr(spotify.setup, "put_in", lambda _p: put.append(1))
+    spotify._start_with_playrax(len(home.AGAIN))
+    assert until(qapp, lambda: put == [1] and len(began) == 3) and spotify.put, "an update of Spotify had taken the connection out"
     spotify.config.set("with_playrax", None)
 
 
@@ -1394,10 +1408,106 @@ def test_what_plays_can_be_closed(hub, music, two):
     play(one)
     assert hub.now.track is not None and not bar.isHidden() and not hub._closed
     hub.put_away()
-    hub._put_away_at = -1e9
-    one.resume()
-    assert hub.current is one, "somebody pressed play somewhere else"
+    one.now = one.now.but(playing=True, at=0.0)
+    one.changed.emit()
+    assert hub.current is None and bar.isHidden() and hub._later.isActive(), "it only says that it plays"
+    one.now = one.now.but(at=4.0)
+    one.changed.emit()
+    assert hub.current is one and not bar.isHidden(), "somebody pressed play somewhere else, and it is heard"
     holder.deleteLater()
+
+
+def test_what_is_broken_stays_closed(hub, two, monkeypatch):
+    """A song that cannot be played goes on trying, says that it plays each time, and may not even let itself be stopped."""
+    one, other, play = two
+    play(other)
+    other.now = other.now.but(playing=False)
+    other.changed.emit()
+    play(one)
+    monkeypatch.setattr(type(one), "dismiss", lambda _s: 1 / 0)
+    hub.put_away()
+    assert hub.now.track is None and hub.current is None, "and the other one, which is paused, does not take its place"
+    other.changed.emit()
+    assert hub.now.track is None
+    for _ in range(3):
+        for playing, loading in ((True, True), (False, False), (True, False)):
+            one.now = one.now.but(playing=playing, loading=loading, at=0.0)
+            one.changed.emit()
+            assert hub.now.track is None
+    hub.play([one.now.track])
+    assert hub.current is one, "but it is there when somebody wants it"
+
+
+# ── a station is joined, and never paused ────────────────────────────────────
+@pytest.fixture
+def station(hub, music, monkeypatch):
+    from PySide6.QtCore import QUrl
+    engine, radio = hub.engine, hub.source("radio")
+
+    class Player:
+        def __init__(self):
+            self.at, self.url, self.did = 0, QUrl(), []
+        position = lambda self: self.at                                                   # noqa: E731
+        source = lambda self: self.url                                                    # noqa: E731
+        mediaStatus = duration = lambda _s: 0                                             # noqa: E731
+        def setSource(self, url): self.url, self.at = url, 0                              # noqa: E704, N802
+        def __getattr__(self, name): return lambda *a: self.did.append((name, *a))        # noqa: E704
+    players = [(Player(), None), (Player(), None)]
+    monkeypatch.setattr(engine, "_players", players)
+    monkeypatch.setattr(radio, "heard", lambda *a, **k: None)
+    clock = [1000.0]
+    module = sys.modules["playrax_ext_music.engine"]
+    monkeypatch.setattr(module, "time", type("T", (), {"monotonic": staticmethod(lambda: clock[0]), "time": staticmethod(time.time)}))
+    yield engine, radio, players[0][0], clock, [music.Thing(k, "station", k, source="radio", data={"url": f"http://127.0.0.1:9/{k}"}) for k in ("a", "b")]
+    engine.clear()
+
+
+def test_a_station_goes_on_where_it_is_by_now(hub, station):
+    engine, _radio, player, _clock, two_ = station
+    hub.play(two_)
+    assert player.did[-1] == ("play",) and not player.url.isEmpty() and hub.now.loading
+    player.at = 60_000
+    hub.toggle()
+    assert ("pause",) not in player.did and player.url.isEmpty(), "what was still to be heard of it is let go of"
+    player.did.clear()
+    hub.toggle()
+    assert ("play",) in player.did and hub.now.playing and engine.at == 0
+    engine.save()
+    assert hub.api.storage.load("queue.json")["seconds"] == 0
+    hub.api.storage.save("queue.json", {**hub.api.storage.load("queue.json"), "seconds": 187})
+    again = type(engine)(hub.api, lambda _key: hub.source("radio"))
+    assert again.restore() and again._start_at == 0, "nobody can go to a place in what is sent now"
+
+
+def test_a_station_that_goes_quiet_is_joined_again(hub, station):
+    engine, _radio, player, clock, two_ = station
+    module = sys.modules["playrax_ext_music.engine"]
+    hub.play(two_)
+    for _ in range(40):
+        clock[0] += 1
+        player.at += 1000
+        engine._look_after()
+    assert engine._tries == 0 and engine.late < 1.5 and not hub.now.loading
+    player.at = 300                                        # some stations begin their clock anew with every song
+    clock[0] += 1
+    engine._look_after()
+    assert engine.late < 2.5 and engine._tries == 0
+    for _ in range(round(module.QUIET) + 1):
+        clock[0] += 1
+        engine._look_after()
+    assert engine._again.isActive() and engine._tries == 1 and hub.now.playing and hub.now.loading and engine.track.id == "a", "and it is not the next station"
+    engine._join()
+    engine._again.stop()
+    player.at, clock[0] = 1000, clock[0] + 90              # the network held it up for that long
+    player.did.clear()
+    engine._look_after()
+    assert ("play",) in player.did and engine.late < 1, "so it is joined where it is by now"
+    said = []
+    engine.trouble.connect(said.append)
+    for _ in range(len(module.TRIES) + 1):
+        engine._again.stop()
+        engine._lost("no")
+    assert said == ["a"] and not hub.now.playing and not engine._watch.isActive(), "and in the end it is given up"
 
 
 def test_what_was_closed_is_not_back_the_next_time(hub, music):
@@ -1508,6 +1618,53 @@ def test_a_station_says_what_is_on(hub, moe, music):
     assert moe.address(hub.engine.track) == "https://listen.moe/kpop/fallback"
     hub.put_away()
     assert not any(line.wanted for line in moe.lines.values()), "and nobody listens any more"
+
+
+def test_the_song_that_is_shown_is_the_one_that_is_heard(hub, moe, monkeypatch):
+    from datetime import UTC, datetime
+    def say(title, began, lasts=200):
+        said = json.loads(json.dumps(SAID))
+        said["d"]["song"] |= {"title": title, "id": len(title), "duration": lasts}
+        said["d"]["startTime"] = datetime.fromtimestamp(began + lasts, UTC).isoformat().replace("+00:00", "Z")
+        moe.lines["jpop"]._heard(json.dumps(said))
+    late = [0.0]
+    monkeypatch.setattr(type(hub.engine), "late", property(lambda _s: late[0]))
+    hub.play([moe.stations()[0]])
+    now = time.time()
+    say("Before", now - 200)
+    late[0] = 8.0
+    say("After it", now - 1)
+    assert hub.now.track.title == "Before" and 190 < hub.now.position < 194 and moe._later.isActive(), "the next one is announced before it is heard"
+    late[0] = 0.5
+    moe._other_song("")
+    assert hub.now.track.title == "After it" and hub.now.position < 2
+
+
+def test_a_dead_line_is_noticed(moe, monkeypatch):
+    line = moe.lines["jpop"]
+    hung = []
+    monkeypatch.setattr(line, "_socket", type("S", (), {"abort": lambda _s: hung.append(1), "sendTextMessage": lambda _s, w: None, "close": lambda _s: None})())
+    line.want(True)
+    line._heard(json.dumps({"op": 0, "d": {"heartbeat": 35000}}))
+    line._heard('{"op": 10}')
+    line._pulse()
+    assert not hung
+    line._heard_at -= 100
+    line._pulse()
+    assert hung == [1]
+    said = json.loads(json.dumps(SAID))
+    line._heard(json.dumps(said))
+    assert line._due.isActive(), "and a song that is over with none after it has it ask again"
+    line.want(False)
+    assert not line._due.isActive()
+
+
+def test_a_cover_from_elsewhere(moe, monkeypatch):
+    module = sys.modules["playrax_ext_listen_moe"]
+    some = [{"trackName": "Another", "artistName": "Koeda", "artworkUrl100": "https://x/no/100x100bb.jpg"}, {"trackName": "Happy☆Day (TV Size)", "artistName": "KOEDA feat. X", "artworkUrl100": "https://x/yes/100x100bb.jpg"}]
+    monkeypatch.setattr(module.requests, "get", lambda *a, **k: type("A", (), {"raise_for_status": lambda _s: None, "json": lambda _s: {"results": some}})())
+    assert module.look_for_cover("Happy ☆ Day", "", ["Koeda"]) == "https://x/yes/600x600bb.jpg"
+    assert not module.look_for_cover("Happy ☆ Day", "", ["Somebody"]) and not module.look_for_cover("Other", "", ["Koeda"])
 
 
 def test_a_line_that_was_cut_is_picked_up_again(moe):
@@ -1832,3 +1989,142 @@ def test_covers_come_again_after_the_cache_was_emptied(hub, tmp_path):
     shutil.rmtree(covers.folder)
     covers.emptied()
     assert not covers._files and covers._fetch("drawn:One", covers.folder / "a.jpg") and (covers.folder / "a.jpg").is_file()
+
+
+# ── music trackers ───────────────────────────────────────────────────────────
+class Answers:
+    """What a tracker would answer, and what it was asked."""
+
+    def __init__(self):
+        self.asked, self.say, self.status = [], {}, 200
+
+    def __call__(self, method, address, **more):
+        import requests
+        self.asked.append((method, address, more))
+        if self.status == 0:
+            raise requests.ConnectionError("http://secret.example/key")
+        said = self.say(more) if callable(self.say) else self.say
+        return type("A", (), {"status_code": self.status, "json": lambda _s: said})()
+
+
+@pytest.fixture
+def tracked(hub, music, monkeypatch, qapp):
+    module, theirs = sys.modules["playrax_ext_music.trackers"], Answers()
+    monkeypatch.setattr(module.requests, "request", theirs)
+    trackers = music._running.trackers
+    clock = [5000.0]
+    monkeypatch.setattr(module, "time", type("T", (), {"monotonic": staticmethod(lambda: clock[0]), "time": staticmethod(time.time)}))
+    trackers._at = clock[0]
+    yield trackers, theirs, clock, module
+    for tracker in trackers.all.values():
+        trackers.disconnect_from(tracker.id)
+        tracker.account = {}
+    trackers._keep()
+
+
+def listen(trackers, clock, seconds):
+    for _ in range(int(seconds // 5)):
+        clock[0] += 5
+        trackers.look()
+
+
+def test_a_song_is_told_once_half_of_it_was_heard(qapp, hub, music, two, tracked):
+    trackers, theirs, clock, module = tracked
+    one, _other, play = two
+    play(one)
+    listen(trackers, clock, 60)
+    assert not theirs.asked, "nothing goes anywhere before somebody has connected something"
+    hub.put_away()
+    trackers.connect_to("listenbrainz", {"token": "t", "user": "me"})
+    assert (hub.api.storage.path(module.KEPT).stat().st_mode & 0o777) == 0o600
+    hub.play([one.now.track or music.Thing("x", "track", "X", source=one.id)])
+    one.now = music.Now(music.Thing("s1", "track", "Song", "Somebody", "Album", source=one.id), True, 0.0, length=200.0)
+    one.changed.emit()
+    assert until(qapp, lambda: any(m["json"]["listen_type"] == "playing_now" for _a, _b, m in theirs.asked))
+    singles = lambda: [m["json"] for _a, _b, m in theirs.asked if m.get("json", {}).get("listen_type") == "single"]          # noqa: E731
+    listen(trackers, clock, 90)
+    assert not singles()
+    listen(trackers, clock, 15)
+    assert until(qapp, lambda: len(singles()) == 1)
+    said = singles()[0]["payload"][0]
+    assert said["track_metadata"]["track_name"] == "Song" and said["track_metadata"]["release_name"] == "Album" and abs(said["listened_at"] - time.time()) < 5
+    listen(trackers, clock, 200)
+    assert len(singles()) == 1 and until(qapp, lambda: not trackers.waiting("listenbrainz"))
+
+
+def test_what_is_no_song_is_not_told(hub, music, two, tracked):
+    trackers, _theirs, _clock, _module = tracked
+    one, _other, play = two
+    trackers.connect_to("listenbrainz", {"token": "t"})
+    play(one)
+    for track, more in ((music.Thing("a", "track", "No artist"), {}), (music.Thing("a", "station", "Radio Somewhere", "DE"), {}), (music.Thing("a", "episode", "Talk", "Host"), {}), (music.Thing("a", "track", "Buy", "This"), {"advert": True})):
+        one.now = music.Now(track, True, 0.0, length=100.0, **more)
+        assert trackers._heard_now() == ((), None), track
+    one.now = music.Now(music.Thing("jpop", "station", "Song", "Somebody", data={"song": "3"}), True, 0.0, length=100.0)
+    assert trackers._heard_now()[1].title == "Song", "a station that says what is on is another matter"
+    trackers.set_counts(one.id, False)
+    assert trackers._heard_now() == ((), None) and not trackers.counts("others")
+    trackers.set_counts(one.id, True)
+    assert trackers.counts(one.id)
+
+
+def test_what_could_not_be_told_is_told_later(qapp, hub, tracked):
+    trackers, theirs, _clock, module = tracked
+    trackers.connect_to("own", {"address": "https://music.home/apis/listenbrainz/1/", "token": "t", "user": "me"})
+    theirs.status = 0
+    trackers._song, trackers._long, trackers._told = module.Listen("Song", "Somebody", "", 100, int(time.time()), "X"), 60, False
+    trackers._count()
+    assert until(qapp, lambda: trackers.all["own"].trouble) and trackers.waiting("own") == 1 and trackers._later.isActive()
+    again = module.Trackers(hub)
+    assert again.waiting("own") == 1, "also by the next Playrax"
+    again.close()
+    theirs.status = 200
+    trackers.flush()
+    assert until(qapp, lambda: trackers.waiting("own") == 0) and theirs.asked[-1][1] == "https://music.home/apis/listenbrainz/1/submit-listens"
+    theirs.status = 401
+    trackers._told = False
+    trackers._count()
+    assert until(qapp, lambda: not trackers.all["own"].on) and trackers.waiting("own") == 1, "the token is no good any more, and what was heard stays"
+    trackers._later.stop()
+
+
+def test_last_fm_is_connected_on_its_own_page(tracked):
+    import hashlib
+    _trackers, theirs, _clock, module = tracked
+    fm = module.LastFm({"key": "K", "secret": "S"})
+    theirs.say = {"token": "T"}
+    token, page = fm.ask()
+    assert token == "T" and page == "https://www.last.fm/api/auth/?api_key=K&token=T"
+    sent = theirs.asked[-1][2]["data"]
+    assert sent["api_sig"] == hashlib.md5(b"api_keyKmethodauth.getTokenS").hexdigest() and "S" not in sent.values()
+    theirs.say = {"error": 14, "message": "Unauthorized Token - This token has not been authorized"}
+    assert fm.settled("T") is None, "they have not said yes yet"
+    theirs.say = {"session": {"name": "me", "key": "SK"}}
+    account = fm.settled("T")
+    assert account["token"] == "SK" and account["user"] == "me"
+    fm = module.LastFm(account)
+    fm.send([module.Listen("A", "B", "", 200, 1), module.Listen("C", "D", "E", 0, 2)])
+    sent = theirs.asked[-1][2]["data"]
+    assert sent["track[1]"] == "C" and sent["timestamp[0]"] == "1" and sent["sk"] == "SK" and "album[0]" not in sent
+    theirs.say = {"error": 9, "message": "Invalid session key"}
+    with pytest.raises(module.Refused) as wrong:
+        fm.now(module.Listen("A", "B"))
+    assert wrong.value.out
+
+
+def test_the_page_of_the_trackers(qapp, hub, music, tracked):
+    from playrax_ext_music.track_page import TrackerSettings
+    trackers, theirs, _clock, _module = tracked
+    page = TrackerSettings(music._running)
+    one = next(c for c in page.findChildren(__import__("playrax_ext_music.track_page", fromlist=["One"]).One) if c.tracker.id == "listenbrainz")
+    one._unfold()
+    one._go()
+    assert one.trouble.text(), "nothing was entered"
+    theirs.say = {"valid": False}
+    one.fields["token"].setText("no")
+    one._go()
+    assert until(qapp, lambda: one.go.isEnabled()) and one.trouble.text() and not trackers.all["listenbrainz"].on
+    theirs.say = {"valid": True, "user_name": "me"}
+    one._go()
+    assert until(qapp, lambda: trackers.all["listenbrainz"].on) and "me" in one.state.text() and not one.fields["token"].text() and not one.form.isVisible()
+    page.deleteLater()

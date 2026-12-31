@@ -10,6 +10,7 @@ from playrax.api import icons, theme, tr
 
 from .model import Chat
 from .pictures import face
+from .rail import mark
 from .words import line, many, when
 
 ROW, HEAD, FACE = 60, 32, 42
@@ -40,8 +41,8 @@ class Column(QAbstractScrollArea):
         self.verticalScrollBar().setSingleStep(36)
         hub.came.connect(self.viewport().update)
 
-    def show_parts(self, parts: list[tuple[str, list[Chat]]]) -> None:
-        self._parts, self.marks = parts, len(self.hub.on) > 1
+    def show_parts(self, parts: list[tuple[str, list[Chat]]], *, marks: bool = False) -> None:
+        self._parts, self.marks = parts, marks
         self._lay()
 
     def _lay(self) -> None:
@@ -102,11 +103,7 @@ class Column(QAbstractScrollArea):
         side = QRectF(inner.left() + 8, inner.center().y() - FACE / 2, FACE, FACE)
         face(p, side, self.hub.pictures, chat.account.picture(chat.picture) if chat.picture else "", chat.name, state=chat.state if chat.kind == "person" else "", square=chat.kind != "person")
         if self.marks:                            # whose it is
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(t.c("base"))
-            mark = QRectF(side.left() - 4, side.top() - 4, 17, 17)
-            p.drawEllipse(mark)
-            face(p, mark.adjusted(1.5, 1.5, -1.5, -1.5), self.hub.pictures, "", chat.account.letter)
+            mark(p, QRectF(side.left() - 4, side.top() - 4, 17, 17), chat.account, around=t.c("base"))
         x, right = side.right() + 11, inner.right() - 10
         p.setFont(theme.font(8.6))
         time_ = when(chat.time) if chat.last else ""

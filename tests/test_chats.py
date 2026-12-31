@@ -404,6 +404,36 @@ def test_whoever_likes_lines_better_has_lines(page, ext, spoken):
     assert not spoken.speaks, "a service may have them that way from the beginning, as IRC does"
 
 
+def test_several_services_are_kept_apart(page, ext, qapp):
+    """All of them in one list was one that nobody could find anything in."""
+    first = ext.account
+    second = type(first)(first.api)
+    second.id, second.name, second.letter, second.colour = "other", "Other", "O", "#884422"
+    page.refresh()
+    assert not page.rail.services and len(page._feet()) == 1, "with one there is nothing to choose"
+    ext.hub.add(second)
+    try:
+        page.refresh()
+        shown = lambda: {c.account.id for _t, _h, c in page.column.rows if not isinstance(c, tuple)}          # noqa: E731
+        assert shown() == {"mine", "other"} and page.column.marks and [a.id for a in page.rail.services] == ["mine", "other"] and not page.rail.spaces
+        assert [f.account for f in page._feet()] == [None]
+        page._to_space(second)
+        assert shown() == {"other"} and not page.column.marks and page.name.fullText() == "Other" and [s.account.id for s in page.rail.spaces] == ["other"] and page._feet()[0].account is second
+        page._to_space(page.rail.spaces[0])
+        assert page.space.account is second and page.who is second and shown() == {"other"}
+        page.open(second.chats["room"])
+        assert "Other" in page.under.fullText() and "Other" in page.talk.composer.paper.placeholderText()
+        assert ext.hub.new_at(second) == 2, "a message to them alone and an invitation"
+        page.grab()
+        page._to_space(None)
+        assert shown() == {"mine", "other"} and page.who is None
+        page._to_space(second)
+    finally:
+        ext.hub.remove(second)
+    page.refresh()
+    assert page.who is None and shown() == {"mine"} and not page.rail.services, "it is gone, and nobody is left looking at it"
+
+
 def test_the_spaces_are_beside_the_chats(page, ext, qapp):
     rail = page.rail
     page.refresh()

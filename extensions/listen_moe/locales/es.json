@@ -17,5 +17,7 @@
   "listen_moe_in_text": "El corazón junto a una canción la añade a tus favoritas en LISTEN.moe. Al reproducir una de ellas se le pide a la emisora.",
   "listen_moe_over": "LISTEN.moe ha cerrado tu sesión.",
   "listen_moe_hearts": "Favoritas en {station}",
-  "listen_moe_requested": "Se ha pedido {title}; sonará pronto"
+  "listen_moe_requested": "Se ha pedido {title}; sonará pronto",
+  "listen_moe_covers": "Buscar las portadas que faltan",
+  "listen_moe_covers_hint": "LISTEN.moe no tiene portada para muchas de sus canciones antiguas. Se buscan entonces en Apple Music, por título y artista."
 }

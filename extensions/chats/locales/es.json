@@ -378,5 +378,8 @@
   "chats_refresh": "Actualizar",
   "chats_refreshing": "Pidiendo tus chats de nuevo.",
   "chats_none_like_that": "Ningún chat coincide.",
-  "chats_none": "Aquí no hay chats. Si debería haberlos, pulsa la flecha redonda de arriba."
+  "chats_none": "Aquí no hay chats. Si debería haberlos, pulsa la flecha redonda de arriba.",
+  "chats_all_stand": "{count} servicios conectados",
+  "chats_write_on": "{words}, en {service}",
+  "chats_new_where": "¿En qué servicio?"
 }

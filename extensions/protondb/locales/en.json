@@ -42,5 +42,11 @@
   "protondb_often_hint": "Until then what was looked up is kept on this computer.",
   "protondb_every": "Every {n} days",
   "protondb_by_hand": "Only when I say so",
-  "protondb_without": "Nobody has written enough about these yet, or they are not on Steam: {names}"
+  "protondb_without": "Nobody has written enough about these yet, or they are not on Steam: {names}",
+  "protondb_leave": "Hide borked games",
+  "protondb_leave_hint": "Games that do not run on Linux by most reports. Favorites and games made for Linux always stay. “Show hidden games” in the filters shows them again.",
+  "protondb_leave_none": "No",
+  "protondb_leave_install": "Those that are not installed",
+  "protondb_leave_all": "All, also installed ones",
+  "protondb_left_out": "{n} games are hidden now."
 }

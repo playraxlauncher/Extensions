@@ -42,5 +42,11 @@
   "protondb_often_hint": "Hasta entonces, lo consultado se guarda en este ordenador.",
   "protondb_every": "Cada {n} días",
   "protondb_by_hand": "Solo cuando yo lo diga",
-  "protondb_without": "Todavía nadie ha escrito lo suficiente sobre estos, o no están en Steam: {names}"
+  "protondb_without": "Todavía nadie ha escrito lo suficiente sobre estos, o no están en Steam: {names}",
+  "protondb_leave": "Ocultar los juegos rotos",
+  "protondb_leave_hint": "Juegos que no funcionan en Linux según la mayoría de informes. Los favoritos y los hechos para Linux siempre se quedan. «Mostrar ocultos» en los filtros los muestra de nuevo.",
+  "protondb_leave_none": "No",
+  "protondb_leave_install": "Los que no están instalados",
+  "protondb_leave_all": "Todos, también los instalados",
+  "protondb_left_out": "Hay {n} juegos ocultos."
 }

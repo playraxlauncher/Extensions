@@ -22,8 +22,8 @@ RECENT = 24
 PARTS = {"playlists": ("playlist", "show"), "albums": ("album",), "artists": ("artist",), "songs": ("track", "episode"), "stations": ("station",)}
 #: How long an answer is believed, in seconds, and how long one that failed is left alone.
 KEPT, FAILED = 300.0, 20.0
-#: How long another program may take to stop after it was told to, in seconds.
-STOPS = 2.0
+#: Something that was closed is back once it has been heard for this long, in seconds: one that only tries to play is not.
+BACK = 3.0
 #: And for how long one is that a website has to be opened for. That is a browser's worth of memory, and is not done only because somebody passes by.
 FROM_WEB = {"home": 4 * 3600.0, "library": 3600.0}
 
@@ -74,10 +74,14 @@ class Hub(QObject):
         self._held: Source | None = None                 # what was paused for a game
         self._hushed: tuple[Source, float] | None = None
         self._games: dict[str, str] = {}                 # those that run, by what they are called
-        #: What somebody has closed that is still there, because another program has it: the source, and which song that was.
-        self._put_away_at = -1e9
         self.on_stage = False
+        #: What somebody has closed: the source, and which song that was. It stays closed, whatever it tries, until it is played again.
         self._closed: dict[str, str] = {str(k): str(v) for k, v in (api.storage.load("closed.json", {}) or {}).items()}
+        self._stopped: set[str] = set(self._closed)      # those of them that have been quiet since
+        self._later = QTimer(self)
+        self._later.setSingleShot(True)
+        self._later.setInterval(round((BACK + 0.6) * 1000))
+        self._later.timeout.connect(self._look_again)
         self._recent = [Thing.unpack(t) for t in api.storage.load("recent.json", []) or []]
         self.bus = Bus()
         self.bus.voice, self.bus.command = self._voice, self._commanded
@@ -238,10 +242,11 @@ class Hub(QObject):
     def _heard(self, source: Source) -> None:
         playing, before = source.now.playing, self._was.get(source.id, False)
         self._was[source.id] = playing
-        if source.id in self._closed and time.monotonic() - self._put_away_at < STOPS:
-            return                                       # it was only just told to stop, and says so in a moment
-        if source.id in self._closed and source.now.track is not None and (playing or source.now.track.id != self._closed[source.id]):
-            self._open_again(source)                     # it plays, or has something else on
+        if source.id in self._closed:
+            if self._stays_shut(source, playing):
+                self._was[source.id] = False             # so that it is news once it does play
+                return
+            self._open_again(source)
         if playing and not before:
             old, self.current = self.current, source
             if old is not source and old is not None and old.now.playing and (self._wanted is source or old is not self.others and source is not self.others):
@@ -258,6 +263,24 @@ class Hub(QObject):
             if isinstance(source, Web):
                 self._announce()
 
+    def _stays_shut(self, source: Source, playing: bool) -> bool:
+        """Whether something that was closed is still to be out of sight. It is until somebody plays it again, here or in its own program.
+
+        One that is broken goes on trying, and says that it plays each time. So it has to have been quiet, and then to be heard."""
+        if self._wanted is source:
+            return False
+        if not playing:
+            self._stopped.add(source.id)
+            return True
+        if source.id in self._stopped and not source.now.loading and source.now.track is not None and source.now.position >= BACK:
+            return False
+        self._later.start()
+        return True
+
+    def _look_again(self) -> None:
+        for source in [s for s in self._sources.values() if s.id in self._closed and s.now.playing]:
+            self._heard(source)
+
     def stage(self, on: bool) -> None:
         if on != self.on_stage:
             self.on_stage = on
@@ -271,17 +294,25 @@ class Hub(QObject):
         hushed, self._hushed = self._hushed, None
         if hushed is not None and hushed[0] is source:
             source.set_volume(hushed[1])                 # it was only made quiet for a game
-        self.current = None
-        if source.now.track is not None:                 # first, for it says something else the moment it is told to stop
-            self._closed[source.id], self._put_away_at = source.now.track.id, time.monotonic()
-        source.dismiss()
+        self.current = self._wanted = None
+        # The others that have something paused as well: what is closed is the player, and not one song to make room for another.
+        for one in [s for s in self._sources.values() if s is source or s.now.track is not None and not s.now.playing]:
+            self._closed[one.id] = one.now.track.id if one.now.track is not None else ""
+            self._was[one.id] = False
+            if one is not source or not one.now.playing:
+                self._stopped.add(one.id)
+            else:
+                self._stopped.discard(one.id)
+        try:
+            source.dismiss()
+        except Exception:                                # noqa: BLE001 – it is closed all the more when it is broken
+            self.api.log.exception("%s could not be stopped", source.id)
         self._was[source.id] = False
-        if source.now.track is None:                     # otherwise another program has it, and keeps it
-            self._closed.pop(source.id, None)
         self.api.storage.save("closed.json", self._closed)
         self.changed.emit()
 
     def _open_again(self, source: Source) -> None:
+        self._stopped.discard(source.id)
         if self._closed.pop(source.id, None) is not None:
             self.api.storage.save("closed.json", self._closed)
 
@@ -324,6 +355,7 @@ class Hub(QObject):
         self._held = None
         if self.current is not None and not self.now.playing:
             self._wanted = self.current
+            self._open_again(self.current)
         self._do("toggle")
 
     def next(self) -> None:

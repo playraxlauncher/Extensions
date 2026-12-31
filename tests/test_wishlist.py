@@ -20,6 +20,7 @@ def wish(manager, qapp):
     ext = manager.require("wishlist") and manager.extensions["wishlist"].instance
     ext._timer.stop()
     ext.wishes, ext.prices, ext.lines, ext.told, ext.bundles, ext.when, ext.busy, ext.trouble = {}, {}, {}, {}, [], 0.0, False, ""
+    ext.keys, ext.names, ext.not_these, ext.wait_until = {}, {}, set(), 0.0
     yield ext
     ext._timer.stop()
     ext.config.reset()
@@ -171,3 +172,139 @@ def test_the_pages_open(wish, deals, qapp):
             assert not made.grab().isNull()
         made.deleteLater()
     assert wish._console(None) is not None
+
+
+# ── since 2.0 ────────────────────────────────────────────────────────────────
+def keyed(deals, *some):
+    return deals.Prices([deals.Deal(shop, price, 20.0, "x", to) for shop, price, to in some], 1.0, 1.0, when=time.time())
+
+
+def test_a_key_for_steam_counts_wherever_it_is_sold(wish, deals):
+    one = wish.add("Lantern", app="10")
+    answer(wish, deals, prices={}, steam={})
+    one.shark = "7"
+    answer(wish, deals, prices={"7": keyed(deals, ("1", 9.0, "steam"), ("3", 6.0, "steam"), ("7", 5.0, "gog"), ("15", 4.0, "other"))})
+    assert wish.best(one).shop == "15" and [d.shop for d in wish.offers(one)] == ["15", "7", "3", "1"]
+    wish.config.set("places_out", ["gog", "epic", "ubisoft", "other"])
+    assert [d.shop for d in wish.offers(one)] == ["3", "1"], "whoever only wants it on Steam hears of keys from Green Man Gaming, and not of GOG"
+    from playrax_ext_wishlist import where
+    assert "Steam" in where(wish.best(one)) and where(wish.offers(one)[1]) == "Steam"
+    wish.config.set("shops_out", ["3"])
+    assert [d.shop for d in wish.offers(one)] == ["1"]
+
+
+def test_which_keys_are_for_steam_and_how_seldom_that_is_asked(wish, deals, monkeypatch):
+    asked = []
+
+    def get(address, **wanted):
+        asked.append((address.rsplit("/", 1)[1], bool(wanted.get("steamworks"))))
+        if address.endswith("/deals"):
+            some = [{"gameID": "7", "steamAppID": "10", "storeID": "3"}] + ([] if wanted.get("steamworks") else [{"gameID": "7", "steamAppID": "10", "storeID": "15"}])
+        else:
+            some = {"7": {"cheapestPriceEver": {"price": "1", "date": 5}, "deals": [{"storeID": s, "price": "2", "retailPrice": "4", "dealID": "d"} for s in ("1", "3", "7", "15", "999")]}}
+        return type("A", (), {"json": lambda _s: some, "text": ""})()
+    monkeypatch.setattr(deals, "_get", get)
+    monkeypatch.setattr(deals, "PAUSE", 0)
+    monkeypatch.setattr(deals, "on_steam", lambda *_a: {})
+    one, nowhere = wish.add("Lantern", app="10"), wish.add("Not sold", app="11")
+    from copy import copy
+    wish._found(wish._ask([copy(one), copy(nowhere)], "US"))
+    assert [(d.shop, d.to, d.key) for d in wish.prices[one.key].deals] == [("1", "steam", False), ("3", "steam", True), ("7", "gog", False), ("15", "other", True)]
+    assert asked.count(("deals", True)) == 1 and nowhere.asked and not nowhere.shark
+    asked.clear()
+    wish._found(wish._ask([copy(w) for w in wish.wishes.values()], "US"))
+    assert ("deals", True) not in asked and ("deals", False) not in asked and wish.prices[one.key].deals[1].to == "steam", "it is known now"
+
+
+def test_what_came_before_it_was_too_much_is_kept(wish, deals, monkeypatch):
+    def get(address, **wanted):
+        if address.endswith("/deals"):
+            if wanted.get("steamworks"):
+                raise deals.Enough("cheapshark", 900)
+            some = [{"gameID": "7", "steamAppID": "10", "storeID": "3"}]
+        else:
+            some = {"7": {"deals": [{"storeID": "3", "price": "2", "retailPrice": "4", "dealID": "d"}]}}
+        return type("A", (), {"json": lambda _s: some, "text": ""})()
+    monkeypatch.setattr(deals, "_get", get)
+    monkeypatch.setattr(deals, "PAUSE", 0)
+    monkeypatch.setattr(deals, "on_steam", lambda *_a: {})
+    one = wish.add("Lantern", app="10")
+    from copy import copy
+    wish._found(wish._ask([copy(one)], "US"))
+    assert "too often" in wish.trouble and wish.best(one).price == 2.0 and wish.best(one).to == "" and one.shark == "7"
+    assert 890 < wish.wait_until - time.time() <= 900 and wish._timer.interval() >= 900_000, "they have said how long to stay away"
+    monkeypatch.setattr(deals, "_get", lambda *a, **k: 1 / 0)
+    monkeypatch.setattr(deals, "bundles", lambda: [])
+    assert wish._ask([copy(one)], "US")["silent"] == ["CheapShark: asked too often (cheapshark)"], "and nobody asks before that"
+    wish.config.set("places_out", ["gog", "epic", "ubisoft", "other"])
+    assert wish.best(one) is not None, "a key nobody has said anything about is most likely for Steam"
+
+
+def test_the_list_keeps_in_step_with_steam(wish, monkeypatch):
+    own = wish.add("Own game", app="1")
+    there = [{"app": "1", "added": 5, "priority": 1}, {"app": "2", "added": 6, "priority": 2}, {"app": "3", "added": 7, "priority": 3}]
+    assert wish._take_list(there) == 2 and {w.app for w in wish.wishes.values()} == {"1", "2", "3"}
+    wish.drop("app:3")
+    assert wish._take_list(there) == 0 and {w.app for w in wish.wishes.values()} == {"1", "2"}, "what was taken off here is not back in an hour"
+    wish._take_list(there[2:])
+    assert [w.app for w in wish.wishes.values()] == ["1"] and own.by == "", "gone from Steam, gone from here, but for what was added here"
+    wish._take_list([])
+    assert len(wish.wishes) == 1, "an empty answer empties nothing"
+
+
+def test_bringing_it_from_steam(wish, monkeypatch, qapp):
+    from tests.test_music import until
+    some, got = [None], []
+    monkeypatch.setattr(type(wish.api.steam), "wishlist", lambda _s: some[0], raising=False)
+    wish.bring(lambda *a: got.append(a))
+    assert until(qapp, lambda: got) and got == [(0, False)] and not wish.config.get("steam_sync"), "nobody is signed in"
+    some[0] = [{"app": "5", "added": 1, "priority": 1}]
+    wish.bring(lambda *a: got.append(a))
+    assert until(qapp, lambda: len(got) == 2) and got[1] == (1, True) and wish.config.get("steam_sync")
+    wish._timer.stop()
+
+
+def test_the_grey_market_is_never_the_best_price(wish, deals, said, monkeypatch):
+    one = wish.add("Lantern", app="10", target=5.0)
+    one.shark = "7"
+    grey = {"prices": {"7": keyed(deals, ("1", 9.0, "steam"))}, "steam": {}, "bundles": None, "silent": [], "grey": {"10": (3.2, "USD", "https://x")}}
+    wish.busy = True
+    from copy import copy
+    wish._found({"wishes": [copy(one)], **grey})
+    assert wish.grey_of(one) is None and wish.best(one).price == 9.0 and not said, "off, and nobody hears of it"
+    wish.config.set("grey", True)
+    wish._found({"wishes": [copy(one)], **grey})
+    assert wish.grey_of(one)[0] == 3.2 and wish.best(one).price == 9.0 and not wish.why(one) and not said, "seen, but not told of"
+    wish.config.set("grey_tell", True)
+    wish._found({"wishes": [copy(one)], **grey})
+    assert said and said[-1][1] == "grey.app:10" and "grey market" in said[-1][0]
+    answers = [{"success": False, "data": {"message": "Invalid key."}}, {"success": True, "data": {"10": {"url": "https://g/10", "prices": {"currentKeyshops": "3.10", "currency": "USD"}}, "11": None, "12": {"prices": {"currentKeyshops": None}}}}]
+    monkeypatch.setattr(deals.requests, "get", lambda *a, **k: type("A", (), {"status_code": 200, "json": lambda _s: answers.pop(0)})())
+    with pytest.raises(deals.WrongKey):
+        deals.grey(["10"], "no", "US")
+    assert deals.grey(["10", "11", "12"], "yes", "US") == {"10": (3.1, "USD", "https://g/10")}
+
+
+def test_nobody_sees_the_grey_market_without_having_read_about_it(wish, qapp):
+    from playrax_ext_wishlist.page import GreyMarket
+    dialog = GreyMarket(wish)
+    assert not dialog.yes.isEnabled()
+    dialog.key.setText("a key")
+    assert not dialog.yes.isEnabled()
+    dialog.sure.setChecked(True)
+    assert dialog.yes.isEnabled()
+    dialog._yes()
+    assert wish.config.get("grey") and wish.grey_key == "a key" and (wish.api.storage.path("grey.json").stat().st_mode & 0o777) == 0o600
+    wish.set_grey_key("")
+    wish._timer.stop()
+    dialog.deleteLater()
+
+
+def test_what_a_bundle_costs_is_a_sentence(wish, deals):
+    from playrax_ext_wishlist import bundle_words
+    one = deals.bundles(FEED)[0]
+    assert bundle_words(one) == "$5.00 for 2 games, or $12.00 for all 3"
+    one.tiers = [("$3.00", ["A", "B"])]
+    assert bundle_words(one) == "$3.00 for 2 games"
+    one.tiers = [("", ["A", "B"])]
+    assert "Choose" in bundle_words(one)

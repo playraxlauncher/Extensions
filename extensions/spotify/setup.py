@@ -74,6 +74,17 @@ def running() -> dict[int, str]:
     return out
 
 
+def launching() -> bool:
+    """Whether what starts Spotify is still at it. It fetches a new version first where there is one."""
+    for place in Path("/proc").iterdir():
+        try:
+            if place.name.isdigit() and (place / "comm").read_text().strip() == "spotify-launche" and place.stat().st_uid == os.getuid():
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def end(pids, patience: float = 3.0) -> None:
     """Close Spotify, and make sure of it. Without asking anybody on the way: this has to work while Playrax is closing."""
     left = set(pids)
@@ -227,4 +238,4 @@ class Setup:
         self.api.storage.save("connection.json", {"mine": self.mine, "theirs": self.theirs})
 
 
-__all__ = ["Program", "SCRIPT", "Setup", "end", "find_spotify", "running"]
+__all__ = ["Program", "SCRIPT", "Setup", "end", "find_spotify", "launching", "running"]

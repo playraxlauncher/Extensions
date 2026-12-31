@@ -17,5 +17,7 @@
   "listen_moe_in_text": "The heart beside a song adds it to your favourites on LISTEN.moe. Playing one of them asks the station for it.",
   "listen_moe_over": "LISTEN.moe has signed you out.",
   "listen_moe_hearts": "Favourites on {station}",
-  "listen_moe_requested": "{title} was requested and will be on soon"
+  "listen_moe_requested": "{title} was requested and will be on soon",
+  "listen_moe_covers": "Look for missing covers",
+  "listen_moe_covers_hint": "LISTEN.moe has no cover for many of its older songs. They are then looked up at Apple Music, by title and artist."
 }

@@ -11,9 +11,11 @@ from playrax.api import Extension, tr
 from playrax.api.types import ConsolePage, ConsoleRow
 
 from . import deals
-from .deals import SHOPS, Bundle, Enough, Match, Prices, plain
+from .deals import OWN, PLACES, SHOPS, Bundle, Enough, Match, Prices, WrongKey, plain
 
-KEPT = "wishlist.json"
+KEPT, NAMES = "wishlist.json", "names.json"
+#: A game no shop knows is asked for again after this many days.
+UNKNOWN, AT_A_TIME = 7, 40
 HOURS = (2, 6, 12, 24)
 #: After Playrax has started, and after somebody did not answer, in seconds.
 SOON, AGAIN = 40, 1800
@@ -23,7 +25,8 @@ QUIET = 14
 POINTS = 60
 SETTINGS = [{"key": "tell", "type": "bool", "default": True}, {"key": "off", "type": "int", "default": 50}, {"key": "lowest", "type": "bool", "default": True}, {"key": "bundles", "type": "bool", "default": True}, {"key": "free", "type": "bool", "default": True},
             {"key": "released", "type": "bool", "default": True}, {"key": "new_bundles", "type": "bool", "default": False}, {"key": "owned", "type": "bool", "default": True}, {"key": "hours", "type": "int", "default": 6}, {"key": "country", "type": "str", "default": ""},
-            {"key": "shops_out", "type": "list", "default": []}, {"key": "bundle_shops_out", "type": "list", "default": []}, {"key": "order", "type": "str", "default": "off"}, {"key": "steam_who", "type": "str", "default": ""}]
+            {"key": "shops_out", "type": "list", "default": []}, {"key": "bundle_shops_out", "type": "list", "default": []}, {"key": "order", "type": "str", "default": "off"}, {"key": "places_out", "type": "list", "default": []},
+            {"key": "steam_sync", "type": "bool", "default": False}, {"key": "grey", "type": "bool", "default": False}, {"key": "grey_tell", "type": "bool", "default": False}, {"key": "show", "type": "str", "default": "all"}]
 
 
 @dataclass
@@ -37,6 +40,8 @@ class Wish:
     out: float = 1.0                                     # when it came out, 0 while it has not
     note: str = ""
     quiet: bool = False                                  # nothing is said about this one
+    by: str = ""                                         # "steam" for one that is here because it is on the wishlist there
+    asked: float = 0.0                                   # when no shop knew it the last time
 
     @property
     def key(self) -> str:
@@ -45,6 +50,7 @@ class Wish:
 
 class _News(QObject):
     changed = Signal()
+    named = Signal()                                     # what a game in a bundle looks like is known
 
 
 class Wishlist(Extension):
@@ -64,7 +70,16 @@ class Wishlist(Extension):
         self.told: dict[str, list] = dict(kept.get("told") or {})
         self.bundles = [Bundle(**{**b, "tiers": [tuple(t) for t in b.get("tiers") or []]}) for b in kept.get("bundles") or [] if isinstance(b, dict) and b.get("id")]
         self.when = float(kept.get("when") or 0)
-        self.busy, self.trouble = False, ""
+        self.synced = float(kept.get("synced") or 0)
+        #: What somebody has taken off the list here although it is still on Steam's, by its number.
+        #: Which shop's key for which game is for Steam: ``{"number at CheapShark:shop": whether}``.
+        self.keys: dict[str, bool] = {str(k): bool(v) for k, v in (kept.get("keys") or {}).items()}
+        self.not_these: set[str] = {str(a) for a in kept.get("not_these") or []}
+        #: Numbers and pictures of games that only have a name in a bundle.
+        self.names: dict[str, dict] = {str(k): v for k, v in (self.api.storage.load(NAMES, {}) or {}).items() if isinstance(v, dict)}
+        self._naming: list[str] = []
+        self.grey_trouble = ""
+        self.busy, self.trouble, self.wait_until = False, "", float(kept.get("wait_until") or 0)
         self.news = _News()
         self._timer = QTimer(self.news)
         self._timer.setSingleShot(True)
@@ -83,6 +98,7 @@ class Wishlist(Extension):
     def add(self, title: str, *, app: str = "", shark: str = "", picture: str = "", target: float = 0.0) -> Wish | None:
         """Put a game on the list. Other extensions may do so as well, because somebody has pressed a button of theirs for it."""
         one = Wish(title.strip(), str(app or ""), str(shark or ""), picture or deals.cover(str(app or "")), time.time(), target)
+        self.not_these.discard(one.app)
         if not one.title or self.find(title, app) is not None:
             return None
         self.wishes[one.key] = one
@@ -95,9 +111,11 @@ class Wishlist(Extension):
         return next((w for w in self.wishes.values() if app and w.app == str(app) or plain(w.title) == plain(title)), None)
 
     def drop(self, key: str) -> None:
-        self.wishes.pop(key, None)
+        gone = self.wishes.pop(key, None)
+        if gone is not None and gone.by == "steam" and gone.app:
+            self.not_these.add(gone.app)                 # or it would be back the next time Steam is asked
         self.lines.pop(key, None)
-        for what in ("sale", "bundle", "free", "out"):
+        for what in ("sale", "bundle", "free", "out", "grey"):
             self.told.pop(f"{what}:{key}", None)
             self.api.ui.withdraw(f"{what}.{key}")
         self._save()
@@ -134,41 +152,166 @@ class Wishlist(Extension):
         self.busy = True
         self.news.changed.emit()
         wishes, country = [Wish(**asdict(w)) for w in self.wishes.values()], self.country
-        self.run_async(self._ask, wishes, country, on_done=self._found, on_error=self._nothing)
+        self.run_async(self._ask, wishes, country, bool(self.config.get("steam_sync")), self.grey_key if self.config.get("grey") else "", on_done=self._found, on_error=self._nothing)
 
-    def _ask(self, wishes: list[Wish], country: str) -> dict:
+    def _ask(self, wishes: list[Wish], country: str, sync: bool = False, grey_key: str = "") -> dict:
         """On a worker. Whoever does not answer is left out, and what the others say counts all the same."""
-        out: dict = {"wishes": wishes, "prices": {}, "steam": {}, "bundles": None, "silent": []}
+        out: dict = {"wishes": wishes, "prices": {}, "steam": {}, "bundles": None, "silent": [], "wait": 0.0, "keys": dict(self.keys), "list": None, "grey": None, "grey_trouble": ""}
 
         def ask(name: str, run) -> None:
             try:
                 run()
             except Enough as exc:
                 out["silent"].append(f"{name}: asked too often ({exc})")
+                out["wait"] = max(out["wait"], exc.wait)
+            except WrongKey:
+                out["grey_trouble"] = "key"
             except Exception as exc:                     # noqa: BLE001 – a page that is another one today
                 out["silent"].append(f"{name}: {type(exc).__name__}")
+
+        def there() -> None:
+            out["list"] = self.api.steam.wishlist()
+            here = {w.app for w in wishes}
+            wishes.extend(Wish(f"#{i['app']}", i["app"], picture=deals.cover(i["app"]), added=float(i["added"] or time.time()), by="steam") for i in out["list"] or [] if i["app"] not in here and i["app"] not in self.not_these)
 
         def steam() -> None:
             out["steam"] = deals.on_steam([w.app for w in wishes if w.app], country)
 
         def shark() -> None:
-            for w in wishes:
-                if w.shark:
-                    continue
-                found = deals.by_app(w.app) if w.app else next((m for m in deals.search(w.title) if plain(m.title) == plain(w.title)), None)
+            pause = deals.PAUSE * (4 if len(wishes) > 60 else 1)          # nobody waits for it, and whoever hurries is shut out for an hour
+            if time.time() < self.wait_until:
+                raise Enough("cheapshark", self.wait_until - time.time())
+            known: dict[str, str] = {}
+            try:
+                deals.numbers([w.app for w in wishes if w.app and not w.shark and time.time() - w.asked > UNKNOWN * 86400], known, pause=pause)
+            finally:
+                for w in wishes:
+                    if not w.shark and w.app in known:
+                        w.shark, w.asked = known[w.app], 0.0 if known[w.app] else time.time()
+            for w in [w for w in wishes if not w.shark and not w.app and time.time() - w.asked > UNKNOWN * 86400][:AT_A_TIME]:       # only a name
+                w.asked = time.time()
+                time.sleep(pause)
+                found = next((m for m in deals.search(w.title) if plain(m.title) == plain(w.title)), None)
                 if found is not None:
-                    w.shark, w.app = found.shark, w.app or found.app
-                time.sleep(deals.PAUSE)
-            out["prices"] = deals.prices([w.shark for w in wishes if w.shark])
+                    w.shark, w.app, w.asked = found.shark, found.app, 0.0
+            deals.prices(list(dict.fromkeys(w.shark for w in wishes if w.shark)), out["prices"], pause=pause)
+            # Which of the keys are for Steam is only asked where a shop has a game that it did not have before.
+            new = {k: [f"{k}:{d.shop}" for d in p.deals if d.shop not in OWN and f"{k}:{d.shop}" not in out["keys"]] for k, p in out["prices"].items()}
+            ask_for = [w.app for w in wishes if w.app and new.get(w.shark)]
+            for i in range(0, len(ask_for), 12):
+                time.sleep(pause)
+                some, yes = ask_for[i:i + 12], {}
+                deals.numbers(some, {}, steam_keys=yes)
+                for w in wishes:
+                    if w.app in some:
+                        out["keys"].update({pair: pair in yes for pair in new.get(w.shark, [])})
 
         def bundles() -> None:
             out["bundles"] = deals.bundles()
+
+        def grey() -> None:
+            out["grey"] = deals.grey([w.app for w in wishes if w.app], grey_key, country)
+        if sync:
+            ask("Steam's wishlist", there)
         if any(w.app for w in wishes):
             ask("Steam", steam)
+        ask("IsThereAnyDeal", bundles)
         if wishes:
             ask("CheapShark", shark)
-        ask("IsThereAnyDeal", bundles)
+        if grey_key and any(w.app for w in wishes):
+            ask("gg.deals", grey)
         return out
+
+    # ── the wishlist on Steam ──
+    def bring(self, done) -> None:
+        """Everything on the wishlist of whoever is signed in to Steam here, and from now on what changes there. ``done(how many, whether it could be had)``."""
+        def there(some: list | None) -> None:
+            if some is None:
+                done(0, False)
+                return
+            self.not_these.clear()                       # they want all of it
+            self.config.set("steam_sync", True)
+            done(self._take_list(some), True)
+            self._soon()
+        self.run_async(self.api.steam.wishlist, on_done=there, on_error=lambda _exc: done(0, False))
+
+    def _take_list(self, some: list[dict]) -> int:
+        """What is on Steam's list is here, and what came from there and is on it no more is not. How many are new."""
+        there, new = {i["app"] for i in some}, 0
+        here = {w.app for w in self.wishes.values() if w.app}
+        for one in some:
+            if one["app"] not in here and one["app"] not in self.not_these:
+                wish = Wish(f"#{one['app']}", one["app"], picture=deals.cover(one["app"]), added=float(one["added"] or time.time()), by="steam")
+                self.wishes[wish.key] = wish
+                new += 1
+        if there:                                        # an empty one is more likely a mistake than a decision
+            for key in [w.key for w in self.wishes.values() if w.by == "steam" and w.app not in there]:
+                self.wishes.pop(key)
+        self.not_these &= there
+        self.synced = time.time()
+        self._save()
+        self._changed()
+        return new
+
+    # ── the grey market ──
+    @property
+    def grey_key(self) -> str:
+        return str((self.api.storage.load("grey.json", {}) or {}).get("key") or "")
+
+    def set_grey_key(self, key: str) -> None:
+        import os
+        path = self.api.storage.path("grey.json")
+        os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
+        os.chmod(path, 0o600)
+        self.api.storage.save("grey.json", {"key": key} if key else {})
+        self.grey_trouble = ""
+        self._soon()
+
+    # ── games in bundles, which only have a name ──
+    def about_name(self, name: str) -> dict | None:
+        """The number on Steam and the picture of a game, or ``None`` while it is being looked for."""
+        key = plain(name)
+        wish = self.find(name)
+        if wish is not None and wish.picture:
+            return {"app": wish.app, "picture": wish.picture}
+        if key in self.names:
+            return self.names[key]
+        if name not in self._naming:
+            self._naming.append(name)
+            if not self._asks_names:
+                self._asks_names = True
+                QTimer.singleShot(60, self.news, self._name_next)
+        return None
+
+    _asks_names = False
+
+    def _name_next(self) -> None:
+        """A few at once, and those that somebody is looking at now before the ones they were."""
+        some = self._naming[-8:]
+        if not some:
+            self._asks_names = False
+            self.api.storage.save(NAMES, self.names)
+            return
+        country = self.country
+
+        def work() -> list[dict]:
+            from concurrent.futures import ThreadPoolExecutor
+
+            def one(name: str) -> dict:
+                try:
+                    return deals.on_steam_by_name(name, country)
+                except Exception:                        # noqa: BLE001 – it is only a picture
+                    return {}
+            with ThreadPoolExecutor(4) as many:
+                return list(many.map(one, some))
+
+        def there(found: list[dict]) -> None:
+            for name, about in zip(some, found, strict=True):
+                self.names[plain(name)] = {**about, "when": round(time.time())}
+                self._naming.remove(name)
+            self.news.named.emit()
+            self._name_next()
+        self.run_async(work, on_done=there, on_error=lambda _e: setattr(self, "_asks_names", False))
 
     def _nothing(self, exc: Exception) -> None:
         self.busy, self.trouble = False, type(exc).__name__
@@ -177,15 +320,18 @@ class Wishlist(Extension):
 
     def _found(self, said: dict) -> None:
         self.busy, self.trouble = False, ", ".join(said["silent"])
+        self.grey_trouble = str(said.get("grey_trouble") or "")
+        if said.get("list") is not None and self.config.get("steam_sync"):
+            self._take_list(said["list"])
         if self.trouble:
             self.log.info("prices: %s", self.trouble)
-        came_out = []
+        came_out, self.keys = [], said.get("keys") or self.keys
         for asked in said["wishes"]:
             key, one = asked.key, self.wishes.get(asked.key) or next((w for w in self.wishes.values() if plain(w.title) == plain(asked.title)), None)
             if one is None:
                 continue                                 # it was taken off the list in the meantime
             old = one.key
-            one.shark, one.app = asked.shark or one.shark, asked.app or one.app
+            one.shark, one.app, one.asked = asked.shark or one.shark, asked.app or one.app, asked.asked
             if one.key != old:                           # it is known by its number now
                 self.wishes = {(w.key): w for w in self.wishes.values()}
                 for kept in (self.prices, self.lines):
@@ -193,6 +339,9 @@ class Wishlist(Extension):
                         kept[one.key] = kept.pop(old)
             key = one.key
             now, on_steam = said["prices"].get(one.shark), said["steam"].get(one.app)
+            for deal in now.deals if now is not None else ():
+                if not deal.to and f"{one.shark}:{deal.shop}" in self.keys:
+                    deal.to = "steam" if self.keys[f"{one.shark}:{deal.shop}"] else "other"
             if now is None and on_steam is None:
                 continue
             before = self.prices.get(key) or Prices()
@@ -206,6 +355,9 @@ class Wishlist(Extension):
                 if not one.out and on_steam["out"]:
                     came_out.append(one)
                 one.out = float(on_steam["out"])
+            fresh.grey, fresh.grey_money, fresh.grey_page = before.grey, before.grey_money, before.grey_page
+            if said.get("grey") is not None:
+                fresh.grey, fresh.grey_money, fresh.grey_page = said["grey"].get(one.app) or (0.0, "", "")
             self.prices[key] = fresh
             best = fresh.best()
             line = self.lines.setdefault(key, [])
@@ -222,7 +374,8 @@ class Wishlist(Extension):
         if not said["silent"]:
             self.when = time.time()
         self._save()
-        self._plan(AGAIN if said["silent"] else None)
+        self.wait_until = time.time() + float(said.get("wait") or 0)
+        self._plan(max(AGAIN, float(said.get("wait") or 0) + 60) if said["silent"] else None)
         self._changed()
 
     # ── whether it is good enough ──
@@ -230,8 +383,27 @@ class Wishlist(Extension):
         out = set(self.config.get("shops_out") or [])
         return {s for s in SHOPS if s not in out}
 
+    def places(self) -> set[str]:
+        """Where somebody wants their games: a key for anywhere else is none for them."""
+        out = set(self.config.get("places_out") or [])
+        return {p for p in PLACES if p not in out}
+
+    def counts(self, deal) -> bool:
+        """Whether an offer is one somebody would take: from a shop they buy at, for a place they want it at."""
+        return deal.shop in self.shops() and (deal.to or OWN.get(deal.shop, "steam")) in self.places()       # one that is not known yet is most likely for Steam
+
+    def offers(self, one: Wish) -> list:
+        """Those that count, the cheapest first, and Steam before others at the same price."""
+        now = self.prices.get(one.key)
+        return sorted((d for d in now.deals if self.counts(d)), key=lambda d: (d.price, d.shop != "1")) if now is not None else []
+
     def best(self, one: Wish):
-        return (self.prices.get(one.key) or Prices()).best(self.shops())
+        return next(iter(self.offers(one)), None)
+
+    def grey_of(self, one: Wish):
+        """``(price, money, page)`` on the grey market, for somebody who wants to know."""
+        now = self.prices.get(one.key)
+        return (now.grey, now.grey_money, now.grey_page) if self.config.get("grey") and now is not None and now.grey > 0 else None
 
     def is_lowest(self, one: Wish) -> bool:
         """Whether it has never been cheaper, and is cheaper than usual now."""
@@ -256,6 +428,10 @@ class Wishlist(Extension):
     def owned(self, one: Wish) -> bool:
         return bool(self.config.get("owned")) and self.api.library.find(one.title) is not None
 
+    def has(self, name: str) -> bool:
+        """Whether a game is in somebody's library already."""
+        return self.api.library.find(name) is not None
+
     def in_bundles(self, one: Wish) -> list[Bundle]:
         name, out = plain(one.title), set(self.config.get("bundle_shops_out") or [])
         return [b for b in self.bundles if b.shop not in out and any(plain(g) == name for g in b.games)]
@@ -269,7 +445,7 @@ class Wishlist(Extension):
         best, now = self.best(one), self.prices.get(one.key)
         if best is None:
             return now.steam if now is not None else ""
-        words = f"{money(best.price)} – {SHOPS[best.shop]}"
+        words = f"{money(best.price)} – {where(best)}"
         return words + (f"  ·  −{best.off} %" if best.off else "") + (f"  ·  {now.steam}" if now is not None and now.steam and best.shop == "1" and now.steam != money(best.price) else "")
 
     def _say(self, what: str, one: Wish, price: float, title: str, text: str, address: str = "") -> None:
@@ -292,8 +468,18 @@ class Wishlist(Extension):
             why, best = self.why(one), self.best(one)
             if why:
                 self._say("sale", one, best.price, tr(f"wish_say_{why}", game=one.title, price=money(best.price)), self._price_words(one), best.address)
+            elif self._say_grey(one):
+                pass
             else:                                        # over: the next sale is news again, however soon that is
                 self.told.pop(f"sale:{one.key}", None)
+
+    def _say_grey(self, one: Wish) -> bool:
+        """The grey market is only ever told of with its name, and only to somebody who has asked for that and said what they would pay."""
+        found = self.grey_of(one)
+        if found is None or not self.config.get("grey_tell") or not one.target or found[1] != "USD" or found[0] > one.target:
+            return False
+        self._say("grey", one, found[0], tr("wish_say_grey", game=one.title, price=grey_money(found)), tr("wish_grey_short"), found[2])
+        return True
 
     def _free_now(self) -> dict[str, tuple[str, str]]:
         """What is being given away, where the extension that knows is there."""
@@ -312,30 +498,11 @@ class Wishlist(Extension):
         if self.config.get("new_bundles") and self.config.get("tell") and known and new:
             self.api.ui.notify(tr("wish_new_bundle", name=new[0].title) if len(new) == 1 else tr("wish_new_bundles", n=len(new)), new[0].shop if len(new) == 1 else ", ".join(b.title for b in new[:3]), key="bundles", action=(tr("wish_see"), lambda: self.api.ui.show_page("wishlist")))
 
-    # ── from Steam ──
-    def bring(self, who: str, done) -> None:
-        """Everything on a wishlist on Steam. ``done(how many, what went wrong)``."""
-        def work() -> list[str]:
-            return deals.steam_wishlist(who)
-
-        def there(apps: list[str]) -> None:
-            new = [a for a in apps if not any(w.app == a for w in self.wishes.values())]
-            for app in new:
-                one = Wish(f"#{app}", app, picture=deals.cover(app), added=time.time())
-                self.wishes[one.key] = one
-            if apps:
-                self.config.set("steam_who", who)
-            self._save()
-            self._changed()
-            self._soon()
-            done(len(new), "" if apps else tr("wish_steam_nothing"))
-        self.run_async(work, on_done=there, on_error=lambda exc: done(0, tr("wish_no_answer")))
-
     # ── the rest ──
     def _save(self) -> None:
         keys = set(self.wishes)
         self.api.storage.save(KEPT, {"when": self.when, "wishes": [asdict(w) for w in self.wishes.values()], "prices": {k: p.pack() for k, p in self.prices.items() if k in keys}, "lines": {k: v for k, v in self.lines.items() if k in keys},
-                                     "told": self.told, "bundles": [asdict(b) for b in self.bundles]})
+                                     "told": self.told, "synced": self.synced, "not_these": sorted(self.not_these), "keys": self.keys, "wait_until": self.wait_until, "bundles": [asdict(b) for b in self.bundles]})
 
     def _changed(self) -> None:
         self.news.changed.emit()
@@ -356,7 +523,7 @@ class Wishlist(Extension):
             return [ConsoleRow(w.title, self._price_words(w), tr(f"wish_why_{self.why(w)}") if self.why(w) else "", icon="heart", id=w.key, run=lambda w=w: self._open(w), more=lambda w=w: [ConsoleRow(tr("wish_drop"), icon="trash", run=lambda: self.drop(w.key))]) for w in some] or [ConsoleRow(tr("wish_empty"), tr("wish_empty_text"), dim=True)]
 
         def bundles() -> list:
-            return [ConsoleRow(b.title, ", ".join(b.games[:6]), b.shop, icon="gift", id=b.id, run=lambda b=b: self.api.ui.open_url(b.address)) for b in self.shown_bundles()] or [ConsoleRow(tr("wish_no_bundles"), dim=True)]
+            return [ConsoleRow(b.title, bundle_words(b) + "  ·  " + ", ".join(b.games[:6]), b.shop, icon="gift", id=b.id, run=lambda b=b: self.api.ui.open_url(b.address)) for b in self.shown_bundles()] or [ConsoleRow(tr("wish_no_bundles"), dim=True)]
         return ConsolePage(tr("wish_title"), tabs=[(tr("wish_title"), wishes), (tr("wish_bundles"), bundles)], menu=lambda: [ConsoleRow(tr("wish_look"), icon="refresh", run=self.look)])
 
     def _open(self, one: Wish) -> None:
@@ -368,4 +535,35 @@ def money(price: float) -> str:
     return f"${price:.2f}"
 
 
-__all__ = ["Match", "Wish", "Wishlist", "money"]
+def grey_money(found: tuple) -> str:
+    price, sign, _page = found
+    return f"{ {'USD': '$', 'GBP': '£'}.get(sign, '')}{price:.2f}" + ("" if sign in ("USD", "GBP") else {"EUR": " €"}.get(sign, f" {sign}"))
+
+
+def place(deal) -> str:
+    """Where a game ends up that is bought there."""
+    to = deal.to or OWN.get(deal.shop, "other")
+    return PLACES[to] or tr("wish_other_place")
+
+
+def key_words(deal) -> str:
+    """"Steam key", or only that it is a key while nobody has said what for."""
+    return "" if not deal.key else tr("wish_key_for", place=place(deal)) if deal.to else tr("wish_key_some")
+
+
+def where(deal) -> str:
+    """The shop, and what its key is for where it sells one: "Green Man Gaming, Steam key"."""
+    return ", ".join(filter(None, (SHOPS[deal.shop], key_words(deal))))
+
+
+def bundle_words(one: Bundle) -> str:
+    """What a bundle costs, in a sentence."""
+    least, most = one.costs
+    if one.own_choice:
+        return tr("wish_bundle_own", n=len(one.games))
+    if least == most:
+        return tr("wish_bundle_one", n=len(one.games), price=most)
+    return tr("wish_bundle_costs", least=least, some=len(one.tiers[0][1]), most=most, n=len(one.games))
+
+
+__all__ = ["Match", "Wish", "Wishlist", "bundle_words", "grey_money", "key_words", "money", "place", "where"]

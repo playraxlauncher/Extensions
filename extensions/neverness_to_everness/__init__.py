@@ -154,6 +154,8 @@ class NevernessToEverness(Extension):
     def activate(self) -> None:
         self.game = Game(folder=self.dir)
         self.game.setup(self.api)
+        if hasattr(self.api.library, "saves"):
+            self.api.library.saves(lambda game: "online" if game.extension_id == self.id else {})      # all of it is on their servers
         type(self).current = self
 
     def deactivate(self) -> None:

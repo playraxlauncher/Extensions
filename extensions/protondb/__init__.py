@@ -20,7 +20,10 @@ PAUSE = 0.4
 #: One nobody has written about yet is asked for again after this many days, and all are left alone for this long after ProtonDB did not answer.
 NOBODY, SULKS = 14, 900.0
 DAYS = (3, 7, 14, 30, 90, 0)
-SETTINGS = [{"key": "show", "type": "bool", "default": True}, {"key": "native", "type": "bool", "default": True}, {"key": "days", "type": "int", "default": 14}, {"key": "tell", "type": "bool", "default": False}]
+SETTINGS = [{"key": "show", "type": "bool", "default": True}, {"key": "native", "type": "bool", "default": True}, {"key": "days", "type": "int", "default": 14}, {"key": "tell", "type": "bool", "default": False},
+            {"key": "leave_out", "type": "str", "default": "none"}]
+#: Which borked games are not shown: none of them, those that are not installed, or all.
+LEAVES = ("none", "install", "all")
 
 
 class ProtonDB(Extension):
@@ -40,6 +43,8 @@ class ProtonDB(Extension):
         self.api.ui.console_page("ProtonDB", self._console, icon="shield", games=True, predicate=lambda game: self.rating(game) is not None, value=lambda game: words((self.rating(game) or {}).get("tier", "")), id="protondb")
         for i, tier in enumerate(TIERS):
             self.api.library.filter(LibraryFilter(f"protondb_{tier}", f"ProtonDB: {words(tier)}", lambda game, tier=tier: (self.rating(game) or {}).get("tier") == tier, i))
+        if hasattr(self.api.library, "leave_out"):       # since Playrax 2.50
+            self.api.library.leave_out(self.leaves_out, id="borked")
         self.api.commands.add("refresh", tr("protondb_again_one"), lambda: self.look_up([g for g in [self.api.library.selected()] if g is not None], anyway=True))
         self.on("app_started", lambda: self.look_up(self.api.library.all()))         # also right after it was installed
         self.on("library_loaded", lambda games: self.look_up(games))
@@ -69,6 +74,16 @@ class ProtonDB(Extension):
     def rating(self, game) -> dict | None:
         said = self.known.get(self.number(game)) or {}
         return said if said.get("tier") in TIERS else None
+
+    def leaves_out(self, game) -> bool:
+        """Whether a game is not shown because it does not run. One that is made for Linux runs whatever ProtonDB says, and a favourite stays."""
+        how = self.config.get("leave_out")
+        if how not in ("install", "all") or getattr(game, "platform", "") == "linux" or (self.rating(game) or {}).get("tier") != "borked" or self.api.library.is_favorite(game):
+            return False
+        return how == "all" or not self.api.library.is_here(game)
+
+    def left_out(self) -> int:
+        return sum(self.leaves_out(g) for g in self.api.library.all())
 
     def handles(self, game) -> bool:
         return bool(self.config.get("show")) and self.concerns(game) and self.rating(game) is not None
@@ -162,6 +177,8 @@ class ProtonDB(Extension):
             self._save()
         if {k: v for k, v in before.items() if k != "when"} != {k: v for k, v in said.items() if k != "when"}:
             self.api.games.updated(game)                 # only its own row and page
+            if self.config.get("leave_out") in ("install", "all") and "borked" in (before.get("tier"), said.get("tier")):
+                self.api.library.redraw()                # it comes, or it goes
         if self.config.get("tell") and before.get("tier") in TIERS and said.get("tier") in TIERS and before["tier"] != said["tier"]:
             better = ORDER[said["tier"]] > ORDER[before["tier"]]
             self.api.ui.notify(tr("protondb_better" if better else "protondb_worse", game=game.name), f"{words(before['tier'])} → {words(said['tier'])}", key=f"changed.{number}")

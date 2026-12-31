@@ -86,12 +86,17 @@ class NewChat(Sheet):
         self.account = account or (space.account if space is not None else self.some[0])
         self._picture = None
         if len(self.some) > 1:
-            box = QComboBox()
-            for one in self.some:
-                box.addItem(one.name)
-            box.setCurrentIndex(self.some.index(self.account))
-            box.currentIndexChanged.connect(self._other)
-            self.body.addWidget(box)
+            self.body.addWidget(label(tr("chats_new_where"), "muted", size=9.6))
+            row = QHBoxLayout()
+            row.setSpacing(8)
+            self.services = {}
+            for i, one in enumerate(self.some):
+                b = self.services[one.id] = button(one.name, icon_name=f"mark:{one.letter}:{one.colour}", on_click=lambda _=False, i=i: self._other(i))
+                b.setCheckable(True)
+                b.setChecked(one is self.account)
+                row.addWidget(b)
+            row.addStretch()
+            self.body.addLayout(row)
         self.row = QHBoxLayout()
         self.body.addLayout(self.row)
         self.page = QWidget()
@@ -105,6 +110,8 @@ class NewChat(Sheet):
 
     def _other(self, i: int) -> None:
         self.account = self.some[i]
+        for id, one in self.services.items():
+            one.setChecked(id == self.account.id)
         self._tabs()
 
     def _tabs(self) -> None:

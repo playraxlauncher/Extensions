@@ -177,6 +177,14 @@ class Source(QObject):
 class Streamed(Source):
     """A source that has files or addresses, which Playrax plays itself. It only has to say where: :meth:`address`."""
 
+    #: How many seconds a station sends at once when it is joined. What is heard is behind by as much from then on.
+    ahead = 0.0
+
+    @property
+    def late(self) -> float:
+        """How far what is heard of a station of this is behind what is on there now, in seconds."""
+        return self.engine.late if self.mine else 0.0
+
     def address(self, thing: Thing) -> str:
         """The file or the address to play a song from."""
         return ""

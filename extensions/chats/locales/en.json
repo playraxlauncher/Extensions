@@ -378,5 +378,8 @@
   "chats_refresh": "Refresh",
   "chats_refreshing": "Asking for your chats again.",
   "chats_none_like_that": "No chat fits that.",
-  "chats_none": "There are no chats here. If there should be some, press the round arrow above."
+  "chats_none": "There are no chats here. If there should be some, press the round arrow above.",
+  "chats_all_stand": "{count} services connected",
+  "chats_write_on": "{words}, on {service}",
+  "chats_new_where": "On which service?"
 }

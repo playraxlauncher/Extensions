@@ -83,15 +83,26 @@ class Hub(QObject):
     def chats(self) -> list[Chat]:
         return [c for a in self.accounts if a.on for c in a.chats.values() if c.kind != "space"]
 
-    def spaces(self) -> list[Chat]:
-        return sorted((c for a in self.accounts if a.on for c in a.chats.values() if c.kind == "space" and c.there == "join"), key=lambda c: c.name.casefold())
+    @property
+    def services(self) -> list[Account]:
+        """Those somebody has an account at, whether it stands just now or not. With more than one the page keeps them apart."""
+        return [a for a in self.accounts if a.how != "none"]
 
-    def sorted(self, *, space: Chat | None = None, only: str = "", words: str = "") -> list[tuple[str, list[Chat]]]:
+    def spaces(self, account: Account | None = None) -> list[Chat]:
+        return sorted((c for a in self.accounts if a.on and account in (None, a) for c in a.chats.values() if c.kind == "space" and c.there == "join"), key=lambda c: c.name.casefold())
+
+    def new_at(self, account: Account) -> int:
+        """How many of an account's chats have something new that somebody would want to know."""
+        return sum((c.kind == "person" and c.new or c.mentions > 0 or c.there == "invite") and c.loud != "none" for c in account.chats.values() if c.kind != "space")
+
+    def sorted(self, *, account: Account | None = None, space: Chat | None = None, only: str = "", words: str = "") -> list[tuple[str, list[Chat]]]:
         """The chats in their parts, what was written in last at the top: ``[(name of the part, chats)]``."""
         some, inside = self.chats(), self._inside(space) if space is not None else None
         wanted = words.casefold().split()
         parts: dict[str, list[Chat]] = {"invites": [], "first": [], "people": [], "rooms": [], "low": []}
         for c in some:
+            if account is not None and c.account is not account:
+                continue
             if inside is not None and (c.account is not space.account or c.id not in inside):
                 continue
             if only == "new" and not c.new or only == "people" and c.kind != "person" or only == "rooms" and c.kind == "person":

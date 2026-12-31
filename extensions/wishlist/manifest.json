@@ -1,11 +1,11 @@
 {
   "id": "wishlist",
   "name": "Wishlist",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "api": 3,
   "kind": "tool",
   "entry": "__init__.py:Wishlist",
-  "description": "Games you want, with the best price in 14 shops, the lowest price ever and Steam's price in your currency. Tells you when one is cheap enough, comes out, is given away or is in a bundle. Add games by name or bring your wishlist from Steam. No account needed.",
+  "description": "Games you want, with every official shop's price side by side and what each key is for, so that only the ones you can use count. Tells you when one is cheap enough, comes out, is given away or is in a bundle. Your Steam wishlist comes over with one press and stays in step. No account needed.",
   "author": "Playrax",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -30,7 +30,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.40",
+  "playrax": ">=2.50",
   "capabilities": [
     "network",
     "ui"

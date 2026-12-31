@@ -88,6 +88,7 @@ class Pages:
 
     def row(self, chat: Chat) -> ConsoleRow:
         said = many("chats_in_call", len(chat.calling)) if chat.calling else tr("chats_invited_by", name=chat.byName or "?") if chat.there == "invite" else line(chat.last, named=chat.kind != "person") if chat.last else chat.topic
+        said = f"{chat.account.name}  ·  {said}" if len(self.hub.services) > 1 else said       # there is no room for a sign on the face here
         loud = chat.new and chat.loud != "none"
         return ConsoleRow(chat.name, hint=said, value=tr("chats_count_new", count=chat.mentions or chat.unread) if loud and (chat.mentions or chat.unread) else tr("chats_marked") if loud else when(chat.time) if chat.last else "", icon="user" if chat.kind == "person" else "users", picture=self.face(chat.account, chat.picture, chat.name),
                           round=chat.kind == "person", state="playing" if chat.calling else STATES.get(chat.state, ""), id=chat.key, lines=1, dim=chat.loud == "none" and not chat.calling, page=lambda: self.chat(chat.key), more=lambda: self.about_chat(chat.key))

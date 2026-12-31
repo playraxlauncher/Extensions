@@ -2,6 +2,11 @@
 
 Two players take turns: while one plays the end of a song the other already
 has the next one open, so that an album made to go on does.
+
+A station is another matter. It goes on whether anybody listens or not, so it
+is never paused: it is left, and joined again where it is by then. It is
+looked after while it plays, for one that has gone quiet says nothing about it,
+and it is known how far what is heard is behind what the station sends.
 """
 
 from __future__ import annotations
@@ -22,6 +27,14 @@ from .source import Streamed
 AHEAD = 12000
 #: How many that cannot be played are passed over before it is given up.
 PATIENCE = 4
+#: A station that is not heard any further for this long is joined again, in seconds, and how long it may take to begin.
+QUIET, JOINS = 9.0, 20.0
+#: What is heard is never exactly what is sent. Further behind than this, in seconds, and the station is joined anew.
+BEHIND = 25.0
+#: A station that cannot be had is tried again after so many seconds, one after the other. Then it is given up.
+TRIES = (1, 2, 4, 8, 15, 30, 60)
+#: And after so many seconds of music all of that is forgotten.
+GOOD = 30.0
 
 
 def hush() -> None:
@@ -60,6 +73,15 @@ class Engine(QObject):
         self._length = 0.0
         self._new = True                                 # whether what plays has only just been started
         self._start_at = 0.0                             # where to go on in a song from last time
+        self._joined = 0.0                               # when the station that plays was last joined
+        self._last, self._moved_at = -1, 0.0             # how far it was then, and when it last got any further
+        self._tries = 0
+        self._watch = QTimer(self)
+        self._watch.setInterval(1000)
+        self._watch.timeout.connect(self._look_after)
+        self._again = QTimer(self)
+        self._again.setSingleShot(True)
+        self._again.timeout.connect(self._join)
         self._keep = QTimer(self)
         self._keep.setSingleShot(True)
         self._keep.setInterval(1500)
@@ -79,7 +101,7 @@ class Engine(QObject):
         order = [i for i in kept.get("order") or [] if 0 <= i < len(self.queue)]
         self.order = order if len(order) == len(self.queue) else list(range(len(self.queue)))
         self.at = max(0, min(int(kept.get("at") or 0), len(self.order) - 1))
-        self._start_at = float(kept.get("seconds") or 0)
+        self._start_at = 0.0 if self._station else float(kept.get("seconds") or 0)       # there is no such place in what is sent now
         self._tell()
         return True
 
@@ -90,7 +112,7 @@ class Engine(QObject):
         # Round what is playing: a library of ten thousand is not written down for the sake of the next one.
         first = max(0, self.at - 50)
         near = self.order[first:first + 400]
-        self.api.storage.save("queue.json", {"source": self.source.id, "of": self.of, "at": self.at - first, "seconds": round(self.source.now.position), "order": list(range(len(near))),
+        self.api.storage.save("queue.json", {"source": self.source.id, "of": self.of, "at": self.at - first, "seconds": 0 if self._station else round(self.source.now.position), "order": list(range(len(near))),
                                              "queue": [self.queue[i].pack() for i in near]} if near else {})
 
     # ── what is playing ──
@@ -98,12 +120,25 @@ class Engine(QObject):
     def track(self) -> Thing | None:
         return self.queue[self.order[self.at]] if 0 <= self.at < len(self.order) else None
 
+    @property
+    def _station(self) -> bool:
+        track = self.track
+        return track is not None and track.kind == "station"
+
+    @property
+    def late(self) -> float:
+        """How many seconds what is heard of a station is behind what it sends. It sends a few at once when it is joined, and whatever the network held up comes on top of that."""
+        if not self._station or not self._playing or not self._joined or not self._players:
+            return 0.0
+        heard = self._players[self._turn][0].position() / 1000
+        return max(0.0, time.monotonic() - self._joined + self.source.ahead - heard) if heard > 0 else self.source.ahead
+
     def _tell(self) -> None:
         if self.source is None:
             return
         track = self.track
         at = self._start_at if self._start_at else self._players[self._turn][0].position() / 1000 if self._players and track is not None else 0.0
-        station = track is not None and track.kind == "station"
+        station = self._station
         length = self._length or (track.seconds if track is not None else 0.0)
         if station:                                      # it goes on for ever, but the song that is on there may not
             # Its own clock: the one of the player begins anew wherever the station does, which with some is every song.
@@ -112,7 +147,7 @@ class Engine(QObject):
             track, length = self.source.live(track), 0.0
             if track.data.get("began") and track.data.get("lasts"):
                 length = float(track.data["lasts"])
-                at = max(0.0, min(length, time.time() - float(track.data["began"])))
+                at = max(0.0, min(length, time.time() - self.late - float(track.data["began"])))
         self.source.now = Now(track, self._playing and track is not None, at, length=length, shuffle=None if station else self.shuffle,
                               repeat=None if station else self.repeat, volume=self.volume, liked=self.source.liked(track) if track is not None and self.source.can_like(track) else None, of=self.of,
                               seeks=not station, skips=self._after() is not None, returns=track is not None, loading=self._playing and self._loads())
@@ -125,6 +160,8 @@ class Engine(QObject):
         from PySide6.QtMultimedia import QMediaPlayer
         if not self._players:
             return False
+        if self._station and (self._again.isActive() or self._last <= 0):
+            return True
         player, kinds = self._players[self._turn][0], QMediaPlayer.MediaStatus
         if player.source().isLocalFile():
             return False
@@ -177,6 +214,15 @@ class Engine(QObject):
         """Play what is at a place in the order."""
         players = self._made()
         self.at = at
+        self._again.stop()
+        self._tries = 0
+        if self._station:
+            self._ready, self._new, self._length, self._start_at, self._playing = None, True, 0.0, 0.0, True
+            self._join()
+            self.source.heard(self.track, 0.0, ended=False)
+            self._new = False
+            return
+        self._watch.stop()
         if self._ready == at:                            # it is open already
             players[self._turn][0].stop()
             self._turn = 1 - self._turn
@@ -194,6 +240,71 @@ class Engine(QObject):
         self.source.heard(self.track, 0.0, ended=False)
         self._tell()
         self._new = False
+
+    # ── a station ──
+    def _join(self) -> None:
+        """Have the station from now on, whatever there was of it before."""
+        if not self._station or not self._playing:
+            return
+        players = self._made()
+        for player, _sound in players:
+            player.stop()
+            player.setSource(QUrl())                     # or what was still to be played of it would be
+        self._last, self._joined = -1, time.monotonic()
+        self._moved_at = self._joined
+        player = players[self._turn][0]
+        player.setSource(self._url(self.track))
+        player.play()
+        self._watch.start()
+        self._tell()
+
+    def _leave(self) -> None:
+        self._watch.stop()
+        self._again.stop()
+        self._joined, self._last = 0.0, -1
+        for player, _sound in self._players:
+            player.stop()
+            player.setSource(QUrl())
+
+    def _look_after(self) -> None:
+        """Whether the station is still to be heard. Nobody says so when it is not."""
+        if not self._station or not self._playing:
+            self._watch.stop()
+            return
+        if self._again.isActive():
+            return
+        now, at = time.monotonic(), self._players[self._turn][0].position()
+        if at != self._last and at > 0:
+            if 0 < at < self._last - 1500:               # some begin their clock anew with every song: it is as far behind as it was
+                self._joined += (self._last - at) / 1000 + now - self._moved_at
+            first, self._last, self._moved_at = self._last <= 0, at, now
+            if now - self._joined > GOOD:
+                self._tries = 0
+            if first:
+                self._tell()                             # it is heard now, and its clock is known
+            if self.late > BEHIND + self.source.ahead:
+                self.api.log.info("%s was %d s behind", self.track.title, self.late)
+                self._join()
+        elif now - self._moved_at > (QUIET if self._last > 0 else JOINS):
+            self._lost("it has gone quiet")
+
+    def _lost(self, why: str) -> None:
+        """The station is not there any more, or not yet: a little later it may be."""
+        if self._again.isActive():
+            return
+        self.api.log.info("%s: %s", self.track.title, why)
+        for player, _sound in self._players:
+            player.stop()
+        if self._tries >= len(TRIES):
+            title = self.track.title
+            self._playing, self._tries = False, 0
+            self._leave()
+            self._tell()
+            self.trouble.emit(title)
+            return
+        self._again.start(round(TRIES[self._tries] * 1000))
+        self._tries += 1
+        self._tell()
 
     def _to_place(self) -> None:
         """Go to where it is to go on from. A file that is still being opened has no places yet, and forgets that it was asked."""
@@ -215,7 +326,7 @@ class Engine(QObject):
                 other.pause()
 
     def _measured(self, n: int, ms: int) -> None:
-        if n == self._turn and ms > 0 and abs(self._length - ms / 1000) > 0.5:
+        if n == self._turn and ms > 0 and not self._station and abs(self._length - ms / 1000) > 0.5:
             self._length = ms / 1000
             self._tell()
 
@@ -226,6 +337,10 @@ class Engine(QObject):
     def _status(self, n: int, status) -> None:
         from PySide6.QtMultimedia import QMediaPlayer
         if n != self._turn:
+            return
+        if self._station:
+            if self._playing and status in (QMediaPlayer.MediaStatus.EndOfMedia, QMediaPlayer.MediaStatus.InvalidMedia):
+                QTimer.singleShot(0, self, lambda: self._lost("it has ended") if self._station and self._playing else None)
             return
         if status == QMediaPlayer.MediaStatus.EndOfMedia and self._playing:
             self._failed = 0
@@ -243,7 +358,13 @@ class Engine(QObject):
             self._ready = None
             return
         track = self.track
-        self.api.log.info("%s could not be played: %s", track.title if track is not None else "?", words)
+        if track is None:
+            return                                       # it was closed while it was still being opened
+        if self._station:
+            if self._playing:
+                QTimer.singleShot(0, self, lambda: self._lost(words) if self._station and self._playing else None)
+            return
+        self.api.log.info("%s could not be played: %s", track.title, words)
         self._failed += 1
         to = self._after()
         if self._failed < PATIENCE and to is not None and self.repeat != "one":
@@ -252,7 +373,7 @@ class Engine(QObject):
         self._playing = False
         self._failed = 0
         self._tell()
-        self.trouble.emit(track.title if track is not None else "")
+        self.trouble.emit(track.title)
 
     # ── being told ──
     def _after(self) -> int | None:
@@ -261,6 +382,8 @@ class Engine(QObject):
         return 0 if self.repeat == "all" and self.order else None
 
     def _go(self, to: int | None) -> None:
+        if not self.order:
+            return                                       # everything was closed in the meantime
         if to is None:                                   # the end of all of it: back to the beginning, and quiet
             self._playing = False
             self.at, self._length = 0 if self.order else -1, 0.0
@@ -286,6 +409,7 @@ class Engine(QObject):
         if old is not None and old is not source:
             old.now = Now()
             old.changed.emit()
+        self._leave()
         self.queue, self.of, self._failed, self._ready, self._start_at = list(things), of, 0, None, 0.0
         at = max(0, min(at, len(things) - 1))
         if shuffle:
@@ -300,13 +424,16 @@ class Engine(QObject):
     def pause(self) -> None:
         if self._playing and self._players:
             self._playing = False
-            self._players[self._turn][0].pause()
+            if self._station:
+                self._leave()
+            else:
+                self._players[self._turn][0].pause()
             self._tell()
 
     def resume(self) -> None:
         if self._playing or self.track is None:
             return
-        if not self._players or self._players[self._turn][0].source().isEmpty():
+        if self._station or not self._players or self._players[self._turn][0].source().isEmpty():
             self._start(self.at)
             return
         self._playing = True
@@ -322,11 +449,11 @@ class Engine(QObject):
     def previous(self) -> None:
         if self.track is None:
             return
-        if self.source.now.position > 4 or self.at == 0:
+        if not self._station and (self.source.now.position > 4 or self.at == 0):
             self.seek(0)
         else:
             self._heard_some()
-            self._go(self.at - 1)
+            self._go(max(0, self.at - 1))
 
     def _heard_some(self) -> None:
         if self._players:
@@ -400,6 +527,7 @@ class Engine(QObject):
             return
         self._heard_some()
         self._playing, self._start_at, self._ready, self._length = False, 0.0, None, 0.0
+        self._leave()
         for player, _sound in self._players:
             player.stop()
             player.setSource(QUrl())
@@ -414,8 +542,7 @@ class Engine(QObject):
         if self.source is not None:
             self.save()
         self._playing = False
-        for player, _sound in self._players:
-            player.stop()
+        self._leave()
 
 
 __all__ = ["Engine", "silent"]

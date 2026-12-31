@@ -78,7 +78,7 @@
     {
       "id": "anime_games",
       "name": "Anime Game Launcher",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "kind": "library",
       "summary": "What Genshin Impact, Honkai Impact 3rd, Honkai: Star Rail and Zenless Zone Zero have in common: the an-anime-team launcher SDK, driven by Playrax.",
       "description": "What Genshin Impact, Honkai Impact 3rd, Honkai: Star Rail and Zenless Zone Zero have in common: the an-anime-team launcher SDK, driven by Playrax. A library: it adds nothing on its own, and the games that need it bring it along.",
@@ -95,9 +95,9 @@
       "requires": [
         "migoto_mods"
       ],
-      "download": "dist/anime_games-1.0.2.zip",
-      "sha256": "f44044691da65746ea5399eb2500a92a792e4c0b2d8fa06c43c33d1bdf7c5ebf",
-      "size": 80564
+      "download": "dist/anime_games-1.0.3.zip",
+      "sha256": "74dafb63d187acfbd84b9c7865e427fe0818fd970d4449c41144bb8e1e1ce8e8",
+      "size": 80626
     },
     {
       "id": "apple_music",
@@ -127,7 +127,7 @@
     {
       "id": "arknights_endfield",
       "name": "Arknights: Endfield",
-      "version": "4.0.1",
+      "version": "4.0.2",
       "kind": "game",
       "summary": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
       "description": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
@@ -147,14 +147,14 @@
         "migoto_mods"
       ],
       "install_size": "61 GB",
-      "download": "dist/arknights_endfield-4.0.1.zip",
-      "sha256": "025424f96a05eabff2b96b9cf15703cf96db6681ee7e390272e7b2077acd4c17",
-      "size": 5309771
+      "download": "dist/arknights_endfield-4.0.2.zip",
+      "sha256": "cfee68d06bc4c8f6a4f0d50bfd2178f3baf99fdc19d080aacd48dd8a77ca3e7f",
+      "size": 5309839
     },
     {
       "id": "chats",
       "name": "Chats",
-      "version": "1.3.1",
+      "version": "1.4.0",
       "kind": "tool",
       "summary": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call.",
       "description": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call. Matrix, XMPP and IRC are extensions of their own that you add from in here.",
@@ -169,9 +169,9 @@
       "icon": "extensions/chats/assets/icon.png",
       "banner": "extensions/chats/assets/banner.png",
       "playrax": ">=2.37",
-      "download": "dist/chats-1.3.1.zip",
-      "sha256": "d72f9b624d7b98f1cfa214a63c5ea1bc3eaa34f53aacddfe0f237303b066af63",
-      "size": 239480
+      "download": "dist/chats-1.4.0.zip",
+      "sha256": "6972d38356342f69be9e720108d1807739efd0c3713ec251667d876251994bcf",
+      "size": 241684
     },
     {
       "id": "deezer",
@@ -570,7 +570,7 @@
     {
       "id": "listen_moe",
       "name": "LISTEN.moe",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "kind": "tool",
       "summary": "LISTEN.moe in Playrax: Japanese and Korean pop, day and night, without adverts and without an account.",
       "description": "LISTEN.moe in Playrax: Japanese and Korean pop, day and night, without adverts and without an account. The song that is on is shown with its cover, in the window, in console mode and over a game. With an account you can give songs a heart and ask for them.",
@@ -588,9 +588,9 @@
       "requires": [
         "music"
       ],
-      "download": "dist/listen_moe-1.1.0.zip",
-      "sha256": "d3971eea74561b74ee56611a73bdcbaf6a535cbadbe7e9a952341ec993c5a834",
-      "size": 199511
+      "download": "dist/listen_moe-1.2.0.zip",
+      "sha256": "4facb229b26aaa49c5d9f36ffa7761f32c8b6466d8fc898e3056fb9badddb3f5",
+      "size": 201345
     },
     {
       "id": "luanti",
@@ -739,10 +739,10 @@
     {
       "id": "music",
       "name": "Music",
-      "version": "3.4.0",
+      "version": "3.5.0",
       "kind": "tool",
       "summary": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing.",
-      "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, LISTEN.moe, Navidrome and Jellyfin are extensions of their own that you add from in here.",
+      "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. What you listen to can go to Last.fm, ListenBrainz, Libre.fm or a server of your own. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, LISTEN.moe, Navidrome and Jellyfin are extensions of their own that you add from in here.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -754,9 +754,9 @@
       "icon": "extensions/music/assets/icon.png",
       "banner": "extensions/music/assets/banner.png",
       "playrax": ">=2.39",
-      "download": "dist/music-3.4.0.zip",
-      "sha256": "96f7ff43c6eb9b6e2cc92d161426c3b9958a84740b30f62f2bb951ec0462a8a0",
-      "size": 202309
+      "download": "dist/music-3.5.0.zip",
+      "sha256": "12128e4bd37f701e49d893a4063b1cc44cea7a0a00e288f595e8c80dbbfaa492",
+      "size": 214422
     },
     {
       "id": "navidrome",
@@ -786,7 +786,7 @@
     {
       "id": "neverness_to_everness",
       "name": "Neverness to Everness",
-      "version": "5.0.1",
+      "version": "5.0.2",
       "kind": "game",
       "summary": "Urban open-world RPG.",
       "description": "Urban open-world RPG. Playrax builds the game's own launcher from the manifest it updates itself from, so there is no Windows installer to run; the launcher then downloads the game.",
@@ -805,9 +805,9 @@
       "install_size": "95 GB",
       "status": "partial",
       "status_note": "Playrax keeps both the launcher and dwProton current – stock Proton does not run this game. Playing needs an account for the edition you pick.",
-      "download": "dist/neverness_to_everness-5.0.1.zip",
-      "sha256": "7dcf6ec3ea85bce44f899050ae602391733cfc271ef2f8e40fcb2672318e2d57",
-      "size": 5297142
+      "download": "dist/neverness_to_everness-5.0.2.zip",
+      "sha256": "dc2cf06b9565faf1debd3d36a677a8acb4824c6f9fcfd5d92d3a519568e8c5d9",
+      "size": 5297220
     },
     {
       "id": "osu",
@@ -836,10 +836,10 @@
     {
       "id": "protondb",
       "name": "ProtonDB",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "kind": "metadata",
       "summary": "How well each Windows game runs on Linux, by the people who play it there: a medal over its art, with the reports, the trend and how sure that is behind it.",
-      "description": "How well each Windows game runs on Linux, by the people who play it there: a medal over its art, with the reports, the trend and how sure that is behind it. Filters the library by rating. What was looked up is kept, and looked up again only as often as you want.",
+      "description": "How well each Windows game runs on Linux, by the people who play it there: a medal over its art, with the reports, the trend and how sure that is behind it. Filters the library by rating, and hides borked games if you want. What was looked up is kept, and looked up again only as often as you want.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -852,14 +852,14 @@
       "icon": "extensions/protondb/assets/icon.png",
       "banner": "extensions/protondb/assets/banner.png",
       "playrax": ">=2.36",
-      "download": "dist/protondb-1.1.0.zip",
-      "sha256": "faf85bc289e473b23df04faa57aab201dc281efaeb96e3e1e7ffd71d5d3ab5da",
-      "size": 108439
+      "download": "dist/protondb-1.2.0.zip",
+      "sha256": "c6ef54bce51ef465f75fc52b443935a9562550d196c5fb679c1dc7b690758fc3",
+      "size": 109262
     },
     {
       "id": "roblox_sober",
       "name": "Roblox",
-      "version": "3.1.1",
+      "version": "3.1.2",
       "kind": "game",
       "summary": "Roblox on Linux through Sober, the Vinegar team's Android runtime, installed and kept up to date from Flathub.",
       "description": "Roblox on Linux through Sober, the Vinegar team's Android runtime, installed and kept up to date from Flathub.",
@@ -876,9 +876,9 @@
       "banner": "extensions/roblox_sober/assets/hero.png",
       "playrax": ">=2.1",
       "install_size": "1.5 GB",
-      "download": "dist/roblox_sober-3.1.1.zip",
-      "sha256": "d39a0270d4e34787c302789be6f2eb64598a6c9a831c7cb5fd66afb4a9fe5ff8",
-      "size": 2885665
+      "download": "dist/roblox_sober-3.1.2.zip",
+      "sha256": "c68f615620fc242508a544673b5520d6d1af6ceb6f7e714043fecccc8fa1d25b",
+      "size": 2886292
     },
     {
       "id": "soundcloud",
@@ -908,7 +908,7 @@
     {
       "id": "spotify",
       "name": "Spotify",
-      "version": "2.2.0",
+      "version": "2.3.0",
       "kind": "tool",
       "summary": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game.",
       "description": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game. It plays in Playrax itself, through Spotify's own web player, and needs no other program. Best with Premium, and it works with a free account. If you would rather, it goes through the Spotify that is installed.",
@@ -926,9 +926,9 @@
       "requires": [
         "music"
       ],
-      "download": "dist/spotify-2.2.0.zip",
-      "sha256": "9128b70f1353bc1de444bd412a04221fe55d99bed7c0ad39c55f9e6a6e5f245a",
-      "size": 117028
+      "download": "dist/spotify-2.3.0.zip",
+      "sha256": "3b7cbac123b2e6ee3b91569942e040085de0fb5ec6e6a0f1f1f5e38b8fe343dc",
+      "size": 117589
     },
     {
       "id": "steam_library",
@@ -1028,10 +1028,10 @@
     {
       "id": "wishlist",
       "name": "Wishlist",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "kind": "tool",
-      "summary": "Games you want, with the best price in 14 shops, the lowest price ever and Steam's price in your currency.",
-      "description": "Games you want, with the best price in 14 shops, the lowest price ever and Steam's price in your currency. Tells you when one is cheap enough, comes out, is given away or is in a bundle. Add games by name or bring your wishlist from Steam. No account needed.",
+      "summary": "Games you want, with every official shop's price side by side and what each key is for, so that only the ones you can use count.",
+      "description": "Games you want, with every official shop's price side by side and what each key is for, so that only the ones you can use count. Tells you when one is cheap enough, comes out, is given away or is in a bundle. Your Steam wishlist comes over with one press and stays in step. No account needed.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -1042,10 +1042,10 @@
       ],
       "icon": "extensions/wishlist/assets/icon.png",
       "banner": "extensions/wishlist/assets/banner.png",
-      "playrax": ">=2.40",
-      "download": "dist/wishlist-1.0.0.zip",
-      "sha256": "875c9479e870413519a6816ef1456d144c423d7260ea919bc8226a2555358e3d",
-      "size": 98604
+      "playrax": ">=2.50",
+      "download": "dist/wishlist-2.0.0.zip",
+      "sha256": "d4713f6c79533d05dbda95388ac7ae8545661fa4200174b3c29d089599103fe6",
+      "size": 111263
     },
     {
       "id": "xmpp",
