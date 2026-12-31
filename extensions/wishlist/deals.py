@@ -16,6 +16,7 @@ import json
 import re
 import time
 from dataclasses import asdict, dataclass, field
+from urllib.parse import quote
 from email.utils import parsedate_to_datetime
 
 import requests
@@ -202,6 +203,30 @@ def prices(sharks: list[str], into: dict[str, Prices], *, pause: float = PAUSE) 
                                     float(ever.get("price") or 0), float(ever.get("date") or 0), when=time.time())
 
 
+#: The key shops somebody can choose to look in: ``(id, name, own_stock, where their search is)``. ``own_stock``: the shop
+#: itself is the seller. The rest are marketplaces, where anybody can put keys up.
+KEY_SHOPS = (("loaded", "Loaded (CDKeys)", True, "https://www.loaded.com/catalogsearch/result/?q={}"),
+             ("instant", "Instant Gaming", True, "https://www.instant-gaming.com/en/search/?q={}"),
+             ("eneba", "Eneba", False, "https://www.eneba.com/store/all?text={}"),
+             ("kinguin", "Kinguin", False, "https://www.kinguin.net/listing?phrase={}"),
+             ("gamivo", "GAMIVO", False, "https://www.gamivo.com/search/{}"),
+             ("k4g", "K4G", False, "https://k4g.com/store?q={}"),
+             ("driffle", "Driffle", False, "https://driffle.com/store?q={}"),
+             ("g2a", "G2A", False, "https://www.g2a.com/search?query={}"))
+#: Where what is said about key shops comes from: ``(wording, address)``.
+KEY_SOURCES = (("wish_src_factorio", "https://www.gamingonlinux.com/2020/05/g2a-has-paid-wube-software-over-illegitimate-factorio-keys/"),
+               ("wish_src_pirate", "https://www.pcgamer.com/developers-tell-people-to-pirate-their-games-instead-of-using-g2a/"),
+               ("wish_src_revoked", "https://www.gamesradar.com/games/simulation/just-buy-the-game-on-steam-indie-publisher-behind-a-recent-banger-that-sold-300k-copies-in-its-first-week-warns-against-key-resellers-after-canceling-hundreds-of-scalped-keys/"),
+               ("wish_src_stolen", "https://www.pcgamer.com/uk/ubisoft-says-canceled-uplay-game-keys-were-fraudulent"),
+               ("wish_src_loaded", "https://lootverdict.com/is-loaded-legit"),
+               ("wish_src_risks", "https://gg.deals/page/keyshop-risks/"))
+
+
+def key_search(shop: str, title: str) -> str:
+    """The address of ``shop``'s own search for ``title``."""
+    return next(where.format(quote(title, safe="")) for key, _name, _own, where in KEY_SHOPS if key == shop)
+
+
 def grey(apps: list[str], key: str, country: str) -> dict[str, tuple[float, str, str]]:
     """``{number: (price, money, page)}``: the lowest that anybody asks for a key on the grey market."""
     out = {}
@@ -286,4 +311,4 @@ def _moment(said: str) -> float:
         return 0.0
 
 
-__all__ = ["Bundle", "CREDITS", "Deal", "Enough", "GREY_KEY", "GREY_PAGE", "Match", "OWN", "PAUSE", "PLACES", "Prices", "SHOPS", "WrongKey", "bundles", "cover", "grey", "numbers", "on_steam", "on_steam_by_name", "plain", "prices", "search"]
+__all__ = ["Bundle", "CREDITS", "Deal", "Enough", "GREY_KEY", "GREY_PAGE", "KEY_SHOPS", "KEY_SOURCES", "Match", "OWN", "PAUSE", "PLACES", "Prices", "SHOPS", "WrongKey", "bundles", "cover", "grey", "key_search", "numbers", "on_steam", "on_steam_by_name", "plain", "prices", "search"]

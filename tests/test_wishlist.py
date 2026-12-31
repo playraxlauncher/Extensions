@@ -274,10 +274,13 @@ def test_the_grey_market_is_never_the_best_price(wish, deals, said, monkeypatch)
     assert wish.grey_of(one) is None and wish.best(one).price == 9.0 and not said, "off, and nobody hears of it"
     wish.config.set("grey", True)
     wish._found({"wishes": [copy(one)], **grey})
+    assert wish.grey_of(one) is None, "a number from any shop only for somebody who has asked for that"
+    wish.config.set("grey_any", True)
+    wish._found({"wishes": [copy(one)], **grey})
     assert wish.grey_of(one)[0] == 3.2 and wish.best(one).price == 9.0 and not wish.why(one) and not said, "seen, but not told of"
     wish.config.set("grey_tell", True)
     wish._found({"wishes": [copy(one)], **grey})
-    assert said and said[-1][1] == "grey.app:10" and "grey market" in said[-1][0]
+    assert said and said[-1][1] == "grey.app:10" and "key shop" in said[-1][0]
     answers = [{"success": False, "data": {"message": "Invalid key."}}, {"success": True, "data": {"10": {"url": "https://g/10", "prices": {"currentKeyshops": "3.10", "currency": "USD"}}, "11": None, "12": {"prices": {"currentKeyshops": None}}}}]
     monkeypatch.setattr(deals.requests, "get", lambda *a, **k: type("A", (), {"status_code": 200, "json": lambda _s: answers.pop(0)})())
     with pytest.raises(deals.WrongKey):
@@ -289,6 +292,8 @@ def test_nobody_sees_the_grey_market_without_having_read_about_it(wish, qapp):
     from playrax_ext_wishlist.page import GreyMarket
     dialog = GreyMarket(wish)
     assert not dialog.yes.isEnabled()
+    assert dialog.chosen() == ["loaded", "instant"] and not dialog.any.isChecked(), "no marketplace unless somebody picks it"
+    dialog.any.setChecked(True)
     dialog.key.setText("a key")
     assert not dialog.yes.isEnabled()
     dialog.sure.setChecked(True)
@@ -296,6 +301,21 @@ def test_nobody_sees_the_grey_market_without_having_read_about_it(wish, qapp):
     dialog._yes()
     assert wish.config.get("grey") and wish.grey_key == "a key" and (wish.api.storage.path("grey.json").stat().st_mode & 0o777) == 0o600
     wish.set_grey_key("")
+    wish._timer.stop()
+    dialog.deleteLater()
+
+
+def test_only_the_key_shops_somebody_picked_are_looked_in(wish, deals, qapp):
+    from playrax_ext_wishlist.page import GreyMarket
+    assert wish.key_shops() == []
+    dialog = GreyMarket(wish)
+    dialog.sure.setChecked(True)
+    assert dialog.yes.isEnabled(), "no account is needed for the shops themselves"
+    dialog.shops["instant"].setChecked(False)
+    dialog.shops["kinguin"].setChecked(True)
+    dialog._yes()
+    assert [name for _id, name in wish.key_shops()] == ["Loaded (CDKeys)", "Kinguin"] and not wish.config.get("grey_any")
+    assert deals.key_search("kinguin", "Tom & Jerry?") == "https://www.kinguin.net/listing?phrase=Tom%20%26%20Jerry%3F"
     wish._timer.stop()
     dialog.deleteLater()
 

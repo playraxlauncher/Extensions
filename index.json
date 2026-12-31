@@ -1028,7 +1028,7 @@
     {
       "id": "wishlist",
       "name": "Wishlist",
-      "version": "2.0.1",
+      "version": "2.1.0",
       "kind": "tool",
       "summary": "Games you want, with every official shop's price side by side and what each key is for, so that only the ones you can use count.",
       "description": "Games you want, with every official shop's price side by side and what each key is for, so that only the ones you can use count. Tells you when one is cheap enough, comes out, is given away or is in a bundle. Your Steam wishlist comes over with one press and stays in step. No account needed.",
@@ -1043,9 +1043,9 @@
       "icon": "extensions/wishlist/assets/icon.png",
       "banner": "extensions/wishlist/assets/banner.png",
       "playrax": ">=2.51",
-      "download": "dist/wishlist-2.0.1.zip",
-      "sha256": "66bbcdeb2f3bd2d80fd7a6f923efe94a925df8c51b3b31b54e542260366d9b72",
-      "size": 111271
+      "download": "dist/wishlist-2.1.0.zip",
+      "sha256": "b0b04cf4b0591477d7afef4ab6c115346ee1828aae22ca9986dc3fd6c4dccf32",
+      "size": 113890
     },
     {
       "id": "xmpp",

@@ -254,14 +254,23 @@ class OneWish(PlayraxDialog):
             lay.addSpacing(12)
             lay.addWidget(label(tr("wish_grey_name"), bold=True, size=11))
             found, row = ext.grey_of(one), QHBoxLayout()
-            if ext.config.get("grey"):
-                row.addWidget(label(grey_money(found) if found else tr("wish_grey_nothing"), "warning" if found else "muted", bold=bool(found), size=11))
-                row.addWidget(label(tr("wish_grey_short"), "muted", wrap=True, size=9), 1)
-                row.addWidget(button("gg.deals", compact=True, icon_name="external", on_click=lambda: ext.api.ui.open_url(found[2] if found else deals.GREY_PAGE.format(app=one.app))))
-            else:
+            if not ext.config.get("grey"):
                 row.addWidget(label(tr("wish_grey_off"), "muted", wrap=True, size=9), 1)
                 row.addWidget(button(tr("wish_grey_about"), compact=True, on_click=lambda: ask_grey(ext, self)))
-            lay.addLayout(row)
+                lay.addLayout(row)
+            else:
+                if ext.config.get("grey_any"):
+                    row.addWidget(label(grey_money(found) if found else tr("wish_grey_nothing"), "warning" if found else "muted", bold=bool(found), size=11))
+                    row.addWidget(label(tr("wish_grey_short"), "muted", wrap=True, size=9), 1)
+                    row.addWidget(button("gg.deals", compact=True, icon_name="external", on_click=lambda: ext.api.ui.open_url(found[2] if found else deals.GREY_PAGE.format(app=one.app))))
+                    lay.addLayout(row)
+                if ext.key_shops():
+                    lay.addWidget(label(tr("wish_grey_look"), "muted", wrap=True, size=9))
+                    holder = QWidget()
+                    flow = FlowLayout(holder, 6, 6)
+                    for shop, name in ext.key_shops():
+                        flow.addWidget(button(name, compact=True, icon_name="external", on_click=lambda _=False, s=shop: ext.api.ui.open_url(deals.key_search(s, one.title))))
+                    lay.addWidget(holder)
         lay.addStretch()
         scroll.setWidget(inside)
         self.body.addWidget(scroll, 1)
@@ -286,15 +295,38 @@ class OneWish(PlayraxDialog):
 
 # ── the grey market ──────────────────────────────────────────────────────────
 class GreyMarket(PlayraxDialog):
-    """What the grey market is, said fairly, before anybody sees a price of it."""
+    """What key shops are, said fairly and with where it is from, and which of them somebody wants to see."""
 
     INSIDE = True
 
     def __init__(self, ext, parent=None):
-        super().__init__(tr("wish_grey_title"), parent, size=(620, 640))
+        super().__init__(tr("wish_grey_title"), parent, size=(660, 700))
         self.ext = ext
-        self.body.addWidget(label(tr("wish_grey_what"), wrap=True))
-        for sign, words in (("check", "wish_grey_good"), ("warning", "wish_grey_revoked"), ("warning", "wish_grey_region"), ("warning", "wish_grey_makers"), ("warning", "wish_grey_help")):
+        scroll, inside = ScrollArea(), QWidget()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        lay = QVBoxLayout(inside)
+        lay.setContentsMargins(0, 0, 8, 0)
+        lay.setSpacing(8)
+        lay.addWidget(label(tr("wish_grey_what"), wrap=True))
+        chosen = set(ext.config.get("grey_shops") or [])
+        self.shops: dict[str, Chip] = {}
+        for own, heading, about in ((True, "wish_grey_own", "wish_grey_own_text"), (False, "wish_grey_market", "wish_grey_market_text")):
+            lay.addSpacing(6)
+            lay.addWidget(label(tr(heading), bold=True, size=11))
+            lay.addWidget(label(tr(about), "muted", wrap=True, size=9.6))
+            holder = QWidget()
+            flow = FlowLayout(holder, 6, 6)
+            for key, name, its_own, _where in deals.KEY_SHOPS:
+                if its_own == own:
+                    chip = self.shops[key] = Chip(name)
+                    chip.setChecked(key in chosen)
+                    chip.clicked.connect(lambda *_: self._can())
+                    flow.addWidget(chip)
+            lay.addWidget(holder)
+        lay.addSpacing(6)
+        lay.addWidget(label(tr("wish_grey_makers_title"), bold=True, size=11))
+        for sign, words in (("check", "wish_grey_region"), ("warning", "wish_grey_stolen"), ("warning", "wish_grey_revoked"), ("warning", "wish_grey_help")):
             holder = QWidget()
             row = QHBoxLayout(holder)
             row.setContentsMargins(0, 0, 0, 0)
@@ -303,37 +335,60 @@ class GreyMarket(PlayraxDialog):
             mark.setPixmap(icon(sign, 16, theme().c("success" if sign == "check" else "warning")).pixmap(16, 16))
             row.addWidget(mark, 0, Qt.AlignmentFlag.AlignTop)
             row.addWidget(label(tr(words), "muted", wrap=True, size=9.6), 1)
-            self.body.addWidget(holder)
-        self.body.addWidget(label(tr("wish_grey_here"), "muted", wrap=True, size=9.6))
+            lay.addWidget(holder)
+        lay.addWidget(label(tr("wish_grey_sources"), "muted", size=9))
+        holder = QWidget()
+        flow = FlowLayout(holder, 6, 6)
+        for words, address in deals.KEY_SOURCES:
+            flow.addWidget(button(tr(words), compact=True, icon_name="external", on_click=lambda _=False, a=address: ext.api.ui.open_url(a)))
+        lay.addWidget(holder)
+        lay.addWidget(label(tr("wish_grey_here"), "muted", wrap=True, size=9.6))
         card = Card()
+        self.any = QCheckBox(tr("wish_grey_any"))
+        self.any.setChecked(bool(ext.config.get("grey_any")))
+        card.add(self.any)
+        card.add(label(tr("wish_grey_any_text"), "muted", wrap=True, size=9))
+        self.keybox = QWidget()
+        inner = QVBoxLayout(self.keybox)
+        inner.setContentsMargins(0, 0, 0, 0)
         self.key = QLineEdit(ext.grey_key)
         self.key.setEchoMode(QLineEdit.EchoMode.Password)
         self.key.setPlaceholderText(tr("wish_grey_key_hint"))
-        card.add(label(tr("wish_grey_key"), bold=True))
-        card.add(label(tr("wish_grey_key_text"), "muted", wrap=True, size=9))
+        inner.addWidget(label(tr("wish_grey_key"), bold=True))
+        inner.addWidget(label(tr("wish_grey_key_text"), "muted", wrap=True, size=9))
         row = QHBoxLayout()
         row.addWidget(self.key, 1)
         row.addWidget(button(tr("wish_grey_key_get"), icon_name="external", on_click=lambda: ext.api.ui.open_url(deals.GREY_KEY)))
-        card.body.addLayout(row)
-        self.body.addWidget(card)
+        inner.addLayout(row)
+        card.add(self.keybox)
+        lay.addWidget(card)
+        lay.addStretch()
+        scroll.setWidget(inside)
+        self.body.addWidget(scroll, 1)
         self.sure = QCheckBox(tr("wish_grey_sure"))
         self.sure.setChecked(bool(ext.config.get("grey")))
         self.body.addWidget(self.sure)
-        self.body.addStretch()
         self.add_footer_button(tr("wish_grey_no"), on_click=self._no, left=True)
         self.yes = self.add_footer_button(tr("wish_grey_yes"), "primary", self._yes)
-        for signal in (self.sure.toggled, self.key.textChanged):
+        for signal in (self.sure.toggled, self.any.toggled, self.key.textChanged):
             signal.connect(lambda *_: self._can())
         self._can()
 
+    def chosen(self) -> list[str]:
+        return [key for key, chip in self.shops.items() if chip.isChecked()]
+
     def _can(self) -> None:
-        self.yes.setEnabled(self.sure.isChecked() and bool(self.key.text().strip()))
+        anywhere = self.any.isChecked()
+        self.keybox.setVisible(anywhere)
+        self.yes.setEnabled(self.sure.isChecked() and (bool(self.key.text().strip()) if anywhere else bool(self.chosen())))
 
     def _no(self) -> None:
         self.ext.config.set("grey", False)
         self.reject()
 
     def _yes(self) -> None:
+        self.ext.config.set("grey_shops", self.chosen())
+        self.ext.config.set("grey_any", self.any.isChecked())
         self.ext.config.set("grey", True)
         self.ext.set_grey_key(self.key.text().strip())
         self.accept()
@@ -960,7 +1015,7 @@ class Settings(QWidget):
         on = bool(self.ext.config.get("grey"))
         self.grey.setText(tr("wish_grey_bad_key") if on and self.ext.grey_trouble == "key" else tr("wish_grey_is_on" if on else "wish_grey_is_off"))
         self.grey_go.setText(tr("wish_grey_change" if on else "wish_grey_about"))
-        self.grey_tell.setVisible(on)
+        self.grey_tell.setVisible(on and bool(self.ext.config.get("grey_any")))
 
     def _clear(self) -> None:
         if confirm(self, tr("wish_clear"), tr("wish_clear_text"), ok_text=tr("wish_clear"), danger=True):

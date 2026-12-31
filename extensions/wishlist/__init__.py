@@ -26,7 +26,7 @@ POINTS = 60
 SETTINGS = [{"key": "tell", "type": "bool", "default": True}, {"key": "off", "type": "int", "default": 50}, {"key": "lowest", "type": "bool", "default": True}, {"key": "bundles", "type": "bool", "default": True}, {"key": "free", "type": "bool", "default": True},
             {"key": "released", "type": "bool", "default": True}, {"key": "new_bundles", "type": "bool", "default": False}, {"key": "owned", "type": "bool", "default": True}, {"key": "hours", "type": "int", "default": 6}, {"key": "country", "type": "str", "default": ""},
             {"key": "shops_out", "type": "list", "default": []}, {"key": "bundle_shops_out", "type": "list", "default": []}, {"key": "order", "type": "str", "default": "off"}, {"key": "places_out", "type": "list", "default": []},
-            {"key": "steam_sync", "type": "bool", "default": False}, {"key": "grey", "type": "bool", "default": False}, {"key": "grey_tell", "type": "bool", "default": False}, {"key": "show", "type": "str", "default": "all"}]
+            {"key": "steam_sync", "type": "bool", "default": False}, {"key": "grey", "type": "bool", "default": False}, {"key": "grey_tell", "type": "bool", "default": False}, {"key": "grey_shops", "type": "list", "default": ["loaded", "instant"]}, {"key": "grey_any", "type": "bool", "default": False}, {"key": "show", "type": "str", "default": "all"}]
 
 
 @dataclass
@@ -152,7 +152,7 @@ class Wishlist(Extension):
         self.busy = True
         self.news.changed.emit()
         wishes, country = [Wish(**asdict(w)) for w in self.wishes.values()], self.country
-        self.run_async(self._ask, wishes, country, bool(self.config.get("steam_sync")), self.grey_key if self.config.get("grey") else "", on_done=self._found, on_error=self._nothing)
+        self.run_async(self._ask, wishes, country, bool(self.config.get("steam_sync")), self.grey_key if self.config.get("grey") and self.config.get("grey_any") else "", on_done=self._found, on_error=self._nothing)
 
     def _ask(self, wishes: list[Wish], country: str, sync: bool = False, grey_key: str = "") -> dict:
         """On a worker. Whoever does not answer is left out, and what the others say counts all the same."""
@@ -266,6 +266,11 @@ class Wishlist(Extension):
         self.api.storage.save("grey.json", {"key": key} if key else {})
         self.grey_trouble = ""
         self._soon()
+
+    def key_shops(self) -> list[tuple[str, str]]:
+        """``(id, name)`` of the key shops somebody wants to look in; none while key shops are off."""
+        chosen = self.config.get("grey_shops") or [] if self.config.get("grey") else []
+        return [(key, name) for key, name, _own, _where in deals.KEY_SHOPS if key in chosen]
 
     # ── games in bundles, which only have a name ──
     def about_name(self, name: str) -> dict | None:
@@ -403,7 +408,7 @@ class Wishlist(Extension):
     def grey_of(self, one: Wish):
         """``(price, money, page)`` on the grey market, for somebody who wants to know."""
         now = self.prices.get(one.key)
-        return (now.grey, now.grey_money, now.grey_page) if self.config.get("grey") and now is not None and now.grey > 0 else None
+        return (now.grey, now.grey_money, now.grey_page) if self.config.get("grey") and self.config.get("grey_any") and now is not None and now.grey > 0 else None
 
     def is_lowest(self, one: Wish) -> bool:
         """Whether it has never been cheaper, and is cheaper than usual now."""
