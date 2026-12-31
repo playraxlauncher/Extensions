@@ -1,7 +1,7 @@
 {
   "id": "recomp",
   "name": "RecompLauncher",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "api": 3,
   "kind": "runner",
   "description": "Every game of RecompLauncher (recomplauncher.com, by elripalda) inside Playrax: its catalogue of recompiled games and ports in the store, installing, setup with your own game files, each game's settings, saves, mods and updates, in the window and in console mode. Their launcher is never started: Playrax builds their code from their release into a part with no window of its own. Building needs Rust, CMake and the WebKitGTK headers, once, and a few minutes. Game files are yours to provide.",

@@ -859,7 +859,7 @@
     {
       "id": "recomp",
       "name": "RecompLauncher",
-      "version": "3.1.0",
+      "version": "3.1.1",
       "kind": "runner",
       "summary": "Every game of RecompLauncher (recomplauncher.com, by elripalda) inside Playrax: its catalogue of recompiled games and ports in the store, installing, setup with your own game fi…",
       "description": "Every game of RecompLauncher (recomplauncher.com, by elripalda) inside Playrax: its catalogue of recompiled games and ports in the store, installing, setup with your own game files, each game's settings, saves, mods and updates, in the window and in console mode. Their launcher is never started: Playrax builds their code from their release into a part with no window of its own. Building needs Rust, CMake and the WebKitGTK headers, once, and a few minutes. Game files are yours to provide.",
@@ -875,9 +875,9 @@
       "icon": "extensions/recomp/assets/icon.png",
       "banner": "extensions/recomp/assets/banner.png",
       "playrax": ">=2.56",
-      "download": "dist/recomp-3.1.0.zip",
-      "sha256": "e0ef029823dc0a1a5a514065ad0318378273f38e6b8dd51184d9716ab85deb34",
-      "size": 103264
+      "download": "dist/recomp-3.1.1.zip",
+      "sha256": "e44c085c3e2765d81f4cfc6c2038d74f9969f12aca618a86dea5b7c50946415f",
+      "size": 103475
     },
     {
       "id": "roblox_sober",

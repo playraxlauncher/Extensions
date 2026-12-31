@@ -425,3 +425,20 @@ def test_playrax_is_told_which_program_the_game_is(ext, part, monkeypatch):
     shelf.game_said({"id": "seen", "state": "running", "pid": 4321})
     assert said == ["launched", 4321]
     shelf.engine_stopped()
+
+
+def test_a_game_wears_its_own_icon_and_their_logo_only_when_it_has_none(ext, part, monkeypatch):
+    from playrax.core import artwork, gamekit
+
+    shelf, games = ext.shelf, part("games")
+    item = games.Item("wind", "wind", "The Legend")
+    given = gamekit.images(games.RecompGame(shelf, item).assets_dir())
+    assert not given.get("icon"), "one given with the game always wins, and nothing is then looked for"
+    entries, _ = part("catalogue").read(listing(game("wind", icon="https://example.invalid/wind.png"),
+                                             game("bare", developer_avatar="https://example.invalid/face.png")))
+    monkeypatch.setattr(shelf.catalogue, "entries", lambda: entries)
+    monkeypatch.setattr(shelf.records, "entry", lambda _id: {})
+    assert shelf.art("wind", "icon") == entries["wind"].icon
+    assert shelf.art("bare", "icon") == "" and Path(shelf.logo()).is_file()
+    entry = type("Game", (), {"extension_id": ext.id, "entry": {"key": "bare"}, "name": "Bare", "is_extension": True})()
+    assert artwork.from_extensions(entry, "icon") == "" and artwork.from_extensions(entry, "icon", last=True) == shelf.logo()

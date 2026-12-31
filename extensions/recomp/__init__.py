@@ -54,6 +54,8 @@ class RecompLauncher(Extension):
         self.screens.register()
         self.api.artwork.provide(ArtworkProvider(name=self.id, fetch=lambda game, kind: self.shelf.art(str(game.entry.get("key", "")), kind),
                                                  handles=lambda game: game.extension_id == self.id, kinds=("cover", "hero", "logo", "icon")))
+        self.api.artwork.provide(ArtworkProvider(name=f"{self.id}-logo", fetch=lambda _game, _kind: self.shelf.logo(), last=True,
+                                                 handles=lambda game: game.extension_id == self.id, kinds=("icon",)))
         self.api.events.on("game_stopped", self._stopped)
         self.api.events.on("job_finished", self._job_finished)
         self.api.events.on("app_quit", lambda *_: self.service.close())

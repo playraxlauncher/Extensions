@@ -89,6 +89,11 @@ class RecompGame(GameController):
         self.game_folder = InstalledGame(shelf.ext.id, shelf.api.storage.path("games", item.id, "x").parent)
         self.describe(item)
 
+    def assets_dir(self) -> Path:
+        """Nowhere. The extension's own logo would stand for the game and keep its real pictures from being looked
+        for; see :meth:`Shelf.logo` for when nobody has one."""
+        return self.game_folder.root / "assets"
+
     def describe(self, item: Item) -> None:
         """What the catalogue says of it, once there is one, and the name it goes by now."""
         listed = self.shelf.catalogue.loaded().get(item.recomp)
@@ -630,5 +635,9 @@ class Shelf:
             for game in (self.kept("sets").get(recomp) or {}).get("games") or []:
                 if game.get("id") == sub and str(game.get(kind) or "").startswith("https://"):
                     return str(game[kind])
-        listed = self.catalogue.get(recomp)
+        listed = self.catalogue.entries().get(recomp)
         return str(getattr(listed, kind, "") or "") if listed else ""
+
+    def logo(self) -> str:
+        """What a game wears for an icon when nobody has a picture of it: RecompLauncher's own."""
+        return str(self.ext.dir / "assets" / "icon.png")

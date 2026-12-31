@@ -97,7 +97,7 @@ def entry(raw: dict, consoles: dict) -> Entry:
         blurb=str(raw.get("blurb") or ""), about=str(raw.get("description") or about.get("summary") or ""),
         genres=_texts(about.get("genres")), modes=_texts(about.get("modes")), year=int(released[:4]) if released[:4].isdigit() else 0,
         rating=int(about.get("rating") or 0), cover=_web(raw.get("cover") or raw.get("project_cover")), hero=_web(raw.get("hero") or raw.get("project_hero")),
-        logo=_web(raw.get("logo") or raw.get("project_logo")), icon=_web(raw.get("icon") or raw.get("project_icon") or raw.get("developer_avatar")),
+        logo=_web(raw.get("logo") or raw.get("project_logo")), icon=_web(raw.get("icon") or raw.get("project_icon")),          # a developer's face is not the game's icon
         grid=_web(raw.get("grid") or raw.get("project_grid")), shots=shots,
         downloads=int(raw.get("downloads") or 0), stars=int(raw.get("stars") or 0), added=str(raw.get("added") or ""),
         updated=str(raw.get("released_at") or ""), origin=origin, console=consoles.get(origin, origin.upper()), systems=systems,
