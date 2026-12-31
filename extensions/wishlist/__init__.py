@@ -23,10 +23,14 @@ SOON, AGAIN = 40, 1800
 QUIET = 14
 #: Prices kept of each game, for its line.
 POINTS = 60
+#: More new sales than this from one look are said in one notification.
+AT_ONCE = 3
 SETTINGS = [{"key": "tell", "type": "bool", "default": True}, {"key": "off", "type": "int", "default": 50}, {"key": "lowest", "type": "bool", "default": True}, {"key": "bundles", "type": "bool", "default": True}, {"key": "free", "type": "bool", "default": True},
             {"key": "released", "type": "bool", "default": True}, {"key": "new_bundles", "type": "bool", "default": False}, {"key": "owned", "type": "bool", "default": True}, {"key": "hours", "type": "int", "default": 6}, {"key": "country", "type": "str", "default": ""},
             {"key": "shops_out", "type": "list", "default": []}, {"key": "bundle_shops_out", "type": "list", "default": []}, {"key": "order", "type": "str", "default": "off"}, {"key": "places_out", "type": "list", "default": []},
-            {"key": "steam_sync", "type": "bool", "default": False}, {"key": "grey", "type": "bool", "default": False}, {"key": "grey_tell", "type": "bool", "default": False}, {"key": "grey_shops", "type": "list", "default": ["loaded", "instant"]}, {"key": "grey_any", "type": "bool", "default": False}, {"key": "show", "type": "str", "default": "all"}]
+            {"key": "steam_sync", "type": "bool", "default": False}, {"key": "grey", "type": "bool", "default": False}, {"key": "grey_tell", "type": "bool", "default": False}, {"key": "grey_shops", "type": "list", "default": ["loaded", "instant"]}, {"key": "grey_any", "type": "bool", "default": False}, {"key": "show", "type": "str", "default": "all"},
+            #: Whose sales somebody hears of: "all", "mine" (added here, or marked) or "chosen" (marked only). And the number on the tab: "new", "all" or "off".
+            {"key": "which", "type": "str", "default": "mine"}, {"key": "badge", "type": "str", "default": "new"}, {"key": "under", "type": "int", "default": 0}]
 
 
 @dataclass
@@ -40,6 +44,7 @@ class Wish:
     out: float = 1.0                                     # when it came out, 0 while it has not
     note: str = ""
     quiet: bool = False                                  # nothing is said about this one
+    watch: bool = False                                  # marked as one to hear about
     by: str = ""                                         # "steam" for one that is here because it is on the wishlist there
     asked: float = 0.0                                   # when no shop knew it the last time
 
@@ -56,6 +61,28 @@ class _News(QObject):
 class Wishlist(Extension):
     def activate(self) -> None:
         self.config.declare(SETTINGS)
+        self._read()
+        #: Numbers and pictures of games that only have a name in a bundle.
+        self.names: dict[str, dict] = {str(k): v for k, v in (self.api.storage.load(NAMES, {}) or {}).items() if isinstance(v, dict)}
+        self._naming: list[str] = []
+        self.grey_trouble = ""
+        self.busy, self.trouble = False, ""
+        self.news = _News()
+        self._timer = QTimer(self.news)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self.look)
+        data = getattr(self.api, "data", None)           # Playrax 2.60: the list goes into somebody's backups
+        if data is not None:
+            data.files(tr("wish_title"), [KEPT], hint=tr("wish_data_hint"), merge=self._both, then=self._again)
+        self.api.ui.sidebar_item(tr("wish_title"), self._page, icon="heart", id="wishlist", order=21, badge=self.badge)
+        self.api.ui.console_page(tr("wish_title"), self._console, icon="heart", id="wishlist", order=21)
+        self.api.ui.settings_page(tr("wish_title"), self._settings, icon="heart", id="wishlist")
+        self.api.commands.add("look", tr("wish_look"), self.look)
+        self.config.on_change(lambda _v, changed: (self._plan(), self._changed()) if changed else None)
+        self._plan()
+
+    def _read(self) -> None:
+        """What is written down, as it is now."""
         kept = self.api.storage.load(KEPT, {})
         kept = kept if isinstance(kept, dict) else {}
         self.wishes: dict[str, Wish] = {}
@@ -69,27 +96,36 @@ class Wishlist(Extension):
         #: What somebody was told: ``{"what:wish": [price, when]}``.
         self.told: dict[str, list] = dict(kept.get("told") or {})
         self.bundles = [Bundle(**{**b, "tiers": [tuple(t) for t in b.get("tiers") or []]}) for b in kept.get("bundles") or [] if isinstance(b, dict) and b.get("id")]
+        #: ``{wish: price}``: the good deals somebody has had in front of them.
+        self.seen: dict[str, float] = {str(k): float(v) for k, v in (kept.get("seen") or {}).items()}
         self.when = float(kept.get("when") or 0)
+        self.wait_until = float(kept.get("wait_until") or 0)
         self.synced = float(kept.get("synced") or 0)
-        #: What somebody has taken off the list here although it is still on Steam's, by its number.
         #: Which shop's key for which game is for Steam: ``{"number at CheapShark:shop": whether}``.
         self.keys: dict[str, bool] = {str(k): bool(v) for k, v in (kept.get("keys") or {}).items()}
+        #: What somebody has taken off the list here although it is still on Steam's, by its number.
         self.not_these: set[str] = {str(a) for a in kept.get("not_these") or []}
-        #: Numbers and pictures of games that only have a name in a bundle.
-        self.names: dict[str, dict] = {str(k): v for k, v in (self.api.storage.load(NAMES, {}) or {}).items() if isinstance(v, dict)}
-        self._naming: list[str] = []
-        self.grey_trouble = ""
-        self.busy, self.trouble, self.wait_until = False, "", float(kept.get("wait_until") or 0)
-        self.news = _News()
-        self._timer = QTimer(self.news)
-        self._timer.setSingleShot(True)
-        self._timer.timeout.connect(self.look)
-        self.api.ui.sidebar_item(tr("wish_title"), self._page, icon="heart", id="wishlist", order=21, badge=lambda: str(len(self.good()) or ""))
-        self.api.ui.console_page(tr("wish_title"), self._console, icon="heart", id="wishlist", order=21)
-        self.api.ui.settings_page(tr("wish_title"), self._settings, icon="heart", id="wishlist")
-        self.api.commands.add("look", tr("wish_look"), self.look)
-        self.config.on_change(lambda _v, changed: (self._plan(), self._changed()) if changed else None)
-        self._plan()
+    def _again(self) -> None:
+        """A backup has been brought back."""
+        self._read()
+        self._changed()
+
+    @staticmethod
+    def _both(_name: str, mine, theirs, wins: bool) -> dict:
+        """The list here and the one out of a backup, together: a game is on it once."""
+        mine, theirs = (mine if isinstance(mine, dict) else {}), (theirs if isinstance(theirs, dict) else {})
+        first, second = (theirs, mine) if wins else (mine, theirs)          # the one that wins comes first
+        out = {**second, **first}
+        for part in ("prices", "lines", "told", "seen", "keys"):
+            out[part] = {**(second.get(part) or {}), **(first.get(part) or {})}
+        wishes: dict = {}
+        for said in [*(first.get("wishes") or []), *(second.get("wishes") or [])]:
+            if isinstance(said, dict) and said.get("title"):
+                wishes.setdefault(Wish(**{k: v for k, v in said.items() if k in Wish.__dataclass_fields__}).key, said)
+        out["wishes"] = list(wishes.values())
+        there = {str(w.get("app")) for w in wishes.values()}
+        out["not_these"] = sorted({str(a) for a in [*(first.get("not_these") or []), *(second.get("not_these") or [])]} - there)
+        return out
 
     def deactivate(self) -> None:
         self._timer.stop()
@@ -115,6 +151,7 @@ class Wishlist(Extension):
         if gone is not None and gone.by == "steam" and gone.app:
             self.not_these.add(gone.app)                 # or it would be back the next time Steam is asked
         self.lines.pop(key, None)
+        self.seen.pop(key, None)
         for what in ("sale", "bundle", "free", "out", "grey"):
             self.told.pop(f"{what}:{key}", None)
             self.api.ui.withdraw(f"{what}.{key}")
@@ -373,9 +410,11 @@ class Wishlist(Extension):
             known, self.bundles = {b.id for b in self.bundles}, said["bundles"]
             self._say_bundles(known)
         for one in came_out:
-            if self.config.get("released") and not one.quiet:
+            if self.config.get("released") and self.wanted(one):
                 self._say("out", one, 0.0, tr("wish_out", game=one.title), self._price_words(one))
         self._say_prices()
+        still = {w.key for w in self.good()}             # a sale that is over is news again the next time
+        self.seen = {k: v for k, v in self.seen.items() if k in still}
         if not said["silent"]:
             self.when = time.time()
         self._save()
@@ -422,13 +461,44 @@ class Wishlist(Extension):
             return ""
         if one.target:
             return "target" if best.price <= one.target + 0.005 else ""        # they have said what they would pay, and nothing else counts
+        most = int(self.config.get("under") or 0)
+        if most and best.price > most + 0.005:
+            return ""
         if self.config.get("lowest") and self.is_lowest(one):
             return "lowest"
         least = int(self.config.get("off") or 0)
         return "off" if least and best.off >= least else ""
 
+    def wanted(self, one: Wish) -> bool:
+        """Whether somebody wants to hear of this one. Only these are told of and counted on the tab; the page shows every game all the same."""
+        if one.quiet:
+            return False
+        if one.watch or one.target:                      # asked for by name
+            return True
+        which = self.config.get("which")
+        return which == "all" or which == "mine" and one.by != "steam"
+
+    def watch(self, key: str, on: bool) -> None:
+        self.change(key, watch=on, quiet=not on)
+
     def good(self) -> list[Wish]:
-        return [w for w in self.wishes.values() if self.why(w) and not self.owned(w)]
+        return [w for w in self.wishes.values() if self.wanted(w) and self.why(w) and not self.owned(w)]
+
+    def fresh(self) -> list[Wish]:
+        """The good deals somebody has not had in front of them, or not this cheap."""
+        return [w for w in self.good() if w.key not in self.seen or self.best(w).price < self.seen[w.key] - 0.005]
+
+    def badge(self) -> str:
+        how = self.config.get("badge")
+        return str(len(self.good() if how == "all" else self.fresh() if how == "new" else []) or "")
+
+    def looked(self) -> None:
+        """The list is in front of somebody: what is on sale now has been seen."""
+        seen = {w.key: self.best(w).price for w in self.good()}
+        if seen != self.seen:
+            self.seen = seen
+            self._save()
+            self.api.ui.badges_changed()
 
     def owned(self, one: Wish) -> bool:
         return bool(self.config.get("owned")) and self.api.library.find(one.title) is not None
@@ -453,18 +523,23 @@ class Wishlist(Extension):
         words = f"{money(best.price)} – {where(best)}"
         return words + (f"  ·  −{best.off} %" if best.off else "") + (f"  ·  {now.steam}" if now is not None and now.steam and best.shop == "1" and now.steam != money(best.price) else "")
 
-    def _say(self, what: str, one: Wish, price: float, title: str, text: str, address: str = "") -> None:
+    def _news(self, what: str, one: Wish, price: float) -> bool:
+        """Whether this has not been said yet, or not this cheap. It counts as said from now on."""
         last = self.told.get(f"{what}:{one.key}")
         if last is not None and not (price and price < last[0] - 0.005) and time.time() - last[1] < QUIET * 86400:
-            return
+            return False
         self.told[f"{what}:{one.key}"] = [price, time.time()]
-        if self.config.get("tell"):
+        return True
+
+    def _say(self, what: str, one: Wish, price: float, title: str, text: str, address: str = "") -> None:
+        if self._news(what, one, price) and self.config.get("tell"):
             self.api.ui.notify(title, text, key=f"{what}.{one.key}", action=(tr("wish_get"), (lambda: self.api.ui.open_url(address)) if address else (lambda: self.api.ui.show_page("wishlist"))))
 
     def _say_prices(self) -> None:
         free = self._free_now() if self.config.get("free") else {}
+        sales: list = []
         for one in list(self.wishes.values()):
-            if one.quiet or self.owned(one):
+            if not self.wanted(one) or self.owned(one):
                 continue
             gift = free.get(plain(one.title))
             if gift is not None:
@@ -472,11 +547,19 @@ class Wishlist(Extension):
                 continue
             why, best = self.why(one), self.best(one)
             if why:
-                self._say("sale", one, best.price, tr(f"wish_say_{why}", game=one.title, price=money(best.price)), self._price_words(one), best.address)
+                if self._news("sale", one, best.price):
+                    sales.append((one, why, best))
             elif self._say_grey(one):
                 pass
             else:                                        # over: the next sale is news again, however soon that is
                 self.told.pop(f"sale:{one.key}", None)
+        if not self.config.get("tell"):
+            return
+        if len(sales) > AT_ONCE:                         # a shop's big sale is one piece of news, not forty
+            self.api.ui.notify(tr("wish_many_sales", n=len(sales)), ", ".join(one.title for one, _why, _best in sales[:AT_ONCE]) + " …", key="sales", action=(tr("wish_see"), lambda: self.api.ui.show_page("wishlist")))
+            return
+        for one, why, best in sales:
+            self.api.ui.notify(tr(f"wish_say_{why}", game=one.title, price=money(best.price)), self._price_words(one), key=f"sale.{one.key}", action=(tr("wish_get"), (lambda a=best.address: self.api.ui.open_url(a)) if best.address else (lambda: self.api.ui.show_page("wishlist"))))
 
     def _say_grey(self, one: Wish) -> bool:
         """The grey market is only ever told of with its name, and only to somebody who has asked for that and said what they would pay."""
@@ -496,7 +579,7 @@ class Wishlist(Extension):
         if self.config.get("bundles"):
             for one in self.wishes.values():
                 some = self.in_bundles(one)
-                if some and not one.quiet and not self.owned(one):
+                if some and self.wanted(one) and not self.owned(one):
                     tier = next((p for p, games in some[0].tiers if any(plain(g) == plain(one.title) for g in games)), "")
                     self._say("bundle", one, 0.0, tr("wish_bundle", game=one.title), "  ·  ".join(filter(None, (some[0].title, some[0].shop, tier))), some[0].address)
         new = [b for b in self.shown_bundles() if b.id not in known]
@@ -507,7 +590,7 @@ class Wishlist(Extension):
     def _save(self) -> None:
         keys = set(self.wishes)
         self.api.storage.save(KEPT, {"when": self.when, "wishes": [asdict(w) for w in self.wishes.values()], "prices": {k: p.pack() for k, p in self.prices.items() if k in keys}, "lines": {k: v for k, v in self.lines.items() if k in keys},
-                                     "told": self.told, "synced": self.synced, "not_these": sorted(self.not_these), "keys": self.keys, "wait_until": self.wait_until, "bundles": [asdict(b) for b in self.bundles]})
+                                     "told": self.told, "seen": self.seen, "synced": self.synced, "not_these": sorted(self.not_these), "keys": self.keys, "wait_until": self.wait_until, "bundles": [asdict(b) for b in self.bundles]})
 
     def _changed(self) -> None:
         self.news.changed.emit()
@@ -524,8 +607,9 @@ class Wishlist(Extension):
 
     def _console(self, _game):
         def wishes() -> list:
+            self.looked()
             some = sorted(self.wishes.values(), key=lambda w: (not self.why(w), -(self.best(w).off if self.best(w) else 0), w.title.casefold()))
-            return [ConsoleRow(w.title, self._price_words(w), tr(f"wish_why_{self.why(w)}") if self.why(w) else "", icon="heart", id=w.key, run=lambda w=w: self._open(w), more=lambda w=w: [ConsoleRow(tr("wish_drop"), icon="trash", run=lambda: self.drop(w.key))]) for w in some] or [ConsoleRow(tr("wish_empty"), tr("wish_empty_text"), dim=True)]
+            return [ConsoleRow(w.title, self._price_words(w), tr(f"wish_why_{self.why(w)}") if self.why(w) else "", icon="heart", id=w.key, run=lambda w=w: self._open(w), more=lambda w=w: [ConsoleRow(tr("wish_unwatch" if self.wanted(w) else "wish_watch"), icon="star" if self.wanted(w) else "star_filled", run=lambda: self.watch(w.key, not self.wanted(w))), ConsoleRow(tr("wish_drop"), icon="trash", run=lambda: self.drop(w.key))]) for w in some] or [ConsoleRow(tr("wish_empty"), tr("wish_empty_text"), dim=True)]
 
         def bundles() -> list:
             return [ConsoleRow(b.title, bundle_words(b) + "  ·  " + ", ".join(b.games[:6]), b.shop, icon="gift", id=b.id, run=lambda b=b: self.api.ui.open_url(b.address)) for b in self.shown_bundles()] or [ConsoleRow(tr("wish_no_bundles"), dim=True)]

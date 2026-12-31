@@ -328,3 +328,44 @@ def test_what_a_bundle_costs_is_a_sentence(wish, deals):
     assert bundle_words(one) == "$3.00 for 2 games"
     one.tiers = [("", ["A", "B"])]
     assert "Choose" in bundle_words(one)
+
+
+def test_only_the_games_somebody_wants_are_told_of_and_counted(wish, deals, said):
+    mine = wish.add("Lantern", app="10", shark="5")
+    theirs = wish.add("Other", app="20", shark="6")
+    theirs.by = "steam"
+    cheap = {"5": cost(deals, ("1", 5, 20)), "6": cost(deals, ("1", 5, 20))}
+    answer(wish, deals, prices=cheap)
+    assert [k for _t, k in said] == [f"sale.{mine.key}"] and wish.badge() == "1", "what came from Steam's list is quiet until it is marked"
+    wish.looked()
+    assert wish.badge() == "", "seen"
+    wish.watch(theirs.key, True)
+    assert wish.badge() == "1"
+    wish.config.set("badge", "all")
+    assert wish.badge() == "2"
+    wish.config.set("badge", "off")
+    assert wish.badge() == ""
+    wish.config.set("badge", "new")
+    wish.config.set("which", "chosen")
+    assert [w.key for w in wish.good()] == [theirs.key]
+    wish.config.set("which", "all")
+    wish.watch(mine.key, False)
+    assert [w.key for w in wish.good()] == [theirs.key], "no is no, whatever else is chosen"
+    wish.config.set("under", 3)
+    assert not wish.good()
+
+
+def test_a_big_sale_is_one_piece_of_news(wish, deals, said):
+    for n in range(5):
+        wish.add(f"Game {n}", app=str(100 + n), shark=str(n))
+    answer(wish, deals, prices={str(n): cost(deals, ("1", 5, 20)) for n in range(5)})
+    assert [k for _t, k in said] == ["sales"]
+
+
+def test_the_list_out_of_a_backup_is_put_together_with_this_one(wish):
+    here = {"wishes": [{"title": "Lantern", "app": "10", "target": 5.0}], "not_these": ["20"], "told": {"a": [1, 2]}}
+    there = {"wishes": [{"title": "Lantern", "app": "10", "target": 9.0}, {"title": "Other", "app": "20"}], "told": {"b": [3, 4]}}
+    both = wish._both("wishlist.json", here, there, True)
+    assert [(w["app"], w.get("target")) for w in both["wishes"]] == [("10", 9.0), ("20", None)] and both["not_these"] == [] and set(both["told"]) == {"a", "b"}
+    assert wish._both("wishlist.json", here, there, False)["wishes"][0]["target"] == 5.0
+    assert [w["app"] for w in wish._both("wishlist.json", None, there, False)["wishes"]] == ["10", "20"]

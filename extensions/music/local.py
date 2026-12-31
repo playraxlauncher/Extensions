@@ -44,7 +44,11 @@ class Local(Streamed):
         self._albums: dict[str, dict] = {}
         self._lists: list[Path] = []
         self._looked = -FRESH
+        self.read_likes()
+
+    def read_likes(self) -> None:
         self._likes: list[str] = [str(p) for p in self.api.storage.load("likes.json", []) or []]
+        self.stocked.emit()
 
     # ── the folders ──
     def folders(self) -> list[Path]:

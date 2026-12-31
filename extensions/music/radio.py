@@ -21,7 +21,11 @@ class Radio(Streamed):
         self._web = requests.Session()
         self._web.headers["User-Agent"] = "Playrax"
         self._server = 0
+        self.read_likes()
+
+    def read_likes(self) -> None:
         self._likes: list[Thing] = [Thing.unpack(t) for t in self.api.storage.load("stations.json", []) or []]
+        self.stocked.emit()
 
     def _ask(self, path: str, **wanted):
         for turn in range(len(SERVERS)):

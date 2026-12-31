@@ -10,6 +10,8 @@ from playrax.api import Extension
 from playrax.api.ui import Card, ToggleRow, label
 
 SETTINGS = [
+    {"key": "only_installed", "type": "bool", "default": True,
+     "title": "Only games that are installed", "hint": "Otherwise it may pick one you would have to download first."},
     {"key": "prefer_unplayed", "type": "bool", "default": True,
      "title": "Favour games you've barely played", "hint": "Less play time → higher chance."},
     {"key": "avoid_repeats", "type": "bool", "default": True,
@@ -42,6 +44,9 @@ class GameRoulette(Extension):
 
     def roll(self) -> None:
         games = list(self.api.library.visible())
+        here = getattr(self.api.library, "is_here", None)
+        if self.config.get("only_installed") and here is not None:
+            games = [g for g in games if here(g)]
         if self.config.get("skip_running"):
             games = [g for g in games if not self.api.process.is_running(g)]
         if self.config.get("avoid_repeats") and len(games) > 3:

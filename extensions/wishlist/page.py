@@ -18,7 +18,7 @@ from playrax.api import clock as clocks
 
 ORDERS = ("off", "price", "name", "added")
 #: What of the list is shown, and how many of it at once: more of them come as somebody scrolls.
-SHOWS, SOME = ("all", "sale", "price", "later"), 50
+SHOWS, SOME = ("all", "sale", "price", "watched", "later"), 50
 
 
 def _font(size: float, bold: bool = False) -> QFont:
@@ -73,6 +73,11 @@ class WishRow(QWidget):
         self.get.setEnabled(best is not None or bool(one.app))
         self.get.setVisible(not self.ext.owned(one))
         row.addWidget(self.get)
+        heard = self.ext.wanted(one)
+        self.star = IconButton("star_filled" if heard else "star", tr("wish_unwatch" if heard else "wish_watch"), 32, 15)
+        self.star.clicked.connect(lambda: self.ext.watch(one.key, not self.ext.wanted(one)))
+        self.star.setVisible(not self.ext.owned(one))
+        row.addWidget(self.star)
         more = IconButton("more", tr("wish_more"), 32, 15)
         more.clicked.connect(lambda: page.menu(one, more))
         self.more = more
@@ -89,7 +94,7 @@ class WishRow(QWidget):
         narrow = self.width() < 620
         art = QRectF(10, 10, 120 if narrow else self.ART.width(), self.ART.height())
         paint_art(p, art, one.picture, self, "" if one.title.startswith("#") else one.title)
-        x, end = art.right() + 16, float((self.get.x() if self.get.isVisibleTo(self) else self.more.x()) - 16)
+        x, end = art.right() + 16, float((self.get.x() if self.get.isVisibleTo(self) else self.star.x() if self.star.isVisibleTo(self) else self.more.x()) - 16)
 
         def write(at: float, y: float, words: str, size: float, colour: str, *, bold: bool = False) -> float:
             font = _font(size, bold)
@@ -248,8 +253,9 @@ class OneWish(PlayraxDialog):
         self.target.setPlaceholderText(tr("wish_target_none"))
         self.target.setFixedWidth(140)
         lay.addWidget(FormRow(tr("wish_target"), self.target, tr("wish_target_hint")))
-        self.quiet = ToggleRow(tr("wish_quiet"), "", one.quiet)
-        lay.addWidget(self.quiet)
+        self._heard = ext.wanted(one)
+        self.hear = ToggleRow(tr("wish_hear"), tr("wish_hear_hint"), self._heard)
+        lay.addWidget(self.hear)
         if one.app:
             lay.addSpacing(12)
             lay.addWidget(label(tr("wish_grey_name"), bold=True, size=11))
@@ -285,7 +291,9 @@ class OneWish(PlayraxDialog):
         except ValueError:
             target = self.one.target
         if self.one.key in self.ext.wishes:
-            self.ext.change(self.one.key, target=target, quiet=self.quiet.isChecked())
+            self.ext.change(self.one.key, target=target)
+            if self.hear.isChecked() != self._heard:
+                self.ext.watch(self.one.key, self.hear.isChecked())
         self.accept()
 
     def _drop(self) -> None:
@@ -746,6 +754,10 @@ class WishlistPage(QWidget):
         for card in self.findChildren(BundleCard):
             card.update()
 
+    def showEvent(self, e):                                      # noqa: N802 – Qt
+        super().showEvent(e)
+        self.ext.looked()
+
     def resizeEvent(self, e):                                    # noqa: N802 – Qt
         super().resizeEvent(e)
         if self.on == "bundles" and self._two is not None and (self.width() >= 1000) != self._two:
@@ -756,7 +768,7 @@ class WishlistPage(QWidget):
         words = self.words.text().casefold().split()
         some = [w for w in ext.wishes.values() if all(x in w.title.casefold() for x in words)]
         best = {w.key: ext.best(w) for w in some}
-        fits = {"sale": lambda w: best[w.key] is not None and best[w.key].off > 0, "price": lambda w: bool(ext.why(w)), "later": lambda w: not w.out}.get(show)
+        fits = {"sale": lambda w: best[w.key] is not None and best[w.key].off > 0, "price": lambda w: bool(ext.why(w)), "watched": ext.wanted, "later": lambda w: not w.out}.get(show)
         some = [w for w in some if fits is None or fits(w)]
         keys = {"off": lambda w: (ext.owned(w), not ext.why(w), -(best[w.key].off if best[w.key] else -1), w.title.casefold()), "price": lambda w: (best[w.key] is None, best[w.key].price if best[w.key] else 0), "name": lambda w: w.title.casefold(), "added": lambda w: -w.added}
         return sorted(some, key=keys.get(order, keys["off"]))
@@ -785,6 +797,8 @@ class WishlistPage(QWidget):
             chip.setChecked(key == (ext.config.get("show") or "all"))
         self.only.setChecked(ext.places() == {"steam"})
         self._wishes() if wishes else self._bundles()
+        if self.isVisible():
+            ext.looked()
         self._foot()
         self.list.addStretch()
         QTimer.singleShot(0, self, lambda: self.scroll.verticalScrollBar().setValue(at))
@@ -909,6 +923,8 @@ class WishlistPage(QWidget):
     def menu(self, one, under: QWidget) -> None:
         menu = make_menu(self)
         menu.addAction(icon("list", 14), tr("wish_prices")).triggered.connect(lambda: self.show_one(one))
+        heard = self.ext.wanted(one)
+        menu.addAction(icon("star" if heard else "star_filled", 14), tr("wish_unwatch" if heard else "wish_watch")).triggered.connect(lambda: self.ext.watch(one.key, not heard))
         if one.app:
             menu.addAction(icon("external", 14), "Steam").triggered.connect(lambda: self.ext.api.ui.open_url(f"https://store.steampowered.com/app/{one.app}/"))
             menu.addAction(icon("external", 14), "SteamDB").triggered.connect(lambda: self.ext.api.ui.open_url(f"https://steamdb.info/app/{one.app}/"))
@@ -961,6 +977,20 @@ class Settings(QWidget):
                 flow.addWidget(chip)
             card.add(holder)
             lay.addWidget(card)
+        card = Card()
+        card.add(label(tr("wish_hear_title"), bold=True))
+        choice(card, "which", [(k, tr(f"wish_which_{k}")) for k in ("all", "mine", "chosen")])
+        choice(card, "badge", [(k, tr(f"wish_badge_{k}")) for k in ("new", "all", "off")])
+        lay.addWidget(card)
+
+        card = Card()
+        card.add(label(tr("wish_when_to_tell"), bold=True))
+        toggle(card, "tell")
+        choice(card, "off", [(0, tr("wish_never")), *((n, tr("wish_off_at", n=n)) for n in (10, 20, 25, 33, 50, 66, 75, 80, 90))])
+        choice(card, "under", [(0, tr("wish_any_price")), *((n, tr("wish_at_most", price=f"${n}")) for n in (5, 10, 15, 20, 30, 40))])
+        for key in ("lowest", "bundles", "free", "released", "new_bundles", "owned"):
+            toggle(card, key)
+        lay.addWidget(card)
         chips("wish_places", "wish_places_hint", "places_out", [(k, name or tr("wish_other_place")) for k, name in PLACES.items()])
         chips("wish_shops", "wish_shops_hint", "shops_out", list(SHOPS.items()))
         card = Card()
@@ -976,13 +1006,6 @@ class Settings(QWidget):
         lay.addWidget(card)
         self._say_grey()
 
-        card = Card()
-        card.add(label(tr("wish_when_to_tell"), bold=True))
-        toggle(card, "tell")
-        choice(card, "off", [(0, tr("wish_never")), *((n, tr("wish_off_at", n=n)) for n in (10, 20, 25, 33, 50, 66, 75, 80, 90))])
-        for key in ("lowest", "bundles", "free", "released", "new_bundles", "owned"):
-            toggle(card, key)
-        lay.addWidget(card)
         chips("wish_bundle_shops", "wish_bundle_shops_hint", "bundle_shops_out", [(s, s) for s in sorted({b.shop for b in ext.bundles} | set(config.get("bundle_shops_out") or []))])
         card = Card()
         toggle(card, "steam_sync")

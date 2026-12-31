@@ -80,6 +80,9 @@ class Music(Extension):
         self.console = Console(self)
         self.local = Local(hub)
         hub.add(self.local)
+        data = getattr(api, "data", None)                # Playrax 2.60: what somebody liked goes into their backups
+        if data is not None:
+            data.files(tr("music_data"), ["likes.json", "stations.json"], hint=tr("music_data_hint"), then=self._read_likes)
         self._usual()
         hub.said.connect(self._say)
         hold = getattr(api.process, "hold_restart", None)     # a song of its own would stop; another program's plays on
@@ -130,6 +133,12 @@ class Music(Extension):
         self.trackers.close()
         self.history.close()
         self.hub.close()
+
+    def _read_likes(self) -> None:
+        """A backup has been brought back."""
+        for source in (self.local, self.hub.source("radio")):
+            if source is not None:
+                source.read_likes()
 
     @property
     def pictures(self):

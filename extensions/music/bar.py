@@ -170,12 +170,19 @@ class Bar(QWidget):
         self.volume.moved.connect(hub.set_volume)
         self.volume.let_go.connect(hub.set_volume)
         row.addWidget(self.volume)
-        self.away = IconButton("close", tr("music_close"), 28, 12)
+        # It ends the music rather than doing something to it: a button like the others, set apart from them by a hairline.
+        rule = QWidget()
+        rule.setFixedSize(1, 22)
+        rule.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        theme.styled(rule, lambda t: f"background:{t.rgba('text', 0.12)};")
+        row.addWidget(rule)
+        self.away = IconButton("close", tr("music_close"), 32, 16)
         self.away.clicked.connect(hub.put_away)
         row.addWidget(self.away)
 
-        for button in (self.heart, self.shuffle, self.before, self.after, self.repeat, self.queue, self.loud, self.away):
+        for button in (self.heart, self.shuffle, self.before, self.after, self.repeat, self.queue, self.loud):
             plain(button)
+        theme.styled(self.away, lambda t: f"QToolButton{{border:none;background:transparent;border-radius:{t.round(8):g}px;}}QToolButton:hover{{background:{t.rgba('danger', 0.20)};}}")
         self._clock = QTimer(self)
         self._clock.setInterval(500)
         self._clock.timeout.connect(self._tick)

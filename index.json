@@ -271,7 +271,7 @@
     {
       "id": "game_roulette",
       "name": "Game Roulette",
-      "version": "3.2.1",
+      "version": "3.3.0",
       "kind": "tool",
       "summary": "Can't decide what to play? A dice button in the toolbar picks a random game from the current list – optionally favouring games you've barely touched.",
       "description": "Can't decide what to play? A dice button in the toolbar picks a random game from the current list – optionally favouring games you've barely touched.",
@@ -286,9 +286,9 @@
       "icon": "extensions/game_roulette/assets/icon.png",
       "banner": "extensions/game_roulette/assets/banner.png",
       "playrax": ">=2.1",
-      "download": "dist/game_roulette-3.2.1.zip",
-      "sha256": "4c107ec3c795608f52ff996fa7901b5c18dde91e601f7ca22d4a47d5ccd6c357",
-      "size": 84284
+      "download": "dist/game_roulette-3.3.0.zip",
+      "sha256": "104c9dd3d4e44517b0f6a8aa546573487d4cbbc45d67fd1d154a47e2db5e1481",
+      "size": 84371
     },
     {
       "id": "genshin_impact",
@@ -717,7 +717,7 @@
     {
       "id": "music",
       "name": "Music",
-      "version": "3.10.0",
+      "version": "3.11.0",
       "kind": "tool",
       "summary": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing.",
       "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. What you listen to can go to Last.fm, ListenBrainz, Libre.fm or a server of your own. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, LISTEN.moe, Navidrome and Jellyfin are extensions of their own that you add from in here.",
@@ -732,9 +732,9 @@
       "icon": "extensions/music/assets/icon.png",
       "banner": "extensions/music/assets/banner.png",
       "playrax": ">=2.54",
-      "download": "dist/music-3.10.0.zip",
-      "sha256": "b5ef9391058bf44e22f67470aa974afab8d68887b3ccb1ee063de74c8f6181c9",
-      "size": 217176
+      "download": "dist/music-3.11.0.zip",
+      "sha256": "b6b53b5c364386c674e800b9625d11039194c15321c6082b1056d5208a3b01c6",
+      "size": 217536
     },
     {
       "id": "navidrome",
@@ -1029,7 +1029,7 @@
     {
       "id": "wishlist",
       "name": "Wishlist",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "kind": "tool",
       "summary": "Games you want, with every official shop's price side by side and what each key is for, so that only the ones you can use count.",
       "description": "Games you want, with every official shop's price side by side and what each key is for, so that only the ones you can use count. Tells you when one is cheap enough, comes out, is given away or is in a bundle. Your Steam wishlist comes over with one press and stays in step. No account needed.",
@@ -1044,9 +1044,9 @@
       "icon": "extensions/wishlist/assets/icon.png",
       "banner": "extensions/wishlist/assets/banner.png",
       "playrax": ">=2.51",
-      "download": "dist/wishlist-2.1.0.zip",
-      "sha256": "b0b04cf4b0591477d7afef4ab6c115346ee1828aae22ca9986dc3fd6c4dccf32",
-      "size": 113890
+      "download": "dist/wishlist-2.2.0.zip",
+      "sha256": "f2f3fecada187cdbef784b84ae8dd698efab3a30a725e102cab317a6f5eb8f68",
+      "size": 116164
     },
     {
       "id": "xmpp",

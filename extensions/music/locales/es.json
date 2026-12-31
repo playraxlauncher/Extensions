@@ -307,5 +307,7 @@
   "music_apps_none": "Ningún programa ha reproducido nada todavía. Abre uno y aparecerá aquí, o escribe su nombre.",
   "music_track_on": "Lo que escuchas se envía a {names}.",
   "music_track_none": "Lleva la lista de lo que escuchas con Last.fm, ListenBrainz, Libre.fm o un servidor propio como Maloja o Koito.",
-  "music_track_set_up": "Configurar el seguimiento"
+  "music_track_set_up": "Configurar el seguimiento",
+  "music_data": "Canciones y emisoras que te gustan",
+  "music_data_hint": "De tu música y de la radio."
 }
