@@ -218,3 +218,104 @@ def test_the_account_is_kept_only_once_it_has_worked(xmpp, manager, monkeypatch)
     assert seen == [ME] and account.on, "the chats are to stay where they are while it asks again"
     account.sign_out()
     assert not file.exists() and account.how == "none"
+
+
+# ── rooms there are ──────────────────────────────────────────────────────────
+def _answer(client, inside: str, who: str, kind: str = "result") -> None:
+    """Answer the question that was asked last."""
+    import re
+    id = re.findall(r'id="(q[^"]+)"', client.sent[-1])[-1]
+    client.hear_(f"<iq type='{kind}' id='{id}' from='{who}'>{inside}</iq>")
+
+
+def test_the_rooms_of_another_server_are_found(client):
+    got = []
+    client.browse("other.example", got.append, got.append)
+    _answer(client, "<query xmlns='http://jabber.org/protocol/disco#items'><item jid='upload.other.example'/><item jid='muc.other.example'/></query>", "other.example")
+    _answer(client, "<query xmlns='http://jabber.org/protocol/disco#info'><identity category='store' type='file'/></query>", "upload.other.example")
+    _answer(client, "<query xmlns='http://jabber.org/protocol/disco#info'><identity category='conference' type='text'/></query>", "muc.other.example")
+    _answer(client, "<query xmlns='http://jabber.org/protocol/disco#items'><item jid='cats@muc.other.example' name='Cats'/></query>", "muc.other.example")
+    assert got == [[("cats@muc.other.example", "Cats")]]
+
+
+def test_all_public_rooms_are_searched(client):
+    got = []
+    client.search("linux", got.append, got.append)
+    assert 'to="api@search.jabber.network"' in client.sent[-1] and ">linux<" in client.sent[-1]
+    _answer(client, "<result xmlns='urn:xmpp:channel-search:0:search'><item address='linux@muc.a.org'><name>Linux</name><nusers>42</nusers><description>Help</description></item></result>", "api@search.jabber.network")
+    assert got == [[{"address": "linux@muc.a.org", "name": "Linux", "people": 42, "topic": "Help"}]]
+
+
+# ── making an account ────────────────────────────────────────────────────────
+def test_what_a_server_asks_for_is_read_and_answered(xmpp, stream):
+    signup = importlib.import_module("playrax_ext_xmpp.signup")
+    plain = signup.read(stream.el("query", "jabber:iq:register", None, stream.el("instructions", "jabber:iq:register", "Pick"), stream.el("username", "jabber:iq:register"), stream.el("password", "jabber:iq:register")))
+    assert plain["can"] and not plain["data"] and [f["var"] for f in plain["fields"]] == ["username", "password"]
+    assert "<username>ann</username><password>pw</password>" in stream.words_of(signup.filled(plain, {"username": "ann", "password": "pw"}))
+    heard = []
+    reader = stream.Reader(lambda _a: None, heard.append)
+    reader.feed(b"<s xmlns='jabber:client'>")
+    reader.feed(b"<query xmlns='jabber:iq:register'><data xmlns='urn:xmpp:bob' cid='sha1+x@bob.xmpp.org' type='image/png'>aGVsbG8=</data><x xmlns='jabber:x:data' type='form'><field var='FORM_TYPE' type='hidden'><value>urn:xmpp:captcha</value></field>"
+                b"<field var='username' type='text-single'><required/></field><field var='password' type='text-private'><required/></field>"
+                b"<field var='ocr' label='Read this'><media xmlns='urn:xmpp:media-element'><uri type='image/png'>cid:sha1+x@bob.xmpp.org</uri></media><required/></field></x></query>")
+    form = signup.read(heard[0])
+    assert form["can"] and form["fields"][-1]["picture"] == b"hello"
+    sent = stream.words_of(signup.filled(form, {"username": "ann", "password": "pw", "ocr": "1234"}))
+    assert 'type="submit"' in sent and "urn:xmpp:captcha" in sent and "<value>1234</value>" in sent
+    listed = signup.servers([{"jid": "b.org", "category": "B", "registrationWebPage": {"en": "https://b.org/new"}}, {"jid": "a.org", "category": "A", "inBandRegistration": True}, {"jid": "a.org", "category": "A", "inBandRegistration": True}, {"jid": "no.org", "category": "B"},
+                             {"jid": "bad.org", "category": "B", "registrationWebPage": {"en": "file:///etc/passwd"}}])
+    assert [(s["at"], s["page"]) for s in listed] == [("a.org", ""), ("b.org", "https://b.org/new")]
+
+
+def test_an_account_is_made_over_an_encrypted_connection(xmpp, stream, tmp_path):
+    """Against a socket that says the least a server has to, with a certificate of its own for localhost."""
+    import shutil
+    import socket
+    import ssl
+    import subprocess
+    import threading
+    if shutil.which("openssl") is None:
+        pytest.skip("no openssl to make a certificate with")
+    key, cert = tmp_path / "key.pem", tmp_path / "cert.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True)
+    server = socket.create_server(("127.0.0.1", 0))
+    got = []
+
+    def serve():
+        wire, _a = server.accept()
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert, key)
+        wire = context.wrap_socket(wire, server_side=True)
+        heard = b""
+
+        def wait(for_: bytes):
+            nonlocal heard
+            while for_ not in heard:
+                some = wire.recv(4096)
+                assert some
+                heard += some
+            got.append(heard)
+            heard = b""
+        wait(b"<stream:stream")
+        wire.sendall(b"<stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams'><stream:features><register xmlns='http://jabber.org/features/iq-register'/></stream:features>")
+        wait(b"</iq>")
+        wire.sendall(b"<iq type='result' id='reg'><query xmlns='jabber:iq:register'><username/><password/></query></iq>")
+        wait(b"</iq>")
+        wire.sendall(b"<iq type='result' id='reg-set'/>")
+        wire.recv(4096)
+    threading.Thread(target=serve, daemon=True).start()
+    said, happened = [], threading.Event()
+
+    def told(what, more):
+        said.append(what)
+        happened.set()
+    one = stream.Stream("", "localhost", "", [("127.0.0.1", server.getsockname()[1], True)], ready=lambda _f: None, heard=lambda _e: None, ended=lambda why: None, trust=str(cert), signs_up=told)
+    try:
+        assert happened.wait(5) and said == ["form"]
+        happened.clear()
+        one.answer(stream.el("query", "jabber:iq:register", None, stream.el("username", "jabber:iq:register", "ann"), stream.el("password", "jabber:iq:register", "pw secret")))
+        assert happened.wait(5) and said == ["form", "made"]
+        assert b"<username>ann</username>" in got[-1] and not any(b"<auth" in g for g in got)
+    finally:
+        one.close()
+        server.close()

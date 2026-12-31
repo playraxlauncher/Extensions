@@ -120,11 +120,34 @@ class Pages:
                 out.append(waits())
             for p in found or []:
                 out.append(ConsoleRow(p["name"], hint=p["id"], icon="user", picture=self.face(a, p.get("picture") or "", p["name"]), round=True, id=f"found {p['id']}", run=lambda p=p: self._go(a, "chat", {"who": p["id"]})))
+        for place, name in a.places() if "directory" in a.can else []:
+            out.append(ConsoleRow(tr("chats_find_rooms_on", name=name), icon="search", id=f"{a.id} rooms {place}", page=lambda a=a, place=place, name=name: self._rooms_at(a, place, name)))
         if "join" in a.can:
             out.append(ConsoleRow(tr("chats_join_by"), hint=tr("chats_find_hint"), icon="link", id=f"{a.id} join", write=lambda words: self._go(a, "join", {"room": words.strip()})))
         if "make" in a.can:
             out.append(ConsoleRow(tr("chats_way_make"), hint=tr("chats_make_console"), icon="plus", id=f"{a.id} make", write=lambda words: self._go(a, "make", {"name": words.strip(), "hidden": "encrypt" in a.can})))
         return out + (a.console_rows() if hasattr(a, "console_rows") else [])
+
+    def _rooms_at(self, a: Account, place: str, name: str) -> ConsolePage:
+        """The rooms at one place, narrowed down by what is typed."""
+        words = str(self._found.get((a.id, place, "words")) or "")
+        key = (a.id, place, "rooms", words)
+        if key not in self._found:
+            self._ask(key, a, "directory", {"words": words, "server": place})
+        found = self._found.get(key)
+
+        def narrow(typed: str) -> None:
+            self._found[(a.id, place, "words")] = typed.strip()
+            self.ext.api.ui.home_changed()
+        out = [ConsoleRow(tr("chats_find_ask"), value=words, icon="search", text=words, write=narrow)]
+        if found is None:
+            return ConsolePage(tr("chats_find_rooms_on", name=name), rows=[*out, waits()])
+        some, note = (found.get("rooms") or [], found.get("note") or "") if isinstance(found, dict) else ([], "")
+        if note or not some:
+            out.append(ConsoleRow(note or tr("chats_none_found"), dim=True, lines=3))
+        out += [ConsoleRow(r["name"], hint=" ".join((r.get("topic") or "").split()), value=many("chats_people", r["people"]) if r.get("people") else "", icon="users", id=f"room {r['id']}", lines=1,
+                           run=lambda r=r: self._go(a, "join", {"room": r["id"], "server": place})) for r in some[:100]]
+        return ConsolePage(tr("chats_find_rooms_on", name=name), rows=out)
 
     def _renew(self) -> None:
         self.hub.refresh()

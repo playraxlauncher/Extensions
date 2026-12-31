@@ -164,7 +164,7 @@ class Talk(QWidget):
         if view is None:
             return
         can = view.chat.account.can
-        self.composer.set_can(can)
+        self.composer.set_can(can, view.chat.account.commands)
         self.widen()
         self.composer.link = view.chat.account.link if hasattr(view.chat.account, "link") else None
         self.composer.clear_over()
@@ -245,6 +245,8 @@ class Talk(QWidget):
         chat = self.view.chat
         if not what:
             self.page.say(rest)
+        elif what in self.account.commands:
+            self.account.do("command", {"name": what, "rest": rest, "room": chat.id}, lambda room: room and self.page.open_room(self.account, room))
         elif what == "join":
             self.account.do("join", {"room": rest}, lambda room: self.page.open_room(self.account, room))
         elif what == "chat":
@@ -894,8 +896,13 @@ class ChatsPage(QWidget):
     def _space_menu(self, where) -> None:
         """What can be done with the space that is open."""
         menu = make_menu(self)
-        menu.addAction(tr("chats_space_rooms"), self._inside)
-        menu.addAction(tr("chats_new_here"), lambda: self.new_chat(space=self.space))
+        can = self.space.account.can
+        if "inside" in can:
+            menu.addAction(tr("chats_space_rooms"), self._inside)
+        elif "directory" in can:
+            menu.addAction(tr("chats_find_rooms"), lambda: self.find_rooms(self.space.account, self.space.id))
+        if "inside" in can or "make" in can:
+            menu.addAction(tr("chats_new_here"), lambda: self.new_chat(space=self.space))
         menu.addAction(tr("chats_details"), lambda: Room(self.hub, self.space, self.window()).open())
         popup_below(menu, where) if isinstance(where, QWidget) else menu.exec(where)
 
@@ -910,6 +917,12 @@ class ChatsPage(QWidget):
         sheet = NewChat(self.hub, self.open_room, self.window(), account=self.space.account)
         sheet.to("find") if "find" in sheet.buttons else None
         self.space.account.do("inside", {"room": self.space.id}, sheet.good(sheet._rooms), sheet.good(sheet.say))
+        sheet.open()
+
+    def find_rooms(self, account: Account, place: str = "") -> None:
+        """The rooms there are to join, at one of an account's places."""
+        sheet = NewChat(self.hub, self.open_room, self.window(), account=account)
+        sheet.pick(place)
         sheet.open()
 
     def _first(self) -> None:

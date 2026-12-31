@@ -239,8 +239,8 @@
   "chats_find_ask": "Name or address of a room",
   "chats_people_hint": "Search for a name, or type the whole address.",
   "chats_find_hint": "Type the address of a room, or search the public rooms. Put a server's name first to search there.",
-  "chats_find_hint_irc": "Type the name of a channel, like #linux.",
-  "chats_find_hint_xmpp": "Type the address of a room, like room@conference.example.org.",
+  "chats_find_hint_irc": "The fullest channels are listed. Type to search their names and topics, or a name and press Enter.",
+  "chats_find_hint_xmpp": "Type to search, or an address like room@conference.example.org and press Enter. A password can follow the address.",
   "chats_people_hint_xmpp": "Type an address, like ann@example.org. They are asked whether you may see each other.",
   "chats_people_hint_irc": "Type somebody's nickname.",
   "chats_join_by": "Join a room by its address",
@@ -385,5 +385,14 @@
   "chats_none": "There are no chats here. If there should be some, press the round arrow above.",
   "chats_all_stand": "{count} services connected",
   "chats_write_on": "{words}, on {service}",
-  "chats_new_where": "On which service?"
+  "chats_new_where": "On which service?",
+  "chats_find_rooms": "Find rooms",
+  "chats_find_rooms_on": "Find rooms on {name}",
+  "chats_on_place": "On {name}",
+  "chats_looking": "Looking…",
+  "chats_none_found": "Nothing found.",
+  "chats_command_msg": "write to somebody: name, then words",
+  "chats_command_whois": "who somebody is",
+  "chats_command_away": "say you are away, or back",
+  "chats_command_raw": "send a line to the server as typed"
 }

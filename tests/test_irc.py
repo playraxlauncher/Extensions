@@ -188,3 +188,88 @@ def test_twitch_is_read_without_an_account(irc):
     assert signin.made("Twitch", account.TWITCH, 6697, True, "Ann", "abc", "SomeBody") | {} == {"name": "Twitch", "host": account.TWITCH, "port": 6697, "tls": True, "nick": "Ann", "user": "", "password": "oauth:abc", "channels": ["#somebody"]}
 
 
+
+
+def test_what_is_written_is_kept_as_long_as_it_is_wanted(irc, tmp_path):
+    history = importlib.import_module("playrax_ext_irc.history").History(tmp_path / "said.db")
+    now = __import__("time").time() * 1000
+    for i in range(30):
+        history.add("n", "#a", {"id": f"a{i}", "time": now - (29 - i) * 1000, "text": f"Word {i}"})
+    history.add("n", "#b", {"id": "old", "time": now - 40 * 86_400_000, "text": "long ago"})
+    assert [m["id"] for m in history.last("n", "#a", 3)] == ["a27", "a28", "a29"]
+    assert history.older("n", "#a", now - 2000) and [m["id"] for m in history.since("n", "#a", "a28")] == ["a28", "a29"]
+    assert [m["id"] for m in history.search("n", "#a", "word 2", 3)] == ["a29", "a28", "a27"]
+    history.trim(days=30, each=10)
+    assert history.count() == 10 and not history.last("n", "#b", 5)
+    assert (tmp_path / "said.db").stat().st_mode & 0o777 == 0o600
+    for i in range(3000):
+        history.add("n", "#big", {"id": f"b{i}", "time": now + i, "text": "x" * 200})
+    history.trim(size=200_000)
+    assert history.used() <= 200_000 and history.last("n", "#big", 1)[0]["id"] == "b2999"
+    history.forget("n")
+    assert history.count() == 0
+    history.close()
+
+
+def test_a_channel_comes_back_with_what_was_in_it(irc):
+    network, wire = importlib.import_module("playrax_ext_irc.network"), importlib.import_module("playrax_ext_irc.wire")
+    was = [{"id": "a", "who": "mika", "name": "mika", "time": 1000.0, "kind": "text", "text": "before", "mine": False, "likes": []}]
+    out = []
+    net = network.Network({"id": "n", "name": "Net", "host": "h", "nick": "ann", "channels": ["#play"]}, out.append, lambda *_: None, recall=lambda name: list(was))
+    one = net.channels["#play"]
+    assert [m["text"] for m in one.messages] == ["before"] and one.time == 1000.0 and one.unread == 0
+    net.hear(wire.read("@time=1970-01-01T00:00:01.200Z :mika!m@h PRIVMSG #play :before"))      # said again by a network that remembers
+    net._on_privmsg(wire.read("@time=1970-01-01T00:00:01.200Z :mika!m@h PRIVMSG #play :before"), old=True)
+    assert len(one.messages) == 2                                                              # the first of these two was new
+
+
+def test_who_comes_and_goes_is_said_where_wanted(irc, net):
+    net.hear_(":sam!s@h JOIN #play")
+    assert not [m for m in net.channels["#play"].messages if m["kind"] == "event"]
+    net.comings = lambda: True
+    net.hear_(":kim!k@h JOIN #play")
+    net.hear_(":kim!k@h PART #play")
+    net.hear_(":sam!s@h QUIT :bye")
+    assert [(m["about"]["what"], m["about"]["name"]) for m in net.channels["#play"].messages if m["kind"] == "event"] == [("joined", "kim"), ("left", "kim"), ("left", "sam")]
+    assert net.channels["#play"].unread == 0
+
+
+def test_words_of_ones_own_name_somebody_too(irc, net):
+    assert not net.names_me("who plays chess")
+    net.also = lambda: ["chess"]
+    assert net.names_me("who plays chess") and not net.names_me("chessboard") and net.names_me("ann?")
+
+
+def test_what_is_typed_for_the_network(irc, net):
+    typed = importlib.import_module("playrax_ext_irc.network").typed
+    assert typed("/msg NickServ identify pass word") == "PRIVMSG NickServ :identify pass word"
+    assert typed("MODE ann +x\r\nQUIT") == "MODE ann +x  QUIT"
+    net.about["perform"] = ["/msg NickServ identify x"]
+    net.sent.clear()
+    net.hear_(":x 001 ann :again")
+    assert net.sent[:2] == ["PRIVMSG NickServ :identify x", "JOIN #play"]
+
+
+def test_the_channels_of_a_network_are_listed_and_narrowed_down(irc, qapp, manager):
+    account = manager.extensions["irc"].instance.account
+    network = importlib.import_module("playrax_ext_irc.network")
+    sent, got = [], []
+    net = account.networks["n"] = network.Network({"id": "n", "name": "Net", "host": "h", "nick": "ann"}, sent.append, lambda what, about: account._told("n", what, about))
+    try:
+        net.ready, net.can["ELIST"], net._many = True, "CTU", 9000
+        assert account.places() == [("n", "Net")]
+        account.do("directory", {"words": "", "server": "n"}, got.append)
+        account.do("directory", {"words": "lin", "server": "n"}, got.append)
+        assert sent == ["LIST >5"]                                     # asked once, however often somebody types
+        for raw in (":x 322 ann #rust 40 :The language", ":x 322 ann #linux 900 :Penguins", ":x 322 ann * 3 :hidden", ":x 323 ann :End"):
+            net.hear(importlib.import_module("playrax_ext_irc.wire").read(raw))
+        assert [r["id"] for r in got[0]["rooms"]] == ["n/#linux", "n/#rust"] and [r["id"] for r in got[1]["rooms"]] == ["n/#linux"]
+        account.do("directory", {"words": "nothing", "server": "n"}, got.append)
+        assert sent == ["LIST >5"] and not got[2]["rooms"] and "#nothing" in got[2]["note"]
+        pages = manager.extensions["chats"].instance.pages            # and the same on a television
+        pages._rooms_at(account, "n", "Net")
+        assert [r.words for r in pages._rooms_at(account, "n", "Net").rows if r.words.startswith("#")] == ["#linux", "#rust"]
+    finally:
+        account.networks.pop("n", None)
+        account._lists.clear()
+        account.chats.pop("n", None)

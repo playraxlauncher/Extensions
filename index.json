@@ -154,7 +154,7 @@
     {
       "id": "chats",
       "name": "Chats",
-      "version": "1.7.1",
+      "version": "1.8.0",
       "kind": "tool",
       "summary": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call.",
       "description": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call. Matrix, XMPP and IRC are extensions of their own that you add from in here.",
@@ -169,9 +169,9 @@
       "icon": "extensions/chats/assets/icon.png",
       "banner": "extensions/chats/assets/banner.png",
       "playrax": ">=2.51",
-      "download": "dist/chats-1.7.1.zip",
-      "sha256": "c26e0c7b7dcf9f66ecd4ec9b9ede2fd1223c49028146359e5596ae1868530b0e",
-      "size": 242665
+      "download": "dist/chats-1.8.0.zip",
+      "sha256": "f3bafeee50e38d393fe8f714208e39b15d11b9e33c90daa1a8e2d0701276d399",
+      "size": 245521
     },
     {
       "id": "deezer",
@@ -473,10 +473,10 @@
     {
       "id": "irc",
       "name": "IRC",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "kind": "tool",
       "summary": "IRC for Chats: Libera.Chat, OFTC, Twitch chat and any other network, in the window, in console mode and over a game.",
-      "description": "IRC for Chats: Libera.Chat, OFTC, Twitch chat and any other network, in the window, in console mode and over a game. Several networks at once, with your registered nickname, earlier messages where a network keeps them, and a notice when somebody writes to you or names you. IRC is not encrypted from end to end: the network can read what you write.",
+      "description": "IRC for Chats: Libera.Chat, OFTC, Twitch chat and any other network, in the window, in console mode and over a game. Several networks at once, picked from a list or typed in, with a finder for their channels, your registered nickname, messages kept on your computer for as long as you say, and a notice when somebody writes to you or names you. IRC is not encrypted from end to end: the network can read what you write.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -491,9 +491,9 @@
       "requires": [
         "chats"
       ],
-      "download": "dist/irc-1.0.1.zip",
-      "sha256": "275a2048f9546e907daecb13949d506c7e1a13369cb2660de608edd48c6cb16c",
-      "size": 91733
+      "download": "dist/irc-1.1.0.zip",
+      "sha256": "6bbea1613b0afea5d25a67948e0fa4b9cf6041783e1bd201a7e46bc5f4861bc3",
+      "size": 101234
     },
     {
       "id": "itchio",
@@ -837,7 +837,7 @@
     {
       "id": "recomp",
       "name": "RecompLauncher",
-      "version": "3.1.1",
+      "version": "3.1.2",
       "kind": "runner",
       "summary": "Every game of RecompLauncher (recomplauncher.com, by elripalda) inside Playrax: its catalogue of recompiled games and ports in the store, installing, setup with your own game fi…",
       "description": "Every game of RecompLauncher (recomplauncher.com, by elripalda) inside Playrax: its catalogue of recompiled games and ports in the store, installing, setup with your own game files, each game's settings, saves, mods and updates, in the window and in console mode. Their launcher is never started: Playrax builds their code from their release into a part with no window of its own. Building needs Rust, CMake and the WebKitGTK headers, once, and a few minutes. Game files are yours to provide.",
@@ -853,9 +853,9 @@
       "icon": "extensions/recomp/assets/icon.png",
       "banner": "extensions/recomp/assets/banner.png",
       "playrax": ">=2.56",
-      "download": "dist/recomp-3.1.1.zip",
-      "sha256": "e44c085c3e2765d81f4cfc6c2038d74f9969f12aca618a86dea5b7c50946415f",
-      "size": 103475
+      "download": "dist/recomp-3.1.2.zip",
+      "sha256": "5b10315f8e725e0c485ba97533bff46fd66297483db1ec4baf6747b1287bfd64",
+      "size": 103663
     },
     {
       "id": "roblox_sober",
@@ -1051,10 +1051,10 @@
     {
       "id": "xmpp",
       "name": "XMPP",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "kind": "tool",
       "summary": "XMPP, also called Jabber, for Chats: your contacts, who is there, and rooms on any server, in the window, in console mode and over a game.",
-      "description": "XMPP, also called Jabber, for Chats: your contacts, who is there, and rooms on any server, in the window, in console mode and over a game. With earlier messages, replies, reactions, edits and files. Messages are encrypted on the way to the servers but not from end to end, and what others encrypt with OMEMO cannot be read here.",
+      "description": "XMPP, also called Jabber, for Chats: your contacts, who is there, and rooms on any server, in the window, in console mode and over a game. With a list of servers to make an account on, a search for public rooms, earlier messages, replies, reactions, edits and files. Messages are encrypted on the way to the servers but not from end to end, and what others encrypt with OMEMO cannot be read here.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -1069,9 +1069,9 @@
       "requires": [
         "chats"
       ],
-      "download": "dist/xmpp-1.0.1.zip",
-      "sha256": "7bab7ac5575e6a91552ca9824050db4ba2d22337ee0fdfdb5b71582dc9d104c9",
-      "size": 92189
+      "download": "dist/xmpp-1.1.0.zip",
+      "sha256": "11ef68d7c427cd2c8d7fee0f0dc4a10267d86c89193369776a892f156fedf1ec",
+      "size": 101418
     },
     {
       "id": "yandere_simulator",

@@ -1,11 +1,11 @@
 {
   "id": "irc",
   "name": "IRC",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "api": 3,
   "kind": "tool",
   "entry": "__init__.py:IrcExtension",
-  "description": "IRC for Chats: Libera.Chat, OFTC, Twitch chat and any other network, in the window, in console mode and over a game. Several networks at once, with your registered nickname, earlier messages where a network keeps them, and a notice when somebody writes to you or names you. IRC is not encrypted from end to end: the network can read what you write.",
+  "description": "IRC for Chats: Libera.Chat, OFTC, Twitch chat and any other network, in the window, in console mode and over a game. Several networks at once, picked from a list or typed in, with a finder for their channels, your registered nickname, messages kept on your computer for as long as you say, and a notice when somebody writes to you or names you. IRC is not encrypted from end to end: the network can read what you write.",
   "author": "Playrax",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -31,7 +31,7 @@
   "requires": [
     {
       "id": "chats",
-      "version": ">=1.1"
+      "version": ">=1.8"
     }
   ],
   "capabilities": [

@@ -11,15 +11,40 @@ from PySide6.QtCore import QTimer, Signal
 
 from playrax.api import require, tr
 
-from .network import Channel, Network
+from .history import History
+from .network import Channel, Network, typed
 from .wire import Connection, write
 
 chats = require("chats")
 
 KEPT_IN = "networks.json"
-#: Networks to pick from: ``(name, host, port)``. Any other can be typed in.
-KNOWN = (("Libera.Chat", "irc.libera.chat", 6697), ("OFTC", "irc.oftc.net", 6697), ("hackint", "irc.hackint.org", 6697), ("Rizon", "irc.rizon.net", 6697), ("EFnet", "irc.efnet.org", 6697), ("Twitch", "irc.chat.twitch.tv", 6697))
+#: Networks to pick from: ``(name, host, port, encrypted, what)``. ``what`` names the text that says who is there. Any other can be typed in.
+KNOWN = (
+    ("Libera.Chat", "irc.libera.chat", 6697, True, "libera"),
+    ("OFTC", "irc.oftc.net", 6697, True, "oftc"),
+    ("hackint", "irc.hackint.org", 6697, True, "hackint"),
+    ("tilde.chat", "irc.tilde.chat", 6697, True, "tilde"),
+    ("Rizon", "irc.rizon.net", 6697, True, "rizon"),
+    ("DALnet", "irc.dal.net", 6697, True, "dalnet"),
+    ("EsperNet", "irc.esper.net", 6697, True, "esper"),
+    ("Snoonet", "irc.snoonet.org", 6697, True, "snoonet"),
+    ("SwiftIRC", "irc.swiftirc.net", 6697, True, "swift"),
+    ("SlashNET", "irc.slashnet.org", 6697, True, "slashnet"),
+    ("SpeedRunsLive", "irc.speedrunslive.com", 6697, True, "speedruns"),
+    ("ScoutLink", "irc.scoutlink.net", 6697, True, "scoutlink"),
+    ("ChatHispano", "irc.chathispano.com", 6697, True, "hispano"),
+    ("QuakeNet", "irc.quakenet.org", 6667, False, "quakenet"),
+    ("Undernet", "irc.undernet.org", 6667, False, "undernet"),
+    ("IRCnet", "open.ircnet.net", 6667, False, "ircnet"),
+    ("EFnet", "irc.choopa.net", 6667, False, "efnet"),
+    ("GameSurge", "irc.gamesurge.net", 6667, False, "gamesurge"),
+    ("Twitch", "irc.chat.twitch.tv", 6697, True, "twitch"),
+)
 TWITCH = "irc.chat.twitch.tv"
+#: How many of a chat's messages are read back when it is first shown, and how many more each time somebody reads back.
+AT_FIRST, AT_A_TIME = 200, 100
+#: How long a network's list of channels is good for, and how long it is waited for, in seconds.
+LISTED, LIST_WAIT = 600, 40
 #: How long to wait before trying again, in seconds, the first time, the second and so on.
 AGAIN = (2, 5, 15, 30, 60, 120)
 
@@ -27,8 +52,10 @@ AGAIN = (2, 5, 15, 30, 60, 120)
 class Irc(chats.Account):
     id, name, letter, colour = "irc", "IRC", "#", "#5b78c7"
     look = "lines"                                # as it has always been there
-    can = frozenset({"write", "reply", "like", "join", "leave", "chat", "members", "may", "invite", "remove_person", "change", "loud", "seen", "typing", "search", "directory", "profile", "ignore", "earlier", "later", "myself", "tag"})
+    can = frozenset({"write", "reply", "like", "join", "leave", "chat", "members", "may", "invite", "remove_person", "change", "loud", "seen", "typing", "search", "directory", "profile", "ignore", "earlier", "later", "myself", "tag", "command"})
     example = "nickname"
+    #: What can be typed after a slash here besides what every service has.
+    commands = {"msg": "who", "whois": "who", "away": "words", "raw": "words"}
 
     _heard = Signal(str, object)                         # from a connection's threads
     _ended = Signal(str, object, str)
@@ -49,6 +76,53 @@ class Irc(chats.Account):
         self._soon.setInterval(120)
         self._soon.timeout.connect(self._tell)
         self._dirty: set[tuple[str, str]] = set()
+        self._lists: dict[str, tuple[float, list]] = {}  # the channels a network has said it has, and when it said so
+        self.browse = ""                                 # a network just added, whose channels are shown once it is there
+        self.history = History(api.storage.path("history.db"))
+        self._save = QTimer(self)
+        self._save.setSingleShot(True)
+        self._save.setInterval(2000)
+        self._save.timeout.connect(self.history.flush)
+        self._tidy = QTimer(self)
+        self._tidy.setInterval(600_000)
+        self._tidy.timeout.connect(self.trim)
+        api.config.on_change(lambda _values, changed: self.trim() if {"keep_days", "keep_count", "keep_size"} & set(changed) else None)
+
+    # ── what was written before ──
+    @property
+    def keeps(self) -> bool:
+        return bool(self.api.config.get("keep", True))
+
+    def trim(self) -> None:
+        """Forget what is older, more or larger than somebody wants kept."""
+        def number(key: str, usual: int) -> int:
+            try:
+                return max(0, int(self.api.config.get(key, usual)))
+            except (TypeError, ValueError):
+                return usual
+        self.history.trim(number("keep_days", 30), number("keep_count", 2000), number("keep_size", 50) * 1024 * 1024)
+
+    def forget_said(self) -> None:
+        """Everything that was written down, and what is on the screen with it."""
+        self.history.forget()
+        for net in self.networks.values():
+            for one in net.channels.values():
+                one.messages, one.unread, one.mentions, one.time = [], 0, 0, 0.0
+                self._show(net, one)
+                self._later(net, one)
+
+    def _recall(self, id: str, name: str) -> list[dict]:
+        return self.history.last(id, name.lower(), AT_FIRST) if self.keeps else []
+
+    def _write_down(self, net: Network, one: Channel, m: dict) -> None:
+        if not self.keeps or m["status"] or (m["kind"] == "event" and (m["about"] or {}).get("what") in ("joined", "left")):
+            return                                          # not sent yet, or only somebody coming and going
+        self.history.add(net.id, one.name.lower(), m)
+        if not self._save.isActive():
+            self._save.start()
+
+    def _also(self) -> list[str]:
+        return [w.strip() for w in str(self.api.config.get("words") or "").split(",") if w.strip()]
 
     # ── what is kept ──
     @property
@@ -74,6 +148,8 @@ class Irc(chats.Account):
 
     # ── being there ──
     def start(self) -> None:
+        self.trim()
+        self._tidy.start()
         for about in self.kept:
             self._open(about)
         self._stand()
@@ -94,17 +170,36 @@ class Irc(chats.Account):
         if wire is not None:
             wire.close()
         self._keep([n for n in self.kept if n["id"] != id])
+        self.history.forget(id)
+        self._lists.pop(id, None)
         if net is not None:
             for key in [k for k in self.chats if k.startswith(f"{id}/")] + [id]:
                 self.chats.pop(key, None)
         self._stand()
         self.changed.emit()
 
+    def change(self, id: str, about: dict) -> None:
+        """Other details for a network somebody is on. It is left and joined again."""
+        wire = self._wires.pop(id, None)
+        if wire is not None:
+            wire.close()
+        self.networks.pop(id, None)
+        self._lists.pop(id, None)
+        for key in [k for k in self.chats if k.startswith(f"{id}/")] + [id]:
+            self.chats.pop(key, None)
+        self.wrong = ""
+        self._keep([{**n, **about, "id": id} if n["id"] == id else n for n in self.kept])
+        for new in self.kept:
+            if new["id"] == id:
+                self._open(new)
+        self._stand()
+
     def _open(self, about: dict) -> None:
         id = about["id"]
         net = self.networks.get(id)
         if net is None:
-            net = self.networks[id] = Network(about, lambda line, id=id: id in self._wires and self._wires[id].send(line), lambda what, more, id=id: self._told(id, what, more))
+            net = self.networks[id] = Network(about, lambda line, id=id: id in self._wires and self._wires[id].send(line), lambda what, more, id=id: self._told(id, what, more), recall=lambda name, id=id: self._recall(id, name))
+            net.comings, net.also = lambda: bool(self.api.config.get("events")), self._also
             for one in net.channels.values():
                 self._show(net, one)
             self._show_network(net)
@@ -144,6 +239,9 @@ class Irc(chats.Account):
             wire.close("Playrax")
         self._wires = {}
         self._soon.stop()
+        self._save.stop()
+        self._tidy.stop()
+        self.history.flush()
 
     # ── what a network says ──
     def _told(self, id: str, what: str, about) -> None:
@@ -154,6 +252,11 @@ class Irc(chats.Account):
             self._tries.pop(id, None)
             self._stand()
             self._show_network(net)
+            if self.browse == id and net.ready and not net.twitch:
+                self.browse = ""
+                window = self.api.window
+                if window is not None and window.isVisible():
+                    self.find(id)
         elif what == "channel":
             self._show(net, about)
             self._later(net, about)
@@ -169,6 +272,7 @@ class Irc(chats.Account):
             if m["who"] in self.ignored:
                 one.messages = [x for x in one.messages if x is not m]
                 return
+            self._write_down(net, one, m)
             looked = any(v.chat.id == self._key(net, one) for v in self.views.values())
             self._show(net, one)
             self._later(net, one)
@@ -179,7 +283,9 @@ class Irc(chats.Account):
             self._later(net, about)
             QTimer.singleShot(6500, self, lambda: self._later(net, about))
         elif what == "found":
-            self._answer(f"{id} list", {"rooms": [{**r, "id": f"{id}/{r['id']}", "there": f"{id}/{net.key(r['id'])}" in self.chats} for r in about], "next": ""})
+            if about:
+                self._lists[id] = (time.monotonic(), about)
+            self._answer(f"{id} list", about)
         elif what == "who":
             self._answer(f"{id} who", about)
         elif what == "invite":
@@ -245,18 +351,43 @@ class Irc(chats.Account):
             return
         now = time.monotonic()
         said = [{**m, "likes": [{**like, "who": list(like["who"])} for like in m["likes"]]} for m in one.messages]
-        self.take(view.name, {"changed": said, "order": [m["id"] for m in said], "more": net.remembers and not one.full, "live": True, "typing": [n for n, until in one.typing.items() if until > now], "own": view.__dict__.setdefault("had", said[-1 - one.unread]["id"] if 0 < one.unread < len(said) else "")})
+        first = next((m for m in one.messages if m["kind"] != "event"), None)
+        older = first is not None and self.keeps and self.history.older(net.id, one.name.lower(), first["time"])
+        self.take(view.name, {"changed": said, "order": [m["id"] for m in said], "more": older or net.remembers and not one.full, "live": True, "typing": [n for n, until in one.typing.items() if until > now], "own": view.__dict__.setdefault("had", said[-1 - one.unread]["id"] if 0 < one.unread < len(said) else "")})
 
     def read(self, view, at: str = "") -> None:
+        if at and self.keeps:
+            try:
+                net, one = self._of(view.chat.id)
+            except chats.Wrong:
+                return
+            if not any(m["id"] == at for m in one.messages):
+                self._hold(one, self.history.since(net.id, one.name.lower(), at))
         self._put(view)
+
+    @staticmethod
+    def _hold(one: Channel, older: list[dict]) -> int:
+        """Put what was read back before what is there. How much of it was new."""
+        here = {m["id"] for m in one.messages}
+        older = [m for m in older if m["id"] not in here]
+        one.messages = sorted([*older, *one.messages], key=lambda m: m["time"])
+        one.kept = max(one.kept, len(one.messages) + AT_A_TIME)
+        return len(older)
 
     # ── what somebody does ──
     def do_earlier(self, about: dict, done, _failed) -> None:
         view = self.views.get(about["view"])
+        wait = 1200
         if view is not None:
             net, one = self._of(view.chat.id)
-            net.earlier(one)
-        QTimer.singleShot(1200, self, lambda: done(None))
+            first = next((m for m in one.messages if m["kind"] != "event"), None)
+            found = self._hold(one, self.history.last(net.id, one.name.lower(), AT_A_TIME + 1, before=first["time"])) if first is not None and self.keeps else 0
+            if found:                                       # this computer has it: the network is only asked for what is older than that
+                self._put(view)
+                wait = 0
+            else:
+                net.earlier(one)
+        QTimer.singleShot(wait, self, lambda: done(None))
 
     def do_later(self, _about: dict, done, _failed) -> None:
         done(None)
@@ -298,8 +429,14 @@ class Irc(chats.Account):
             raise chats.Wrong("unreachable")
         return net, room
 
+    @staticmethod
+    def _on_server(about: dict, key: str, networks: dict) -> str:
+        """A name with the network in front of it, where one was picked."""
+        name, server = about[key].strip(), about.get("server")
+        return f"{server}/{name}" if server in networks and not name.startswith(f"{server}/") else name
+
     def do_join(self, about: dict, done, failed) -> None:
-        net, name = self._net(about["room"].strip())
+        net, name = self._net(self._on_server(about, "room", self.networks))
         name, _, word = name.partition(" ")
         name = name if name[:1] in "#&+!" else f"#{name}"
         net.join(name, word)
@@ -323,7 +460,7 @@ class Irc(chats.Account):
         done(None)
 
     def do_chat(self, about: dict, done, _failed) -> None:
-        net, name = self._net(about["who"].strip().lstrip("@"))
+        net, name = self._net(self._on_server({**about, "who": about["who"].strip().lstrip("@")}, "who", self.networks))
         if " " in name or not name:
             raise chats.Wrong("nowhere")
         one = net.channel(name)
@@ -382,19 +519,68 @@ class Irc(chats.Account):
         done(None)
 
     def do_search(self, about: dict, done, _failed) -> None:
-        _net, one = self._of(about["room"])
+        net, one = self._of(about["room"])
         wanted = about["words"].casefold()
-        done([m for m in reversed(one.messages) if wanted in m["text"].casefold()][:60])
+        found = {m["id"]: m for m in one.messages if wanted in m["text"].casefold()}
+        if self.keeps:
+            for m in self.history.search(net.id, one.name.lower(), about["words"]):
+                found.setdefault(m["id"], m)
+        done(sorted(found.values(), key=lambda m: -m["time"])[:60])
 
-    def do_directory(self, about: dict, done, failed) -> None:
+    def find(self, id: str, parent=None) -> None:
+        """Show the channels a network has."""
+        if hasattr(chats, "find"):
+            chats.find(self, id, parent)
+
+    def places(self) -> list[tuple[str, str]]:
+        """Where there is something to look for: the networks somebody is on that have channels to be found."""
+        return [(n.id, n.name) for n in self.networks.values() if n.ready and not n.twitch]
+
+    def do_directory(self, about: dict, done, _failed) -> None:
         words = (about.get("words") or "").strip()
-        net = next((n for n in self.networks.values() if n.ready and not n.twitch), None)
-        if net is None or len(words) < 2:
+        places = self.places()
+        net = self.networks.get(about.get("server") or (places[0][0] if places else ""))
+        if net is None or not net.ready or net.twitch:
             return done({"rooms": [], "next": ""})
-        self._asked.setdefault(f"{net.id} list", []).append(done)
-        if len(self._asked[f"{net.id} list"]) == 1:
-            net.look(words)
-            QTimer.singleShot(12_000, self, lambda: self._answer(f"{net.id} list", {"rooms": [], "next": ""}))
+        known = self._lists.get(net.id)
+        if known is not None and time.monotonic() - known[0] < LISTED:
+            return done(self._channels(net, known[1], words))
+        key = f"{net.id} list"
+        waiting = self._asked.setdefault(key, [])
+        waiting.append(lambda found: done(self._channels(net, found, words)))
+        if len(waiting) == 1:
+            net.look()
+            QTimer.singleShot(LIST_WAIT * 1000, self, lambda: self._asked.get(key) is waiting and self._answer(key, []))
+
+    def _channels(self, net: Network, found: list[dict], words: str) -> dict:
+        """Those of a network's channels with these words in their name or topic, the fullest first."""
+        wanted = words.casefold().split()
+        some = [r for r in found if all(w in f"{r['id']} {r['topic']}".casefold() for w in wanted)]
+        note = tr("irc_list_nothing") if not found else tr("irc_list_exact", name=f"#{words.lstrip('#').split()[0]}") if wanted and not some else tr("irc_list_more", count=len(some)) if len(some) > 200 else ""
+        return {"rooms": [{**r, "id": f"{net.id}/{r['id']}", "there": f"{net.id}/{net.key(r['id'])}" in self.chats} for r in some[:200]], "next": "", "note": note}
+
+    def do_command(self, about: dict, done, _failed) -> None:
+        net, _one = self._of(about["room"])
+        if not net.ready:
+            raise chats.Wrong("unreachable")
+        what, rest = about["name"], (about.get("rest") or "").strip()
+        if what == "msg":
+            who, _, text = rest.partition(" ")
+            if not who or not text:
+                raise chats.Wrong("words", tr("irc_msg_how"))
+            to = net.channel(who)
+            net.say(to.name, text)
+            self._show(net, to)
+            return done(self._key(net, to))
+        if what == "whois" and rest:
+            nick = rest.split()[0]
+            self._asked.setdefault(f"{net.id} who", []).append(lambda who: self.trouble.emit(tr("irc_whois", name=nick, about=who.get("note") or tr("irc_whois_nothing"))))
+            net.ask_who(nick)
+        elif what == "away":
+            net.out(write("AWAY", rest) if rest else "AWAY")
+        elif what == "raw" and rest:
+            net.out(typed(rest))
+        done(None)
 
     def do_profile(self, about: dict, done, _failed) -> None:
         id, _, nick = about["who"].rpartition("/")

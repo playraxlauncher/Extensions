@@ -13,12 +13,16 @@ from playrax.api.ui import Card, FormRow, ScrollArea, Spinner, button, confirm, 
 class SignIn(QWidget):
     def __init__(self, account, parent=None):
         super().__init__(parent)
-        self.account = account
+        self.account, self.up = account, None
         across = QHBoxLayout(self)
         across.addStretch(1)
-        lay = QVBoxLayout()
-        across.addLayout(lay, 4)
+        self.column = QVBoxLayout()
+        across.addLayout(self.column, 4)
         across.addStretch(1)
+        self.entry = QWidget()
+        self.column.addWidget(self.entry)
+        lay = QVBoxLayout(self.entry)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
         lay.addStretch(2)
         lay.addWidget(label(tr("xmpp_sign_in"), size=20, bold=True))
@@ -42,6 +46,8 @@ class SignIn(QWidget):
         row.addWidget(self.busy)
         row.addStretch()
         lay.addLayout(row)
+        lay.addSpacing(8)
+        lay.addWidget(button(tr("xmpp_no_account"), "ghost", on_click=self._sign_up), 0, Qt.AlignmentFlag.AlignLeft)
         lay.addStretch(3)
         for one in (self.address, self.password, self.host):
             one.returnPressed.connect(self._go)
@@ -54,6 +60,29 @@ class SignIn(QWidget):
         self.go.setEnabled(not busy)
         self.wrong.setText(self.account.wrong)
         self.wrong.setVisible(bool(self.account.wrong) and not busy)
+
+    def _sign_up(self) -> None:
+        from .signup import SignUp
+        self.entry.hide()
+        self.up = SignUp(self.account, self._made, self._back)
+        self.column.addWidget(self.up)
+
+    def _back(self, server: str = "") -> None:
+        """To the sign-in again, with ``server`` where an account is to be made on its website."""
+        if self.up is not None:
+            discard(self.up)
+            self.up = None
+        self.entry.show()
+        if server:
+            self.address.setText(f"@{server}")
+            self.address.setCursorPosition(0)
+            self.address.setFocus()
+
+    def _made(self, address: str, password: str) -> None:
+        self._back()
+        self.address.setText(address)
+        self.password.setText(password)
+        self._go()
 
     def _go(self) -> None:
         if self.go.isEnabled():
@@ -96,6 +125,10 @@ class Settings(QWidget):
         name = QLineEdit(a.me.name)
         name.editingFinished.connect(lambda: a.do("myself", {"name": name.text().strip()}) if name.text().strip() and name.text().strip() != a.me.name else None)
         card.add(FormRow(tr("xmpp_name"), name, control_stretch=2))
+        note = QLineEdit(a.client.shown[1] if a.client is not None else "")
+        note.setPlaceholderText(tr("xmpp_status_hint"))
+        note.editingFinished.connect(lambda: a.client is not None and note.text().strip() != a.client.shown[1] and a.do("myself", {"note": note.text().strip()}))
+        card.add(FormRow(tr("xmpp_status"), note, control_stretch=2))
         row = QHBoxLayout()
         for state in ("online", "unavailable", "offline"):
             row.addWidget(button(tr(f"xmpp_state_{state}"), compact=True, on_click=lambda _=False, state=state: a.do("myself", {"state": state})))
@@ -103,6 +136,22 @@ class Settings(QWidget):
         row.addWidget(button(tr("xmpp_sign_out"), "danger", compact=True, on_click=lambda: a.sign_out() if confirm(self.window(), tr("xmpp_sign_out"), tr("xmpp_sign_out_sure"), ok_text=tr("xmpp_sign_out"), danger=True) else None))
         card.body.addLayout(row)
         self.rows.addWidget(card)
+        other = Card()
+        word = QLineEdit()
+        word.setEchoMode(QLineEdit.EchoMode.Password)
+        other.add(FormRow(tr("xmpp_new_password"), word, control_stretch=2))
+        said = label("", "muted", wrap=True, size=9.4)
+
+        def change() -> None:
+            if len(word.text()) < 8:
+                return said.setText(tr("xmpp_password_short"))
+            said.setText("")
+            a.change_password(word.text(), lambda: (word.clear(), said.setText(tr("xmpp_password_changed"))), lambda why: said.setText(tr("xmpp_password_failed", why=why or "?")))
+        line = QHBoxLayout()
+        line.addWidget(said, 1)
+        line.addWidget(button(tr("xmpp_change_password"), compact=True, on_click=change))
+        other.body.addLayout(line)
+        self.rows.addWidget(other)
         self.rows.addWidget(label(tr("xmpp_open"), "muted", wrap=True, size=9.4))
         self.rows.addStretch()
 

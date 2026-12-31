@@ -127,11 +127,16 @@ def read(said: dict | None) -> Setup:
 
 
 def pick_file(service, game_id: str, row: File, path: str) -> None:
-    """Give a game one of the player's files (``""`` takes it away). Their code checks it."""
+    """Give a game one of the player's files (``""`` takes it away). Their code checks it.
+
+    Each one is kept as soon as it is picked. Their window holds picks back in a
+    "setup session" instead, and every ``setup_begin`` starts that anew: a page
+    that asks again after a pick lost the one before it.
+    """
     if row.id:
-        service.call("setup_input_set", {"id": game_id, "input": row.id, "path": path or None, "pending": True})
+        service.call("setup_input_set", {"id": game_id, "input": row.id, "path": path or None})
     elif path:
-        service.call("set_game_copy", {"id": game_id, "path": path, "pending": True})
+        service.call("set_game_copy", {"id": game_id, "path": path})
 
 
 def why_not(said: Setup) -> str:

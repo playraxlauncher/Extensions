@@ -225,6 +225,9 @@ class Account(QObject):
     look = "bubbles"
     #: One line about it, for whoever does not have an account yet.
     about = ""
+    #: What can be typed after a slash here besides what every service has, by name: "who" or "words" is what follows it.
+    #: ``do_command`` gets ``name``, ``rest`` and ``room``, and answers with a room to open or ``None``. ``chats_command_<name>`` says what each does.
+    commands: dict[str, str] = {}
 
     def __init__(self, api, parent=None):
         super().__init__(parent)
@@ -283,6 +286,14 @@ class Account(QObject):
 
     def read(self, view: View, at: str = "") -> None:
         """Read what is written there, and keep telling :meth:`take`."""
+
+    def places(self) -> list[tuple[str, str]]:
+        """Where rooms and people can be looked for, as ``(id, name)``, where an account has more than one such place. The one picked comes as ``server``."""
+        return []
+
+    def is_address(self, words: str) -> bool:
+        """Whether what is in the search box for rooms is one to go to when Enter is pressed, and not only words to look for."""
+        return True
 
     # ── what is the same for all of them ──
     @property

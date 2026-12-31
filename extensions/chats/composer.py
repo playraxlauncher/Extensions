@@ -207,6 +207,7 @@ class Composer(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.can: frozenset[str] = frozenset()
+        self.more: dict[str, str] = {}                  # the commands of the service that is open
         self.answers: Message | None = None
         self.edits: Message | None = None
         self.people: list = []                    # who is in the room, to be named
@@ -278,8 +279,8 @@ class Composer(QWidget):
         self.set_can(frozenset())
 
     # ── how it is ──
-    def set_can(self, can: frozenset[str]) -> None:
-        self.can = can
+    def set_can(self, can: frozenset[str], more: dict[str, str] | None = None) -> None:
+        self.can, self.more = can, more or {}
         self.clip.setVisible("attach" in can)
         self._changed()
 
@@ -336,7 +337,7 @@ class Composer(QWidget):
             return
         kind, plain = "text", False
         found = re.match(r"/(\w+)(?:\s+(.*))?$", text, re.S)
-        if found and found[1] in COMMANDS and self.edits is None:
+        if found and (found[1] in COMMANDS or found[1] in self.more) and self.edits is None:
             what, rest = found[1], (found[2] or "").strip()
             if what == "me":
                 kind, text = "emote", rest
@@ -394,7 +395,7 @@ class Composer(QWidget):
         elif found and found[1] == ":" and len(found[2]) >= 2:
             rows = [(f"{sign}", "", sign) for sign in find(found[2], 7)]
         elif found and found[1] == "/" and before.startswith("/") and " " not in before:
-            rows = [(f"/{c}", tr(f"chats_command_{c}"), f"/{c} ") for c in COMMANDS if c.startswith(found[2]) and self._has(c)][:9]
+            rows = [(f"/{c}", tr(f"chats_command_{c}"), f"/{c} ") for c in [*COMMANDS, *self.more] if c.startswith(found[2]) and (c in self.more or self._has(c))][:12]
         self.offers.clear()
         if not rows:
             self.offers.hide()
@@ -404,7 +405,7 @@ class Composer(QWidget):
             item.setData(Qt.ItemDataRole.UserRole, (len(found[2]) + 1, about))
             self.offers.addItem(item)
         self.offers.setCurrentRow(0)
-        tall = min(9, len(rows)) * max(24, self.offers.sizeHintForRow(0)) + 8
+        tall = min(12, len(rows)) * max(24, self.offers.sizeHintForRow(0)) + 8
         self.offers.setFixedSize(QSize(min(420, max(240, self.box.width() - 40)), tall))
         self.offers.move(self.box.mapToGlobal(QPoint(40, -tall - 6)))
         self.offers.show()

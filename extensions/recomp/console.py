@@ -80,6 +80,7 @@ class Screens:
         self.shelf, self.api, self.service = shelf, shelf.api, shelf.service
         self.held = Held(shelf)
         self.browsing: dict = {}                       # game id -> (what for, folder shown)
+        self.picked_in: dict = {}                      # game id -> where the last file was picked
         self.advanced: set = set()
 
     def register(self) -> None:
@@ -174,9 +175,7 @@ class Screens:
         key = ("setup", gid)
 
         def fetch():
-            said = self.shelf.ask_status(gid)
-            self.service.call("setup_begin", {"id": gid})
-            return said
+            return self.shelf.ask_status(gid)
 
         said = self.held.get(key, fetch)
         if said is None:
@@ -214,10 +213,12 @@ class Screens:
 
     def _choose(self, gid: str, key, fetch, row: setup.File) -> None:
         def chosen(path: str):
+            self.picked_in[gid] = str(Path(path).parent)
             self.held.change(key, fetch, lambda: setup.pick_file(self.service, gid, row, path))
 
         def browse(folder: bool):
-            self._browse(gid, row.label, chosen, str(Path(row.path).parent) if row.path else "", folder, row.extensions)
+            start = str(Path(row.path).parent) if row.path else self.picked_in.get(gid, "")
+            self._browse(gid, row.label, chosen, start, folder, row.extensions)
 
         if row.file and row.folder:
             answer = self.api.ui.ask_choice(row.label, row.help, [tr("recomp_choose_file"), tr("recomp_choose_folder")])

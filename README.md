@@ -62,7 +62,7 @@ is safe.
 | 🔧 | **Free Games** | Says when a game that costs something is given away on Steam, Epic, GOG, itch.io or elsewhere, with a page of all of them. With the help of [GamerPower](https://www.gamerpower.com). |
 | 🔧 | **Game Roulette** | A dice in the toolbar that picks something to play. |
 | 🔧 | **HowLongToBeat** | How long each game takes, over its artwork. |
-| 🔧 | **IRC** | For Chats. Libera.Chat, OFTC, Twitch chat and any other network, several at once. |
+| 🔧 | **IRC** | For Chats. Libera.Chat, OFTC, Twitch chat and any other network, several at once, picked from a list, with a finder for their channels and messages kept for as long as you say. |
 | 🔧 | **Jellyfin** | The music on your Jellyfin server, for Music. |
 | 🔧 | **LISTEN.moe** | For Music. Two radio stations for Japanese and Korean pop, without adverts or an account, with the song and its cover. |
 | 🔧 | **Matrix** | For Chats. Rooms, spaces and people on any Matrix server, encrypted from end to end, with encrypted voice and video calls through Element Call. |
@@ -73,7 +73,7 @@ is safe.
 | 🔧 | **Spotify** | Your playlists, search and likes, for Music. Plays in Playrax itself, best with Premium, or through the Spotify that is installed. |
 | 🔧 | **Tidal** | For Music. Needs a subscription. |
 | 🔧 | **Wishlist** | Games you want, with the price in every official shop and what each key is for, bundles, and a notification when one is cheap enough. Your Steam wishlist stays in step. With the help of [CheapShark](https://www.cheapshark.com) and [IsThereAnyDeal](https://isthereanydeal.com). |
-| 🔧 | **XMPP** | For Chats. Contacts and rooms on any XMPP (Jabber) server. Not encrypted from end to end. |
+| 🔧 | **XMPP** | For Chats. Contacts and rooms on any XMPP (Jabber) server, a search for public rooms, and a list of servers to make an account on. Not encrypted from end to end. |
 | 🔧 | **YouTube Music** | For Music. Works without an account, with adverts. |
 | 📚 | **3dmigoto Mods** | The mod loader and Mods tab the five HoYoverse-style games share. |
 | 📚 | **Storefronts** | What the stores share: signing in, the library, their shops as parts of Playrax's store, downloads, and running Windows games under Proton. |

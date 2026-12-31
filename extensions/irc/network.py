@@ -50,6 +50,14 @@ def styled(text: str) -> str:
     return "".join([*out, html.escape(text[at:]), *(f"</{t}>" for t in reversed(on))])
 
 
+def typed(line: str) -> str:
+    """What somebody typed for the network itself, as it is sent. ``msg somebody words`` is the one thing that is not sent as typed."""
+    line = line.strip().removeprefix("/").replace("\r", " ").replace("\n", " ").replace("\0", "")
+    word, _, rest = line.partition(" ")
+    who, _, text = rest.partition(" ")
+    return write("PRIVMSG", who, text) if word.lower() == "msg" and who and text else line
+
+
 @dataclass
 class Channel:
     name: str
@@ -63,6 +71,7 @@ class Channel:
     typing: dict[str, float] = field(default_factory=dict)
     coming: dict[str, int] | None = None                       # the names that are being read out
     full: bool = False                                         # there is nothing older to be had
+    kept: int = KEPT                                           # how many are held: more where somebody reads back
 
     @property
     def private(self) -> bool:
@@ -70,10 +79,15 @@ class Channel:
 
 
 class Network:
-    """``out(line)`` sends one, ``told(what, about)`` hears what has changed: "state", "channel", "message", "gone" and "wrong"."""
+    """``out(line)`` sends one, ``told(what, about)`` hears what has changed: "state", "channel", "message", "gone" and "wrong".
 
-    def __init__(self, about: dict, out: Callable[[str], None], told: Callable[[str, object], None]):
-        self.about, self.out, self.told = about, out, told
+    ``recall(name)`` gives what was written in a channel or with somebody before, where that was kept.
+    """
+
+    def __init__(self, about: dict, out: Callable[[str], None], told: Callable[[str, object], None], recall: Callable[[str], list] | None = None):
+        self.about, self.out, self.told, self.recall = about, out, told, recall
+        self.comings: Callable[[], bool] = lambda: False       # whether it is said who comes and goes
+        self.also: Callable[[], list[str]] = lambda: []        # words that count as naming somebody, besides what they are called
         self.id, self.name = about["id"], about["name"]
         self.nick = about["nick"]
         self.ready = False
@@ -83,13 +97,12 @@ class Network:
         self._offered: dict[str, str] = {}
         self._tries = 0
         self._found: list[dict] | None = None
-        self._wanted: list[str] = []
         self._many = 1 << 30                                   # how many channels there are, once that was said
         self._who: dict[str, dict] = {}
         self._batches: dict[str, tuple[str, list]] = {}
         self._sent: list[tuple[str, str]] = []                 # what was said here and not heard back yet
         for name in [*about.get("channels", []), *about.get("people", [])]:
-            self.channels[self.key(name)] = Channel(name)
+            self.channels[self.key(name)] = self._fresh(name)
 
     # ── names ──
     def key(self, name: str) -> str:
@@ -108,8 +121,15 @@ class Network:
     def channel(self, name: str) -> Channel:
         key = self.key(name)
         if key not in self.channels:
-            self.channels[key] = Channel(name)
+            self.channels[key] = self._fresh(name)
         return self.channels[key]
+
+    def _fresh(self, name: str) -> Channel:
+        one = Channel(name)
+        if self.recall is not None:
+            one.messages = self.recall(name)
+            one.time = max((m["time"] for m in one.messages if m["kind"] != "event"), default=0.0)
+        return one
 
     # ── signing in ──
     def begin(self) -> None:
@@ -179,6 +199,9 @@ class Network:
     def _on_001(self, line: Line) -> None:
         self.nick = line[0] or self.nick
         self.ready = True
+        for line in self.about.get("perform") or []:           # what somebody wants said first, as to a service that looks after names
+            if line.strip():
+                self.out(typed(line))
         joins = [c.name for c in self.channels.values() if not c.private]
         for i in range(0, len(joins), 10):
             self.out(write("JOIN", ",".join(joins[i:i + 10])))
@@ -202,8 +225,10 @@ class Network:
                     self.out(write("CHATHISTORY", "LATEST", name, "*", "50"))
                 self.told("channel", one)
             elif self.key(name) in self.channels:
-                self.channel(name).people.setdefault(line.nick, 0)
-                self.told("channel", self.channel(name))
+                one = self.channel(name)
+                one.people.setdefault(line.nick, 0)
+                self._came(one, line, "joined")
+                self.told("channel", one)
 
     def _drop(self, name: str, nick: str) -> Channel | None:
         one = self.channels.get(self.key(name))
@@ -217,7 +242,12 @@ class Network:
             self.channels.pop(self.key(line[0]))
             self.told("gone", one)
         elif one is not None:
+            self._came(one, line, "left")
             self.told("channel", one)
+
+    def _came(self, one: Channel, line: Line, what: str) -> None:
+        if self.comings():
+            self._add(one, Line(line.command, source=line.source, tags={k: v for k, v in line.tags.items() if k == "time"}), kind="event", about={"what": what, "name": line.nick})
 
     def _on_kick(self, line: Line) -> None:
         one = self._drop(line[0], line[1])
@@ -231,6 +261,7 @@ class Network:
         for one in list(self.channels.values()):
             if line.nick in one.people:
                 self._drop(one.name, line.nick)
+                self._came(one, line, "left")
                 self.told("channel", one)
 
     def _on_nick(self, line: Line) -> None:
@@ -348,6 +379,7 @@ class Network:
         for m in one.messages if one is not None else []:
             if not line[1] or m["who"] == line[1]:
                 m.update(kind="deleted", text="", html="", likes=[])
+                self.told("message", (one, m, False))
         if one is not None:
             self.told("channel", one)
 
@@ -360,15 +392,17 @@ class Network:
             return time.time() * 1000
 
     def _add(self, one: Channel, line: Line, *, kind: str, text: str = "", html: str = "", raw: str = "", mine: bool = False, answers=None, about=None, old: bool = False, status: str = "") -> dict | None:
-        id = line.tags.get("msgid") or line.tags.get("id") or f"n{next(_ids)}"
+        id = line.tags.get("msgid") or line.tags.get("id") or f"n{time.time_ns()}.{next(_ids)}"       # its own for good: what is kept is read again
         if any(m["id"] == id for m in one.messages):
             return None
         nick = line.nick or self.nick
+        if old and any(m["who"] == nick and m["text"] == text and abs(m["time"] - self._time(line)) < 1000 for m in one.messages):
+            return None                                            # the network tells what is here already, under another name
         m = {"id": id, "who": nick, "name": line.tags.get("display-name") or nick, "time": self._time(line), "kind": kind, "text": text, "html": html, "raw": raw, "mine": mine, "answers": answers, "about": about, "likes": [], "status": status, "deletes": False}
         one.messages.append(m)
         if old:
             one.messages.sort(key=lambda m: m["time"])
-        del one.messages[:-KEPT]
+        del one.messages[:-one.kept]
         fresh = not old and not mine and kind in ("text", "emote", "notice")
         meant = fresh and (one.private or self.names_me(text))
         if fresh:
@@ -380,7 +414,7 @@ class Network:
         return m
 
     def names_me(self, text: str) -> bool:
-        return bool(re.search(rf"(?<![\w\[\]\\`^{{}}|-]){re.escape(self.nick)}(?![\w\[\]\\`^{{}}|-])", text, re.I))
+        return any(re.search(rf"(?<![\w\[\]\\`^{{}}|-]){re.escape(word)}(?![\w\[\]\\`^{{}}|-])", text, re.I) for word in [self.nick, *self.also()] if word)
 
     # ── what was written before ──
     def _on_batch(self, line: Line) -> None:
@@ -408,6 +442,7 @@ class Network:
         if not self.remembers or one.full:
             return False
         first = next((m for m in one.messages if m["kind"] != "event"), None)
+        one.kept = max(one.kept, len(one.messages) + 50)
         at = f"timestamp={datetime.fromtimestamp(first["time"] / 1000, UTC).replace(tzinfo=None).isoformat(timespec="milliseconds")}Z" if first else "*"
         self.out(write("CHATHISTORY", "BEFORE" if first else "LATEST", one.name, at, "50"))
         return True
@@ -447,24 +482,25 @@ class Network:
         else:
             self.out(write("PART", one.name))
 
-    def look(self, words: str) -> None:
-        """Ask for the channels with these words in their name. Where the network does not search it has to say all of them, which only a small one is asked for."""
-        self._found, self._wanted = [], words.lower().split()
-        if "M" in self.can.get("ELIST", "").upper():
-            self.out(write("LIST", f"*{words.replace(' ', '*')}*"))
-        else:
-            self.out("LIST" if self._many < 5000 else write("LIST", words if words.startswith("#") else f"#{words}"))
+    def look(self) -> None:
+        """Ask the network for its channels. A large one has tens of thousands, most of them all but empty, so it is asked for those with somebody in them where it can do that."""
+        self._found = []
+        self.out(write("LIST", ">5") if "U" in self.can.get("ELIST", "").upper() and self._many >= 500 else "LIST")
 
     def _on_254(self, line: Line) -> None:
         self._many = int(line[1]) if line[1].isdigit() else self._many
 
     def _on_322(self, line: Line) -> None:
-        if self._found is not None and len(self._found) < 2000 and all(w in f"{line[1]} {line[3]}".lower() for w in self._wanted):
+        if self._found is not None and len(self._found) < 30000 and line[1] != "*":
             self._found.append({"id": line[1], "name": line[1], "people": int(line[2]) if line[2].isdigit() else 0, "topic": bare(line[3])})
 
     def _on_323(self, _line: Line) -> None:
         found, self._found = self._found or [], None
-        self.told("found", sorted(found, key=lambda r: -r["people"])[:80])
+        self.told("found", sorted(found, key=lambda r: -r["people"]))
+
+    def _on_305(self, line: Line) -> None:                     # back again, and away
+        self.told("said", (self.name, line[-1]))
+    _on_306 = _on_305
 
     def ask_who(self, nick: str) -> None:
         self._who[self.key(nick)] = {"id": nick, "name": nick}
@@ -492,4 +528,4 @@ class Network:
         self.told("wrong", ("words", line[-1]))
 
 
-__all__ = ["Channel", "KEPT", "Network", "bare", "styled"]
+__all__ = ["Channel", "KEPT", "Network", "bare", "styled", "typed"]

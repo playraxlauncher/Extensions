@@ -28,6 +28,7 @@ CLIENT, STREAMS = "jabber:client", "http://etherx.jabber.org/streams"
 TLS, SASL, BIND = "urn:ietf:params:xml:ns:xmpp-tls", "urn:ietf:params:xml:ns:xmpp-sasl", "urn:ietf:params:xml:ns:xmpp-bind"
 #: The largest one element may be, in bytes, how deep it may go, and how often a password may be hashed because a server says so.
 MOST, DEEPEST, ROUNDS = 8 << 20, 80, 1_000_000
+REGISTER = "jabber:iq:register"
 
 
 class Refused(Exception):
@@ -146,10 +147,16 @@ class Stream:
     ``ready(address)`` is called once somebody is signed in, ``heard`` with
     every element after that, and ``ended`` with a word for why it is over.
     All on this connection's own thread, which does all of it.
+
+    With ``signs_up`` nobody signs in: an account is made instead (XEP-0077). It is
+    told ``("form", query)`` with what the server wants to know, ``("made", None)``,
+    or ``("wrong", condition)``; :meth:`answer` sends what somebody filled in.
     """
 
-    def __init__(self, user: str, domain: str, password: str, places: list[tuple[str, int, bool]], *, ready: Callable[[str], None], heard: Callable[[Element], None], ended: Callable[[str], None], trust: str = "", resource: str = ""):
+    def __init__(self, user: str, domain: str, password: str, places: list[tuple[str, int, bool]], *, ready: Callable[[str], None], heard: Callable[[Element], None], ended: Callable[[str], None], trust: str = "", resource: str = "",
+                 signs_up: Callable[[str, object], None] | None = None):
         self.user, self.domain, self._password, self.places, self.trust, self.resource = user, domain, password, places, trust, resource
+        self._signs_up, self._asked_form = signs_up, False
         self._ready, self._heard, self._ended = ready, heard, ended
         self._out: collections.deque[bytes] = collections.deque()
         self._bell, self._ear = socket.socketpair()
@@ -164,6 +171,12 @@ class Stream:
     # ── from outside ──
     def send(self, one: Element) -> None:
         self._put(words_of(one).encode())
+
+    def ask_form(self) -> None:
+        self.send(el("iq", CLIENT, None, el("query", REGISTER), type="get", id="reg"))
+
+    def answer(self, query: Element) -> None:
+        self.send(el("iq", CLIENT, None, query, type="set", id="reg-set"))
 
     def close(self) -> None:
         if not self._over:
@@ -197,7 +210,7 @@ class Stream:
             finally:
                 if wire is not None:
                     getattr(self, "_wire", wire).close()
-            if self._in or self._over or why in ("password", "open"):
+            if self._in or self._over or self._asked_form or why in ("password", "open"):
                 break
         self._bell.close()
         self._ear.close()
@@ -250,7 +263,7 @@ class Stream:
                     self._begin()
                     break
             quiet = time.monotonic() - heard
-            if quiet > (90 if asked else 60 if self._in else 25):  # nobody has said anything: is it still there?
+            if quiet > (90 if asked else 60 if self._in else 600 if self._asked_form else 25):  # nobody has said anything: is it still there? While a form is filled in, that is us.
                 if asked or not self._in:
                     return
                 asked = True
@@ -284,12 +297,22 @@ class Stream:
             self._ready(address)
         elif name == f"{{{STREAMS}}}error":
             raise Refused("dropped")
+        elif name == f"{{{CLIENT}}}iq" and (one.get("id") or "").startswith("reg") and self._signs_up is not None:
+            if one.get("type") == "result":
+                query = one.find(f"{{{REGISTER}}}query")
+                self._signs_up(*(("made", None) if one.get("id") == "reg-set" else ("form", query)))
+            else:
+                error = one.find(f"{{{CLIENT}}}error")
+                self._signs_up("wrong", next((c.tag.split("}")[1] for c in error if not c.tag.endswith("}text")), "") if error is not None else "")
 
     def _features(self, one: Element) -> None:
         if not self._safe:
             if one.find(f"{{{TLS}}}starttls") is None:
                 raise Refused("open")                            # a password is not said where everybody can hear it
             return self.send(el("starttls", TLS))
+        if self._signs_up is not None:
+            self._asked_form = True
+            return self.ask_form()
         ways = [m.text for m in one.iterfind(f"{{{SASL}}}mechanisms/{{{SASL}}}mechanism")]
         if ways:
             way = next((w for w in ("SCRAM-SHA-512", "SCRAM-SHA-256", "SCRAM-SHA-1", "PLAIN") if w in ways), "")

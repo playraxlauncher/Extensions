@@ -13,7 +13,7 @@ from PySide6.QtNetwork import QDnsLookup
 
 from playrax.api import require, tr
 
-from .client import MUC_ADMIN, VCARD, Client, Talk, bare
+from .client import SEARCH_AT, MUC_ADMIN, VCARD, Client, Talk, bare
 from .stream import CLIENT, Stream, el
 
 chats = require("chats")
@@ -27,7 +27,7 @@ SMALL = 12 << 20
 
 class Xmpp(chats.Account):
     id, name, letter, colour = "xmpp", "XMPP", "X", "#d9752b"
-    can = frozenset({"write", "reply", "edit", "like", "remove", "attach", "join", "leave", "chat", "make", "open", "members", "may", "invite", "remove_person", "ban", "change", "loud", "seen", "typing", "search", "profile", "ignore", "earlier", "later", "myself", "tag", "people"})
+    can = frozenset({"write", "reply", "edit", "like", "remove", "attach", "join", "leave", "chat", "make", "open", "members", "may", "invite", "remove_person", "ban", "change", "loud", "seen", "typing", "search", "profile", "ignore", "earlier", "later", "myself", "tag", "people", "directory"})
     example = "ann@example.org"
 
     _heard = Signal(object, object)
@@ -39,6 +39,12 @@ class Xmpp(chats.Account):
         self.about = tr("xmpp_about")
         self.client: Client | None = None
         self.wrong = ""
+        self._seek: dict[str, tuple[str, list]] = {}       # rooms that are about to be looked for: by where, the words and who waits
+        self._listed: dict[tuple[str, str], tuple[float, list]] = {}
+        self._seeking = QTimer(self)                       # not one question for every letter somebody types
+        self._seeking.setSingleShot(True)
+        self._seeking.setInterval(600)
+        self._seeking.timeout.connect(self._find)
         self._stream: Stream | None = None
         self._tries, self._new = 0, False
         self._heard.connect(lambda stream, one: self.client.hear(one) if stream is self._stream and self.client is not None else None)
@@ -102,6 +108,10 @@ class Xmpp(chats.Account):
             host, _, port = about["host"].partition(":")
             port = int(port) if port.isdigit() else 5222
             return self._go(about, user, domain, [(host, port, port in (5223, 443))])
+        self.places_of(domain, lambda domain, places: self._go(about, user, domain, places))
+
+    def places_of(self, domain: str, then) -> None:
+        """Where a server's clients connect, which it says in the DNS: ``then(domain, places)``."""
         found: dict[bool, list] = {}
 
         def done(tls: bool, look: QDnsLookup) -> None:
@@ -109,7 +119,7 @@ class Xmpp(chats.Account):
             look.deleteLater()
             if len(found) == 2:
                 places = [(host, port, tls_) for _p, _w, host, port, tls_ in found[True] + found[False]]
-                self._go(about, user, domain, places or [(domain, 5222, False), (domain, 5223, True)])
+                then(domain, places or [(domain, 5222, False), (domain, 5223, True)])
         for tls, name in ((True, "_xmpps-client._tcp"), (False, "_xmpp-client._tcp")):
             look = QDnsLookup(QDnsLookup.Type.SRV, f"{name}.{domain}", self)
             look.finished.connect(lambda tls=tls, look=look: done(tls, look))
@@ -121,6 +131,7 @@ class Xmpp(chats.Account):
         if self.client is None or self.client.me != about["address"]:
             self.chats = {}
             self.client = Client(about["address"], lambda one: self._stream.send(one) if self._stream is not None else None, self._told)
+            self.client.shown = ("", str(self.api.config.get("note") or ""))
         self._stream = stream = Stream(user, domain, about["password"], places, ready=lambda full: self._in.emit(stream, full), heard=lambda one: self._heard.emit(stream, one), ended=lambda why: self._ended.emit(stream, why), trust=about.get("trust") or "", resource="")
 
     def _is_in(self, stream, full: str) -> None:
@@ -389,7 +400,8 @@ class Xmpp(chats.Account):
         self.client.place(about["name"], size, about["type"], put, lambda why: failed(chats.Wrong("", why)))
 
     def do_join(self, about: dict, done, failed) -> None:
-        room = bare(about["room"].strip().removeprefix("xmpp:").split("?")[0])
+        room, _, word = about["room"].strip().removeprefix("xmpp:").partition(" ")      # a password may follow
+        room = bare(room.split("?")[0])
         talk = self.client.talks.get(room)
         if talk is not None and talk.asks and not talk.room:     # somebody who wants to know them
             self.client.let(talk)
@@ -398,7 +410,7 @@ class Xmpp(chats.Account):
             if not self.client.rooms_at or not room:
                 raise chats.Wrong("nowhere")
             room = f"{room}@{self.client.rooms_at}"
-        self.client.enter(room)
+        self.client.enter(room, password=word.strip())
         self._until(lambda: room in self.client.talks and self.client.talks[room].there, lambda: done(room), failed)
 
     def _until(self, what, then, failed, times: int = 50) -> None:
@@ -414,6 +426,69 @@ class Xmpp(chats.Account):
     def do_leave(self, about: dict, done, _failed) -> None:
         self.client.leave(about["room"])
         done(None)
+
+    # ── rooms there are ──
+    def places(self) -> list[tuple[str, str]]:
+        if self.client is None or not self.on:
+            return []
+        mine = [(self.client.rooms_at, tr("xmpp_place_mine", server=self.client.rooms_at))] if self.client.rooms_at else []
+        return [*mine, (SEARCH_AT, tr("xmpp_place_all"))]
+
+    def is_address(self, words: str) -> bool:
+        return "@" in words
+
+    def do_directory(self, about: dict, done, _failed) -> None:
+        words = (about.get("words") or "").strip()
+        server = about.get("server") or (self.client.rooms_at if self.client is not None else "") or SEARCH_AT
+        first = words.split(" ")[0]
+        if "." in first and "@" not in first:               # another server, named first
+            server, words = first.lower(), words[len(first):].strip()
+        waiting = self._seek.get(server, ("", []))[1]
+        self._seek[server] = (words, [*waiting, done])
+        self._seeking.start()
+
+    def _find(self) -> None:
+        seek, self._seek = self._seek, {}
+        for server, (words, waiting) in seek.items():
+            self._look_at(server, words, waiting)
+
+    def _look_at(self, server: str, words: str, waiting: list) -> None:
+        def answer(said: dict) -> None:
+            for done in waiting:
+                done(said)
+        if self.client is None or not self.client.ready:
+            return answer({"rooms": [], "next": ""})
+        everywhere = server == SEARCH_AT
+        key = (server, words if everywhere else "")         # a server says all of its rooms; the search is asked anew
+
+        def show(found: list) -> None:
+            self._listed[key] = (time.monotonic(), found)
+            if everywhere:
+                some = [{"id": r["address"], "name": r["name"] or r["address"].split("@")[0], "people": r["people"], "topic": r["topic"]} for r in found]
+            else:
+                wanted = words.casefold().split()
+                some = sorted(({"id": jid, "name": name or jid.split("@")[0], "people": 0, "topic": jid} for jid, name in found if all(w in f"{jid} {name}".casefold() for w in wanted)), key=lambda r: r["name"].casefold())
+            answer({"rooms": [{**r, "there": r["id"] in self.chats} for r in some[:200]], "next": ""})
+
+        def failed(why: str) -> None:
+            answer({"rooms": [], "next": "", "note": tr("xmpp_search_failed", why=why or "?")})
+        known = self._listed.get(key)
+        if known is not None and time.monotonic() - known[0] < 600:
+            return show(known[1])
+        if everywhere:
+            self.client.search(words, show, failed)
+        else:
+            self.client.browse(server, show, failed)
+
+    def change_password(self, password: str, done, failed) -> None:
+        if self.client is None or not self.client.ready:
+            return failed("")
+
+        def changed() -> None:
+            if self.kept:
+                self._keep({**self.kept, "password": password})
+            done()
+        self.client.change_password(password, changed, failed)
 
     def do_chat(self, about: dict, done, _failed) -> None:
         who = bare(about["who"].strip().removeprefix("xmpp:").split("?")[0])
@@ -493,8 +568,14 @@ class Xmpp(chats.Account):
     def do_myself(self, about: dict, done, _failed) -> None:
         if "name" in about:
             self.client.call_me(about["name"])
-        if "state" in about:
-            self.client.show({"online": "", "unavailable": "away", "offline": "unavailable"}.get(about["state"], ""), about.get("note") or "")
+        if "state" in about or "note" in about:
+            how, note = self.client.shown
+            if "state" in about:
+                how = {"online": "", "unavailable": "away", "offline": "unavailable"}.get(about["state"], "")
+            if "note" in about:
+                note = about["note"]
+                self.api.config.set("note", note)
+            self.client.show(how, note)
         done(None)
 
     # ── the way in ──

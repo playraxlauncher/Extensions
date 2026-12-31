@@ -99,6 +99,7 @@ class NewChat(Sheet):
             self.body.addLayout(row)
         self.row = QHBoxLayout()
         self.body.addLayout(self.row)
+        self.place = ""                                 # where it is looked, for an account with more than one such place
         self.page = QWidget()
         self.body.addWidget(self.page, 1)
         self.body.addWidget(self.wrong)
@@ -109,7 +110,7 @@ class NewChat(Sheet):
         self._tabs()
 
     def _other(self, i: int) -> None:
-        self.account = self.some[i]
+        self.account, self.place = self.some[i], ""
         for id, one in self.services.items():
             one.setChecked(id == self.account.id)
         self._tabs()
@@ -129,6 +130,12 @@ class NewChat(Sheet):
         self.row.addStretch()
         self.to("make" if self.space is not None and "make" in can else self.ways[0][0])
 
+    def pick(self, place: str = "") -> None:
+        """Look for a room, at one place of those there are."""
+        self.place = place
+        if "find" in self.buttons:
+            self.to("find")
+
     def to(self, way: str) -> None:
         self.way = way
         for name, one in self.buttons.items():
@@ -145,6 +152,16 @@ class NewChat(Sheet):
         self.search = SearchField(tr(f"chats_{way}_ask"))
         self.search.textChanged.connect(lambda _t: self._typed.start())
         self.search.returnPressed.connect(self._enter)
+        places = self.account.places()
+        if places and self.place not in [id for id, _name in places]:
+            self.place = places[0][0]
+        if len(places) > 1:
+            where = QComboBox()
+            for id, name in places:
+                where.addItem(tr("chats_on_place", name=name), id)
+            where.setCurrentIndex(max(0, where.findData(self.place)))
+            where.currentIndexChanged.connect(lambda _i: (setattr(self, "place", where.currentData()), empty(self.list), self._look()))
+            lay.addWidget(where)
         lay.addWidget(self.search)
         lay.addWidget(label(tr(f"chats_{way}_hint_{self.account.id}") if not tr(f"chats_{way}_hint_{self.account.id}").startswith("chats_") else tr(f"chats_{way}_hint"), "muted", wrap=True, size=9.2))
         area, self.list = self.listed()
@@ -160,18 +177,27 @@ class NewChat(Sheet):
             self._people(known[:12])
             if words and "people" in self.account.can:
                 self.account.do("people", {"words": words}, self.good(lambda some: self._people([of(Person, p) for p in some] or known) if self.search.text().strip() == words else None), self.good(self.say))
-        elif "directory" in self.account.can and not words.startswith(("#", "!", "matrix:", "https://matrix.to")):
-            server, words = (words.split(" ", 1) + [""])[:2] if words and "." in words.split(" ")[0] and "/" not in words.split(" ")[0] else ("", words)
-            self.account.do("directory", {"words": words, "server": server}, self.good(lambda found: self._rooms(found["rooms"])), self.good(self.say))
+        elif "directory" in self.account.can and (self.account.places() or not words.startswith(("#", "!", "matrix:", "https://matrix.to"))):
+            server = self.place
+            if not self.account.places():               # a server may be named first
+                server, words = (words.split(" ", 1) + [""])[:2] if words and "." in words.split(" ")[0] and "/" not in words.split(" ")[0] else ("", words)
+            if self.list.count() == 1:
+                self._say_below(tr("chats_looking"))
+            self.account.do("directory", {"words": words, "server": server}, self.good(lambda found: self._rooms(found["rooms"], found.get("note") or "")), self.good(self.say))
 
     def _people(self, some: list[Person]) -> None:
         empty(self.list)
         for one in some:
             self.list.insertWidget(self.list.count() - 1, Pressed(Named(self.hub, self.account, one), lambda one=one: self._chat(one.id)))
 
-    def _rooms(self, some: list[dict]) -> None:
+    def _say_below(self, words: str) -> None:
+        self.list.insertWidget(self.list.count() - 1, label(words, "muted", wrap=True, size=9.6))
+
+    def _rooms(self, some: list[dict], note: str = "") -> None:
         self.say()
         empty(self.list)
+        if note or not some:
+            self._say_below(note or tr("chats_none_found"))
         for r in some:
             about = Person(r["id"], r["name"], r.get("picture") or "", note="  ·  ".join(filter(None, [many("chats_people", r["people"]) if r.get("people") else "", " ".join((r.get("topic") or "").split())])))
             go = button(tr("chats_open" if r["there"] else "chats_join"), compact=True, on_click=lambda _=False, r=r: self._join(r["id"] if r["there"] else r.get("alias") or r["id"], r.get("via")))
@@ -181,16 +207,18 @@ class NewChat(Sheet):
         words = self.search.text().strip()
         if words and self.way == "people":
             self._chat(words)
-        elif words:
+        elif words and self.account.is_address(words):
             self._join(words)
+        else:
+            self._look()
 
     def _chat(self, who: str) -> None:
-        self.account.do("chat", {"who": who}, self.good(self._there), self.good(self.say))
+        self.account.do("chat", {"who": who, "server": self.place}, self.good(self._there), self.good(self.say))
 
     def _join(self, room: str, via=None) -> None:
         for front in ("https://matrix.to/#/", "matrix:r/"):
             room = f"#{room[len(front):]}" if room.startswith(front) and front.endswith("r/") else room.removeprefix(front)
-        self.account.do("join", {"room": room.split("?")[0], "via": via or []}, self.good(self._there), self.good(self.say))
+        self.account.do("join", {"room": room.split("?")[0], "via": via or [], "server": self.place}, self.good(self._there), self.good(self.say))
 
     def _there(self, room: str) -> None:
         self.accept()

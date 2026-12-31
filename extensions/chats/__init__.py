@@ -18,6 +18,7 @@ from playrax.api.ui import Card, ScrollArea, button, discard, label
 from .console import Pages
 from .hub import Hub
 from .model import Account, Ask, Call, Chat, Message, Person, Ring, View, Wrong, explain, of
+from .option import Option
 from .pictures import Pictures, colour_of, face, letters
 from .round import Round, line_of
 from .voice import Bell, Voice, silent
@@ -55,6 +56,12 @@ def add(account: Account) -> None:
 def remove(account: Account) -> None:
     if _here is not None:
         _here.hub.remove(account)
+
+
+def find(account: Account, place: str = "", parent=None) -> None:
+    """Show the rooms there are to join, at one of an account's places. ``parent`` is the window it opens over."""
+    if _here is not None:
+        _here.find(account, place, parent)
 
 
 class Chats(Extension):
@@ -251,15 +258,28 @@ class Chats(Extension):
             self._noted.setdefault(what["room"], False)
             self.api.ui.notify(title, said, key=f"chat.{what['room']}", action=(tr("chats_open"), lambda: self.show(room)) if room is not None else None)
 
-    def show(self, chat: Chat) -> None:
-        """Open the page at a chat."""
+    def _shown(self):
+        """The page, brought up."""
         self.api.ui.show_page("chats")
         page = getattr(self.api.window, "extension_page", lambda _k: None)("chats:chats")
-        if page is None:
+        if page is None and self.api.window is not None:
             from .page import ChatsPage
-            page = next((w for w in self.api.window.findChildren(ChatsPage)), None) if self.api.window is not None else None
-        if page is not None:
+            page = next((w for w in self.api.window.findChildren(ChatsPage)), None)
+        return page
+
+    def show(self, chat: Chat) -> None:
+        """Open the page at a chat."""
+        if (page := self._shown()) is not None:
             page.open(chat)
+
+    def find(self, account: Account, place: str = "", parent=None) -> None:
+        def opened(service: Account, room: str) -> None:
+            if (page := self._shown()) is not None:
+                page.open_room(service, room)
+        from .sheets import NewChat
+        sheet = NewChat(self.hub, opened, parent or self.api.window, account=account)
+        sheet.pick(place)
+        sheet.open()
 
     def _ringing(self) -> None:
         some = self.hub.ringing
@@ -351,4 +371,4 @@ class Accounts(QWidget):
         return out
 
 
-__all__ = ["Account", "Accounts", "Ask", "Call", "Chat", "Chats", "Message", "Person", "Pictures", "Ring", "Round", "View", "Wrong", "add", "explain", "face", "formatted", "hub", "line", "line_of", "of", "remove", "silent"]
+__all__ = ["Account", "Accounts", "Ask", "Call", "Chat", "Chats", "Message", "Option", "Person", "Pictures", "Ring", "Round", "View", "Wrong", "add", "explain", "face", "find", "formatted", "hub", "line", "line_of", "of", "remove", "silent"]

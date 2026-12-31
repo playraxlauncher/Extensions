@@ -59,6 +59,10 @@ def linked(address: str) -> dict | None:
     return {"name": name or url.hostname, "size": 0, "type": f"{kind}/{ending}" if kind != "file" else "", "wide": 0, "tall": 0, "long": 0, "thumb": False, "voice": False, "wave": [], "url": address.strip(), "kind": kind}
 
 
+SEARCH, SEARCH_AT = "urn:xmpp:channel-search:0:search", "api@search.jabber.network"
+REGISTER = "jabber:iq:register"
+
+
 @dataclass
 class Talk:
     """A chat with somebody, or a room."""
@@ -103,6 +107,7 @@ class Client:
         self.name, self.face = self.me.split("@")[0], ""
         self.full = ""
         self.ready = False
+        self.shown = ("", "")                                  # how somebody has said they are, and what with it
         self.talks: dict[str, Talk] = {}
         self.upload = ""                                       # where files can be put, and how large they may be
         self.most = 0
@@ -165,12 +170,12 @@ class Client:
     def _roster(self, answer: Element) -> None:
         for item in answer.iter(f"{{{ROSTER}}}item"):
             self._item(item)
-        self.show()
+        self.show(*self.shown)
         self.told("state", None)
 
     def show(self, how: str = "", note: str = "") -> None:
         """Say that somebody is there, or how: "away", "dnd", or "unavailable" for nobody to see it."""
-        self._shown = (how, note)
+        self.shown = (how, note)
         self.out(el("presence", CLIENT, None, *([el("show", CLIENT, how)] if how in ("away", "dnd", "xa", "chat") else []), *([el("status", CLIENT, note)] if note else []), *([el("x", VCARD_UPDATE, None, el("photo", VCARD_UPDATE, self.face))] if self.face else []), type="unavailable" if how == "unavailable" else None))
 
     def talk(self, id: str, *, room: bool = False) -> Talk:
@@ -208,6 +213,52 @@ class Client:
         self.remembers = MAM in {f.get("var") for f in answer.iter(f"{{{DISCO_INFO}}}feature")}
         if self.remembers:                                     # what was written last, whoever it was with
             self._page(None, before="", most=100)
+
+    # ── rooms there are ──
+    def browse(self, at: str, done: Callable[[list], None], failed: Callable[[str], None]) -> None:
+        """The public rooms of a server, or of the part of it that has them: ``done`` gets ``(address, name)`` for each."""
+        def items(to: str, then: Callable[[list], None]) -> None:
+            self.ask(el("query", DISCO_ITEMS), to=to, done=lambda a: then([(i.get("jid") or "", i.get("name") or "") for i in a.iter(f"{{{DISCO_ITEMS}}}item")]), failed=failed)
+
+        def rooms(found: list) -> None:
+            done([(jid, name) for jid, name in found if "@" in jid])
+
+        def among(parts: list) -> None:
+            """Which of a server's parts has the rooms."""
+            if not parts:
+                return done([])
+            at_, rest = parts[0], parts[1:]
+
+            def about(info: Element) -> None:
+                if any(i.get("category") == "conference" and i.get("type") == "text" for i in info.iter(f"{{{DISCO_INFO}}}identity")):
+                    items(at_, rooms)
+                else:
+                    among(rest)
+            self.ask(el("query", DISCO_INFO), to=at_, done=about, failed=lambda _why: among(rest))
+
+        def first(found: list) -> None:
+            if any("@" in jid for jid, _name in found):
+                rooms(found)
+            else:
+                among([jid for jid, _name in found if jid][:12])
+        items(at, first)
+
+    def search(self, words: str, done: Callable[[list], None], failed: Callable[[str], None]) -> None:
+        """Ask search.jabber.network for public rooms on any server (XEP-0433): ``done`` gets a dict for each."""
+        def field(var: str, value: str, **more) -> Element:
+            return el("field", FORM, None, el("value", FORM, value), var=var, **more)
+        fields = [field("FORM_TYPE", "urn:xmpp:channel-search:0:search-params", type="hidden"), field("key", "{urn:xmpp:channel-search:0:order}nusers")]
+        fields += [field("q", words), field("sinname", "true"), field("sindescription", "true")] if words else [field("all", "true")]
+
+        def answered(answer: Element) -> None:
+            def text(item: Element, name: str) -> str:
+                return item.findtext(f"{{{SEARCH}}}{name}") or ""
+            done([{"address": item.get("address"), "name": text(item, "name"), "people": int(n) if (n := text(item, "nusers")).isdigit() else 0, "topic": text(item, "description")}
+                  for item in answer.iter(f"{{{SEARCH}}}item") if item.get("address")])
+        self.ask(el("search", SEARCH, None, el("set", RSM, None, el("max", RSM, "100")), el("x", FORM, None, *fields, type="submit")), to=SEARCH_AT, done=answered, failed=failed)
+
+    def change_password(self, password: str, done: Callable[[], None], failed: Callable[[str], None]) -> None:
+        self.ask(el("query", REGISTER, None, el("username", REGISTER, self.me.split("@")[0]), el("password", REGISTER, password)), to=self.domain, type="set", done=lambda _a: done(), failed=failed)
 
     # ── rooms ──
     def _bookmark(self, item: Element) -> None:

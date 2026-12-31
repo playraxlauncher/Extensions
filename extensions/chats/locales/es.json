@@ -239,8 +239,8 @@
   "chats_find_ask": "Nombre o dirección de una sala",
   "chats_people_hint": "Busca un nombre o escribe la dirección completa.",
   "chats_find_hint": "Escribe la dirección de una sala o busca en las salas públicas. Pon primero el nombre de un servidor para buscar allí.",
-  "chats_find_hint_irc": "Escribe el nombre de un canal, como #linux.",
-  "chats_find_hint_xmpp": "Escribe la dirección de una sala, como sala@conference.example.org.",
+  "chats_find_hint_irc": "Se muestran los canales más llenos. Escribe para buscar en nombres y temas, o un nombre y pulsa Intro.",
+  "chats_find_hint_xmpp": "Escribe para buscar, o una dirección como sala@conference.example.org y pulsa Intro. Tras la dirección puede ir la contraseña.",
   "chats_people_hint_xmpp": "Escribe una dirección, como ana@example.org. Se le preguntará si podéis veros.",
   "chats_people_hint_irc": "Escribe el apodo de alguien.",
   "chats_join_by": "Unirse a una sala por su dirección",
@@ -385,5 +385,14 @@
   "chats_none": "Aquí no hay chats. Si debería haberlos, pulsa la flecha redonda de arriba.",
   "chats_all_stand": "{count} servicios conectados",
   "chats_write_on": "{words}, en {service}",
-  "chats_new_where": "¿En qué servicio?"
+  "chats_new_where": "¿En qué servicio?",
+  "chats_find_rooms": "Buscar salas",
+  "chats_find_rooms_on": "Buscar salas en {name}",
+  "chats_on_place": "En {name}",
+  "chats_looking": "Buscando…",
+  "chats_none_found": "No se encontró nada.",
+  "chats_command_msg": "escribir a alguien: nombre y palabras",
+  "chats_command_whois": "quién es alguien",
+  "chats_command_away": "decir que no estás, o que has vuelto",
+  "chats_command_raw": "enviar al servidor una línea tal cual"
 }

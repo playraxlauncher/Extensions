@@ -7,6 +7,7 @@ straight back to it.
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
 from PySide6.QtCore import QTimer, QObject, Qt, Signal
 from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QSlider, QTabWidget, QVBoxLayout,
@@ -161,16 +162,13 @@ class GamePage(Page):
 
 # ── setting it up ────────────────────────────────────────────────────────────
 class SetupPage(GamePage):
+    _last_folder = ""              # where the file before this one was: the next is usually beside it
+
     def title(self) -> str:
         return tr("recomp_tab_setup")
 
     def fetch(self):
-        said = self.shelf.ask_status(self.id)
-        self.service.call("setup_begin", {"id": self.id})
-        return said
-
-    def reload(self) -> None:
-        super().reload()
+        return self.shelf.ask_status(self.id)
 
     def draw(self, said: setup.Setup, lay) -> None:
         self.shelf.sync()
@@ -253,9 +251,10 @@ class SetupPage(GamePage):
         return box
 
     def _pick(self, row: setup.File, folder: bool) -> None:
-        start = row.path or ""
+        start = row.path or self._last_folder
         chosen = self.api.ui.ask_folder(row.label, start) if folder else self.api.ui.ask_file(row.label, row.filters(), start)
         if chosen:
+            self._last_folder = str(Path(chosen).parent)
             self.do(lambda: setup.pick_file(self.service, self.id, row, str(chosen)))
 
     def _run(self, said: setup.Setup) -> None:
