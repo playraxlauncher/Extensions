@@ -14,6 +14,7 @@ import json
 import os
 import shutil
 import subprocess
+import time
 import zipfile
 from pathlib import Path
 
@@ -37,8 +38,8 @@ PACKAGES = {
     "fedora": "sudo dnf install cargo gcc-c++ cmake pkgconf webkit2gtk4.1-devel gtk3-devel systemd-devel",
     "suse": "sudo zypper install cargo gcc-c++ cmake pkg-config webkit2gtk3-soup2-devel gtk3-devel libudev-devel",
 }
-#: Roughly how many crates a build compiles, for the progress bar until one has been done here.
-CRATES = 520
+#: Roughly how many crates a build compiles, until one has been done here.
+CRATES = 484
 
 
 def pick(releases: list) -> dict:
@@ -123,13 +124,36 @@ def ours() -> str:
     return found.hexdigest()[:16]
 
 
+#: How long a build takes on twelve threads, in seconds, as measured. What a build took here is used once there was one.
+TAKES = 230
+
+
 class Builder:
-    """The engine of one computer, in one folder of the extension's own."""
+    """The engine of one computer, in one folder of the extension's own.
+
+    While it builds, :attr:`phase` says what it is at, and :meth:`going` how far along.
+    """
 
     def __init__(self, folder: Path, get_json, download):
         self.folder = Path(folder)
         self.get_json, self.download = get_json, download
         self.binary = self.folder / BINARY
+        self.phase = ""                                   # "download" or "compile" while building
+        self.began = 0.0
+        self.done = self.total = 0                        # parts of their program compiled, and how many there are
+
+    def expected(self) -> float:
+        """How long a build is likely to take on this computer, in seconds."""
+        said = self.built().get("seconds")
+        return float(said) if said else min(2400.0, max(120.0, TAKES * 12 / (os.cpu_count() or 4)))
+
+    def going(self) -> tuple[float, float]:
+        """``(share done, seconds left)`` of the build under way. ``0`` seconds is for one that takes longer than expected."""
+        if not self.phase:
+            return 0.0, 0.0
+        # By the clock, not by the parts: the last of them alone takes nearly half of the time.
+        passed, whole = time.monotonic() - self.began, self.expected()
+        return min(0.97, passed / max(whole, passed + 10)), max(0.0, whole - passed)
 
     def built(self) -> dict:
         said = read_json(self.folder / "built.json", {})
@@ -168,6 +192,8 @@ class Builder:
         self.folder.mkdir(parents=True, exist_ok=True)
         work = self.folder / "work"
         archive = self.folder / "source.zip"
+        began = self.began = time.monotonic()
+        self.phase, self.done, self.total = "download", 0, 0
         try:
             archive.unlink(missing_ok=True)
             progress.text(text)
@@ -183,13 +209,16 @@ class Builder:
                 write_json(self.folder / "failed.json", {"version": release.get("version"), "ours": ours(), "why": str(exc)})
                 raise StepError(f"RecompLauncher {release.get('version')} could not be built: {exc}") from exc
         finally:
+            self.phase = ""
             archive.unlink(missing_ok=True)
             shutil.rmtree(work, ignore_errors=True)
         (self.folder / "failed.json").unlink(missing_ok=True)
+        write_json(self.folder / "built.json", {**self.built(), "seconds": round(time.monotonic() - began)})
 
     def _compile(self, tauri: Path, progress, text: str) -> None:
         total = int(self.built().get("crates") or CRATES)
         done = [0]
+        self.phase, self.total = "compile", total
         tail: list[str] = []
 
         def heard(line: str) -> bool:
@@ -198,6 +227,7 @@ class Builder:
             del tail[:-30]
             if word == "Compiling":
                 done[0] += 1
+                self.done = min(done[0], total - 1)
                 progress.text(text, min(done[0], total - 1), total)
             return False
 

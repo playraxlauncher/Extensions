@@ -15,7 +15,7 @@ import time
 from PySide6.QtCore import QTimer
 
 from playrax.api import ArtworkProvider, Extension
-from playrax.api.run import Step
+from playrax.api.run import Cancelled, Step
 
 from .console import Screens
 from .engine.build import missing
@@ -28,6 +28,8 @@ from .shop import Store, StorePage
 
 #: How often the library is looked over, in seconds.
 TICK = 15
+#: What the job that builds their code goes by.
+ENGINE_JOB = "recomp-engine"
 #: What an earlier version of this extension kept (their AppImage and its screens), and no longer needs.
 LEFT_OVER = ("launcher", "web")
 
@@ -42,7 +44,7 @@ class RecompLauncher(Extension):
         self.store = Store(self.shelf)
         self.windows: dict = {}
         self._busy = False
-        self._maintaining = False
+        self._maintaining = self._asking = False
         self._looked = time.monotonic() - LOOK_EVERY + 45    # the first look is soon after starting
 
         ui = self.api.ui
@@ -55,8 +57,9 @@ class RecompLauncher(Extension):
         self.api.events.on("game_stopped", self._stopped)
         self.api.events.on("job_finished", self._job_finished)
         self.api.events.on("app_quit", lambda *_: self.service.close())
-        self.api.process.hold_restart(lambda: self._busy)
+        self.api.process.hold_restart(lambda: self._busy or bool(self.service.builder.phase))
         self.service.listen(self._heard)
+        self.service.needed = lambda: self.prepare_engine()
 
         self._timer = QTimer()
         self._timer.setInterval(TICK * 1000)
@@ -104,9 +107,55 @@ class RecompLauncher(Extension):
     def _job_finished(self, *_) -> None:
         QTimer.singleShot(0, self.shelf.sync)
 
+    # ── the engine, the first time ──
+    def prepare_engine(self, again: bool = False) -> None:
+        """Build their code, where this computer has none of it yet. On the interface's thread.
+
+        ``again`` is somebody pressing Try again. Without it, what went wrong once is not tried over and over.
+        """
+        service = self.service
+        if service.builder.ready() or self._asking or self.api.jobs.state(ENGINE_JOB) is not None:
+            return
+        if (service.error or service.lacking) and not again:
+            return
+        self._asking = True
+        service.error, service.lacking = "", []
+
+        def build(progress):
+            try:
+                service.build(progress)
+            except Cancelled:
+                service.error = self.tr("recomp_setup_stopped")
+                raise
+
+        def failed(exc):
+            service.error = str(exc)
+            self.log.warning("recomp: %s", exc)
+
+        def answered(lacking):
+            self._asking = False
+            if lacking:
+                service.lacking = lacking
+                return
+            title = self.tr("recomp_preparing")
+            self.api.jobs.start_task(ENGINE_JOB, title, [Step(title, build)], on_success=self._engine_there, on_error=failed)
+
+        def no_answer(exc):
+            self._asking = False
+            failed(exc)
+
+        self.api.jobs.run_async(missing, on_done=answered, on_error=no_answer)
+
+    def _engine_there(self) -> None:
+        self.api.ui.toast(self.tr("recomp_setup_done"), "success", 7000)
+        self.shelf.changed()
+        self._after_maintaining(bool(self.shelf.installed_items()))
+
     # ── looking after it ──
     def tick(self) -> None:
         self.shelf.sync()
+        if not self.service.builder.ready() and not self.api.process.running():
+            self.prepare_engine()
         if self.service.running():
             def look():
                 engine = self.service.engine
@@ -133,8 +182,7 @@ class RecompLauncher(Extension):
                 self.catalogue.fetch()
                 self.catalogue.entries()
             builder = self.service.builder
-            # Built for somebody who has used it, or has games of theirs already; rebuilt for a new release.
-            if not (builder.built() or installed) or missing():
+            if not builder.ready() or missing():            # the first build is prepare_engine's
                 return None
             release = builder.newest()
             return release if builder.wanted(release) else None
@@ -149,7 +197,7 @@ class RecompLauncher(Extension):
                 self.service.build(progress, release)
 
             title = self.tr("recomp_building", version=release["version"])
-            if not self.api.jobs.start_task("recomp-engine", title, [Step(title, build)], on_success=lambda: self._after_maintaining(installed),
+            if not self.api.jobs.start_task(ENGINE_JOB, title, [Step(title, build)], on_success=lambda: self._after_maintaining(installed),
                                             on_error=lambda exc: self.log.warning("recomp: %s", exc)):
                 self._after_maintaining(installed)
             self._maintaining = False

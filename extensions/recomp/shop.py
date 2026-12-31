@@ -8,12 +8,12 @@ settings (Proton, and hiding AI-assisted projects) are followed.
 from __future__ import annotations
 
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPainterPath
-from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QListView, QStackedWidget, QStyle, QStyledItemDelegate,
+from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPainterPath
+from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QListView, QProgressBar, QStackedWidget, QStyle, QStyledItemDelegate,
                                QVBoxLayout, QWidget)
 
 from playrax.api import tr
-from playrax.api.types import Offer, Shelf
+from playrax.api.types import Offer, Shelf, Waiting
 from playrax.api.ui import (Chip, EmptyState, FlowLayout, ScrollArea, SearchField, button, font, label,
                             picture, section_label, theme)
 
@@ -101,6 +101,8 @@ class Catalogue:
                      cover=entry.cover, note=note, about=entry.blurb, data={"wide": entry.hero, "id": entry.id})
 
     def shelves(self) -> list[Shelf]:
+        if self.store.shelf.service.setup() is not None:          # see waiting()
+            return []
         entries = self.store.all()
         by_id = {e.id: e for e in entries}
         out = []
@@ -116,7 +118,21 @@ class Catalogue:
             out.append(Shelf(name, [self.offer(e) for e in ordered(games, "popular")], f"console:{name}"))
         return out
 
+    def waiting(self) -> Waiting | None:
+        """While there is no engine there is nothing to install with: the store says so instead of its games."""
+        setup = self.store.shelf.service.setup()
+        if setup is None:
+            return None
+        ext = self.store.shelf.ext
+        ext.prepare_engine()
+        again = setup.state in ("failed", "lacking")
+        text = "\n\n".join(t for t in (tr("recomp_setup_why"), setup.text, setup.time, setup.command) if t)
+        return Waiting(tr("recomp_setup_title"), text, setup.share,
+                       button=tr("recomp_try_again") if again else "", run=lambda: ext.prepare_engine(again=True))
+
     def find(self, words: str) -> list[Offer]:
+        if self.store.shelf.service.setup() is not None:
+            return []
         return [self.offer(e) for e in ordered(search(self.store.all(), words), "popular")[:200]]
 
     def details(self, offer: Offer) -> Offer:
@@ -243,6 +259,66 @@ class Picture(QWidget):
         painter.end()
 
 
+class Making(QWidget):
+    """What the store shows while RecompLauncher's code is being built: how far it is, and how long it may take."""
+
+    def __init__(self, store: Store, parent=None):
+        super().__init__(parent)
+        self.store, self.command = store, ""
+        # One column of a set width, or lines that wrap are not given the height they need.
+        column = QWidget()
+        column.setFixedWidth(520)
+        lay = QVBoxLayout(column)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(12)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(40, 40, 40, 40)
+        across = QHBoxLayout()
+        across.addStretch()
+        across.addWidget(column)
+        across.addStretch()
+        outer.addStretch(2)
+        outer.addLayout(across)
+        outer.addStretch(3)
+        middle = Qt.AlignmentFlag.AlignHCenter
+        self.title = label(tr("recomp_setup_title"), "title", size=17)
+        self.why = label(tr("recomp_setup_why"), "muted", wrap=True)
+        self.text = label("", wrap=True)
+        self.bar = QProgressBar()
+        self.bar.setTextVisible(False)
+        self.bar.setFixedSize(420, 8)
+        self.time = label("", "muted")
+        self.line = label("", "muted", wrap=True)
+        self.line.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        for one in (self.title, self.why, self.text, self.time, self.line):
+            one.setAlignment(middle)
+        self.copy = button(tr("recomp_setup_copy"), None, icon_name="copy", on_click=self._copy)
+        self.again = button(tr("recomp_try_again"), "primary", on_click=lambda: store.shelf.ext.prepare_engine(again=True))
+        for one in (self.title, self.why, self.bar, self.text, self.time, self.line, self.copy, self.again):
+            if one in (self.bar, self.copy, self.again):
+                lay.addWidget(one, alignment=middle)
+            else:
+                lay.addWidget(one)
+
+    def say(self, setup) -> None:
+        self.command = setup.command
+        self.text.setText(setup.text)
+        self.time.setText(setup.time)
+        self.line.setText(setup.command)
+        self.time.setVisible(bool(setup.time))
+        self.line.setVisible(bool(setup.command))
+        self.copy.setVisible(bool(setup.command))
+        self.again.setVisible(setup.state in ("failed", "lacking"))
+        self.bar.setVisible(setup.state in ("building", "starting"))
+        self.bar.setRange(0, 1000 if setup.share >= 0 else 0)
+        if setup.share >= 0:
+            self.bar.setValue(round(setup.share * 1000))
+
+    def _copy(self) -> None:
+        QGuiApplication.clipboard().setText(self.command)
+        self.store.api.ui.toast(tr("recomp_setup_copied"), "info", 3000)
+
+
 class StorePage(QWidget):
     """The store section in the window: the whole catalogue, and each game's page."""
 
@@ -306,6 +382,11 @@ class StorePage(QWidget):
         self.detail.setWidgetResizable(True)
         self.detail.setFrameShape(ScrollArea.Shape.NoFrame)
         self.stack.addWidget(self.detail)
+        self.making = Making(store)
+        self.stack.addWidget(self.making)
+        self._watch = QTimer(self)
+        self._watch.setInterval(1000)
+        self._watch.timeout.connect(self._look)
 
         self._typed = QTimer(self)
         self._typed.setSingleShot(True)
@@ -316,7 +397,32 @@ class StorePage(QWidget):
             box.currentIndexChanged.connect(lambda _: self.filter())
         store.shelf.watchers.append(self.again)
         self.destroyed.connect(lambda *_, watchers=store.shelf.watchers, mine=self.again: mine in watchers and watchers.remove(mine))
-        self.load()
+        if not self.not_yet():
+            self.load()
+
+    # ── before there is an engine ──
+    def not_yet(self) -> bool:
+        """Show how far the building is, instead of games nothing could be done with. ``False`` once it is done."""
+        setup = self.store.shelf.service.setup()
+        if setup is None:
+            return False
+        self.store.shelf.ext.prepare_engine()
+        self.making.say(setup)
+        self.stack.setCurrentWidget(self.making)
+        self._watch.start()
+        return True
+
+    def waits(self) -> bool:
+        return self.stack.currentWidget() is self.making
+
+    def _look(self) -> None:
+        setup = self.store.shelf.service.setup()
+        if setup is not None:
+            self.making.say(setup)
+            return
+        self._watch.stop()
+        self.stack.setCurrentIndex(0)
+        self.load(fresh=self.store.catalogue.stale())
 
     def resizeEvent(self, event):                          # noqa: N802 – Qt
         super().resizeEvent(event)
@@ -332,12 +438,18 @@ class StorePage(QWidget):
 
     # ── what the window asks of a store section ──
     def came(self) -> None:
-        if self.store.catalogue.stale():
+        if self.not_yet():
+            return
+        if self.waits():
+            self._look()
+        elif self.store.catalogue.stale():
             self.load(fresh=True)
         else:
             self.again()
 
     def find(self) -> None:
+        if self.waits():
+            return
         self.stack.setCurrentIndex(0)
         self.search.setFocus()
         self.search.selectAll()
@@ -353,6 +465,8 @@ class StorePage(QWidget):
 
     def go(self, address: str) -> None:
         """Show a game: by its id, or by its project's address."""
+        if self.waits():
+            return
         for entry in self.entries:
             if address in (entry.id, self.store.project(entry)):
                 self.show_game(entry)
@@ -410,6 +524,9 @@ class StorePage(QWidget):
 
     def again(self) -> None:
         """Something was installed, removed or set up."""
+        if self.waits():
+            self._look()
+            return
         self.view.viewport().update()
         if self.stack.currentIndex() == 1 and self.open:
             entry = self.store.catalogue.get(self.open)

@@ -138,8 +138,16 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     //@AFTER@
 
     for name in EVENTS {
+        let handle = app.handle().clone();
         app.listen_any(*name, move |event| {
-            let payload: serde_json::Value = serde_json::from_str(event.payload()).unwrap_or(serde_json::Value::Null);
+            let mut payload: serde_json::Value = serde_json::from_str(event.payload()).unwrap_or(serde_json::Value::Null);
+            // Playrax only waits for a game that runs from here, and has to know which program it is.
+            if *name == "game" {
+                let pid = payload["id"].as_str().and_then(|id| handle.try_state::<App>().and_then(|s| s.pids.try_lock().ok().and_then(|p| p.get(id).copied())));
+                if let Some(pid) = pid {
+                    payload["pid"] = pid.into();
+                }
+            }
             say(serde_json::json!({ "e": name, "p": payload }));
         });
     }

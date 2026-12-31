@@ -7,6 +7,8 @@ change.
 
 from __future__ import annotations
 
+from PySide6.QtCore import QTimer
+
 import time
 from pathlib import Path
 
@@ -49,6 +51,8 @@ class Held:
             self.asking.discard(key)
             self.trouble[key] = str(exc)
             self.api.ui.home_changed()
+            if self.service.setup() is not None:           # their code is being built: look again shortly
+                QTimer.singleShot(3000, lambda: (self.forget(key), self.api.ui.home_changed()))
 
         self.api.jobs.run_async(fetch, on_done=done, on_error=failed)
 
@@ -104,7 +108,7 @@ class Screens:
         why = self.held.trouble.get(key)
         if why:
             return ConsolePage(title, rows=[ConsoleRow(why, lines=6, dim=True), ConsoleRow(tr("recomp_try_again"), icon="refresh", run=lambda: self.held.forget(key))])
-        words = "recomp_asking" if self.service.builder.ready() else "recomp_first_build"
+        words = "recomp_asking"
         return ConsolePage(title, rows=[ConsoleRow(tr(words), lines=4, dim=True)])
 
     # ── choosing a file or a folder with a controller ──

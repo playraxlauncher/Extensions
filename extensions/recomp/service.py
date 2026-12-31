@@ -12,6 +12,7 @@ import threading
 import time
 from concurrent.futures import TimeoutError as Late
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, Signal
@@ -20,7 +21,7 @@ from playrax.api import tr
 from playrax.api.run import Cancelled, Progress, StepError
 
 from .catalogue import PART, Catalogue
-from .engine.build import Builder
+from .engine.build import PACKAGES, Builder, family
 from .engine.client import Busy, Engine, EngineError, launchers
 from .records import Records
 
@@ -43,6 +44,25 @@ class _Gui(QObject):
         self.do.connect(lambda fn: fn(), Qt.ConnectionType.QueuedConnection)
 
 
+@dataclass(frozen=True)
+class Setup:
+    """What stands between somebody and the games while there is no engine."""
+
+    state: str                     # "starting", "building", "lacking" or "failed"
+    text: str                      # what is going on
+    time: str = ""                 # how long it may still take
+    share: float = -1.0            # of the way, 0 to 1; below 0 where that cannot be said
+    command: str = ""              # what installs what is lacking here
+
+
+def time_left(seconds: float) -> str:
+    if seconds <= 0:
+        return tr("recomp_left_over")
+    if seconds < 75:
+        return tr("recomp_left_soon")
+    return tr("recomp_left_minutes", count=round(seconds / 60))
+
+
 class Service:
     def __init__(self, api, records: Records | None = None):
         self.api = api
@@ -51,6 +71,9 @@ class Service:
         self.builder = Builder(folder, api.net.get_json, api.net.download)
         self.catalogue = Catalogue(self.records.folder, api.storage.cache_dir, api.net.download)
         self.engine: Engine | None = None
+        self.lacking: list[str] = []                       # what building was found to need and not to be here
+        self.error = ""                                    # why the last first build did not come to anything
+        self.needed = lambda: None                         # asked on the interface's thread when there is no engine
         self.gui = _Gui()
         self._listeners: list = []
         self._ears: list = []
@@ -94,15 +117,43 @@ class Service:
             self._heard("engine-stopped", None)
 
     # ── having it ──
+    def setup(self) -> Setup | None:
+        """``None`` once there is an engine. Quick enough to be asked every second."""
+        builder = self.builder
+        if builder.ready():
+            return None
+        if builder.phase:
+            share, left = builder.going()
+            if builder.phase != "compile":
+                doing = tr("recomp_setup_getting")
+            elif builder.done >= builder.total - 2:        # their own program: one part, and the longest
+                doing = tr("recomp_setup_last")
+            else:
+                doing = tr("recomp_setup_compiling", done=builder.done, total=builder.total)
+            return Setup("building", doing, time_left(left), share)
+        if self.lacking:
+            command = PACKAGES.get(family(), "")
+            return Setup("lacking", tr("recomp_setup_lacking", what=", ".join(self.lacking)), share=0.0, command=command)
+        if self.error:
+            return Setup("failed", tr("recomp_setup_failed", why=self.error), share=0.0)
+        return Setup("starting", tr("recomp_setup_starting"))
+
     def running(self) -> bool:
         return self.engine is not None and self.engine.alive()
 
     def version_now(self) -> str:
         return self.engine.version if self.running() else ""
 
-    def ensure(self, progress: Progress | None = None) -> Engine:
-        """The engine, running: built first if this computer has none. Not for the interface's thread."""
-        progress = progress or Progress()
+    def ensure(self) -> Engine:
+        """The engine, running. Not for the interface's thread.
+
+        Where this computer has none yet, this does not build it: that takes minutes and is shown where it is
+        done, see :meth:`setup`. It asks for it to be started on, and says so.
+        """
+        if not self.builder.ready():
+            self.on_gui(self.needed)
+            setup = self.setup()
+            raise StepError(tr("recomp_setup_wait", what=(setup.time or setup.text) if setup else ""))
         with self._starting:
             if self.closing:
                 raise StepError(tr("recomp_closing"))
@@ -111,9 +162,6 @@ class Service:
                 return self.engine
             if launchers():
                 raise StepError(tr("recomp_already_open"))
-            if not self.builder.ready():
-                progress.line(tr("recomp_first_build"))
-                self.build(progress)
             engine = Engine(self.builder.binary, self.api.storage.cache_dir / "engine.log", heard=self._heard, died=self._died)
             try:
                 engine.start()
@@ -155,7 +203,7 @@ class Service:
 
         ``news`` holds ``(name, payload)``, for a job's thread to take from the front.
         """
-        engine = self.ensure(progress)
+        engine = self.ensure()
         recomp = game_id.split(PART)[0]
         news: list = []
 

@@ -89,6 +89,8 @@ def manager():
     # No test opens a website. Those that need the page of a service bring one along that only says what they have it say.
     __import__("playrax_ext_music.web", fromlist=["Web"]).Web._open = lambda _self: None
     __import__("playrax_ext_listen_moe").Gateway._open = lambda _self: None
+    # And none compiles a program, which RecompLauncher does by itself where it finds none of its own.
+    type(mgr.extensions["recomp"].instance).prepare_engine = lambda _self, again=False: None
     yield mgr
     mgr.unload_all()                                  # as when Playrax closes: what still waits for an answer on another thread gives up, and the run can end
 

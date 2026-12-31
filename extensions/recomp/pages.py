@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QTimer, QObject, Qt, Signal
 from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QSlider, QTabWidget, QVBoxLayout,
                                QWidget)
 
@@ -74,7 +74,7 @@ class Page(QWidget):
         self.spinner.show()
 
         def ask():
-            self.service.ensure(self.progress())           # the first time, their code is built here
+            self.service.ensure()
             return self.fetch()
 
         def answered(said):
@@ -97,6 +97,8 @@ class Page(QWidget):
                 return
             self.spinner.hide()
             self.say(str(exc))
+            if self.service.setup() is not None:           # their code is being built: look again shortly
+                QTimer.singleShot(2000, self, self.reload)
 
         self.api.jobs.run_async(ask, on_done=answered, on_error=failed, until=self)
 

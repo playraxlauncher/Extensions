@@ -322,7 +322,8 @@ def test_keys_go_by_their_names(part):
 
 
 # ── the store ────────────────────────────────────────────────────────────────
-def test_every_game_that_runs_here_is_in_the_store(ext, part, tmp_path, qapp):
+def test_every_game_that_runs_here_is_in_the_store(ext, part, tmp_path, qapp, monkeypatch):
+    monkeypatch.setattr(ext.service, "setup", lambda: None)          # as once their code is built
     catalogue, shop = part("catalogue"), part("shop")
     apps = [game("native"), game("windows", systems=["windows"]), game("mac", systems=["macos"]), game("later", systems=[], soon=True),
             game("robot", ai=True)]
@@ -359,3 +360,68 @@ def test_words_are_there_in_every_language():
     for path in FOLDER.glob("*.py"):
         used |= set(re.findall(r'\btr\("(recomp_[a-z0-9_]+)"', path.read_text(encoding="utf-8")))
     assert used <= set(en), used - set(en)
+
+
+def test_a_game_goes_by_the_name_of_the_game_itself(part):
+    """Pictures and descriptions are looked for under the name, and nobody has any for a project's."""
+    games, catalogue = part("games"), part("catalogue")
+    entries, _ = catalogue.read(listing(game("wind", name="Wind Recomp", game="The Legend"), game("ship", name="Ship", game="Mask"),
+                                        game("two", name="Two Ship", game="Mask")))
+    installed = {"wind": {"name": "Wind Recomp"}, "ship": {"name": "Ship"}, "two": {"name": "Two Ship"}}
+    assert games.items({"wind": installed["wind"]}, {}, entries, {})["wind"].name == "The Legend"
+    assert [games.items(installed, {}, entries, {})[k].name for k in ("ship", "two")] == ["Mask (Ship)", "Mask (Two Ship)"]
+    assert games.items(installed, {}, {}, {}, {"wind": "The Legend"})["wind"].name == "The Legend", "before the catalogue is read"
+    assert games.items(installed, {}, entries, {"ui": {"game_names": False}})["wind"].name == "Wind Recomp"
+    assert games.items(installed, {}, entries, {"ui": {"names": {"wind": "Mine"}}})["wind"].name == "Mine"
+
+
+def test_the_store_says_how_far_the_building_is_instead_of_showing_games(ext, part, monkeypatch):
+    service, shop = ext.service, part("shop")
+    console = shop.Catalogue(ext.store)
+    builder = service.builder
+    monkeypatch.setattr(builder, "built", lambda: {})
+    monkeypatch.setattr(builder, "ready", lambda: False)
+    asked = []
+    monkeypatch.setattr(ext, "prepare_engine", lambda again=False: asked.append(again))
+    assert service.setup().state == "starting" and console.shelves() == [] and console.find("x") == []
+    needed = []
+    monkeypatch.setattr(service, "on_gui", needed.append)
+    with pytest.raises(StepError, match="still being set up"):
+        service.ensure()                                        # no page builds it by the way
+    assert needed == [service.needed]
+    monkeypatch.setattr(builder, "phase", "compile")
+    monkeypatch.setattr(builder, "began", part("engine.build").time.monotonic() - builder.expected() / 2)
+    monkeypatch.setattr(builder, "done", 100)
+    monkeypatch.setattr(builder, "total", 484)
+    setup, waiting = service.setup(), console.waiting()
+    assert setup.state == "building" and 0.4 < setup.share < 0.6 and "100" in setup.text and setup.time
+    assert waiting.share == pytest.approx(setup.share, abs=0.01) and setup.time in waiting.text and not waiting.button and asked == [False]
+    monkeypatch.setattr(builder, "done", 483)
+    assert "100" not in service.setup().text and "483" not in service.setup().text, "their own program, which takes longest"
+    monkeypatch.setattr(builder, "began", 0.0)
+    assert builder.going()[0] <= 0.97 and builder.going()[1] == 0, "late is said, and not a time below nothing"
+    monkeypatch.setattr(builder, "phase", "")
+    monkeypatch.setattr(service, "lacking", ["cmake"])
+    waiting = console.waiting()
+    assert "cmake" in waiting.text and waiting.button
+    waiting.run()
+    assert asked[-1] is True
+    monkeypatch.setattr(service, "lacking", [])
+    monkeypatch.setattr(service, "error", "it broke")
+    assert service.setup().state == "failed" and "it broke" in console.waiting().text
+
+
+def test_playrax_is_told_which_program_the_game_is(ext, part, monkeypatch):
+    """The command Playrax starts only waits: the game's window is another program's, and the menu has to know it."""
+    shelf, said = ext.shelf, []
+    ctl = shelf.controller(part("games").Item("seen", "seen", "Seen"))
+    monkeypatch.setattr(shelf, "sync", lambda *a, **k: None)
+    monkeypatch.setattr(shelf, "wanted", {"seen": part("games").Item("seen", "seen", "Seen")})
+    monkeypatch.setattr(shelf.api.games, "find", lambda _key: ctl)
+    monkeypatch.setattr(shelf.api.process, "is_running", lambda _g: False)
+    monkeypatch.setattr(shelf.api.process, "preparing", lambda *a: None)
+    monkeypatch.setattr(shelf.api.process, "launch", lambda _g, cmd: said.append("launched"))
+    monkeypatch.setattr(shelf.api.process, "follow", lambda _g, pid: said.append(pid))
+    shelf.game_said({"id": "seen", "state": "running", "pid": 4321})
+    assert said == ["launched", 4321]
+    shelf.engine_stopped()

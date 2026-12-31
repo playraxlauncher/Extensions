@@ -33,19 +33,33 @@ class Item:
     sub: str = ""
 
 
-def items(installed: dict, sets: dict, catalogue: dict, settings: dict) -> dict[str, Item]:
+def title_of(recomp: str, record: dict, listed, settings: dict, titles: dict) -> str:
+    """What a release goes by in the library: the name of the game itself, so that pictures and descriptions are
+    found for it, unless somebody has renamed it or asked their launcher for the projects' own names."""
+    ui = settings.get("ui") or {}
+    game = str(record.get("game") or (listed.game if listed else "") or titles.get(recomp) or "")
+    if ui.get("game_names") is False:
+        game = ""
+    return str((ui.get("names") or {}).get(recomp) or game or record.get("name") or (listed.name if listed else recomp))
+
+
+def items(installed: dict, sets: dict, catalogue: dict, settings: dict, titles: dict | None = None) -> dict[str, Item]:
     """``{their id: Item}`` for everything installed.
 
     ``sets`` is their answer about releases that carry several games, as last
     heard; before that the catalogue's own list of them is what there is.
+    ``titles`` are the games' names as they were last seen, for before the
+    catalogue has been read.
     """
-    ui = settings.get("ui") or {}
-    renamed, by_game = ui.get("names") or {}, bool(ui.get("game_names"))
+    renamed = (settings.get("ui") or {}).get("names") or {}
+    names = {recomp: title_of(recomp, record, catalogue.get(recomp), settings, titles or {}) for recomp, record in installed.items()}
+    given = list(names.values())
     out: dict[str, Item] = {}
     for recomp, record in installed.items():
         listed = catalogue.get(recomp)
-        game_name = str(record.get("game") or (listed.game if listed else ""))
-        name = str(renamed.get(recomp) or (by_game and game_name) or record.get("name") or (listed.name if listed else recomp))
+        name, project = names[recomp], str(record.get("name") or (listed.name if listed else recomp))
+        if given.count(name) > 1 and project != name and recomp not in renamed:
+            name = f"{name} ({project})"                   # two ports of one game
         known = sets.get(recomp)
         if known:
             editions = known.get("editions") or {}
@@ -354,7 +368,12 @@ class Shelf:
 
     def installed_items(self) -> dict[str, Item]:
         there = {rid: rec for rid, rec in self.records.installed().items() if self.records.there(rid)}
-        return items(there, self.kept("sets"), self.catalogue.loaded(), self.records.settings())
+        catalogue, titles = self.catalogue.loaded(), self.kept("titles")
+        for rid in there:
+            listed = catalogue.get(rid)
+            if listed and listed.game and titles.get(rid) != listed.game:
+                self.keep("titles", rid, listed.game)
+        return items(there, self.kept("sets"), catalogue, self.records.settings(), self.kept("titles"))
 
     def sync(self, tell: bool = True) -> None:
         """Make the library say what is installed. On the interface's thread."""
@@ -390,7 +409,7 @@ class Shelf:
             self.show(have.id)
             return False
         listed = self.catalogue.get(recomp)
-        item = Item(recomp, recomp, listed.name if listed else recomp)
+        item = Item(recomp, recomp, title_of(recomp, {}, listed, self.records.settings(), self.kept("titles")))
         self.coming[recomp] = item
         ctl = self.controller(item)
         self.sync()
@@ -576,6 +595,7 @@ class Shelf:
             flag.touch()
             self.api.process.preparing(game, None)
             self.api.process.launch(game, ["sh", "-c", WHILE, "recomp", str(flag)])
+            self.api.process.follow(game, said.get("pid") or 0)
         elif state == "stopped":
             flag = self.flags.pop(recomp, None)
             if flag is not None:
