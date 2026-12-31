@@ -74,8 +74,8 @@ class Copy:
 
     @property
     def mark(self) -> str:
-        """The same for two that hold the same, and nothing for an empty one."""
-        return hashlib.sha256("\n".join(f"{k}\0{v}" for k, v in sorted(self.files.items())).encode()).hexdigest() if self.files else ""
+        """The same for two that hold the same, and nothing for an empty one. Capitals do not count: to Windows, and to a game for it, they are one name."""
+        return hashlib.sha256("\n".join(sorted(f"{k.casefold()}\0{v}" for k, v in self.files.items())).encode()).hexdigest() if self.files else ""
 
 
 class TooMuch(StepError):
@@ -105,7 +105,8 @@ def decide(here: str, there: str, last: str | None) -> str:
     if here == there:
         return "same"
     if not there:
-        return "push"
+        # There was one the last time. That it is gone may as well be an answer that did not come, and what is there may be newer.
+        return "ask" if last and here else "push"
     if not here:
         return "pull"                                    # also a prefix that was made anew: an empty folder is never what somebody wants to keep
     if last and there == last:
@@ -212,6 +213,11 @@ class Saves:
             cloud.mkdir()
             self.store.save_pull(game, place, cloud)
             here, there = look(place.folder, place), look(cloud, place)
+            if here.files and not there.files:           # so that nothing is sent over a save that only did not come
+                cloud = Path(made, "once more")
+                cloud.mkdir()
+                self.store.save_pull(game, place, cloud)
+                there = look(cloud, place)
             last = ((self.kept.peek().get(key) or {}).get(place.name) or {}).get("mark")
             what = decide(here.mark, there.mark, last)
             if what != "same" and force:
@@ -249,16 +255,18 @@ class Saves:
     def _put(place: Place, here: Copy, source: Path, there: Copy) -> None:
         """What is in the cloud in place of what is here. New files come first and whole, and only then do old ones go."""
         place.folder.mkdir(parents=True, exist_ok=True)
+        stay = set()
         for relative in there.files:
             target = inside(place.folder, relative)
-            if here.files.get(relative) == there.files[relative]:
+            stay.add(target)
+            if target.is_file() and here.files.get(target.relative_to(place.folder).as_posix()) == there.files[relative]:
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
             fresh = target.with_name(f".{target.name}.playrax")
             shutil.copy2(source / relative, fresh)
             os.replace(fresh, target)
         for relative in here.files:
-            if relative not in there.files:
+            if place.folder / relative not in stay:      # by where it is, and not by its name: that may have other capitals in the cloud
                 (place.folder / relative).unlink(missing_ok=True)
 
     # ── the archives ──

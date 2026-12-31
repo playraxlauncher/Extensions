@@ -276,6 +276,11 @@ class WhichSave(PlayraxDialog):
         for key, copy, words in (("here", here, tr("saves_from_here")), ("there", there, tr("saves_from_cloud_of", store=store.store_name))):
             card = Card()
             card.add(label(words, bold=True, size=11.5))
+            if not copy.files:                           # the cloud says it has none, and had one the last time
+                card.add(label(tr("saves_none_there"), "muted", wrap=True))
+                card.body.addStretch()
+                row.addWidget(card, 1)
+                continue
             card.add(label(time.strftime("%Y-%m-%d  %H:%M", time.localtime(copy.when)) + (f"  ·  {tr('saves_newer')}" if key == newer else ""), size=10))
             card.add(label(f"{tr('saves_file') if len(copy.files) == 1 else tr('saves_files', n=len(copy.files))}  ·  {format_size(copy.size)}", "muted", size=9))
             card.body.addStretch()

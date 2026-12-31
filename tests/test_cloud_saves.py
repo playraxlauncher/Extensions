@@ -106,7 +106,7 @@ def held(folder: Path) -> dict:
 
 # ── deciding ─────────────────────────────────────────────────────────────────
 def test_which_way_it_goes(saves):
-    cases = {("a", "a", None): "same", ("a", "a", "b"): "same", ("a", "", None): "push", ("", "a", None): "pull", ("", "a", "a"): "pull", ("a", "b", None): "ask", ("a", "b", "b"): "push", ("a", "b", "a"): "pull", ("a", "b", "c"): "ask", ("a", "", "a"): "push", ("", "", None): "same"}
+    cases = {("a", "a", None): "same", ("a", "a", "b"): "same", ("a", "", None): "push", ("", "a", None): "pull", ("", "a", "a"): "pull", ("a", "b", None): "ask", ("a", "b", "b"): "push", ("a", "b", "a"): "pull", ("a", "b", "c"): "ask", ("a", "", "a"): "ask", ("a", "", "b"): "ask", ("", "", None): "same"}
     for (here, there, last), wanted in cases.items():
         assert saves.decide(here, there, last) == wanted, (here, there, last)
 
@@ -148,6 +148,51 @@ def test_an_empty_folder_never_replaces_anything(store):
     store.cloud.mkdir()
     put(store.folder, one="level 4")
     assert store.saves.sync("g", force="there") == "same" and held(store.folder) == {"one.sav": "level 4"}
+
+
+def test_a_name_in_other_capitals_is_the_same_file(store):
+    """The cloud has it from Windows, where that is one name. What had just come was then deleted for not being in the cloud."""
+    put(store.folder, Slot="level 3", keep="x")
+    put(store.cloud, slot="level 9")
+    assert store.saves.sync("g", force="there") == "pull" and held(store.folder) == {"Slot.sav": "level 9"}
+    asked = len(store.asked)
+    assert store.saves.sync("g") == "same" and store.asked[asked:] == ["pull"], "and that is no change to be sent"
+    put(store.folder, Slot="level 10")
+    assert store.saves.sync("g") == "push" and held(store.cloud) == {"Slot.sav": "level 10"}
+
+
+def test_folders_in_other_capitals(store):
+    (store.folder / "Profile").mkdir()
+    (store.folder / "Profile" / "A.sav").write_text("1")
+    (store.cloud / "profile").mkdir()
+    (store.cloud / "profile" / "a.sav").write_text("2")
+    store.saves.sync("g", force="there")
+    assert held(store.folder) == {"Profile/A.sav": "2"}
+
+
+def test_a_cloud_that_is_suddenly_empty_is_asked_about(store):
+    put(store.folder, one="level 3")
+    assert store.saves.sync("g") == "push"
+    shutil.rmtree(store.cloud)
+    store.cloud.mkdir()
+    put(store.folder, one="level 4")
+    assert store.saves.sync("g") == "ask" and held(store.cloud) == {}
+    assert store.saves.sync("g", lambda here, there: "there") == "same" and held(store.folder) == {"one.sav": "level 4"}
+    assert store.saves.sync("g", lambda here, there: "here") == "push" and held(store.cloud) == {"one.sav": "level 4"}
+
+
+def test_an_answer_that_did_not_come_is_asked_for_once_more(store):
+    """A tool that ends well without having fetched anything. The save here must not go over the newer one there."""
+    put(store.folder, one="level 3")
+    put(store.cloud, one="level 9")
+    real, times = store.save_pull, []
+
+    def once_silent(game, place, into):
+        times.append(1)
+        if len(times) > 1:
+            real(game, place, into)
+    store.save_pull = once_silent
+    assert store.saves.sync("g") == "ask" and held(store.cloud) == {"one.sav": "level 9"} and held(store.folder) == {"one.sav": "level 3"}
 
 
 @pytest.mark.parametrize("how", ["pull", "push", "half"])

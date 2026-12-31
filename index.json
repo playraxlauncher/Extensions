@@ -958,7 +958,7 @@
     {
       "id": "storefronts",
       "name": "Storefronts",
-      "version": "1.9.0",
+      "version": "1.9.1",
       "kind": "library",
       "summary": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton.",
       "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. Also their shops, as parts of Playrax's store. The stores that need it bring it along.",
@@ -973,9 +973,9 @@
       "icon": "extensions/storefronts/assets/icon.png",
       "banner": "extensions/storefronts/assets/banner.png",
       "playrax": ">=2.42",
-      "download": "dist/storefronts-1.9.0.zip",
-      "sha256": "9d7446ad05d2f1a135af94f428b3ecee49c0fa07f0240bd55f478b4fcaa4381b",
-      "size": 131185
+      "download": "dist/storefronts-1.9.1.zip",
+      "sha256": "c01c82281c60ea5e9d8538b7b1f3d899d5ab858a90a4dd22dfb8c09762599761",
+      "size": 131550
     },
     {
       "id": "tidal",

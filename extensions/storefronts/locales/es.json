@@ -170,7 +170,7 @@
   "saves_ask_note": "Se guarda una copia de la otra. Con «Ahora no» el juego empieza con la de este ordenador y no se sustituye nada.",
   "saves_ask_title": "¿Qué partida de {name}?",
   "saves_choose": "Elegir",
-  "saves_both": "Han cambiado tanto la partida de aquí como la de la nube.",
+  "saves_both": "La partida de aquí y la de la nube han cambiado, o la de la nube ya no está.",
   "saves_busy": "Sincronizando…",
   "saves_before": "Buscando una partida más nueva…",
   "saves_looking": "Buscando dónde guarda este juego…",
@@ -190,5 +190,6 @@
   "saves_done_push": "Tu partida está en la nube.",
   "saves_done_pull": "La partida de la nube está aquí.",
   "saves_done_none": "Este juego no tiene partidas en la nube.",
-  "saves_file": "1 archivo"
+  "saves_file": "1 archivo",
+  "saves_none_there": "Ahora no hay ninguna partida, aunque la última vez sí la había."
 }
