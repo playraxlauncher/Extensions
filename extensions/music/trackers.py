@@ -37,8 +37,8 @@ OLDEST, MANY = 13 * 86400, 50
 MOST, LATER = 5000, 300.0
 #: Playrax's own key at Last.fm is in no file of any repository, so that its secret is not published. Where a
 #: computer has it (``api.storage.app_key("lastfm")``) requests are signed there. For everybody else this address
-#: signs them and keeps the secret to itself. It is not a secret, and it is empty until such a signer is running.
-SIGNER = ""
+#: signs them and keeps the secret to itself. It is not a secret. Its code is in Playrax, in tools/lastfm-signer.
+SIGNER = "https://playrax-lastfm.playrax.workers.dev"
 
 
 class Refused(Exception):

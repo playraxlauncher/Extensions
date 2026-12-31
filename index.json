@@ -739,7 +739,7 @@
     {
       "id": "music",
       "name": "Music",
-      "version": "3.8.0",
+      "version": "3.9.0",
       "kind": "tool",
       "summary": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing.",
       "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. What you listen to can go to Last.fm, ListenBrainz, Libre.fm or a server of your own. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, LISTEN.moe, Navidrome and Jellyfin are extensions of their own that you add from in here.",
@@ -754,9 +754,9 @@
       "icon": "extensions/music/assets/icon.png",
       "banner": "extensions/music/assets/banner.png",
       "playrax": ">=2.54",
-      "download": "dist/music-3.8.0.zip",
-      "sha256": "88ce39260fd94e50b2c00bcf753f04344890bc6dfde104631b8f4e8f92bb9e71",
-      "size": 216675
+      "download": "dist/music-3.9.0.zip",
+      "sha256": "a26ff06b56c4a4fcb36485a0acc99a734f602d0bb200daf76844137090a7c05f",
+      "size": 216691
     },
     {
       "id": "navidrome",
