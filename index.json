@@ -154,7 +154,7 @@
     {
       "id": "chats",
       "name": "Chats",
-      "version": "1.7.0",
+      "version": "1.7.1",
       "kind": "tool",
       "summary": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call.",
       "description": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call. Matrix, XMPP and IRC are extensions of their own that you add from in here.",
@@ -169,9 +169,9 @@
       "icon": "extensions/chats/assets/icon.png",
       "banner": "extensions/chats/assets/banner.png",
       "playrax": ">=2.51",
-      "download": "dist/chats-1.7.0.zip",
-      "sha256": "de6b2b5dffdcdb62f6b1aabb870ce2bf9a3c7ffc79a3b9cb9a5b267b7872272c",
-      "size": 242447
+      "download": "dist/chats-1.7.1.zip",
+      "sha256": "c26e0c7b7dcf9f66ecd4ec9b9ede2fd1223c49028146359e5596ae1868530b0e",
+      "size": 242665
     },
     {
       "id": "deezer",
@@ -197,28 +197,6 @@
       "download": "dist/deezer-1.0.0.zip",
       "sha256": "169d8f2ddc592f9e6d6f59361bcc0e83a94afabf9f9512a07b38059a04f4fd86",
       "size": 109014
-    },
-    {
-      "id": "discord",
-      "name": "Discord",
-      "version": "1.2.0",
-      "kind": "tool",
-      "summary": "Your Discord chats, servers and calls in Playrax: in the window, in console mode and over a game.",
-      "description": "Your Discord chats, servers and calls in Playrax: in the window, in console mode and over a game. Read and write, join voice channels, mute yourself, watch streams, and see who is speaking while you play. It uses the Discord app that is installed on this computer and does not ask for your password. Playrax is not made or endorsed by Discord.",
-      "author": "Playrax",
-      "license": "GPL-3.0-or-later",
-      "homepage": "https://github.com/playraxlauncher/Extensions",
-      "repository": "https://github.com/playraxlauncher/Extensions",
-      "tags": [
-        "Quality of life",
-        "Social"
-      ],
-      "icon": "extensions/discord/assets/icon.png",
-      "banner": "extensions/discord/assets/banner.png",
-      "playrax": ">=2.51",
-      "download": "dist/discord-1.2.0.zip",
-      "sha256": "f8cb6c3a3513c54f8d476a6da50ca0207a61dfa569782c5df184bb29f7cefa19",
-      "size": 104633
     },
     {
       "id": "emulation",

@@ -44,7 +44,9 @@ class Pages:
         if self.hub.spaces():
             tabs.append((tr("chats_spaces"), self.spaces))
         tabs.append((tr("chats_tab_more"), self.more))
-        return ConsolePage(tr("chats_title"), note="  ·  ".join(a.me.name or a.name for a in some), tabs=tabs)
+        # With one service it says who somebody is there. With several, which they are: the names are often the same on all.
+        note = some[0].me.name or some[0].name if len(some) == 1 else "  ·  ".join(dict.fromkeys(a.name for a in some))
+        return ConsolePage(tr("chats_title"), note=note, tabs=tabs)
 
     def front(self) -> ConsolePage:
         """Nobody is signed in yet."""
@@ -97,29 +99,32 @@ class Pages:
         return [ConsoleRow(s.name, hint=s.topic, icon="folder", look="cover", picture=self.face(s.account, s.picture, s.name), id=s.key, page=lambda s=s: ConsolePage(s.name, note=s.topic, rows=[self.row(c) for _n, some in self.hub.sorted(space=s) for c in some] or [ConsoleRow(tr("chats_none_yet"), dim=True)])) for s in self.hub.spaces()]
 
     def more(self) -> list[ConsoleRow]:
-        """Starting something, and what there is to an account."""
-        out = []
-        for a in self.hub.on:
-            if len(self.hub.on) > 1:
-                out.append(ConsoleRow(a.name, head=True))
-            if "chat" in a.can:
-                out.append(ConsoleRow(tr("chats_find_people"), icon="search", id=f"{a.id} people", write=lambda words, a=a: self._ask((a.id, "people"), a, "people", {"words": words}) if "people" in a.can else self._go(a, "chat", {"who": words})))
-                found = self._found.get((a.id, "people"))
-                if found is None and (a.id, "people") in self._found:
-                    out.append(waits())
-                for p in found or []:
-                    out.append(ConsoleRow(p["name"], hint=p["id"], icon="user", picture=self.face(a, p.get("picture") or "", p["name"]), round=True, id=f"found {p['id']}", run=lambda a=a, p=p: self._go(a, "chat", {"who": p["id"]})))
-            if "join" in a.can:
-                out.append(ConsoleRow(tr("chats_join_by"), hint=tr("chats_find_hint"), icon="link", id=f"{a.id} join", write=lambda words, a=a: self._go(a, "join", {"room": words.strip()})))
-            if "make" in a.can:
-                out.append(ConsoleRow(tr("chats_way_make"), hint=tr("chats_make_console"), icon="plus", id=f"{a.id} make", write=lambda words, a=a: self._go(a, "make", {"name": words.strip(), "hidden": "encrypt" in a.can})))
-            out += a.console_rows() if hasattr(a, "console_rows") else []
+        """Starting something, and what there is to an account. With several, each is a row that opens its own."""
+        if len(self.hub.on) > 1:
+            out = [ConsoleRow(a.name, hint=a.me.name, icon=self.ext.api.ui.mark(a.letter, a.colour), id=f"{a.id} more", page=lambda a=a: ConsolePage(a.name, note=a.me.name, rows=self.about_account(a))) for a in self.hub.on]
+        else:
+            out = [row for a in self.hub.on for row in self.about_account(a)]
         if self.hub.on:
             out.append(ConsoleRow(tr("chats_refresh"), icon="refresh", id="refresh", run=self._renew))
         for a in self.hub.accounts:
             if a.how == "none":
                 out.append(ConsoleRow(tr("chats_sign_in_to", name=a.name), icon=self.ext.api.ui.mark(a.letter, a.colour), id=f"{a.id} in", page=lambda a=a: ConsolePage(a.name, note=a.about, rows=a.front_rows())))
         return [*out, *(ConsoleRow(tr("chats_add_service", name=s.name), hint=s.about, icon=self.ext.api.ui.mark(s.letter, s.colour), id=f"add {s.ext_id}", run=lambda s=s: self.ext.fetch(s)) for s in self.ext.offers())]
+
+    def about_account(self, a: Account) -> list[ConsoleRow]:
+        out = []
+        if "chat" in a.can:
+            out.append(ConsoleRow(tr("chats_find_people"), icon="search", id=f"{a.id} people", write=lambda words: self._ask((a.id, "people"), a, "people", {"words": words}) if "people" in a.can else self._go(a, "chat", {"who": words})))
+            found = self._found.get((a.id, "people"))
+            if found is None and (a.id, "people") in self._found:
+                out.append(waits())
+            for p in found or []:
+                out.append(ConsoleRow(p["name"], hint=p["id"], icon="user", picture=self.face(a, p.get("picture") or "", p["name"]), round=True, id=f"found {p['id']}", run=lambda p=p: self._go(a, "chat", {"who": p["id"]})))
+        if "join" in a.can:
+            out.append(ConsoleRow(tr("chats_join_by"), hint=tr("chats_find_hint"), icon="link", id=f"{a.id} join", write=lambda words: self._go(a, "join", {"room": words.strip()})))
+        if "make" in a.can:
+            out.append(ConsoleRow(tr("chats_way_make"), hint=tr("chats_make_console"), icon="plus", id=f"{a.id} make", write=lambda words: self._go(a, "make", {"name": words.strip(), "hidden": "encrypt" in a.can})))
+        return out + (a.console_rows() if hasattr(a, "console_rows") else [])
 
     def _renew(self) -> None:
         self.hub.refresh()
@@ -335,7 +340,9 @@ class Pages:
             return None
         news, account = self.hub.unread, self.hub.in_call
         ring: Ring | None = self.hub.ringing[0] if self.hub.ringing else None
-        note = tr("chats_calls", who=ring.who) if ring is not None else account.call.name if account is not None else tr("chats_count_new", count=news) if news else ""
+        # The number is there already: the words say who it is from.
+        who = list(dict.fromkeys(c.name for c in sorted((c for c in self.hub.chats() if c.there == "invite" or c.new and c.loud != "none"), key=lambda c: -c.time)))
+        note = tr("chats_calls", who=ring.who) if ring is not None else account.call.name if account is not None else "  ·  ".join(who[:3]) if news else ""
         return HomeCard(tr("chats_title"), note=note, value=str(news) if news else "", icon=self.ext.sign, page=self.page, name=tr("chats_title"), playing=account is not None or ring is not None)
 
 

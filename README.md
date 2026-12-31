@@ -59,7 +59,6 @@ is safe.
 | 🔧 | **Apple Music** | For Music. Needs a subscription. |
 | 🔧 | **Chats** | All your chats in one place, in the window, in console mode and over a game. Every service is an extension that you add from in there. |
 | 🔧 | **Deezer** | For Music. Needs Deezer Premium for whole songs. |
-| 🔧 | **Discord** | Your chats, servers and calls in the window, in console mode and over a game. Uses the Discord app that is installed. |
 | 🔧 | **Free Games** | Says when a game that costs something is given away on Steam, Epic, GOG, itch.io or elsewhere, with a page of all of them. With the help of [GamerPower](https://www.gamerpower.com). |
 | 🔧 | **Game Roulette** | A dice in the toolbar that picks something to play. |
 | 🔧 | **HowLongToBeat** | How long each game takes, over its artwork. |

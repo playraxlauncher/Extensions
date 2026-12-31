@@ -118,6 +118,24 @@ def test_what_counts_as_new(ext):
     assert ext.hub.unread == 3                    # in a room only what is meant for them
 
 
+def test_with_two_services_each_is_told_apart(ext):
+    """Their names are often the same everywhere, and what can be started with one is kept together."""
+    one = ext.account
+    other = type("Other", (type(one),), {"id": "other", "name": "Other"})(ext.api)
+    assert [r.id for r in ext.pages.more()][0] == "mine people"          # alone, it is all there at once
+    assert ext.pages.page().note == "Swift"
+    ext.hub.add(other)
+    try:
+        assert ext.pages.page().note == "Mine  ·  Other"
+        rows = ext.pages.more()
+        assert [r.id for r in rows][:2] == ["mine more", "other more"]
+        assert [r.id for r in rows[1].page().rows][0] == "other people"
+        assert ext.pages.card().note == "Mika  ·  Speedrun"          # by name, the newest first, each once
+        assert ext.pages.card().value == str(ext.hub.unread)
+    finally:
+        ext.hub.remove(other)
+
+
 # ── the page ─────────────────────────────────────────────────────────────────
 def test_writing_says_what_was_typed_and_how(page, ext, qapp):
     page.open(ext.account.chats["room"])
@@ -492,11 +510,11 @@ def test_what_can_be_set_is_on_the_page_about_the_accounts(ext, chats):
 
 
 def test_every_service_has_an_icon_of_its_own(manager):
-    for name in ("matrix", "xmpp", "irc", "discord"):
+    for name in ("matrix", "xmpp", "irc"):
         manager.require(name)
     pages = {e.value.title: e.value.icon for e in manager.registry.get("settings_pages") if e.owner in ("chats", "matrix", "xmpp", "irc")}
-    shown = {e.owner: e.value.icon for e in manager.registry.get("sidebar") if e.owner in ("chats", "discord")}
-    assert len(set(pages.values())) == len(pages) >= 4 and len(set(shown.values())) == 2
+    shown = {e.owner: e.value.icon for e in manager.registry.get("sidebar") if e.owner == "chats"}
+    assert len(set(pages.values())) == len(pages) >= 4 and len(shown) == 1
     from playrax.ui import icons
     for icon in (*pages.values(), *shown.values()):
         assert icons.drawn(icon) and icons.ink(icon, 16).width() > 8, icon
