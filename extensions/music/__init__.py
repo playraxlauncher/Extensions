@@ -100,6 +100,9 @@ class Music(Extension):
         api.ui.settings_page(tr("music_title"), self._settings, icon="music", id="music")
         api.ui.settings_page(tr("music_over_page"), self._over_settings, icon="gamepad", id="over")
         self.over = Over(self)
+        if hasattr(api.ui, "quick_switch"):              # under Overlays in the menus over a game, from Playrax 2.57
+            api.ui.quick_switch(tr("music_quick_over"), lambda: self.over.on if self.over.layer.available else None, lambda on: self.config.set("over_on", on),
+                                id="over", icon="music", hint=tr("music_quick_over_hint"), order=-10)
         self.listening = Listening(self)
         self.history = History(hub)
         self.listening.began.connect(self.history.heard)

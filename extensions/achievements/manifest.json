@@ -1,7 +1,7 @@
 {
   "id": "achievements",
   "name": "Achievements",
-  "version": "2.14.1",
+  "version": "2.15.0",
   "api": 3,
   "kind": "tool",
   "description": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux. Also for Steam games you play offline. Names, icons and how rare each one is come from Steam when a game needs them. Can unlock and re-lock achievements by hand, for Steam games and emulated ones alike.",

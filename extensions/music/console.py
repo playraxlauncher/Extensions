@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import fields
+
 from playrax.api import tr
 from playrax.api.layer import PLACES
 from playrax.api.types import ConsolePage, ConsolePlayer, ConsoleRow, Control, HomeCard, HomeRow
@@ -17,6 +19,11 @@ from .widgets import SIGNS
 STEP = 10
 #: How many shelves of one source are beside what is somebody's own.
 SHELVES = 4
+
+
+def slides(put) -> dict:
+    """For a slider that a mouse can put anywhere at once. Playrax knows of that from 2.57, and before it there is only turning."""
+    return {"slide": put} if put is not None and "slide" in {f.name for f in fields(HomeRow)} else {}
 
 
 class Console:
@@ -107,9 +114,10 @@ class Console:
         long = now.length > 0
         out: list = [ConsolePlayer(tr("music_advert") if now.advert else track.title, track.line, picture=hub.covers.of(track), icon=SIGNS.get(track.kind, "music"), id="player", share=now.share if long else -1.0,
                                    ends=(clock(now.position), clock(now.length)), small="  ·  ".join(filter(None, [hub.current.name, now.of if now.of and now.of != track.album else ""])), under=now.asks or track.album,
-                                   turn=(lambda way: hub.seek(hub.now.position + way * STEP)) if long and now.seeks else None, controls=self.controls())]
+                                   turn=(lambda way: hub.seek(hub.now.position + way * STEP)) if long and now.seeks else None, controls=self.controls(),
+                                   **slides((lambda share: hub.seek(share * hub.now.length)) if long and now.seeks else None))]
         if now.volume is not None:
-            out.append(ConsoleRow(tr("music_volume"), value=f"{round(now.volume * 100)} %", icon="volume", share=now.volume, turn=hub.louder, id="volume"))
+            out.append(ConsoleRow(tr("music_volume"), value=f"{round(now.volume * 100)} %", icon="volume", share=now.volume, turn=hub.louder, id="volume", **slides(hub.set_volume)))
         up = hub.current.upcoming()
         if up:
             out.append(ConsoleRow(tr("music_up_next"), up[0].title, icon="queue", id="next", page=self.coming))
@@ -286,7 +294,14 @@ class Console:
 
     def over(self) -> ConsolePage:
         now = self.hub.now.track
-        return ConsolePage(tr("music_title"), tabs=[(tr("music_listen"), self.listen), (tr("music_library"), self.library), (tr("music_find"), self.searching)], menu=self.choices, tint=self.hub.covers.of(now) if now is not None else "")
+        return ConsolePage(tr("music_title"), tabs=[(tr("music_listen"), self.listen_over), (tr("music_library"), self.library), (tr("music_find"), self.searching)], menu=self.choices, tint=self.hub.covers.of(now) if now is not None else "")
+
+    def listen_over(self) -> list:
+        """The same as :meth:`listen`, on the menu over a game: under what plays is whether the song is shown over the game."""
+        out = self.listen()
+        if hasattr(self.ext.api.ui, "quick_switch") and self.ext.over.layer.available:
+            out.insert(len(self.player()), ConsoleRow(tr("music_quick_over"), on=self.ext.over.on, run=self.ext.over.switch, icon="layers", id="over the game"))
+        return out
 
 
 __all__ = ["Console"]

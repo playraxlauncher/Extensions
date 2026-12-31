@@ -58,6 +58,8 @@
   "discord_set_autostart_hint": "Discord started by Playrax also closes with Playrax.",
   "discord_set_notices": "Show new messages over a game",
   "discord_set_notices_hint": "Only who wrote, not what.",
+  "discord_quick_over": "Discord call over the game",
+  "discord_quick_over_hint": "Who is in the voice call, in a corner",
   "discord_set_over": "Show who is in the call over a game",
   "discord_set_over_hint": "With a ring around whoever is speaking.",
   "discord_set_speaking": "Only those who are speaking",

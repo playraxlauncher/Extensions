@@ -58,6 +58,8 @@
   "discord_set_autostart_hint": "Si Playrax inicia Discord, también se cierra con Playrax.",
   "discord_set_notices": "Mostrar mensajes nuevos sobre un juego",
   "discord_set_notices_hint": "Solo quién ha escrito, no qué.",
+  "discord_quick_over": "Llamada de Discord sobre el juego",
+  "discord_quick_over_hint": "Quién está en la llamada de voz, en una esquina",
   "discord_set_over": "Mostrar quién está en la llamada sobre un juego",
   "discord_set_over_hint": "Con un aro alrededor de quien habla.",
   "discord_set_speaking": "Solo quienes hablan",

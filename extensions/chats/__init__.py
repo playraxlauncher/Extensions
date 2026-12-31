@@ -95,6 +95,11 @@ class Chats(Extension):
         api.ui.console_page(tr("chats_title"), self.pages.page, icon=self.sign, id="chats", order=-10)
         api.ui.console_page(tr("chats_call_page"), self._call_page, icon="video", id="call", order=-9)
         api.ui.home_card(self.pages.card, id="chats", order=-10)
+        if hasattr(api.ui, "quick_switch"):              # under Overlays in the menus over a game, from Playrax 2.57
+            api.ui.quick_switch(tr("chats_quick_call"), lambda: bool(self.config.get("in_call")), lambda on: self.config.set("in_call", on),
+                                id="call", icon="phone", hint=tr("chats_quick_call_hint"), order=-8)
+            api.ui.quick_switch(tr("chats_quick_messages"), lambda: self.config.get("over") != "none", lambda on: self.config.set("over", "names" if on else "none"),
+                                id="messages", icon="chat", hint=tr("chats_quick_messages_hint"), order=-7)
         api.ui.settings_page(tr("chats_title"), lambda parent: Accounts(self, parent), icon=self.sign, id="accounts")
         self.layer = api.ui.screen_layer("overlay.py:InCall")
         hold = getattr(api.process, "hold_restart", None)     # not in the middle of a call, or while one rings

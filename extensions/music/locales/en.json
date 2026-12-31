@@ -149,6 +149,8 @@
   "music_playing_from": "Playing from {name}",
   "music_loading_from": "Loading from {name}…",
   "music_over": "Over a game",
+  "music_quick_over": "Song over the game",
+  "music_quick_over_hint": "What is playing, in a corner while you play",
   "music_over_page": "Music over a game",
   "music_over_next": "Next",
   "music_over_on": "Show what is playing over a game",

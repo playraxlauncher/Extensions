@@ -187,6 +187,9 @@ class Achievements(Extension):
         # while the user is looking at something else.
         self.api.ui.overlay(self.build_overlay, id="achievement_toasts")
         self.api.ui.settings_page("Achievements", self.settings_page, icon="trophy")
+        if hasattr(self.api.ui, "quick_switch"):         # under Overlays in the menus over a game, from Playrax 2.57
+            self.api.ui.quick_switch("Achievement pop-ups", lambda: bool(self.config.get("notify")), lambda on: self.config.set("notify", on),
+                                     id="notify", icon="trophy", hint="A card when one unlocks while you play", order=10)
         # On the menu a controller's home button brings up over the game. Playrax has one since 2.24.
         if hasattr(self.api.ui, "home_card"):
             self.api.ui.home_card(self.home_card, id="achievements", order=10)

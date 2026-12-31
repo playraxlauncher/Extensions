@@ -45,6 +45,9 @@ class Discord(Extension):
         api.ui.console_page(tr("discord_title"), self.pages.page, icon=self.sign, id="discord", order=-9)
         api.ui.console_page(tr("discord_film"), lambda _game: Film(self.app), icon="eye", id="film", order=-8)
         api.ui.home_card(self.pages.card, id="discord", order=-9)
+        if hasattr(api.ui, "quick_switch"):              # under Overlays in the menus over a game, from Playrax 2.57
+            api.ui.quick_switch(tr("discord_quick_over"), lambda: bool(self.config.get("over")), lambda on: self.config.set("over", on),
+                                id="over", icon="chat", hint=tr("discord_quick_over_hint"), order=-9)
         self.layer = api.ui.screen_layer("overlay.py:InCall")
         for key, does in (("mute", "mute"), ("deaf", "deaf")):
             api.ui.game_key(key, tr(f"discord_key_{key}"), lambda does=does: self.app.do(does), when=lambda: bool(self.pages.state["voice"].get("in")))

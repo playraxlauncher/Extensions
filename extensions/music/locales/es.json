@@ -149,6 +149,8 @@
   "music_playing_from": "Suena desde {name}",
   "music_loading_from": "Cargando desde {name}…",
   "music_over": "Sobre el juego",
+  "music_quick_over": "Canción sobre el juego",
+  "music_quick_over_hint": "Lo que suena, en una esquina mientras juegas",
   "music_over_page": "Música sobre el juego",
   "music_over_next": "Después",
   "music_over_on": "Mostrar lo que suena sobre el juego",
