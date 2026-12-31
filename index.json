@@ -859,10 +859,10 @@
     {
       "id": "recomp",
       "name": "RecompLauncher",
-      "version": "2.0.0",
+      "version": "3.0.0",
       "kind": "runner",
-      "summary": "The whole of RecompLauncher (recomplauncher.com, by elripalda) as a page in Playrax: its catalogue of recompiled games and ports, installing and setting up, saves, mods and settings.",
-      "description": "The whole of RecompLauncher (recomplauncher.com, by elripalda) as a page in Playrax: its catalogue of recompiled games and ports, installing and setting up, saves, mods and settings. Playrax downloads its official release, keeps it up to date and runs it out of sight, and what it installs is in your library. Game files are yours to provide, as their launcher asks for them.",
+      "summary": "Every game of RecompLauncher (recomplauncher.com, by elripalda) inside Playrax: its catalogue of recompiled games and ports in the store, installing, setup with your own game fi…",
+      "description": "Every game of RecompLauncher (recomplauncher.com, by elripalda) inside Playrax: its catalogue of recompiled games and ports in the store, installing, setup with your own game files, each game's settings, saves, mods and updates, in the window and in console mode. Their launcher is never started: Playrax builds their code from their release into a part with no window of its own. Building needs Rust, CMake and the WebKitGTK headers, once, and a few minutes. Game files are yours to provide.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -874,10 +874,10 @@
       ],
       "icon": "extensions/recomp/assets/icon.png",
       "banner": "extensions/recomp/assets/banner.png",
-      "playrax": ">=2.54",
-      "download": "dist/recomp-2.0.0.zip",
-      "sha256": "8b90b385f7d8c33266b57e5e1c6f6194c5e563b9396c9d1b1f4ec25206864b13",
-      "size": 56049
+      "playrax": ">=2.55",
+      "download": "dist/recomp-3.0.0.zip",
+      "sha256": "289ba21ca93e276fcf1c88c3be46e5a71649abbcb71dba4ef0034d67e79a90aa",
+      "size": 99236
     },
     {
       "id": "roblox_sober",

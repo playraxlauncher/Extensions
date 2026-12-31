@@ -29,6 +29,7 @@ _HOME = tempfile.mkdtemp(prefix="playrax-ext-tests-")
 atexit.register(shutil.rmtree, _HOME, ignore_errors=True)
 os.environ["PLAYRAX_HOME"] = _HOME
 os.environ["XDG_CACHE_HOME"] = os.path.join(_HOME, ".cache")
+os.environ["XDG_DATA_HOME"] = os.path.join(_HOME, ".data")   # or an extension reads what is really installed here
 os.environ["PLAYRAX_STORAGE"] = "at-once"             # a test may look at a file right after it was changed
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 if os.environ["QT_QPA_PLATFORM"] == "offscreen":

@@ -38,7 +38,7 @@ is safe.
 | 🛒 | **itch.io** | Bought games, bundles and collections. Through butler. |
 | 🛒 | **Humble Bundle** | The DRM-free games in a Humble library. |
 | 🕹️ | **Emulation** | Games for 62 consoles, handhelds and old computers. Shows you step by step what a console needs, installs its emulator and finds your games. Fetches no games, and a file from the console itself only where its maker gives it to everybody or there is a free one in its place. |
-| 🔧 | **RecompLauncher** | The whole of [RecompLauncher](https://recomplauncher.com/) by elripalda as a page in Playrax: its catalogue of recompiled games and ports, setup, saves, mods and settings. Its official release is downloaded and kept up to date, and what it installs is in your library. You provide your own game files. |
+| 🔧 | **RecompLauncher** | Every game of [RecompLauncher](https://recomplauncher.com/) by elripalda inside Playrax: the catalogue in the store, installing, setup with your own game files, settings, saves, mods and updates, in the window and in console mode. Their launcher is never started: its code is built from their release, once, on your computer (needs Rust, CMake and the WebKitGTK headers, and a few minutes). Linux. |
 | 🎮 | **Arknights: Endfield** | Installed from the official Gryphline CDN into a Proton prefix, with XXMI mods. |
 | 🎮 | **Genshin Impact** | Through the An Anime Game Launcher helper, with GIMI mods. |
 | 🎮 | **Honkai Impact 3rd** | Same helper, with HIMI mods. |

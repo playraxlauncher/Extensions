@@ -137,7 +137,8 @@ def test_every_store_is_a_part_of_the_store_and_has_no_button(manager):
     there = require("storefronts").shops()
     names = ["Amazon Games", "Epic Games", "GOG", "Humble Bundle", "itch.io", "Steam"]
     assert [s.store_name for s in there.stores.values()] == names
-    assert sorted(s.title for s in manager.store_sections()) == sorted(names) and all(s.web for s in manager.store_sections())
+    ours = [e.value for e in manager.registry.get("store_sections") if e.owner != "recomp"]     # its games are not bought anywhere
+    assert sorted(s.title for s in ours) == sorted(names) and all(s.web for s in ours)
     assert not [b for b in manager.toolbar_buttons() if b.id == "shop"]
     for store in there.stores.values():
         assert store.shop_home.startswith("https://") and (not store.shop_search or store.shop_search.count("{}") == 1)

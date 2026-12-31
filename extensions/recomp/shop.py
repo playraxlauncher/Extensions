@@ -1,0 +1,492 @@
+"""Every game of their catalogue in Playrax's store: a section in the window, and shelves in console mode.
+
+Nothing is picked, ranked or left out here beyond what their own window does
+on this computer: a game with no build for it is not offered, and their two
+settings (Proton, and hiding AI-assisted projects) are followed.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QAbstractListModel, QModelIndex, QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QPainter, QPainterPath
+from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QListView, QStackedWidget, QStyle, QStyledItemDelegate,
+                               QVBoxLayout, QWidget)
+
+from playrax.api import tr
+from playrax.api.types import Offer, Shelf
+from playrax.api.ui import (Chip, EmptyState, FlowLayout, ScrollArea, SearchField, button, font, label,
+                            picture, section_label, theme)
+
+from .catalogue import Entry, ordered, search, shown
+
+#: How many are on a shelf that is a chart; the shelves per console have every game.
+TOP = 40
+
+
+class Store:
+    """What the two views of the store have in common."""
+
+    def __init__(self, shelf):
+        self.shelf, self.api, self.catalogue = shelf, shelf.api, shelf.catalogue
+
+    def all(self) -> list[Entry]:
+        """What can be had here. Reads the catalogue when it has changed: not for the interface's thread the first time."""
+        entries = self.catalogue.entries()
+        if not entries:
+            self.catalogue.fetch()
+            entries = self.catalogue.entries()
+        return self.filtered(entries.values())
+
+    def filtered(self, entries) -> list[Entry]:
+        settings = self.shelf.records.settings()
+        hidden = frozenset((settings.get("ui") or {}).get("hidden") or ())
+        return shown(entries, proton=bool(settings.get("proton", True)), hide_ai=bool(settings.get("hide_ai")), hidden=hidden)
+
+    def mine(self, recomp: str):
+        """The game in the library for a release, when it is installed."""
+        item = next((i for i in self.shelf.wanted.values() if i.recomp == recomp), None)
+        if item is None or self.shelf.installing(recomp):
+            return None
+        return self.api.games.find(item.id)
+
+    def state(self, entry: Entry) -> str:
+        """``installed`` | ``installing`` | ``soon`` | ``unavailable`` | ``get``"""
+        if self.shelf.installing(entry.id):
+            return "installing"
+        if self.shelf.records.there(entry.id):
+            return "installed"
+        if entry.soon:
+            return "soon"
+        return "get" if entry.runs(bool(self.shelf.records.settings().get("proton", True))) else "unavailable"
+
+    def facts(self, entry: Entry) -> list[tuple[str, str]]:
+        facts = [(tr("recomp_fact_console"), entry.console), (tr("recomp_fact_by"), entry.author), (tr("recomp_fact_publisher"), entry.publisher),
+                 (tr("recomp_fact_year"), str(entry.year or "")), (tr("recomp_fact_genres"), ", ".join(entry.genres)),
+                 (tr("recomp_fact_version"), entry.version), (tr("recomp_fact_size"), entry.size),
+                 (tr("recomp_fact_downloads"), f"{entry.downloads:,}" if entry.downloads else ""),
+                 (tr("recomp_fact_runs"), tr("recomp_runs_linux" if "linux" in entry.systems else "recomp_runs_proton") if entry.systems else ""),
+                 (tr("recomp_fact_needs"), entry.needs), (tr("recomp_fact_features"), ", ".join(entry.features)),
+                 (tr("recomp_fact_license"), entry.license), (tr("recomp_fact_ai"), tr("recomp_ai_yes") if entry.ai else "")]
+        return [(name, value) for name, value in facts if value]
+
+    def project(self, entry: Entry) -> str:
+        return f"https://github.com/{entry.repo}" if entry.repo.count("/") == 1 and "://" not in entry.repo else "https://recomplauncher.com/"
+
+    def acts(self, entry: Entry) -> list[tuple[str, str, object]]:
+        """``(words, icon, what it does)``, the first the most likely."""
+        out = []
+        state = self.state(entry)
+        if state == "get":
+            out.append((tr("recomp_install"), "download", lambda: self.shelf.install(entry.id)))
+        elif state == "installed":
+            games = [self.shelf.games[i.id] for i in self.shelf.wanted.values() if i.recomp == entry.id and i.id in self.shelf.games]
+            for ctl in games[:8]:
+                words = tr("recomp_setup_of", name=ctl.spec.name) if len(games) > 1 else tr("recomp_setup_and_settings")
+                out.append((words, "gear", lambda ctl=ctl: self.shelf.open_setup(ctl)))
+        out.append((tr("recomp_project_page"), "globe", lambda: self.api.ui.open_url(self.project(entry))))
+        return out
+
+
+# ── console mode ─────────────────────────────────────────────────────────────
+class Catalogue:
+    """What console mode's store asks. See :class:`playrax.api.types.StoreSection`."""
+
+    def __init__(self, store: Store):
+        self.store = store
+
+    def offer(self, entry: Entry) -> Offer:
+        state = "installed" if self.store.shelf.records.there(entry.id) else ""
+        note = tr("recomp_coming_soon") if entry.soon else tr("recomp_installed") if state else entry.console
+        return Offer(entry.id, entry.game or entry.name, address=self.store.project(entry), picture=entry.hero or entry.grid or entry.cover,
+                     cover=entry.cover, note=note, about=entry.blurb, data={"wide": entry.hero, "id": entry.id})
+
+    def shelves(self) -> list[Shelf]:
+        entries = self.store.all()
+        by_id = {e.id: e for e in entries}
+        out = []
+        trending = [by_id[i] for i in self.store.catalogue.trending() if i in by_id]
+        if trending:
+            out.append(Shelf(tr("recomp_shelf_trending"), [self.offer(e) for e in trending[:TOP]], "trending"))
+        for key in ("popular", "new", "updated"):
+            out.append(Shelf(tr(f"recomp_shelf_{key}"), [self.offer(e) for e in ordered(entries, key)[:TOP]], key))
+        consoles: dict[str, list[Entry]] = {}
+        for entry in entries:
+            consoles.setdefault(entry.console or tr("recomp_other"), []).append(entry)
+        for name, games in sorted(consoles.items(), key=lambda pair: (-len(pair[1]), pair[0])):
+            out.append(Shelf(name, [self.offer(e) for e in ordered(games, "popular")], f"console:{name}"))
+        return out
+
+    def find(self, words: str) -> list[Offer]:
+        return [self.offer(e) for e in ordered(search(self.store.all(), words), "popular")[:200]]
+
+    def details(self, offer: Offer) -> Offer:
+        entry = self.store.catalogue.get(offer.key)
+        if entry is None:
+            return offer
+        full = self.offer(entry)
+        full.about = "\n\n".join(t for t in (entry.blurb, entry.about) if t)
+        full.facts, full.shots = self.store.facts(entry), list(entry.shots)
+        return full
+
+    def game(self, offer: Offer):
+        return self.store.mine(offer.key)
+
+    def acts(self, offer: Offer):
+        """In place of Buy: getting it, and setting it up. Asked on the interface's thread."""
+        entry = self.store.catalogue.get(offer.key)
+        return self.store.acts(entry) if entry else []
+
+
+# ── the window ───────────────────────────────────────────────────────────────
+class Grid(QAbstractListModel):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.entries: list[Entry] = []
+
+    def rowCount(self, parent=QModelIndex()):              # noqa: N802 – Qt
+        return 0 if parent.isValid() else len(self.entries)
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        entry = self.entries[index.row()]
+        if role == Qt.ItemDataRole.DisplayRole:
+            return entry.game or entry.name
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return entry.blurb
+        return entry if role == Qt.ItemDataRole.UserRole else None
+
+    def show(self, entries: list[Entry]) -> None:
+        self.beginResetModel()
+        self.entries = entries
+        self.endResetModel()
+
+
+class Cover(QStyledItemDelegate):
+    """A cover with its name under it. Only what is on the screen is drawn, and only that fetches its picture."""
+
+    WIDE, TALL, WORDS = 160, 213, 48
+
+    def __init__(self, page: "StorePage"):
+        super().__init__(page)
+        self.page = page
+
+    def sizeHint(self, option, index):                     # noqa: N802
+        return QSize(self.WIDE + 16, self.TALL + self.WORDS + 12)
+
+    def paint(self, painter: QPainter, option, index):
+        entry: Entry = index.data(Qt.ItemDataRole.UserRole)
+        colours = theme()
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        box = QRectF(option.rect.x() + (option.rect.width() - self.WIDE) / 2, option.rect.y() + 6, self.WIDE, self.TALL)
+        clip = QPainterPath()
+        clip.addRoundedRect(box, 8, 8)
+        painter.fillPath(clip, QColor(colours.raised))
+        image = picture(entry.cover or entry.grid or entry.icon, 480, self.page.view.viewport()) if (entry.cover or entry.grid or entry.icon) else None
+        painter.save()
+        painter.setClipPath(clip)
+        if image is not None and not image.isNull():
+            wide, tall = image.width(), image.height()
+            scale = max(box.width() / wide, box.height() / tall)
+            take = QRectF((wide - box.width() / scale) / 2, (tall - box.height() / scale) / 2, box.width() / scale, box.height() / scale)
+            painter.drawImage(box, image, take)
+        else:
+            painter.setPen(QColor(colours.text_muted))
+            painter.setFont(font(10))
+            painter.drawText(box.adjusted(10, 10, -10, -10), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, entry.game or entry.name)
+        painter.restore()
+        if option.state & (QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_MouseOver):
+            pen = painter.pen()
+            pen.setColor(QColor(colours.accent))
+            pen.setWidthF(2.0)
+            painter.setPen(pen)
+            painter.drawPath(clip)
+        state = self.page.store.state(entry)
+        under = tr("recomp_installed") if state == "installed" else tr("recomp_installing_word") if state == "installing" \
+            else tr("recomp_coming_soon") if state == "soon" else entry.console
+        words = QRectF(box.x(), box.bottom() + 6, self.WIDE, 18)
+        painter.setPen(QColor(colours.text))
+        painter.setFont(font(9.5))
+        painter.drawText(words, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                         painter.fontMetrics().elidedText(entry.game or entry.name, Qt.TextElideMode.ElideRight, int(self.WIDE)))
+        painter.setPen(QColor(colours.accent if state in ("installed", "installing") else colours.text_muted))
+        painter.setFont(font(8.5))
+        painter.drawText(words.translated(0, 18), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                         painter.fontMetrics().elidedText(under, Qt.TextElideMode.ElideRight, int(self.WIDE)))
+        painter.restore()
+
+
+class Picture(QWidget):
+    """A picture from the web, as wide as it is given and no taller than asked."""
+
+    def __init__(self, address: str, tall: int, parent=None):
+        super().__init__(parent)
+        self.address = address
+        self.setFixedHeight(tall)
+
+    def paintEvent(self, _event):                          # noqa: N802
+        image = picture(self.address, 1280, self)
+        if image is None or image.isNull():
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        scale = max(self.width() / image.width(), self.height() / image.height())
+        take = QRectF((image.width() - self.width() / scale) / 2, (image.height() - self.height() / scale) / 2,
+                      self.width() / scale, self.height() / scale)
+        clip = QPainterPath()
+        clip.addRoundedRect(QRectF(self.rect()), 10, 10)
+        painter.setClipPath(clip)
+        painter.drawImage(QRectF(self.rect()), image, take)
+        painter.end()
+
+
+class StorePage(QWidget):
+    """The store section in the window: the whole catalogue, and each game's page."""
+
+    KEYS = ("Ctrl+F",)
+
+    def __init__(self, store: Store, parent=None):
+        super().__init__(parent)
+        self.store, self.api = store, store.api
+        self.entries: list[Entry] = []
+        self.open: str = ""                                # the game whose page is shown
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.stack = QStackedWidget()
+        outer.addWidget(self.stack)
+
+        grid = QWidget()
+        lay = QVBoxLayout(grid)
+        lay.setContentsMargins(16, 12, 16, 0)
+        bar = QHBoxLayout()
+        self.search = SearchField()
+        self.search.setPlaceholderText(tr("recomp_search"))
+        bar.addWidget(self.search, 1)
+        self.console = QComboBox()
+        self.console.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.console.setMinimumWidth(190)
+        bar.addWidget(self.console)
+        self.sort = QComboBox()
+        for key in ("popular", "new", "updated", "stars", "az"):
+            self.sort.addItem(tr(f"recomp_sort_{key}"), key)
+        bar.addWidget(self.sort)
+        self.which = QComboBox()
+        for key in ("all", "installed", "linux"):
+            self.which.addItem(tr(f"recomp_show_{key}"), key)
+        bar.addWidget(self.which)
+        lay.addLayout(bar)
+        self.count = label("", "faint", size=8.5)
+        lay.addWidget(self.count)
+        self.middle = QStackedWidget()
+        self.view = QListView()
+        self.model = Grid(self.view)
+        self.view.setModel(self.model)
+        self.view.setViewMode(QListView.ViewMode.IconMode)
+        self.view.setResizeMode(QListView.ResizeMode.Adjust)
+        self.view.setMovement(QListView.Movement.Static)
+        self.view.setUniformItemSizes(True)
+        self.view.setMouseTracking(True)
+        self.view.setFrameShape(QListView.Shape.NoFrame)
+        self.view.setVerticalScrollMode(QListView.ScrollMode.ScrollPerPixel)
+        self.view.verticalScrollBar().setSingleStep(32)
+        self.view.setStyleSheet("QListView{background:transparent;border:none;outline:none;}")
+        self.view.setItemDelegate(Cover(self))
+        self.view.clicked.connect(self._pressed)
+        self.view.activated.connect(self._pressed)
+        self.middle.addWidget(self.view)
+        self.empty = EmptyState("search", tr("recomp_nothing_found"), "")
+        self.middle.addWidget(self.empty)
+        lay.addWidget(self.middle, 1)
+        self.stack.addWidget(grid)
+
+        self.detail = ScrollArea()
+        self.detail.setWidgetResizable(True)
+        self.detail.setFrameShape(ScrollArea.Shape.NoFrame)
+        self.stack.addWidget(self.detail)
+
+        self._typed = QTimer(self)
+        self._typed.setSingleShot(True)
+        self._typed.setInterval(180)
+        self._typed.timeout.connect(self.filter)
+        self.search.textChanged.connect(lambda _: self._typed.start())
+        for box in (self.console, self.sort, self.which):
+            box.currentIndexChanged.connect(lambda _: self.filter())
+        store.shelf.watchers.append(self.again)
+        self.destroyed.connect(lambda *_, watchers=store.shelf.watchers, mine=self.again: mine in watchers and watchers.remove(mine))
+        self.load()
+
+    def resizeEvent(self, event):                          # noqa: N802 – Qt
+        super().resizeEvent(event)
+        QTimer.singleShot(0, self._spread)
+
+    def _spread(self) -> None:
+        """Share the width out among as many covers as fit, so that no empty strip is left down one side."""
+        # The list keeps room for its scroll bar whether or not it is showing yet.
+        wide = self.view.width() - self.view.verticalScrollBar().sizeHint().width() - 8
+        cell = Cover.WIDE + 16
+        if wide >= cell:
+            self.view.setGridSize(QSize(wide // (wide // cell), Cover.TALL + Cover.WORDS + 12))
+
+    # ── what the window asks of a store section ──
+    def came(self) -> None:
+        if self.store.catalogue.stale():
+            self.load(fresh=True)
+        else:
+            self.again()
+
+    def find(self) -> None:
+        self.stack.setCurrentIndex(0)
+        self.search.setFocus()
+        self.search.selectAll()
+
+    def escape(self) -> bool:
+        if self.stack.currentIndex() == 1:
+            self.back()
+            return True
+        if self.search.text():
+            self.search.clear()
+            return True
+        return False
+
+    def go(self, address: str) -> None:
+        """Show a game: by its id, or by its project's address."""
+        for entry in self.entries:
+            if address in (entry.id, self.store.project(entry)):
+                self.show_game(entry)
+
+    # ── the grid ──
+    def load(self, fresh: bool = False) -> None:
+        self.count.setText(tr("recomp_loading"))
+
+        def read():
+            if fresh:
+                self.store.catalogue.fetch()
+            return self.store.all()
+
+        def done(entries):
+            self.entries = entries
+            now = self.console.currentData()
+            self.console.blockSignals(True)
+            self.console.clear()
+            self.console.addItem(tr("recomp_every_console"), "")
+            names: dict[str, int] = {}
+            for entry in entries:
+                names[entry.console] = names.get(entry.console, 0) + 1
+            for name, many in sorted(names.items(), key=lambda pair: (-pair[1], pair[0])):
+                if name:
+                    self.console.addItem(f"{name}  ({many})", name)
+            self.console.setCurrentIndex(max(0, self.console.findData(now)))
+            self.console.blockSignals(False)
+            self.filter()
+
+        def failed(exc):
+            if self.entries:
+                self.filter()
+            else:
+                self.count.setText(tr("recomp_no_catalogue", why=str(exc)))
+
+        self.api.jobs.run_async(read, on_done=done, on_error=failed, until=self)
+
+    def filter(self) -> None:
+        entries = self.entries
+        which, console = self.which.currentData(), self.console.currentData()
+        if which == "installed":
+            entries = [e for e in entries if self.store.shelf.records.there(e.id)]
+        elif which == "linux":
+            entries = [e for e in entries if "linux" in e.systems]
+        if console:
+            entries = [e for e in entries if e.console == console]
+        words = self.search.text().strip()
+        if words:
+            entries = search(entries, words)
+        entries = ordered(entries, self.sort.currentData() or "popular")
+        self.model.show(entries)
+        self.middle.setCurrentIndex(0 if entries else 1)
+        QTimer.singleShot(0, self._spread)
+        self.count.setText(tr("recomp_count", count=len(entries)))
+
+    def again(self) -> None:
+        """Something was installed, removed or set up."""
+        self.view.viewport().update()
+        if self.stack.currentIndex() == 1 and self.open:
+            entry = self.store.catalogue.get(self.open)
+            if entry:
+                self.show_game(entry)
+
+    def _pressed(self, index) -> None:
+        entry = index.data(Qt.ItemDataRole.UserRole)
+        if entry is not None:
+            self.show_game(entry)
+
+    # ── one game ──
+    def back(self) -> None:
+        self.open = ""
+        self.stack.setCurrentIndex(0)
+
+    def show_game(self, entry: Entry) -> None:
+        self.open = entry.id
+        body = QWidget()
+        lay = QVBoxLayout(body)
+        lay.setContentsMargins(20, 12, 24, 24)
+        lay.setSpacing(10)
+        top = QHBoxLayout()
+        top.addWidget(button(tr("recomp_back"), "ghost", icon_name="chevron_left", on_click=self.back))
+        top.addStretch()
+        lay.addLayout(top)
+        if entry.hero:
+            lay.addWidget(Picture(entry.hero, 260))
+        lay.addWidget(label(entry.game or entry.name, "title", wrap=True, size=18))
+        if entry.game and entry.name != entry.game:
+            lay.addWidget(label(entry.name, "muted", wrap=True))
+        state = self.store.state(entry)
+        row = FlowLayout(h_spacing=8, v_spacing=8)
+        if state == "installed":
+            games = [i for i in self.store.shelf.wanted.values() if i.recomp == entry.id]
+            for item in games[:8]:
+                words = tr("recomp_show_in_library") if len(games) == 1 else item.name
+                row.addWidget(button(words, "primary", on_click=lambda _=False, i=item.id: self.store.shelf.show(i)))
+        if state == "installing":
+            busy = button(tr("recomp_installing_word"), "primary")
+            busy.setEnabled(False)
+            row.addWidget(busy)
+        for n, (words, icon, run) in enumerate(self.store.acts(entry)):
+            row.addWidget(button(words, "primary" if n == 0 and state == "get" else None, icon_name=icon, on_click=lambda _=False, run=run: run()))
+        lay.addLayout(row)
+        if state == "soon":
+            lay.addWidget(label(tr("recomp_coming_soon"), "muted"))
+        elif state == "unavailable":
+            lay.addWidget(label(tr("recomp_no_build"), "muted", wrap=True))
+        if entry.needs and state in ("get", "installing"):
+            lay.addWidget(label(tr("recomp_needs_copy_note", needs=entry.needs), "muted", wrap=True))
+        if entry.parts:
+            lay.addWidget(label(tr("recomp_includes", names=", ".join(name for _id, name in entry.parts)), "muted", wrap=True))
+        tags = [*entry.tags, *([tr("recomp_fact_ai")] if entry.ai else [])]
+        if tags:
+            holder = QWidget()
+            flow = FlowLayout(holder, 5, 5)
+            for tag in tags:
+                flow.addWidget(Chip(tag, checkable=False, parent=holder, small=True))
+            lay.addWidget(holder)
+        for text in (entry.blurb, entry.about if entry.about != entry.blurb else ""):
+            if text:
+                lay.addWidget(label(text, wrap=True))
+        lay.addWidget(section_label(tr("recomp_about_it")))
+        for name, value in self.store.facts(entry):
+            line = QHBoxLayout()
+            key = label(name, "muted")
+            key.setFixedWidth(150)
+            line.addWidget(key, alignment=Qt.AlignmentFlag.AlignTop)
+            line.addWidget(label(value, wrap=True), 1)
+            lay.addLayout(line)
+        if entry.shots:
+            lay.addWidget(section_label(tr("recomp_pictures")))
+            for shot in entry.shots[:6]:
+                lay.addWidget(Picture(shot, 300))
+        lay.addStretch()
+        at = self.detail.verticalScrollBar().value() if self.stack.currentIndex() == 1 else 0
+        self.detail.setWidget(body)
+        self.detail.verticalScrollBar().setValue(at)
+        self.stack.setCurrentIndex(1)
