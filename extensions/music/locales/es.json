@@ -291,5 +291,17 @@
   "music_track_from": "Contar lo que escucho en",
   "music_track_from_hint": "Quita los que ya avisan por su cuenta, o las canciones contarán dos veces. «Otros programas» incluye los vídeos del navegador.",
   "music_track_love": "Enviar mis «me gusta»",
-  "music_track_love_hint": "Un corazón en Playrax también marca la canción como favorita allí."
+  "music_track_love_hint": "Un corazón en Playrax también marca la canción como favorita allí.",
+  "music_apps": "Qué programas",
+  "music_apps_hint": "Solo se ven los programas que dicen al escritorio lo que reproducen. Lo que se deja fuera aquí ni se muestra ni lo cuenta un rastreador.",
+  "music_apps_how": "Mirar",
+  "music_apps_all": "Todos los programas",
+  "music_apps_except": "Todos menos los marcados",
+  "music_apps_only": "Solo los marcados",
+  "music_apps_name": "Un programa que no está en la lista, como VLC media player",
+  "music_apps_add": "Añadir",
+  "music_apps_none": "Ningún programa ha reproducido nada todavía. Abre uno y aparecerá aquí, o escribe su nombre.",
+  "music_track_on": "Lo que escuchas se envía a {names}.",
+  "music_track_none": "Lleva la lista de lo que escuchas con Last.fm, ListenBrainz, Libre.fm o un servidor propio como Maloja o Koito.",
+  "music_track_set_up": "Configurar el seguimiento"
 }

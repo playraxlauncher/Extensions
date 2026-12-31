@@ -291,5 +291,17 @@
   "music_track_from": "Count what I hear on",
   "music_track_from_hint": "Leave one out if it already tells your tracker itself, or songs are counted twice. “Other programs” includes videos in your browser.",
   "music_track_love": "Pass on my likes",
-  "music_track_love_hint": "A heart in Playrax also marks the song as loved there."
+  "music_track_love_hint": "A heart in Playrax also marks the song as loved there.",
+  "music_apps": "Which programs",
+  "music_apps_hint": "Only programs that tell the desktop what they play can be seen at all. What is left out here is neither shown nor counted by a tracker.",
+  "music_apps_how": "Look at",
+  "music_apps_all": "Every program",
+  "music_apps_except": "All but the ticked ones",
+  "music_apps_only": "Only the ticked ones",
+  "music_apps_name": "A program that is not listed, such as VLC media player",
+  "music_apps_add": "Add",
+  "music_apps_none": "No program has played anything yet. Start one and it is listed here, or type its name.",
+  "music_track_on": "What you listen to is sent to {names}.",
+  "music_track_none": "Keep a list of what you listen to with Last.fm, ListenBrainz, Libre.fm, or a server of your own such as Maloja or Koito.",
+  "music_track_set_up": "Set up tracking"
 }

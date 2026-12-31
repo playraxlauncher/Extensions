@@ -159,6 +159,8 @@ class TrackerSettings(QWidget):
         lay.addWidget(label(tr("music_track_text"), "muted", wrap=True, size=9.5))
         for tracker in trackers.all.values():
             lay.addWidget(One(trackers, tracker))
+        from .settings import Programs
+        self.programs = Programs(extension)
         card = Card()
         card.add(label(tr("music_track_from"), bold=True))
         card.add(label(tr("music_track_from_hint"), "muted", wrap=True, size=9))
@@ -176,6 +178,7 @@ class TrackerSettings(QWidget):
         love.toggled.connect(lambda on: extension.config.set("track_love", bool(on)))
         card.add(love)
         lay.addWidget(card)
+        lay.addWidget(self.programs)
         lay.addStretch()
 
 

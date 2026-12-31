@@ -291,6 +291,21 @@ def test_other_players_are_seen_once_they_play(music, hub):
     assert not others.ready and hub.now.track is None
 
 
+def test_only_the_programs_somebody_wants_are_looked_at(music, hub):
+    others = hub.others
+    assert others.mode == "all" and others.allowed("Firefox")
+    others.choose("except")
+    others.tick("firefox", True)
+    assert not others.allowed("Firefox") and others.allowed("VLC media player")
+    others.choose("only")
+    assert others.allowed("FireFox") and not others.allowed("VLC media player")
+    assert "firefox" in {n.casefold() for n in others.seen()}
+    from playrax_ext_music.settings import General
+    page = General(music._running)                 # and it can be chosen on Music's page in Settings
+    page.deleteLater()
+    others.choose("all")
+
+
 # ── on the console ───────────────────────────────────────────────────────────
 def test_the_console_has_a_player_shelves_and_a_search(qapp, music, hub, shelf):
     console = music._running.console

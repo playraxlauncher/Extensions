@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QLinearGradient, QPainter, QPainterPath
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QSizePolicy, QSlider, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QSizePolicy, QSlider, QVBoxLayout, QWidget
 
 from playrax.api import icons, theme, tr
 from playrax.api.layer import PLACES
@@ -15,6 +15,79 @@ from playrax.api.ui import Card, Chip, FlowLayout, FormRow, IconButton, Segmente
 
 from .over import LEFT, SAMPLE, USUAL
 from .overlay import LOOKS, PARTS, NowPlaying
+
+
+class Programs(Card):
+    """Which other programs are listened to: all of them, all but some, or only some."""
+
+    def __init__(self, extension, parent=None):
+        super().__init__(parent)
+        self.ext, others = extension, extension.hub.others
+        self.add(label(tr("music_apps"), bold=True))
+        self.add(label(tr("music_apps_hint"), "muted", wrap=True, size=9))
+        self.how = QComboBox()
+        for mode in others.MODES:
+            self.how.addItem(tr(f"music_apps_{mode}"), mode)
+        self.how.setCurrentIndex(max(0, self.how.findData(others.mode)))
+        self.how.currentIndexChanged.connect(lambda _i: (others.choose(self.how.currentData()), self.refresh()))
+        self.add(FormRow(tr("music_apps_how"), self.how))
+        holder = QWidget()
+        self.chips = FlowLayout(holder, h_spacing=6, v_spacing=6)
+        self.chips.setContentsMargins(0, 0, 0, 0)
+        self.holder = holder
+        self.add(holder)
+        row = QWidget()
+        line = QHBoxLayout(row)
+        line.setContentsMargins(0, 0, 0, 0)
+        self.name = QLineEdit()
+        self.name.setPlaceholderText(tr("music_apps_name"))
+        self.name.returnPressed.connect(self._add_name)
+        line.addWidget(self.name, 1)
+        line.addWidget(button(tr("music_apps_add"), icon_name="plus", on_click=self._add_name))
+        self.row = row
+        self.add(row)
+        self.none = label(tr("music_apps_none"), "muted", wrap=True, size=9)
+        self.add(self.none)
+        self.refresh()
+
+    def _add_name(self) -> None:
+        name = self.name.text().strip()
+        if name:
+            self.ext.hub.others.tick(name, True)
+            self.name.clear()
+            self.refresh()
+
+    def refresh(self) -> None:
+        others = self.ext.hub.others
+        while self.chips.count():
+            item = self.chips.takeAt(0)
+            if item.widget() is not None:
+                discard(item.widget())
+        picking = others.mode != "all"
+        ticked, names = others.ticked(), others.seen()
+        for name in names:
+            chip = Chip(name)
+            chip.setCheckable(True)
+            chip.setChecked(name.casefold() in ticked)
+            chip.toggled.connect(lambda on, n=name: others.tick(n, bool(on)))
+            self.chips.addWidget(chip)
+        self.holder.setVisible(picking and bool(names))
+        self.row.setVisible(picking)
+        self.none.setVisible(picking and not names)
+
+
+class Tracking(Card):
+    """What keeps a list of what is listened to, said on the page somebody looks at first."""
+
+    def __init__(self, extension, parent=None):
+        super().__init__(parent)
+        self.add(label(tr("music_track_page"), bold=True))
+        on = [t.name for t in extension.trackers.on]
+        self.add(label(tr("music_track_on", names=", ".join(on)) if on else tr("music_track_none"), "muted", wrap=True, size=9))
+        row = QHBoxLayout()
+        row.addWidget(button(tr("music_track_set_up"), icon_name="chart", on_click=lambda: extension.api.ui.open_settings("ext:music:trackers")))
+        row.addStretch()
+        self.body.addLayout(row)
 
 
 class General(QWidget):
@@ -39,6 +112,8 @@ class General(QWidget):
             toggle.toggled.connect(lambda on, key=key: config.set(key, bool(on)))
             card.add(toggle)
         lay.addWidget(card)
+        lay.addWidget(Programs(extension))
+        lay.addWidget(Tracking(extension))
 
         card = Card()
         card.add(label(tr("music_folders"), bold=True))

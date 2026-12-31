@@ -395,14 +395,53 @@ class Others(Remote):
         self.bus.changed.connect(self._heard)
         self.bus.gone.connect(self._heard)
 
+    # ── which programs are looked at ──
+    MODES = ("all", "except", "only")
+
+    @property
+    def mode(self) -> str:
+        found = str(self.api.config.get("apps_mode") or "all")
+        return found if found in self.MODES else "all"
+
+    def ticked(self) -> set[str]:
+        """The programs somebody has named, as compared."""
+        return {str(n).casefold() for n in (self.api.config.get("apps") or [])}
+
+    def allowed(self, name: str) -> bool:
+        return self.mode == "all" or (name.casefold() in self.ticked()) == (self.mode == "only")
+
+    def seen(self) -> list[str]:
+        """Every program that has played something, or has been named, to choose from."""
+        known = [str(n) for n in (self.api.config.get("apps_seen") or [])]
+        for name in [p.name for p in self.bus.players.values()] + [str(n) for n in (self.api.config.get("apps") or [])]:
+            if name and name.casefold() not in {k.casefold() for k in known}:
+                known.append(name)
+        return sorted(known, key=str.casefold)
+
+    def _note(self, player: Player) -> None:
+        known = [str(n) for n in (self.api.config.get("apps_seen") or [])]
+        if player.name and player.name.casefold() not in {k.casefold() for k in known} and not any(player.key.startswith(c) for c in self.claimed):
+            self.api.config.set("apps_seen", [*known, player.name][-60:])
+
+    def tick(self, name: str, on: bool) -> None:
+        now = [str(n) for n in (self.api.config.get("apps") or []) if str(n).casefold() != name.casefold()]
+        self.api.config.set("apps", [*now, name] if on else now)
+        self._take()
+
+    def choose(self, mode: str) -> None:
+        self.api.config.set("apps_mode", mode)
+        self._take()
+
     @property
     def player(self) -> Player | None:
         """The one that plays, or that did last. One that was only ever paused is a tab somebody left open."""
-        some = [p for p in self.bus.players.values() if p.began and not any(p.key.startswith(c) for c in self.claimed)]
+        some = [p for p in self.bus.players.values() if p.began and not any(p.key.startswith(c) for c in self.claimed) and self.allowed(p.name)]
         return max(some, key=lambda p: (p.playing, p.began), default=None)
 
     def _heard(self, bus: str) -> None:
         player = self.bus.players.get(bus)
+        if player is not None:
+            self._note(player)
         if player is None or not any(player.key.startswith(c) for c in self.claimed):
             self._take()
 
