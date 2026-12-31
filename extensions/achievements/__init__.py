@@ -196,6 +196,8 @@ class Achievements(Extension):
             self._bridge.state.connect(lambda _game: self.api.ui.home_changed())
             self._bridge.icons.connect(self.api.ui.home_changed)
         # And in console mode itself, for one game and for all of them. Since 2.25.
+        if hasattr(self.api.library, "progress"):          # Playrax 2.61: one with all of them is taken to be completed
+            self.api.library.progress(self.progress)
         if hasattr(self.api.ui, "console_page"):
             self.api.ui.console_page("Achievements", self.console_game, icon="trophy", games=True, predicate=self.known_to_have, value=self.console_count, id="game", order=10)
             self.api.ui.console_page("Achievements", self.console_games, icon="trophy", id="games", order=10)
@@ -643,12 +645,20 @@ class Achievements(Extension):
         """Remember how many a game has, and give or take its tab if that changed."""
         before = self._index.get(game.id)
         now = {"appid": appid or self.appid_of(game), "total": total}
+        kept = self._snapshots.get(game.id)
+        if total and kept is not None and kept.data is not None:
+            now["done"] = sum(1 for one in kept.data[1].values() if one.earned)
         if now == before:
             return
         self._index[game.id] = now
         self._index_timer.start()
         if before is not None and bool(before.get("total")) != bool(total) or before is None and total:
             self.api.ui.tabs_changed()
+
+    def progress(self, game) -> tuple[int, int] | None:
+        """``(got, there are)``, from the last look. Playrax asks this of every game, so nothing is read for it."""
+        known = self._index.get(getattr(game, "id", "")) or {}
+        return (known["done"], known["total"]) if "done" in known and known.get("total") else None
 
     def _save_index(self) -> None:
         self.api.storage.save("index.json", self._index)

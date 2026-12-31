@@ -55,11 +55,11 @@ def param_sfo(**values: str) -> bytes:
 
 # ── the systems ──────────────────────────────────────────────────────────────
 def test_every_way_to_play_is_known(part):
-    systems, emulators = part("systems"), part("emulators")
+    systems, emulators, cores = part("systems"), part("emulators"), part("cores")
     for system in systems.SYSTEMS:
-        assert system.play and all(way.startswith("ra:") or way in emulators.BY_ID for way in system.play), system.id
+        assert system.play and all(way[5:] in cores.NAMES if way.startswith("core:") else way in emulators.BY_ID for way in system.play), system.id
         assert set(system.alone) <= set(system.endings), system.id
-        assert all(b.where == "ra" or b.where in system.play for b in system.bios), system.id
+        assert all(b.where == "core" or b.where in system.play for b in system.bios), system.id
     assert len({s.id for s in systems.SYSTEMS}) == len(systems.SYSTEMS)
 
 
@@ -338,7 +338,7 @@ def test_the_name_from_the_right_country(facts, put):
 
 # ── the emulators ────────────────────────────────────────────────────────────
 @pytest.mark.parametrize("name, full, window", [
-    ("retroarch", ["-f", "/g/a b.gb"], ["/g/a b.gb"]),
+    ("xenia", ["--fullscreen=true", "--discord=false", "/g/a b.gb"], ["--discord=false", "/g/a b.gb"]),
     ("dolphin", ["-b", "-C", "Dolphin.Display.Fullscreen=True", "-e", "/g/a b.gb"], ["-b", "-e", "/g/a b.gb"]),
     ("pcsx2", ["-batch", "-fullscreen", "--", "/g/a b.gb"], ["-batch", "--", "/g/a b.gb"]),
     ("shadps4", ["-d", "-g", "/g/a b.gb", "--", "--fullscreen", "true"], ["-d", "-g", "/g/a b.gb"]),
@@ -383,44 +383,73 @@ def test_a_folder_that_was_moved_in_its_settings(part, monkeypatch, tmp_path):
     assert here.bios_folder == Path("/elsewhere/bios")
     settings.write_text("[Folders]\nBios = mine\n")
     assert here.bios_folder == tmp_path / "PCSX2/mine"
-    here = where(part, "retroarch", sandboxed=False, monkeypatch=monkeypatch)
-    (tmp_path / "retroarch").mkdir()
-    (tmp_path / "retroarch/retroarch.cfg").write_text('system_directory = "default"\nlibretro_directory = "~/cores"\n')
-    assert here.bios_folder == tmp_path / "retroarch/system" and here.cores == Path.home() / "cores"
 
 
 def test_a_core_is_checked_before_it_is_used(part, monkeypatch, tmp_path):
-    emulators = part("emulators")
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    here = where(part, "retroarch", sandboxed=False, monkeypatch=monkeypatch)
-    monkeypatch.setattr(emulators, "SYSTEM_CORES", ())
+    cores, folder = part("cores"), tmp_path / "cores"
+    monkeypatch.setattr(cores, "SYSTEM_CORES", ())
     body = b"\x7fELF core"
 
     def download(url, dest, progress=None, label="", **_):
         with zipfile.ZipFile(dest, "w") as z:
             z.writestr("gambatte_libretro.so", body)
         return Path(dest)
-    monkeypatch.setattr(emulators, "download", download)
+    monkeypatch.setattr(cores, "download", download)
     listing = ["2026-12-23 00000000 gambatte_libretro.so.zip\n2026-12-23 11111111 other_libretro.so.zip\n"]
-    monkeypatch.setattr(emulators.requests, "get", lambda *a, **k: type("R", (), {"text": listing[0], "raise_for_status": lambda self: None})())
+    monkeypatch.setattr(cores.requests, "get", lambda *a, **k: type("R", (), {"text": listing[0], "raise_for_status": lambda self: None})())
     with pytest.raises(StepError):
-        emulators.fetch_core(here, "gambatte", Progress())
-    assert emulators.find_core(here, "gambatte") is None and not list(here.cores.iterdir())
+        cores.fetch_core(folder, "gambatte", Progress())
+    assert cores.find_core(folder, "gambatte") is None and not list(folder.iterdir())
     listing[0] = f"2026-12-23 {zlib.crc32(body):08x} gambatte_libretro.so.zip\n"
-    assert emulators.fetch_core(here, "gambatte", Progress()).read_bytes() == body
-    assert emulators.find_core(here, "gambatte") == here.cores / "gambatte_libretro.so"
+    assert cores.fetch_core(folder, "gambatte", Progress()).read_bytes() == body
+    assert cores.find_core(folder, "gambatte") == folder / "gambatte_libretro.so"
     with pytest.raises(StepError):
-        emulators.fetch_core(here, "nonsense", Progress())
+        cores.fetch_core(folder, "nonsense", Progress())
+
+
+def packed(data: bytes) -> bytes:
+    """As RetroArch writes a state."""
+    chunk = zlib.compress(data)
+    return b"#RZIPv\x01#" + struct.pack("<IQ", 131072, len(data)) + struct.pack("<I", len(chunk)) + chunk
+
+
+def test_what_retroarch_kept_is_taken_over_once(part, put, monkeypatch, tmp_path):
+    cores = part("cores")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "home/.config"))
+    assert cores.retroarch_homes() == []
+    put("home/.config/retroarch/saves/Zelda.srm", b"my save")
+    put("home/.config/retroarch/states/Gambatte/Zelda.state", packed(b"where I was"))
+    saves, states = tmp_path / "saves", tmp_path / "states"
+    assert cores.take_over(["Zelda"], saves, states, "Zelda", "gambatte") == [".srm", ".state"]
+    assert (saves / "Zelda.srm").read_bytes() == b"my save" and (states / "slot1.state").read_bytes() == b"where I was"
+    (saves / "Zelda.srm").write_bytes(b"newer")
+    assert cores.take_over(["Zelda"], saves, states, "Zelda", "gambatte") == []
+    assert (saves / "Zelda.srm").read_bytes() == b"newer"
+    assert (tmp_path / "home/.config/retroarch/saves/Zelda.srm").read_bytes() == b"my save"      # theirs stays theirs
+
+
+def test_a_consoles_files_are_laid_out_where_a_core_looks(part, put, tmp_path):
+    cores = part("cores")
+    put("bios/SCPH5501.BIN", b"one")
+    put("old/iplrom.dat", b"two")
+    system = tmp_path / "system"
+    cores.lay_out(system, tmp_path / "bios", ["scph5501.bin", "keropi/iplrom.dat", "nothing.bin"], [tmp_path / "old"])
+    assert (system / "SCPH5501.BIN").read_bytes() == b"one" and (system / "keropi/iplrom.dat").read_bytes() == b"two"
+    assert not (system / "nothing.bin").exists() and (tmp_path / "bios/SCPH5501.BIN").is_file()
 
 
 # ── in the library ───────────────────────────────────────────────────────────
 @pytest.fixture
 def library(ext, part, monkeypatch, tmp_path, put):
-    """The extension with two games in it and no emulator but DuckStation."""
-    emulators = part("emulators")
+    """The extension with two games in it, no emulator but DuckStation and no core yet."""
+    emulators, cores = part("emulators"), part("cores")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setattr(ext.api.settings, "get", lambda key, default=None: str(tmp_path / "Games") if key == "games_folder" else default, raising=False)
     monkeypatch.setattr(emulators.shutil, "which", lambda c: "/usr/bin/duckstation-qt" if c == "duckstation-qt" else None)
     monkeypatch.setattr(emulators, "flatpak_installed", lambda app: False)
-    monkeypatch.setattr(emulators, "SYSTEM_CORES", ())
+    monkeypatch.setattr(cores, "SYSTEM_CORES", ())
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     ext._looked.clear()
@@ -434,7 +463,7 @@ def library(ext, part, monkeypatch, tmp_path, put):
     for store in (ext.found, ext.chosen):
         with store.edit() as data:
             data.clear()
-    for key in ("emulators", "bios_ignored", "own", "full_screen"):
+    for key in ("emulators", "bios_ignored", "own", "full_screen", "options", "swap_buttons", "told"):
         ext.config.set(key, None)
     ext._looked.clear()
 
@@ -443,17 +472,22 @@ def spec(library, name):
     return next(s for s in library._games() if s["name"] == name)
 
 
-def test_a_game_without_its_emulator_offers_to_get_it(library):
+def test_what_playrax_plays_itself_is_ready_and_the_rest_offers_its_emulator(library, put, part, tmp_path):
     four = spec(library, "Four")
-    assert four["state"](None) == "missing" and four["install_label"].endswith("RetroArch") and four["size"] == 100
-    seven = spec(library, "Seven")
-    assert seven["state"](None) == "ready" and seven["runner_label"] == "DuckStation"
+    assert four["state"](None) == "ready" and four["runner_label"] == "Playrax · Snes9x" and four["size"] == 100
+    assert [words for words, _run in four["actions"]] == ["How to play"]
+    put("ps2/Ico (USA).iso")
+    with library.found.edit() as data:
+        data["games"] = [{**r.as_dict(), "about": {}} for r in part("roms").find_all([{"path": str(tmp_path), "system": ""}])]
+    ico = spec(library, "Ico")
+    assert ico["state"](None) == "missing" and ico["install_label"].endswith("PCSX2")
 
 
 def test_a_bios_is_asked_for_and_any_name_will_do(library):
     seven = spec(library, "Seven")
     assert seven["gate"](None) is not None
-    folder = library.missing_bios("psx", "duckstation")[1]
+    folder = library.missing_bios("psx", "core:swanstation")[1]
+    assert folder == library.home / "BIOS"
     folder.mkdir(parents=True)
     (folder / "SCPH1001.BIN").write_bytes(b"x")
     library._looked.clear()
@@ -473,6 +507,7 @@ def test_somebody_can_say_that_they_need_no_bios(library, monkeypatch):
 
 
 def test_the_discs_are_given_as_a_list_or_one_by_one(library):
+    library.set_usual("psx", "duckstation")
     key = spec(library, "Seven")["key"]
     plan = library.plan(key, Progress())
     listing = Path(plan.cmd[-1])
@@ -486,25 +521,153 @@ def test_the_discs_are_given_as_a_list_or_one_by_one(library):
     assert library.launch_entry(key) == {}
 
 
+def test_the_player_is_told_what_to_play_and_how(library, part, put, monkeypatch, qapp):
+    cores = part("cores")
+    core = put("cores/swanstation_libretro.so")
+    fetched = []
+    monkeypatch.setattr(cores, "fetch_core", lambda folder, name, progress: fetched.append(name) or core)
+    monkeypatch.setattr(cores, "fetch_needs", lambda *_a: None)
+    put("config/retroarch/saves/Seven (USA) (Disc 1).srm", b"from before")
+    put("Games/Emulation/BIOS/scph5501.bin")
+    library.config.set("options", {"swanstation": {"GPU.ResolutionScale": "3"}})
+    library.config.set("swap_buttons", True)
+    key = spec(library, "Seven")["key"]
+    look = library._look()
+    assert look["colours"]["accent"].startswith("#") and look["words"]["paused"] == "Paused"
+    plan = library.plan(key, Progress(), {"words": {"paused": "Paused"}})
+    assert fetched == ["swanstation"] and plan.cmd[1].endswith("player/main.py")
+    job = json.loads(Path(plan.cmd[2]).read_text())
+    assert job["core"] == str(core) and job["content"].endswith(".m3u") and job["words"] == {"paused": "Paused"}
+    assert job["options"] == {"GPU.ResolutionScale": "3"} and job["buttons"]["a"] == "south" and job["pause_away"] and not job["resume"]
+    assert not job["computer"] and not job["stick_is_cross"] and job["save_name"] == "Seven (USA)"
+    assert (Path(job["saves"]) / "Seven (USA).srm").read_bytes() == b"from before"
+    assert (Path(job["system"]) / "scph5501.bin").is_file()
+    assert Path(job["states"]).name == "swanstation"                    # a state is only its own core's
+    assert library._coming[key] == (job["socket"], "swanstation") and len(job["socket"]) < 100
+    assert library._saves(library_game(key))["Saves"] == Path(job["saves"])
+
+
+def library_game(key: str):
+    from types import SimpleNamespace
+    return SimpleNamespace(extension_id="emulation", id=f"ext:emulation:{key}", name="Seven", entry={"key": key})
+
+
+def test_playraxs_menu_is_the_menu_of_the_player(library, part, monkeypatch, qapp):
+    session = part("session")
+    running = session.Running(library, "g", "/nowhere", "swanstation")
+    said = []
+    monkeypatch.setattr(running, "send", lambda cmd, **more: said.append((cmd, more)))
+    monkeypatch.setattr(type(library.api.ui), "game_menu", lambda _self, card="", hands=False: said.append(("menu", card, hands)) or True)
+    closed = []
+    monkeypatch.setattr(type(library.api.ui), "close_game_menu", lambda _self: closed.append(True))
+    library.menu_wanted(running, True)
+    library.menu_wanted(running, False)
+    assert said == [("menu", "player", False), ("menu_ok", {}), ("menu", "player", True), ("menu_ok", {})]
+    said.clear()
+    game = library_game("a")
+    assert running.card(game) is None                                  # nothing is known of it yet
+    running.state = {"slot": 0, "slot_count": 8, "slots": [{"n": 0, "time": time.time(), "picture": ""}], "disks": 2, "disk": 0, "filter": "sharp",
+                     "integer": False, "fast": False, "failed": "", "core": "SwanStation",
+                     "options": [{"key": "res", "name": "Resolution", "values": [["1", "1x"], ["2", "2x"]], "value": "1", "shown": True}]}
+    card = running.card(game)
+    assert card.note == "Slot 1  ·  just now"
+    rows = {row.id: row for row in card.page().rows}
+    assert {"save", "load", "slot", "slots", "fast", "shot", "discs", "filter", "whole", "swap", "options", "restart"} <= set(rows)
+    rows["slot"].turn(1)
+    rows = {row.id: row for row in card.page().rows}
+    assert rows["load"].dim and rows["load"].run is None and said[-1] == ("slot", {"slot": 1})
+    rows["save"].run()
+    assert said[-1] == ("save", {"slot": 1})
+    rows["options"].rows()[0].turn(1)
+    assert said[-1] == ("option", {"key": "res", "value": "2"}) and library.config.get("options") == {"swanstation": {"res": "2"}}
+    rows["filter"].turn(-1)
+    assert said[-1] == ("video", {"filter": "lines"}) and library.config.get("video")["filter"] == "lines"
+    rows["restart"].run()
+    assert said[-1] == ("reset", {}) and closed
+    library.running["g"] = running
+    library._menu_over_game(True)
+    assert said[-1] == ("pause", {"on": True})
+    library.player_gone("g")
+    assert not library.running
+    library.config.set("video", None)
+
+
+def test_what_was_chosen_in_retroarchs_days_is_kept(library, part, monkeypatch):
+    library.config.set("player_since", None)
+    library.config.set("emulators", {"snes": "ra:bsnes"})
+    library.config.set("told", ["retroarch", "mgba"])
+    with library.chosen.edit() as data:
+        data["x"] = {"emulator": "ra:swanstation"}
+    library._move_over()
+    assert library.config.get("emulators") == {"snes": "core:bsnes", "psx": "duckstation"}      # DuckStation has their saves
+    assert library.chosen.peek()["x"] == {"emulator": "core:swanstation"} and library.config.get("told") == ["mgba"]
+    library.config.set("emulators", {})
+    library._move_over()
+    assert library.config.get("emulators") == {}                        # only once
+
+
 def test_the_emulator_can_be_chosen_for_a_system_and_for_a_game(library):
     key = spec(library, "Four")["key"]
-    assert library.way_of(key, "snes") == "ra:snes9x"
-    library.set_usual("snes", "ra:bsnes")
-    assert library.way_of(key, "snes") == "ra:bsnes"
-    library.save_launch_entry(key, {"emulator": "ra:mesen-s"})
-    assert library.way_of(key, "snes") == "ra:mesen-s" and library.usual("snes") == "ra:bsnes"
+    assert library.way_of(key, "snes") == "core:snes9x"
+    library.set_usual("snes", "core:bsnes")
+    assert library.way_of(key, "snes") == "core:bsnes"
+    library.save_launch_entry(key, {"emulator": "core:mesen-s"})
+    assert library.way_of(key, "snes") == "core:mesen-s" and library.usual("snes") == "core:bsnes"
     library.save_launch_entry(key, {"emulator": "something that is gone"})
-    assert library.way_of(key, "snes") == "ra:bsnes"
+    assert library.way_of(key, "snes") == "core:bsnes"
     library.set_usual("snes", "")
-    assert library.usual("snes") == "ra:snes9x"
+    assert library.usual("snes") == "core:snes9x"
 
 
 def test_an_emulator_of_their_own(library, put):
     mine = put("apps/Duck.AppImage")
     mine.chmod(0o755)
     library.config.set("own", {"duckstation": str(mine)})
+    library.set_usual("psx", "duckstation")
     library._looked.clear()
     assert library.plan(spec(library, "Seven")["key"], Progress()).cmd[0] == str(mine)
+
+
+def test_an_emulator_that_flathub_has_not_comes_from_its_makers(part, put, monkeypatch, tmp_path):
+    emulators = part("emulators")
+    monkeypatch.setattr(emulators.shutil, "which", lambda c: None)
+    monkeypatch.setattr(emulators, "flatpak_installed", lambda app: False)
+    kept = tmp_path / "programs"
+    assert not emulators.Where(emulators.BY_ID["vita3k"], kept=kept).here
+    name = f"Vita3K-{emulators.machine()}.AppImage"
+    said = {"assets": [{"name": "Vita3K-windows.zip", "browser_download_url": "no"}, {"name": name, "browser_download_url": "https://github.com/x"}]}
+    monkeypatch.setattr(emulators.requests, "get", lambda *a, **k: type("A", (), {"json": lambda _s: said, "raise_for_status": lambda _s: None})())
+    monkeypatch.setattr(emulators, "download", lambda url, dest, *_a, **_k: Path(dest).write_bytes(b"app") and Path(dest))
+    emulators.install(emulators.BY_ID["vita3k"], Progress(), kept)
+    here = emulators.Where(emulators.BY_ID["vita3k"], kept=kept)
+    assert here.command == [str(kept / "vita3k" / name)] and (kept / "vita3k" / name).stat().st_mode & 0o100
+
+
+def test_the_consoles_software_is_put_in_by_the_emulator(part, monkeypatch, tmp_path):
+    emulators, ran = part("emulators"), []
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setattr(emulators, "run", lambda cmd, *_a, **_k: ran.append(cmd))
+    here = where(part, "vita3k", sandboxed=False, monkeypatch=monkeypatch)
+    with pytest.raises(StepError, match="Vita3K did not take the file"):
+        emulators.install_firmware(here, tmp_path / "PSVUPDAT.PUP", Progress())
+    (tmp_path / "data/Vita3K/Vita3K/vs0").mkdir(parents=True)
+    emulators.install_firmware(here, tmp_path / "PSVUPDAT.PUP", Progress())
+    assert ran[-1] == ["/usr/bin/Vita3K", "--firmware", str(tmp_path / "PSVUPDAT.PUP")]
+
+
+def test_a_vita_game_says_what_it_is(part, put, monkeypatch, tmp_path):
+    emulators, roms = part("emulators"), part("roms")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    with zipfile.ZipFile(put("psvita/PCSA00017.vpk"), "w") as z:
+        z.writestr("sce_sys/param.sfo", param_sfo(TITLE="Gravity Rush", TITLE_ID="PCSA00017"))
+    found_ = roms.find_all([{"path": str(tmp_path / "psvita")}])
+    assert [(r.system, r.name) for r in found_] == [("psvita", "Gravity Rush")]
+    file = Path(found_[0].path)
+    assert emulators.BY_ID["vita3k"].start(file, True) == ["-F", str(file)]                          # it installs it first
+    (tmp_path / "data/Vita3K/Vita3K/ux0/app/PCSA00017").mkdir(parents=True)
+    assert emulators.BY_ID["vita3k"].start(file, True) == ["-F", "--frontend", "sdl", "-r", "PCSA00017"]
 
 
 def test_an_archive_is_unpacked_for_those_that_open_none(library, part):
@@ -514,15 +677,14 @@ def test_an_archive_is_unpacked_for_those_that_open_none(library, part):
         z.writestr("Packed.bin", b"x" * 50)
         z.writestr("Packed.cue", 'FILE "Packed.bin" BINARY\n')
     rom = {"key": "psx-packed", "system": "psx", "path": str(file)}
-    duck, retro = (part("emulators").BY_ID[n] for n in ("duckstation", "retroarch"))
-    assert library._what_to_open(rom, {}, duck, Progress()).name == "Packed.cue"
-    assert library._what_to_open(rom, {}, retro, Progress()) == file
+    assert library._what_to_open(rom, {}, Progress(), zips=False, discs=True).name == "Packed.cue"
+    assert library._what_to_open(rom, {}, Progress(), zips=True, discs=True) == file
     with zipfile.ZipFile(file, "w") as z:
         z.writestr("readme.txt", "x")
     import os
     os.utime(file, (time.time() + 60, time.time() + 60))
     with pytest.raises(StepError):
-        library._what_to_open(rom, {}, duck, Progress())
+        library._what_to_open(rom, {}, Progress(), zips=False, discs=True)
 
 
 def test_a_file_that_is_gone_is_said_to_be(library):
@@ -578,6 +740,8 @@ def test_its_pages_can_be_drawn(library, qapp):
 @pytest.fixture
 def fresh(ext, monkeypatch, tmp_path):
     """The extension as somebody has it who has never used it, with nothing installed."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "home/.config"))
     monkeypatch.setattr(ext.api.settings, "get", lambda key, default=None: str(tmp_path / "Games") if key == "games_folder" else default, raising=False)
     here: set[str] = set()
     monkeypatch.setattr(ext, "ready", lambda way: way in here)
@@ -593,6 +757,7 @@ def fresh(ext, monkeypatch, tmp_path):
     ext.config.set("folders", before or [])
     ext.config.set("told", [])
     ext.config.set("bios_ignored", [])
+    ext.config.set("emulators", None)
     ext.found.set({})
     ext._looked.clear()
 
@@ -604,12 +769,12 @@ def test_every_console_is_explained(part, manager):
         assert said and "emu_" not in said and "{" not in said, (system.id, said)
     assert "Leave the name" in guide.what_a_game_is(systems.BY_ID["arcade"]) and ".cue" in guide.what_a_game_is(systems.BY_ID["psx"])
     assert "take it out" in guide.what_a_game_is(systems.BY_ID["switch"])
+    assert all(set(keys) <= {"leave", "menu", "save", "load"} for keys in emulators.KEYS.values())
     for emulator in emulators.EMULATORS:
-        assert set(emulators.KEYS.get(emulator.id, {})) <= {"leave", "menu", "save", "load"}
-        for text in (f"emu_pad_{emulator.pad}", *([f"emu_first_{emulator.first}"] if emulator.first else [])):
+        for text in (f"emu_pad_{emulator.pad}", "emu_pad_player", *([f"emu_first_{emulator.first}"] if emulator.first else [])):
             for language in ("en", "es"):
                 assert text in json.loads((Path(guide.__file__).parent / f"locales/{language}.json").read_text()), text
-    assert guide.keys_of("ra:snes9x")[0] == ("Leave the game", "Esc, twice") and guide.keys_of("pcsx2")[1] == ("Leave the game", "In the menu")
+    assert guide.keys_of("core:snes9x")[0] == ("Open the menu", "Esc") and guide.keys_of("pcsx2")[1] == ("Leave the game", "In the menu")
     assert guide.keys_of("cemu") == [] and guide.either(["a"]) == "a" and guide.either(["a", "b", "c"]) == "a, b or c"
 
 
@@ -648,6 +813,7 @@ def test_the_steps_mark_themselves(fresh, part, put, qapp, monkeypatch, tmp_path
     bios = tmp_path / "bios"
     bios.mkdir()
     monkeypatch.setattr(part("emulators").Where, "bios_folder", property(lambda _self: bios))
+    fresh.config.set("emulators", {"psx": "duckstation"})
     window = guide.ConsoleWindow(fresh, "psx")
     done = lambda: [not step.mark.pixmap().isNull() for step in (window.games, window.emulator, window.bios)]    # noqa: E731
     try:
@@ -689,9 +855,9 @@ def test_the_way_out_is_said_before_the_first_game(fresh, part, monkeypatch):
     guide, said, answer = part("guide"), [], [False]
     monkeypatch.setattr(guide, "HowTo", lambda name, way, _parent, **_k: said.append(name) or type("D", (), {"exec": lambda _self: answer[0]})())
     monkeypatch.setattr(type(fresh.api), "window", property(lambda _self: object()))
-    assert not fresh._tell_how("ra:snes9x") and not fresh.has_told("ra:snes9x")          # called off: said again the next time
+    assert not fresh._tell_how("core:snes9x") and not fresh.has_told("core:snes9x")          # called off: said again the next time
     answer[0] = True
-    assert fresh._tell_how("ra:snes9x") and fresh._tell_how("ra:gambatte") and said == ["RetroArch", "RetroArch"]
+    assert fresh._tell_how("core:snes9x") and fresh._tell_how("core:gambatte") and said == ["Playrax", "Playrax"]
     assert fresh._tell_how("mgba") and said[-1] == "mGBA"
 
 
@@ -707,7 +873,7 @@ def test_a_game_that_is_over_at_once_is_not_left_at_that(fresh, monkeypatch):
     fresh._stopped(game, -15, 1)                                                          # that was Stop
     assert told == []
     fresh._stopped(game, 1, 2)
-    assert "Alpha was over at once. DuckStation" in told[0][0] and told[0][1] == "What can I do?"
+    assert "Alpha was over at once. Playrax" in told[0][0] and told[0][1] == "What can I do?"
 
 
 # ── files from the console ───────────────────────────────────────────────────
@@ -751,7 +917,7 @@ def test_open_bios_is_asked_for_elsewhere_when_one_place_is_away(part, tmp_path,
 def test_what_can_be_had_is_offered_and_what_cannot_is_said(fresh, part, qapp, monkeypatch, tmp_path):
     guide = part("guide")
     monkeypatch.setattr(part("emulators").Where, "bios_folder", property(lambda _self: tmp_path / "bios"))
-    fresh.here.update(("duckstation", "pcsx2", "rpcs3", "ra:px68k", "ra:puae"))
+    fresh.here.update(("duckstation", "pcsx2", "rpcs3", "core:px68k", "core:puae"))
     fetched = []
     monkeypatch.setattr(fresh, "fetch_bios", lambda way, source: fetched.append((way, source)))
 
@@ -802,4 +968,4 @@ def test_the_playstations_own_is_taken_out_of_the_ps3s_software(fresh, part, put
 
 def test_an_atari_st_needs_nothing_from_the_console(part):
     system = part("systems").BY_ID["atarist"]
-    assert system.play[0] == "ra:hatarib" and all("ra:hatarib" in b.but for b in system.bios)
+    assert system.play[0] == "core:hatarib" and all("core:hatarib" in b.but for b in system.bios)

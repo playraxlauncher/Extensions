@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWi
 from playrax.api import tr
 from playrax.api.ui import FlowLayout, PlayraxDialog, ScrollArea, SearchField, button, hline, icon, label, section_label, theme
 
-from . import roms, systems
+from . import cores, roms, systems
 from .emulators import BY_ID, KEYS
 
 #: What most people come for, before the long list.
@@ -52,8 +52,8 @@ def what_a_game_is(system) -> str:
 
 
 def base(way: str) -> str:
-    """The emulator a way to play is: RetroArch for every one of its parts."""
-    return "retroarch" if way.startswith("ra:") else way
+    """The emulator a way to play is: Playrax's player for every one of its cores."""
+    return "player" if way.startswith("core:") else way
 
 
 # ── what is the same wherever playing is explained ───────────────────────────
@@ -87,8 +87,9 @@ def playing(way: str, name: str) -> QWidget:
             grid.addWidget(label(key, bold=True), i, 1)
         grid.setColumnStretch(2, 1)
         column.addLayout(grid)
-    column.addWidget(label(tr("emu_leave_always" if keys else "emu_leave_only"), "muted", wrap=True))
-    column.addWidget(label(tr(f"emu_pad_{BY_ID[base(way)].pad}", name=name), "muted", wrap=True))
+    player = base(way) == "player"
+    column.addWidget(label(tr("emu_player_menu" if player else "emu_leave_always" if keys else "emu_leave_only"), "muted", wrap=True))
+    column.addWidget(label(tr(f"emu_pad_{'player' if player else BY_ID[base(way)].pad}", name=name), "muted", wrap=True))
     return box
 
 
@@ -96,9 +97,10 @@ class HowTo(PlayraxDialog):
     """Said once for every emulator, before the first game: somebody in full screen without a way out is lost."""
 
     def __init__(self, name: str, way: str, parent=None, *, starting: bool = True):
-        super().__init__(tr("emu_howto_title", name=name), parent, resizable=False, subtitle=tr("emu_howto_once") if starting else "")
+        player = base(way) == "player"
+        super().__init__(tr("emu_howto_player") if player else tr("emu_howto_title", name=name), parent, resizable=False, subtitle=tr("emu_howto_once") if starting else "")
         self.body.setSpacing(14)
-        first = BY_ID[base(way)].first
+        first = "" if player else BY_ID[base(way)].first
         if first and starting:
             self.body.addWidget(label(tr(f"emu_first_{first}", name=name), wrap=True))
             self.body.addWidget(hline())
@@ -339,7 +341,7 @@ class ConsoleWindow(PlayraxDialog):
             self.how.deleteLater()
             self.how = fresh
         self.help.setText(tr("emu_open_emulator", name=name))
-        self.help.setVisible(ext.ready(way))
+        self.help.setVisible(base(way) != "player" and ext.ready(way))
 
     def _show_games(self) -> None:
         ext, system = self.ext, self.system
@@ -365,7 +367,10 @@ class ConsoleWindow(PlayraxDialog):
     def _show_emulator(self, way: str, name: str) -> None:
         ext, system = self.ext, self.system
         busy, ready = ext.api.jobs.running(f"{ext.id}.{way}"), ext.ready(way)
-        if ready:
+        player = base(way) == "player"
+        if player:
+            text = tr("emu_emulator_built_in", system=system.name, core=cores.name_of(way[5:]))
+        elif ready:
             text = tr("emu_emulator_here", name=name)
         elif busy:
             text = tr("emu_emulator_coming", name=name)
@@ -374,7 +379,7 @@ class ConsoleWindow(PlayraxDialog):
         buttons = [] if ready or busy else [(tr("emu_get", name=name), "primary", "download", lambda: (ext.fetch_emulator(way), self.refresh()))]
         if len(ext.ways(system.id)) > 1 and not self._other:
             buttons.append((tr("emu_other_emulator"), "", "", self._offer_others))
-        first = BY_ID[base(way)].first
+        first = "" if player else BY_ID[base(way)].first
         self.emulator.show_state(ready, text, tr(f"emu_first_{first}", name=name) if first and ready and not ext.has_told(way) else "", "", buttons)
 
     def _offer_others(self) -> None:

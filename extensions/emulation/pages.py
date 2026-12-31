@@ -41,6 +41,12 @@ class SettingsPage(QWidget):
         full = ToggleRow(tr("emu_full_screen"), tr("emu_full_screen_hint"), bool(ext.config.get("full_screen", True)))
         full.toggled.connect(lambda on: ext.config.set("full_screen", bool(on)))
         card.add(full)
+        away = ToggleRow(tr("emu_pause_away"), tr("emu_pause_away_hint"), bool(ext.config.get("pause_away", True)))
+        away.toggled.connect(lambda on: ext.config.set("pause_away", bool(on)))
+        card.add(away)
+        resume = ToggleRow(tr("emu_resume"), tr("emu_resume_hint"), bool(ext.config.get("resume")))
+        resume.toggled.connect(lambda on: ext.config.set("resume", bool(on)))
+        card.add(resume)
         self.lay.addWidget(card)
         self.lay.addStretch()
         self.refresh()
@@ -141,7 +147,7 @@ class GamePage(QWidget):
         row.addWidget(button(tr("gameext_open_folder"), icon_name="folder", on_click=lambda: ext.api.ui.open_path(Path(rom["path"]).parent)))
         way = ext.way_of(key, system.id)
         row.addWidget(button(tr("emu_about_console", system=system.name), on_click=lambda: ext.open_console(system.id)))
-        if ext.ready(way):
+        if ext.ready(way) and not way.startswith("core:"):
             row.addWidget(button(tr("emu_open_emulator", name=ext.way_name(way).split(" · ")[0]), on_click=lambda: ext.open_emulator(way)))
         card.body.addLayout(row)
         lay.addWidget(card)

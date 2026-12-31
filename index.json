@@ -6,7 +6,7 @@
     {
       "id": "achievements",
       "name": "Achievements",
-      "version": "2.15.0",
+      "version": "2.16.0",
       "kind": "tool",
       "summary": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux.",
       "description": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux. Also for Steam games you play offline. Names, icons and how rare each one is come from Steam when a game needs them. Can unlock and re-lock achievements by hand, for Steam games and emulated ones alike.",
@@ -21,9 +21,9 @@
       "icon": "extensions/achievements/assets/icon.png",
       "banner": "extensions/achievements/assets/banner.png",
       "playrax": ">=2.39",
-      "download": "dist/achievements-2.15.0.zip",
-      "sha256": "eb02b9b70a5b0ffe5e8966614d1008acbde198d681b3e96b4f9a1fa0ba3675a2",
-      "size": 140258
+      "download": "dist/achievements-2.16.0.zip",
+      "sha256": "eb189a8bee23991d07f38b38c7b44ef92ca0def2212036940c17a915f19e135e",
+      "size": 140435
     },
     {
       "id": "amazon_games",
@@ -201,10 +201,10 @@
     {
       "id": "emulation",
       "name": "Emulation",
-      "version": "1.2.0",
+      "version": "2.0.0",
       "kind": "runner",
-      "summary": "Play games from 62 older consoles, handhelds and computers.",
-      "description": "Play games from 62 older consoles, handhelds and computers. Playrax shows you step by step what a console needs, installs the program that plays its games, and puts your games in the library with names and box art. Nintendo, PlayStation, Sega, Xbox, arcade and more. It offers no games. A file from the console itself is only fetched where its maker gives it to everybody, or where there is a free one that does the same.",
+      "summary": "Play games from 64 older and newer consoles, handhelds and computers.",
+      "description": "Play games from 64 older and newer consoles, handhelds and computers. Playrax plays most of them itself, in its own window with its own menu for save states and the picture; for PS2, PS3, PS4, PS Vita, Switch, Wii U and Xbox it installs an emulator and starts it straight into the game. It puts your games in the library with names and box art, and shows step by step what a console needs. It offers no games. A file from the console itself is only fetched where its maker gives it to everybody, or where there is a free one that does the same.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -216,10 +216,10 @@
       ],
       "icon": "extensions/emulation/assets/icon.png",
       "banner": "extensions/emulation/assets/banner.png",
-      "playrax": ">=2.16",
-      "download": "dist/emulation-1.2.0.zip",
-      "sha256": "0f47714d11837c72b25b9f28a54bc9068a42d3399bee8a0cd0493307311202b7",
-      "size": 105193
+      "playrax": ">=2.61",
+      "download": "dist/emulation-2.0.0.zip",
+      "sha256": "3b7f55e67178312de735b988871eb06d8f8f7690072ec9255e1d971ba9c8c2b0",
+      "size": 143574
     },
     {
       "id": "epic_games",

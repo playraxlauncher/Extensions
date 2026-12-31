@@ -1,18 +1,19 @@
-"""The programs that play them: where they are, how they are fetched, and how each is told to start a game.
+"""The emulators that are programs of their own: where they are, how they are fetched, and how each is told to start a game.
 
-Every one comes from Flathub, or is used as it is when it is installed some
-other way. RetroArch is one program with a part for each system – a core –
-which comes from the libretro project's own server.
+Most systems are played by Playrax's own player (see ``cores.py``). The ones
+here are for the machines that no core does well enough, and for whoever
+likes a program they already have. Each comes from Flathub, or from the place
+its makers publish it, or is used as it is when it is installed some other way.
+Each is started straight into the game, without its own menus where it can.
 """
 
 from __future__ import annotations
 
 import os
-import platform
 import re
 import shutil
 import tempfile
-import zlib
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -21,8 +22,7 @@ import requests
 
 from playrax.api.run import UA, Progress, StepError, download, flatpak, flatpak_install, flatpak_installed, run, unpack
 
-CORES = "https://buildbot.libretro.com/nightly/linux/{machine}/latest/"
-
+from .cores import machine
 
 @dataclass(frozen=True)
 class Emulator:
@@ -43,12 +43,13 @@ class Emulator:
     told: tuple[str, str] = ("", "")                           # its file of settings, and the line there that moves the folder for a BIOS
     pad: str = "own"                                           # how a controller gets to work: a text ``emu_pad_…``
     first: str = ""                                            # what it does the first time: a text ``emu_first_…``
+    release: tuple[str, str, str] = ("", "", "")               # where its makers publish it: ``(GitHub repository, tag, asset)``
 
 
 #: The keys that matter, as each has them unless somebody changed them. From their own source code: ``leave`` is ``menu``
 #: where its menu is the way out. One that is not here is left with Stop in Playrax, which works for all of them.
 KEYS: dict[str, dict[str, str]] = {
-    "retroarch": {"leave": "2x Esc", "menu": "F1", "save": "F2", "load": "F4"},
+    "player": {"menu": "Esc", "leave": "menu", "save": "F2", "load": "F4"},
     "dolphin": {"leave": "Esc", "save": "Shift + F1", "load": "F1"},
     "pcsx2": {"leave": "menu", "menu": "Esc", "save": "F1", "load": "F3"},
     "duckstation": {"leave": "menu", "menu": "Esc", "save": "F2", "load": "F1"},
@@ -68,8 +69,6 @@ def _full(on: bool, *args: str) -> list[str]:
 
 
 EMULATORS: tuple[Emulator, ...] = (
-    Emulator("retroarch", "RetroArch", "org.libretro.RetroArch", ("retroarch",), lambda f, full: [*_full(full, "-f"), str(f)],
-             "config/retroarch", "system", True, True, "https://www.retroarch.com/", told=("retroarch.cfg", "system_directory"), pad="auto"),
     Emulator("dolphin", "Dolphin", "org.DolphinEmu.dolphin-emu", ("dolphin-emu",),
              lambda f, full: ["-b", *_full(full, "-C", "Dolphin.Display.Fullscreen=True"), "-e", str(f)], "share/dolphin-emu", "", True,
              home="https://dolphin-emu.org/", pad="dolphin"),
@@ -107,6 +106,10 @@ EMULATORS: tuple[Emulator, ...] = (
              lambda f, full: ["-rompath", str(f.parent), "-skip_gameinfo", *([] if full else ["-window"]), f.stem], zips=True, home="https://www.mamedev.org/"),
     Emulator("supermodel", "Supermodel", "com.supermodel3.Supermodel", ("supermodel",), lambda f, full: [*_full(full, "-fullscreen"), str(f)], zips=True,
              home="https://github.com/trzy/Supermodel"),
+    Emulator("vita3k", "Vita3K", "", ("Vita3K", "vita3k"), lambda f, full: _vita(f, full), home="https://vita3k.org/", pad="auto",
+             release=("Vita3K/Vita3K", "continuous", r"Vita3K-{machine}\.AppImage")),
+    Emulator("xenia", "Xenia Canary", "", ("xenia_canary",), lambda f, full: [*_full(full, "--fullscreen=true"), "--discord=false", str(f)],
+             home="https://xenia.jp/", pad="auto", release=("xenia-canary/xenia-canary-releases", "latest", r".*linux.*")),
 )
 
 BY_ID = {emulator.id: emulator for emulator in EMULATORS}
@@ -120,14 +123,41 @@ def _said(file: Path) -> str:
         return ""
 
 
-def machine() -> str:
-    return {"aarch64": "aarch64", "arm64": "aarch64"}.get(platform.machine().lower(), "x86_64")
+def vita_title(file: Path) -> dict:
+    """What a PS Vita game in an archive says of itself: its ``param.sfo``."""
+    from .roms import sfo_bytes
+    try:
+        with zipfile.ZipFile(file) as archive:
+            name = next((n for n in archive.namelist() if n.lower().endswith("sce_sys/param.sfo")), None)
+            return sfo_bytes(archive.read(name)) if name else {}
+    except (OSError, zipfile.BadZipFile, KeyError, NotImplementedError):
+        return {}
+
+
+def vita_folder() -> Path:
+    """Where Vita3K keeps what is installed in it."""
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "Vita3K/config.yml"
+    try:
+        found = re.search(r"^pref-path:\s*['\"]?(.+?)['\"]?\s*$", config.read_text(encoding="utf-8", errors="replace"), re.M)
+    except OSError:
+        found = None
+    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    return Path(found.group(1)) if found else data / "Vita3K/Vita3K"
+
+
+def _vita(file: Path, full: bool) -> list[str]:
+    """A game that is installed is run by itself in a plain window. One that is not yet, Vita3K installs first."""
+    title = vita_title(file).get("TITLE_ID", "")
+    if re.fullmatch(r"[A-Z0-9]{9}", title) and (vita_folder() / "ux0/app" / title).is_dir():
+        return [*_full(full, "-F"), "--frontend", "sdl", "-r", title]
+    return [*_full(full, "-F"), str(file)]
 
 
 class Where:
     """One emulator as it is on this computer: a command of the system's, a Flatpak, or not here."""
 
-    def __init__(self, emulator: Emulator, own: str = ""):
+    def __init__(self, emulator: Emulator, own: str = "", kept: Path | None = None):
+        """``own`` is a program somebody pointed at, ``kept`` the folder Playrax puts those it fetches itself in."""
         self.emulator = emulator
         self.command: list[str] = []
         self.sandboxed = False
@@ -139,6 +169,11 @@ class Where:
         if found:
             self.command = [found]
             return
+        if kept is not None and emulator.release[0]:
+            mine = _program_in(Path(kept) / emulator.id, emulator)
+            if mine is not None:
+                self.command = [str(mine)]
+                return
         for app in filter(None, (emulator.flathub, emulator.older)):
             if flatpak_installed(app):
                 self.command, self.sandboxed, self.app = [flatpak() or "flatpak", "run"], True, app
@@ -181,10 +216,6 @@ class Where:
     def bios_folder(self) -> Path:
         return self._set(self.emulator.told[1], self.emulator.bios)
 
-    @property
-    def cores(self) -> Path:
-        return self._set("libretro_directory", "cores")
-
     def args(self, file: Path, full: bool) -> list[str]:
         """What it is told to start a game."""
         return (self.emulator.own if self.emulator.own and not self.sandboxed else self.emulator.start)(file, full)
@@ -199,67 +230,68 @@ class Where:
         return [*self.command, *doors, *told, self.app, *args]
 
 
-def install(emulator: Emulator, progress: Progress) -> None:
+def _program_in(folder: Path, emulator: Emulator) -> Path | None:
+    """The program in a folder Playrax unpacked or put it in."""
+    if not folder.is_dir():
+        return None
+    wanted = {c.lower() for c in emulator.commands}
+    for file in sorted(folder.rglob("*")):
+        if file.is_file() and (file.suffix == ".AppImage" or file.name.lower() in wanted):
+            return file
+    return None
+
+
+def install(emulator: Emulator, progress: Progress, kept: Path | None = None) -> None:
+    if emulator.release[0]:
+        _fetch_release(emulator, progress, Path(kept) / emulator.id)
+        return
     if not flatpak():
         raise StepError(f"{emulator.name} is installed from Flathub, and Flatpak is not here. Install Flatpak with your package manager, "
                         f"or {emulator.name} itself, then try again.")
     flatpak_install(emulator.flathub, progress)
 
 
-def install_firmware(where: Where, file: Path, progress: Progress) -> None:
-    """Have RPCS3 put the console's own software in place. It does that without a window, and is told where the file is."""
+def _fetch_release(emulator: Emulator, progress: Progress, folder: Path) -> None:
+    """The build its makers publish on GitHub, into a folder of Playrax's own."""
+    repo, tag, wanted = emulator.release
+    where = f"releases/{tag}" if tag == "latest" else f"releases/tags/{tag}"
     try:
-        run(where.start(["--headless", "--installfw", str(file)], see=[file.parent]), progress, text="RPCS3")
+        said = requests.get(f"https://api.github.com/repos/{repo}/{where}", headers={**UA, "Accept": "application/vnd.github+json"}, timeout=30)
+        said.raise_for_status()
+        assets = said.json().get("assets") or []
+    except (requests.RequestException, ValueError) as exc:
+        raise StepError(f"{emulator.name}'s page could not be reached: {type(exc).__name__}") from None
+    pattern = wanted.replace("{machine}", machine())
+    asset = next((a for a in assets if re.fullmatch(pattern, str(a.get("name") or ""), re.I)), None)
+    if asset is None:
+        raise StepError(f"There is no {emulator.name} for this kind of computer.")
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    digest = str(asset.get("digest") or "")
+    with tempfile.TemporaryDirectory(prefix=".new-", dir=folder.parent) as fresh:
+        file = download(str(asset["browser_download_url"]), Path(fresh) / str(asset["name"]), progress, f"Getting {emulator.name}",
+                        checksum=digest.removeprefix("sha256:") if digest.startswith("sha256:") else "")
+        inside = Path(fresh) / "in"
+        inside.mkdir()
+        if file.suffix == ".AppImage":
+            os.replace(file, inside / file.name)
+        else:
+            unpack(file, inside, progress)
+        program = _program_in(inside, emulator)
+        if program is None:
+            raise StepError(f"{emulator.name} was not in what was downloaded.")
+        program.chmod(program.stat().st_mode | 0o755)
+        shutil.rmtree(folder, ignore_errors=True)
+        os.replace(inside, folder)
+
+
+def install_firmware(where: Where, file: Path, progress: Progress) -> None:
+    """Have RPCS3 or Vita3K put the console's own software in place. Either does that without a window, told where the file is."""
+    vita, name = where.emulator.id == "vita3k", where.emulator.name
+    said = ["--firmware", str(file)] if vita else ["--headless", "--installfw", str(file)]
+    try:
+        run(where.start(said, see=[file.parent]), progress, text=name)
     except StepError:
         pass                                                   # what counts is whether it is there now
-    if not where.folder("dev_flash/vsh/module/vsh.self").is_file():
-        raise StepError(f"RPCS3 did not take the file. Open RPCS3 and choose File → Install Firmware. The file is {file}")
-
-
-# ── RetroArch's cores ────────────────────────────────────────────────────────
-SYSTEM_CORES = ("/usr/lib/libretro", "/usr/lib/x86_64-linux-gnu/libretro", "/usr/lib64/libretro", "/usr/lib/aarch64-linux-gnu/libretro",
-                "/usr/local/lib/libretro")
-
-
-def core_file(core: str) -> str:
-    return f"{core}_libretro.so"
-
-
-def find_core(where: Where, core: str) -> Path | None:
-    """A core that is here: RetroArch's own first, then one the system brought."""
-    places = [where.cores]
-    if not where.sandboxed:                                    # a Flatpak cannot see those, and could not run them
-        places += map(Path, SYSTEM_CORES)
-    return next((p / core_file(core) for p in places if (p / core_file(core)).is_file()), None)
-
-
-def fetch_core(where: Where, core: str, progress: Progress) -> Path:
-    """Get a core from libretro's server into RetroArch's own folder, where RetroArch finds it too."""
-    base, name = CORES.format(machine=machine()), core_file(core) + ".zip"
-    try:
-        listing = requests.get(base + ".index-extended", headers=UA, timeout=30)
-        listing.raise_for_status()
-    except requests.RequestException as exc:
-        raise StepError(f"The server for RetroArch's cores could not be reached: {type(exc).__name__}") from None
-    wanted = next((line.split()[1] for line in listing.text.splitlines() if line.split()[2:] == [name]), None)
-    if wanted is None:
-        raise StepError(f"There is no “{core}” core for this kind of computer.")
-    folder = where.cores
-    folder.mkdir(parents=True, exist_ok=True)
-    # Beside where it goes, and moved there whole: a game may be running with the old one.
-    with tempfile.TemporaryDirectory(prefix=".new-", dir=folder) as fresh:
-        archive = download(base + name, Path(fresh) / name, progress, f"Getting the {core} core")
-        unpack(archive, Path(fresh) / "in", progress)
-        made = Path(fresh) / "in" / core_file(core)
-        if not made.is_file() or f"{_checksum(made):08x}" != wanted.lower().rjust(8, "0"):
-            raise StepError(f"The {core} core did not arrive whole. Try again.")
-        os.replace(made, folder / core_file(core))
-    return folder / core_file(core)
-
-
-def _checksum(file: Path) -> int:
-    crc = 0
-    with open(file, "rb") as f:
-        while chunk := f.read(1 << 20):
-            crc = zlib.crc32(chunk, crc)
-    return crc
+    there = (vita_folder() / "vs0").is_dir() if vita else where.folder("dev_flash/vsh/module/vsh.self").is_file()
+    if not there:
+        raise StepError(f"{name} did not take the file. Open {name} and choose File → Install Firmware. The file is {file}")

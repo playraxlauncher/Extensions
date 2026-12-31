@@ -67,7 +67,13 @@ def key_of(system: str, name: str) -> str:
 def sfo(file: Path) -> dict:
     """What a PlayStation game says about itself, in its ``PARAM.SFO``."""
     try:
-        data = file.read_bytes()
+        return sfo_bytes(file.read_bytes())
+    except OSError:
+        return {}
+
+
+def sfo_bytes(data: bytes) -> dict:
+    try:
         if data[:4] != b"\0PSF":
             return {}
         names, values, count = struct.unpack_from("<III", data, 8)
@@ -78,7 +84,7 @@ def sfo(file: Path) -> dict:
             name = data[start:data.index(b"\0", start)].decode("ascii", "replace")
             out[name] = data[values + value_at:values + value_at + length].rstrip(b"\0").decode("utf-8", "replace")
         return out
-    except (OSError, struct.error, ValueError):
+    except (struct.error, ValueError):
         return {}
 
 
@@ -135,6 +141,9 @@ def _folder_game(folder: Path, layout: str) -> tuple[Path, str] | None:
         if layout == "ps4":
             boot = folder / "eboot.bin"
             return (boot, sfo(folder / "sce_sys/param.sfo").get("TITLE") or folder.name) if boot.is_file() else None
+        if layout == "x360":
+            boot = folder / "default.xex"
+            return (boot, folder.name) if boot.is_file() else None
         if layout == "wiiu":
             code = folder / "code"
             boot = next(iter(sorted(code.glob("*.rpx"))), None) if code.is_dir() else None
@@ -191,7 +200,11 @@ class Search:
                 None if system is not None else systems.of_ending(ending) or in_zip(file)
             if its is not None:
                 stem = folder.name if NAMELESS.match(file.stem) and depth else file.stem
-                self._add(file, its, stem, tidy(stem))
+                title = ""
+                if its.id == "psvita":                          # its files are named by number as often as not: it says itself what it is
+                    from .emulators import vita_title
+                    title = str(vita_title(file).get("TITLE") or "").replace("\n", " ")
+                self._add(file, its, title or stem, tidy(title or stem))
         if depth >= DEPTH:
             return
         for sub in folders:

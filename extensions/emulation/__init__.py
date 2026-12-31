@@ -1,8 +1,10 @@
 """Games for consoles, handhelds and old computers, in the library like any other.
 
 Somebody says which folders theirs are in. Playrax looks through them, gives
-each game its name and pictures, fetches the emulator for it when there is
-none, and starts it with one press.
+each game its name and pictures, and starts it with one press. Most systems it
+plays itself, in a player of its own with Playrax's menu over it (``player/``
+and ``cores.py``); for the machines that need more, it fetches the emulator
+and starts it straight into the game (``emulators.py``).
 
 No game is ever fetched: those come from whoever owns them. A file from the
 console itself is, but only where its maker gives it to everybody or there is a
@@ -11,8 +13,13 @@ free one in its place – ``official.py`` has all there are.
 
 from __future__ import annotations
 
+import hashlib
+import json
+import os
 import re
 import shutil
+import sys
+import tempfile
 import threading
 import time
 from fnmatch import fnmatch
@@ -24,9 +31,11 @@ from playrax.api import ArtworkProvider, Extension, GameProvider, LibraryFilter,
 from playrax.api.game import LaunchPage
 from playrax.api.run import UA, Cancelled, LaunchPlan, Progress, Step, StepError, apply_wrappers, split_command, unpack
 
-from . import emulators, official, roms, systems
+from . import cores, emulators, official, roms, session, systems
 from .emulators import Where
 from .facts import Facts
+
+HERE = Path(__file__).resolve().parent
 
 #: Files in a folder of arcade games that are parts of machines and not games.
 PARTS = {"neogeo", "pgm", "qsound", "qsound_hle", "decocass", "cvs", "isgsm", "skns", "ym2608", "midssio", "nmk004", "cchip", "bubsys", "stvbios",
@@ -35,6 +44,17 @@ PARTS = {"neogeo", "pgm", "qsound", "qsound_hle", "decocass", "cvs", "isgsm", "s
 ARCADE = ("arcade", "neogeo", "naomi")
 #: How long it is believed that an emulator, a core or a BIOS is or is not here.
 LOOK_AGAIN = 6.0
+#: What was first choice before Playrax had a player of its own: kept for whoever has it, since their saves are in it.
+BEFORE = {"gc": "dolphin", "wii": "dolphin", "gba": "mgba", "nds": "melonds", "3ds": "azahar", "dreamcast": "flycast", "psx": "duckstation", "psp": "ppsspp"}
+#: Systems played with a keyboard: the keys go to the game.
+COMPUTERS = {"c64", "amiga", "atarist", "msx", "zxspectrum", "amstradcpc", "x68000", "dos", "scummvm"}
+#: Systems with a stick of their own, where the left one is not a second cross.
+STICKS = {"n64", "gc", "wii", "psx", "psp", "dreamcast", "saturn", "3ds", "naomi"}
+#: Systems played by touching or pointing.
+POINTED = {"nds", "3ds", "wii", "dos", "scummvm"}
+#: What the player says, in Playrax's language.
+WORDS = ("gone", "refused", "no_gl", "close_hint", "paused", "resume", "save", "load", "reset", "quit", "slot", "empty", "no_states", "saved", "loaded",
+         "bad_state", "shot", "disc")
 
 
 def tell_apart(games: list[dict]) -> None:
@@ -73,6 +93,8 @@ class Emulation(Extension):
         self._stopped_by_hand = ""
         self._told_nothing: Path | None = None                    # a folder that was just added, to say so if nothing is in it
         self._games_by_key: tuple = (None, {})
+        self.running: dict[str, session.Running] = {}               # the games the player has open
+        self._coming: dict[str, tuple[str, str]] = {}               # {game: (its socket, its core)} between the plan and the start
         self._word_system, self._word_title = self.tr("emu_system"), self.tr("emu_title")
         self.api.games.provide(GameProvider(games=self._games, id=self.id, refresh=self.search, source=self.tr("emu_title"), icon="gamepad"))
         self.api.artwork.provide(ArtworkProvider(name=self.id, fetch=self._art, handles=self.owns, kinds=("cover", "logo")))
@@ -83,10 +105,39 @@ class Emulation(Extension):
         self.on("game_selected", self._selected)
         self.on("game_stopping", self._stopping)
         self.on("game_stopped", self._stopped)
+        self.on("home_menu", self._menu_over_game)
+        self.api.ui.home_card(self._card, id="player", order=10)
+        self.api.library.saves(self._saves)
+        self.api.library.screenshots(self._screenshots)
+        self._move_over()
         self._offer_filters()
 
     def deactivate(self) -> None:
         self._stop.set()
+        for running in self.running.values():
+            running.close()
+        self.running.clear()
+
+    def _move_over(self) -> None:
+        """Once, after RetroArch: what was chosen then is what it is called now."""
+        if self.config.get("player_since"):
+            return
+        self.config.set("player_since", time.strftime("%Y-%m-%d"))
+
+        def now(way: str) -> str:
+            return "core:" + way[3:] if way.startswith("ra:") else way
+        chosen = {k: now(str(v)) for k, v in (self.config.get("emulators") or {}).items()}
+        for system, before in BEFORE.items():
+            if system not in chosen and system in self.count() and before in systems.BY_ID[system].play:
+                where = self.where(before)
+                if where.here and (not where.sandboxed or (Path.home() / ".var/app" / where.app).is_dir()):
+                    chosen[system] = before
+        self.config.set("emulators", chosen)
+        with self.chosen.edit() as data:
+            for entry in data.values():
+                if str(entry.get("emulator") or "").startswith("ra:"):
+                    entry["emulator"] = now(entry["emulator"])
+        self.config.set("told", [w for w in self.config.get("told") or [] if w != "retroarch"])
 
     def _started(self) -> None:
         if self.folders:
@@ -210,6 +261,7 @@ class Emulation(Extension):
     def _stopped(self, game, _code=0, seconds=0) -> None:
         """One that was over at once has a reason, unless somebody pressed Stop. The emulator says it better than nothing at all."""
         by_hand, self._stopped_by_hand = self._stopped_by_hand, ""
+        self.player_gone(getattr(game, "id", ""))
         if not self.owns(game) or seconds >= 6 or by_hand == game.id:
             return
         rom = self.rom(game.entry.get("key", ""))
@@ -352,24 +404,38 @@ class Emulation(Extension):
             self._looked[what] = (time.monotonic(), answer)
         return answer
 
+    @property
+    def programs(self) -> Path:
+        """Where emulators that Playrax fetches itself are put."""
+        return self.api.storage.path("programs", "x").parent
+
+    @property
+    def cores_folder(self) -> Path:
+        return self.api.storage.path("cores", "x").parent
+
+    @property
+    def system_folder(self) -> Path:
+        """Where a core looks for the console's files: made up before each game out of what somebody has."""
+        return self.api.storage.path("system", "x").parent
+
+    @property
+    def bios_home(self) -> Path:
+        """Where somebody puts a console's own files for Playrax's player."""
+        return self.home / "BIOS"
+
     def where(self, emulator: str) -> Where:
         own = str((self.config.get("own") or {}).get(emulator) or "")
-        return self._once(("where", emulator, own), lambda: Where(emulators.BY_ID[emulator], own))
-
-    def core(self, name: str) -> Path | None:
-        return self._once(("core", name), lambda: emulators.find_core(self.where("retroarch"), name))
+        return self._once(("where", emulator, own), lambda: Where(emulators.BY_ID[emulator], own, self.programs))
 
     def ready(self, way: str) -> bool:
-        """Whether a way to play – an emulator, or ``ra:`` and a core – is all here."""
-        if way.startswith("ra:"):
-            return self.where("retroarch").here and self.core(way[3:]) is not None
-        return self.where(way).here
+        """Whether a way to play can be started. A core of Playrax's player always can: it is fetched when it is first needed."""
+        return way.startswith("core:") or self.where(way).here
 
     def ways(self, system: str) -> tuple[str, ...]:
         return systems.BY_ID[system].play
 
     def usual(self, system: str) -> str:
-        """What a system is played with: what was chosen, or the best there is here, or the best to get."""
+        """What a system is played with: what was chosen, or the best there is."""
         ways = self.ways(system)
         chosen = str((self.config.get("emulators") or {}).get(system) or "")
         if chosen in ways:
@@ -390,52 +456,53 @@ class Emulation(Extension):
 
     @staticmethod
     def way_name(way: str) -> str:
-        if way.startswith("ra:"):
-            core = way[3:].removeprefix("mednafen_").replace("_", " ")
-            return f"RetroArch · {core}"
+        if way.startswith("core:"):
+            return f"Playrax · {cores.name_of(way[5:])}"
         return emulators.BY_ID[way].name
 
     # ── a BIOS ───────────────────────────────────────────────────────────
+    def _places(self, way: str) -> list[Path]:
+        """Where a console's files may be for a way to play."""
+        if way.startswith("core:"):
+            return [self.bios_home, self.system_folder, *cores.retroarch_folders("system_directory", "system")]
+        return [self.where(way).bios_folder]
+
+    def _bios_folder(self, way: str) -> Path:
+        return self.bios_home if way.startswith("core:") else self.where(way).bios_folder
+
     def missing_bios(self, system: str, way: str) -> tuple[list[str], Path | None, bool]:
         """``(the files that are needed and not there, the folder they go in, whether the emulator takes them itself)``."""
         def look():
-            who = "ra" if way.startswith("ra:") else way
-            where = self.where("retroarch" if who == "ra" else way)
+            who = "core" if way.startswith("core:") else way
             needs, inside = [], False
             for bios in systems.BY_ID[system].bios:
-                if not bios.needed or bios.where != who or way in bios.but or self._has(where, bios):
+                if not bios.needed or bios.where != who or way in bios.but or self._has(way, bios):
                     continue
                 needs.append(bios.called or bios.names[0])
                 inside = inside or bios.inside
-            return needs, where.bios_folder if needs else None, inside
+            return needs, self._bios_folder(way) if needs else None, inside
         return self._once(("bios", system, way), look)
 
-    @staticmethod
-    def _has(where: Where, bios) -> bool:
-        if where.emulator.id == "xemu":                        # its settings say where the files are, wherever that is
+    def _has(self, way: str, bios) -> bool:
+        if way == "xemu":                                      # its settings say where the files are, wherever that is
             try:
-                return bool(re.search(r"^\s*flashrom_path\s*=\s*['\"].+['\"]", where.folder("xemu.toml").read_text(encoding="utf-8"), re.M))
+                return bool(re.search(r"^\s*flashrom_path\s*=\s*['\"].+['\"]", self.where(way).folder("xemu.toml").read_text(encoding="utf-8"), re.M))
             except OSError:
                 return False
-        for name in bios.names:
-            folder, _, last = name.rpartition("/")
-            try:
-                if any(fnmatch(p.name.lower(), last.lower()) for p in (where.bios_folder / folder).iterdir()):
-                    return True
-            except OSError:
-                continue
-        return False
+        if way == "vita3k":
+            return (emulators.vita_folder() / "vs0/sys/external").is_dir()
+        places = self._places(way)
+        return any(cores.find_file(places, name) is not None for name in bios.names)
 
     def bios_wanted(self, system: str, way: str) -> dict | None:
         """What a way to play wants from the console itself, whether it is there or not. ``None`` when that is nothing."""
-        who = "ra" if way.startswith("ra:") else way
+        who = "core" if way.startswith("core:") else way
         wants = [b for b in systems.BY_ID[system].bios if b.where == who and way not in b.but]
         if not wants:
             return None
-        where = self.where("retroarch" if who == "ra" else way)
-        away = [b for b in wants if not self._has(where, b)]
+        away = [b for b in wants if not self._has(way, b)]
         about = away or wants
-        return {"needed": any(b.needed for b in about), "here": not away, "folder": where.bios_folder, "inside": any(b.inside for b in about),
+        return {"needed": any(b.needed for b in about), "here": not away, "folder": self._bios_folder(way), "inside": any(b.inside for b in about),
                 "free": next((official.SOURCES[b.free] for b in about if b.free), None),
                 "own": [b.called or b.names[0].rpartition("/")[2] for b in about if not b.free],
                 "guide": next((b.guide for b in about if b.guide), ""), "like": any("*" in name for b in about for name in b.names),
@@ -460,20 +527,20 @@ class Emulation(Extension):
 
     def fetch_bios(self, way: str, source: str) -> bool:
         """Get a file that its maker gives away, or a free one in its place, and put it where it goes."""
-        who = "retroarch" if way.startswith("ra:") else way
-        title = self.tr("emu_getting", name=official.SOURCES[source].who if source != "ps3" else "PS3UPDAT.PUP")
+        firmware = {"ps3": ("PS3UPDAT.PUP", official.ps3_software), "psvita": ("PSVUPDAT.PUP", official.vita_software)}
+        title = self.tr("emu_getting", name=firmware[source][0] if source in firmware else official.SOURCES[source].who)
+        folder = None if source in firmware else self._bios_folder(way)
 
         def work(progress: Progress) -> None:
-            where = Where(emulators.BY_ID[who], str((self.config.get("own") or {}).get(who) or ""))
-            if not where.here:
-                raise StepError(self.tr("emu_not_installed", name=where.emulator.name))
-            if source == "ps3":
-                file = official.ps3_software(self.api.storage.cache_dir, progress)
-                progress.text(self.tr("emu_ps3_installing"))
+            if source in firmware:
+                where = Where(emulators.BY_ID[way], str((self.config.get("own") or {}).get(way) or ""), self.programs)
+                if not where.here:
+                    raise StepError(self.tr("emu_not_installed", name=where.emulator.name))
+                file = firmware[source][1](self.api.storage.cache_dir, progress)
+                progress.text(self.tr("emu_firmware_installing", name=where.emulator.name))
                 emulators.install_firmware(where, file, progress)
                 file.unlink(missing_ok=True)
                 return
-            folder = where.bios_folder
             folder.mkdir(parents=True, exist_ok=True)
             {"openbios": official.open_bios, "sharp": official.x68_rom}[source](folder, progress)
 
@@ -519,8 +586,11 @@ class Emulation(Extension):
             if way not in ways:
                 name = self.way_name(way)
                 emulator = name.split(" · ")[0]
-                act = [(self.tr("emu_howto_title", name=emulator), lambda _g: self.show_how(way)),
-                       (self.tr("emu_open_emulator", name=emulator), lambda _g: self.open_emulator(way))] if self.ready(way) else []
+                if way.startswith("core:"):
+                    act = [(self.tr("emu_howto_player"), lambda _g: self.show_how(way))]
+                else:
+                    act = [(self.tr("emu_howto_title", name=emulator), lambda _g: self.show_how(way)),
+                           (self.tr("emu_open_emulator", name=emulator), lambda _g: self.open_emulator(way))] if self.ready(way) else []
                 ways[way] = name, self.tr("emu_get", name=emulator), act
             return ways[way]
 
@@ -618,19 +688,18 @@ class Emulation(Extension):
 
     # ── getting an emulator ──────────────────────────────────────────────
     def fetch_emulator(self, way: str, key: str = "") -> bool:
-        """Install what is missing of a way to play. Shown on the game that asked for it, if one did."""
-        name = self.way_name(way).split(" · ")[0]
+        """Install an emulator that is a program of its own. Shown on the game that asked for it, if one did."""
+        if way.startswith("core:"):
+            return False
+        name = emulators.BY_ID[way].name
 
         def work(progress: Progress) -> None:
-            emulator = emulators.BY_ID["retroarch" if way.startswith("ra:") else way]
-            here = Where(emulator, str((self.config.get("own") or {}).get(emulator.id) or ""))
-            if not here.here:
-                emulators.install(emulator, progress)
-                here = Where(emulator)
-                if not here.here:
+            emulator = emulators.BY_ID[way]
+            own = str((self.config.get("own") or {}).get(way) or "")
+            if not Where(emulator, own, self.programs).here:
+                emulators.install(emulator, progress, self.programs)
+                if not Where(emulator, "", self.programs).here:
                     raise StepError(self.tr("emu_not_installed", name=emulator.name))
-            if way.startswith("ra:") and emulators.find_core(here, way[3:]) is None:
-                emulators.fetch_core(here, way[3:], progress)
 
         def done() -> None:
             self._looked.clear()
@@ -646,7 +715,9 @@ class Emulation(Extension):
 
     def open_emulator(self, way: str) -> None:
         """The emulator by itself, for its own settings: controllers, pictures, the BIOS."""
-        where = self.where("retroarch" if way.startswith("ra:") else way)
+        if way.startswith("core:"):
+            return
+        where = self.where(way)
         if where.here:
             self.api.process.run_detached(where.start([], see=[Path(f["path"]) for f in self.folders]))
 
@@ -657,15 +728,20 @@ class Emulation(Extension):
         if rom is not None and not self._tell_how(self.way_of(key, rom["system"])):
             return
         self.api.process.preparing(there, self.tr("emu_starting"), cancel=called_off.set)
+        look = self._look()                                      # asked of the window now: the rest is done to one side
 
         def work():
-            return self.plan(key, Progress(report=lambda text, *_n: self.api.process.preparing(there, text), cancel=called_off))
+            return self.plan(key, Progress(report=lambda text, *_n: self.api.process.preparing(there, text), cancel=called_off), look)
 
         def ready(plan) -> None:
+            coming = self._coming.pop(key, None)
             if called_off.is_set():
                 self.api.process.preparing(there, None)
-            else:
-                self.api.process.launch(there, plan.cmd, plan.env, plan.cwd)
+                return
+            self.api.process.launch(there, plan.cmd, plan.env, plan.cwd)
+            if coming is not None:
+                self.player_gone(there.id)
+                self.running[there.id] = session.Running(self, there.id, *coming)
 
         def failed(exc) -> None:
             if called_off.is_set() or isinstance(exc, Cancelled):
@@ -675,41 +751,79 @@ class Emulation(Extension):
 
         self.api.jobs.run_async(work, on_done=ready, on_error=failed)
 
-    def plan(self, key: str, progress: Progress) -> LaunchPlan:
-        """The whole command for a game. Not from the interface thread: it may have to unpack something first."""
+    def _look(self) -> dict:
+        """What the player needs to look and speak like Playrax."""
+        from PySide6.QtWidgets import QApplication
+        theme = self.api.ui.theme
+        colours = {name: str(getattr(theme, name, "") or "") for name in ("base", "surface", "text", "text_muted", "accent")}
+        colours["font"] = QApplication.font().family()
+        window = self.api.window
+        screen = window.screen().name() if window is not None and window.screen() is not None else ""
+        return {"colours": colours, "words": {word: self.tr(f"player_{word}") for word in WORDS}, "screen": screen}
+
+    def plan(self, key: str, progress: Progress, look: dict | None = None) -> LaunchPlan:
+        """The whole command for a game. Not from the interface thread: it may have to fetch or unpack something first."""
         rom, entry = self.rom(key), self.launch_entry(key)
         if rom is None or not Path(rom["path"]).exists():
             raise StepError(self.tr("emu_gone", path=rom["path"] if rom else key))
         way = self.way_of(key, rom["system"])
-        emulator = emulators.BY_ID["retroarch" if way.startswith("ra:") else way]
-        where = Where(emulator, str((self.config.get("own") or {}).get(emulator.id) or ""))
-        if not where.here:
-            raise StepError(self.tr("emu_not_installed", name=emulator.name))
-        file = self._what_to_open(rom, entry, emulator, progress)
-        args = where.args(file, bool(self.config.get("full_screen", True)))
-        see = [file if file.is_dir() else file.parent, *(Path(disc).parent for disc in rom.get("discs") or [])]
-        if way.startswith("ra:"):
-            core = emulators.find_core(where, way[3:])
-            if core is None:
-                raise StepError(self.tr("emu_not_installed", name=self.way_name(way)))
-            args = ["-L", str(core), *args]
         env = {**(self.api.settings.get("default_env") or {}), **(entry.get("env") or {})}
         env = {str(k): str(v) for k, v in env.items()}
+        if way.startswith("core:"):
+            job = self._job(rom, entry, way[5:], progress, look or {})
+            cmd = [sys.executable, str(HERE / "player" / "main.py"), str(job)]
+            return LaunchPlan(apply_wrappers(cmd, entry), env, str(job.parent))
+        emulator = emulators.BY_ID[way]
+        where = Where(emulator, str((self.config.get("own") or {}).get(emulator.id) or ""), self.programs)
+        if not where.here:
+            raise StepError(self.tr("emu_not_installed", name=emulator.name))
+        file = self._what_to_open(rom, entry, progress, zips=emulator.zips, discs=emulator.discs)
+        args = where.args(file, bool(self.config.get("full_screen", True)))
+        see = [file if file.is_dir() else file.parent, *(Path(disc).parent for disc in rom.get("discs") or [])]
         cmd = where.start([*args, *split_command(str(entry.get("args") or ""))], see=see, env=env)
         return LaunchPlan(apply_wrappers(cmd, entry), env, str(see[0]))
 
-    def _what_to_open(self, rom: dict, entry: dict, emulator, progress: Progress) -> Path:
-        discs = [d for d in rom.get("discs") or [] if Path(d).is_file()]
-        if len(discs) > 1:
+    def _job(self, rom: dict, entry: dict, core: str, progress: Progress, look: dict) -> Path:
+        """Get together what the player needs for a game, and write down what it is to do."""
+        system = rom["system"]
+        found = cores.find_core(self.cores_folder, core) or cores.fetch_core(self.cores_folder, core, progress)
+        cores.fetch_needs(self.system_folder, core, progress)
+        names = [name for bios in systems.BY_ID[system].bios if bios.where == "core" for name in bios.names]
+        cores.lay_out(self.system_folder, self.bios_home, names, cores.retroarch_folders("system_directory", "system"))
+        content = self._what_to_open(rom, entry, progress, zips=core in cores.OPEN_ARCHIVES, discs=True)
+        folder = re.sub(r"[^\w-]", "_", rom["key"])
+        saves = self.api.storage.path("saves", system, folder, "x").parent
+        states = self.api.storage.path("states", system, folder, core, "x").parent     # a state is only its own core's
+        stem = re.sub(r'[/\\:*?"<>|]', "_", roms.DISC.sub("", Path(rom["path"]).stem)) or folder
+        if not any(saves.iterdir()):
+            cores.take_over([Path(rom["path"]).stem, rom["stem"], stem], saves, states, stem, core)
+        run = Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir())
+        socket = str(run / f"playrax-player-{hashlib.sha1(f'{self.api.storage.path(folder)}'.encode()).hexdigest()[:12]}.sock")
+        video = self.config.get("video") or {}
+        job = {"core": str(found), "content": str(content), "system": str(self.system_folder), "saves": str(saves), "states": str(states),
+               "shots": str(self.api.storage.path("shots", folder, "x").parent), "socket": socket, "title": rom["name"], "save_name": stem,
+               "options": dict((self.config.get("options") or {}).get(core) or {}), "video": video,
+               "full_screen": bool(self.config.get("full_screen", True)), "resume": bool(self.config.get("resume")),
+               "pause_away": bool(self.config.get("pause_away", True)), "computer": system in COMPUTERS, "stick_is_cross": system not in STICKS | COMPUTERS,
+               "pointer": system in POINTED, "buttons": session.SWAPPED if self.config.get("swap_buttons") else {},
+               "language": str(self.api.settings.get("language") or "en"), **look}
+        file = self.api.storage.path("jobs", f"{folder}.json")
+        file.write_text(json.dumps(job, ensure_ascii=False), encoding="utf-8")
+        self._coming[rom["key"]] = (socket, core)
+        return file
+
+    def _what_to_open(self, rom: dict, entry: dict, progress: Progress, *, zips: bool, discs: bool) -> Path:
+        every = [d for d in rom.get("discs") or [] if Path(d).is_file()]
+        if len(every) > 1:
             chosen = int(entry.get("disc") or 0)
-            if emulator.discs and not chosen:
+            if discs and not chosen:
                 # All of them in a list, so that the emulator can change discs itself.
                 listing = self.api.storage.path("discs", f"{rom['key']}.m3u")
-                listing.write_text("\n".join(discs) + "\n", encoding="utf-8")
+                listing.write_text("\n".join(every) + "\n", encoding="utf-8")
                 return listing
-            return Path(discs[min(max(chosen, 1), len(discs)) - 1])
+            return Path(every[min(max(chosen, 1), len(every)) - 1])
         file = Path(rom["path"])
-        if file.suffix.lower() in systems.ZIPS and not emulator.zips and file.is_file():
+        if file.suffix.lower() in systems.ZIPS and not zips and file.is_file() and file.suffix.lower() not in systems.BY_ID[rom["system"]].endings:
             return self._unpacked(rom, file, progress)
         return file
 
@@ -736,3 +850,42 @@ class Emulation(Extension):
             shutil.rmtree(folder, ignore_errors=True)
             raise StepError(self.tr("emu_empty_archive", name=file.name))
         return found
+
+    # ── the game that is running ─────────────────────────────────────────
+    def player_gone(self, game_id: str) -> None:
+        running = self.running.pop(game_id, None)
+        if running is not None:
+            running.close()
+            self.api.ui.home_changed()
+
+    def _menu_over_game(self, shown: bool) -> None:
+        for running in self.running.values():
+            running.pause(bool(shown))
+
+    def menu_wanted(self, running, pad: bool) -> None:
+        """The player's button for a menu was pressed: Playrax's, at the card for this game, or the player's own where that cannot be."""
+        opened = self.api.ui.game_menu("player", hands=not pad)
+        running.send("menu_ok" if opened else "own_menu")
+
+    def _card(self, game):
+        running = self.running.get(getattr(game, "id", ""))
+        return running.card(game) if running is not None else None
+
+    def save_core_option(self, core: str, key: str, value: str) -> None:
+        options = {k: dict(v) for k, v in (self.config.get("options") or {}).items()}
+        options.setdefault(core, {})[key] = value
+        self.config.set("options", options)
+
+    def _saves(self, game):
+        """The game's own saves, for Playrax to back up."""
+        rom = self.rom(game.entry.get("key", "")) if self.owns(game) else None
+        if rom is None:
+            return None
+        folder = self.api.storage.path("saves", rom["system"], re.sub(r"[^\w-]", "_", rom["key"]))
+        return {"Saves": folder} if folder.is_dir() and any(folder.iterdir()) else None
+
+    def _screenshots(self, game):
+        if not self.owns(game):
+            return None
+        folder = self.api.storage.path("shots", re.sub(r"[^\w-]", "_", str(game.entry.get("key", ""))))
+        return [folder] if folder.is_dir() else None
