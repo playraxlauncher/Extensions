@@ -97,6 +97,9 @@ class Chats(Extension):
         api.ui.home_card(self.pages.card, id="chats", order=-10)
         api.ui.settings_page(tr("chats_title"), lambda parent: Accounts(self, parent), icon=self.sign, id="accounts")
         self.layer = api.ui.screen_layer("overlay.py:InCall")
+        hold = getattr(api.process, "hold_restart", None)     # not in the middle of a call, or while one rings
+        if hold is not None:
+            hold(lambda: self.hub.in_call is not None or bool(self.hub.ringing))
         api.ui.game_key("mute", tr("chats_key_mute"), self.hub.mute, when=lambda: self.hub.in_call is not None)
         api.ui.game_key("answer", tr("chats_key_answer"), lambda: self.hub.answer(self.hub.ringing[0]) if self.hub.ringing else None, when=lambda: bool(self.hub.ringing))
         api.events.on("game_started", lambda *_: self._in_game(True))

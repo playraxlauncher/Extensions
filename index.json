@@ -154,7 +154,7 @@
     {
       "id": "chats",
       "name": "Chats",
-      "version": "1.5.0",
+      "version": "1.6.0",
       "kind": "tool",
       "summary": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call.",
       "description": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call. Matrix, XMPP and IRC are extensions of their own that you add from in here.",
@@ -169,9 +169,9 @@
       "icon": "extensions/chats/assets/icon.png",
       "banner": "extensions/chats/assets/banner.png",
       "playrax": ">=2.51",
-      "download": "dist/chats-1.5.0.zip",
-      "sha256": "56014b040f1288f668ed17ed651f0e7bb122066702120dec337c94ada1819657",
-      "size": 242076
+      "download": "dist/chats-1.6.0.zip",
+      "sha256": "ca65a63f20241c6c4a9d34d66aaff9ba1be984e9c32d21322f84122bd1d809eb",
+      "size": 242137
     },
     {
       "id": "deezer",
@@ -739,7 +739,7 @@
     {
       "id": "music",
       "name": "Music",
-      "version": "3.6.0",
+      "version": "3.7.0",
       "kind": "tool",
       "summary": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing.",
       "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. What you listen to can go to Last.fm, ListenBrainz, Libre.fm or a server of your own. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, LISTEN.moe, Navidrome and Jellyfin are extensions of their own that you add from in here.",
@@ -754,9 +754,9 @@
       "icon": "extensions/music/assets/icon.png",
       "banner": "extensions/music/assets/banner.png",
       "playrax": ">=2.51",
-      "download": "dist/music-3.6.0.zip",
-      "sha256": "a805d0679ac5cfbbc7ffc37c061b313e27b129babf8412c1999cd13f250b10fe",
-      "size": 216074
+      "download": "dist/music-3.7.0.zip",
+      "sha256": "bd9fdb90249c29d5b7fd6124678d34a09c52cd45b91efdbbb80022bef1564e59",
+      "size": 216165
     },
     {
       "id": "navidrome",

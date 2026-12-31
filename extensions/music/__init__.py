@@ -82,6 +82,9 @@ class Music(Extension):
         hub.add(self.local)
         self._usual()
         hub.said.connect(self._say)
+        hold = getattr(api.process, "hold_restart", None)     # a song of its own would stop; another program's plays on
+        if hold is not None:
+            hold(lambda: hub.now.playing and hub.current is not hub.others)
 
         self._soon = QTimer()                            # a song changes three things at once, and the console is told once
         self._soon.setSingleShot(True)
