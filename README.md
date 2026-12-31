@@ -38,7 +38,7 @@ is safe.
 | 🛒 | **itch.io** | Bought games, bundles and collections. Through butler. |
 | 🛒 | **Humble Bundle** | The DRM-free games in a Humble library. |
 | 🕹️ | **Emulation** | Games for 62 consoles, handhelds and old computers. Shows you step by step what a console needs, installs its emulator and finds your games. Fetches no games, and a file from the console itself only where its maker gives it to everybody or there is a free one in its place. |
-| 🔧 | **Recompiled games** | Recompiled console games and PC ports (Ship of Harkinian, Zelda 64: Recompiled, the Perfect Dark port and more), downloaded from each project's own releases, kept up to date and put in the library. No game files: you bring your own ROM or disc image. |
+| 🔧 | **RecompLauncher** | The whole of [RecompLauncher](https://recomplauncher.com/) by elripalda as a page in Playrax: its catalogue of recompiled games and ports, setup, saves, mods and settings. Its official release is downloaded and kept up to date, and what it installs is in your library. You provide your own game files. |
 | 🎮 | **Arknights: Endfield** | Installed from the official Gryphline CDN into a Proton prefix, with XXMI mods. |
 | 🎮 | **Genshin Impact** | Through the An Anime Game Launcher helper, with GIMI mods. |
 | 🎮 | **Honkai Impact 3rd** | Same helper, with HIMI mods. |

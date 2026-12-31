@@ -1,10 +1,10 @@
 {
   "id": "recomp",
-  "name": "Recompiled games",
-  "version": "1.0.0",
+  "name": "RecompLauncher",
+  "version": "2.0.0",
   "api": 3,
   "kind": "runner",
-  "description": "Recompiled console games and PC ports, such as Ship of Harkinian, Zelda 64: Recompiled and the Perfect Dark port. Playrax downloads each from the project's own releases, keeps it up to date and puts it in your library. No game files are included or downloaded: you provide your own ROM or disc image.",
+  "description": "The whole of RecompLauncher (recomplauncher.com, by elripalda) as a page in Playrax: its catalogue of recompiled games and ports, installing and setting up, saves, mods and settings. Playrax downloads its official release, keeps it up to date and runs it out of sight, and what it installs is in your library. Game files are yours to provide, as their launcher asks for them.",
   "author": "Playrax",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -19,7 +19,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.53",
+  "playrax": ">=2.54",
   "default_enabled": false,
   "capabilities": [
     "network",

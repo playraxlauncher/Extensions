@@ -2127,6 +2127,42 @@ def test_last_fm_is_connected_on_its_own_page(tracked):
     assert wrong.value.out
 
 
+def test_the_key_of_Playrax_is_read_from_outside_the_code(tracked, monkeypatch):
+    import hashlib
+    _trackers, theirs, _clock, module = tracked
+    assert module.SIGNER == "" or module.SIGNER.startswith("https://")
+    monkeypatch.setattr(module, "SIGNER", "")
+    assert not module.LastFm({}).keyed and module.LibreFm({}).keyed
+    with pytest.raises(module.Refused):
+        module.LastFm({}).ask()                                               # nothing to sign with
+    mine = module.LastFm({}, {"key": "OURS", "secret": "S"})
+    theirs.say = {"token": "T"}
+    assert mine.keyed and mine.ask()[1].endswith("?api_key=OURS&token=T")
+    assert module.LastFm({"key": "K", "secret": "S2"}, {"key": "OURS", "secret": "S"}).key == "K", "their own comes first"
+
+    # with no key on the computer a signer signs, and keeps the secret
+    monkeypatch.setattr(module, "SIGNER", "https://signer.example")
+    theirs.say = {"api_key": "OURS", "api_sig": "signed", "token": "T2"}
+    other = module.LastFm({})
+    assert other.keyed and other.ask() == ("T2", "https://www.last.fm/api/auth/?api_key=OURS&token=T2")
+    signer, last = theirs.asked[-2], theirs.asked[-1]
+    assert signer[1] == "https://signer.example" and signer[2]["data"] == {"method": "auth.getToken"}
+    assert last[2]["data"] == {"method": "auth.getToken", "api_key": "OURS", "api_sig": "signed", "format": "json"}
+
+
+def test_an_extension_gets_only_Playrax_s_own_keys(music):
+    import json
+    from playrax.core import paths
+    folder = paths.KEYS_DIR / "app"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "made-up.json").write_text("{}")
+    (folder / "madeup.json").write_text(json.dumps({"key": "k"}))
+    (paths.KEYS_DIR / "private.json").write_text(json.dumps({"key": "no"}))
+    api = music._running.api
+    assert api.storage.app_key("madeup") == {"key": "k"} and api.storage.app_key("nothing") == {}
+    assert api.storage.app_key("../private") == {} == api.storage.app_key("made-up")
+
+
 def test_the_page_of_the_trackers(qapp, hub, music, tracked):
     from playrax_ext_music.track_page import TrackerSettings
     trackers, theirs, _clock, _module = tracked

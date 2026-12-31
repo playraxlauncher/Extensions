@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidg
 from playrax.api import icons, tr
 from playrax.api.ui import Card, Chip, FlowLayout, FormRow, ToggleRow, button, label
 
-from .trackers import KEY, Refused
+from .trackers import Refused
 
 #: How often it is asked whether somebody has said yes on the page of the tracker, in milliseconds, and how many times.
 ASKS, TIMES = 3000, 100
@@ -44,10 +44,10 @@ class One(Card):
         lay = QVBoxLayout(self.form)
         lay.setContentsMargins(0, 6, 0, 0)
         lay.setSpacing(8)
-        self.about = label(tr(f"music_track_{tracker.id}_text"), "muted", wrap=True, size=9.2)
+        self.about = label(tr(f"music_track_{tracker.id}_ready" if getattr(tracker, "keyed", False) and tracker.id == "lastfm" else f"music_track_{tracker.id}_text"), "muted", wrap=True, size=9.2)
         lay.addWidget(self.about)
         self.fields: dict[str, QLineEdit] = {}
-        wanted = {"lastfm": () if KEY else ("key", "secret"), "listenbrainz": ("token",), "own": ("address", "token")}.get(tracker.id, ())
+        wanted = {"lastfm": () if getattr(tracker, "keyed", False) else ("key", "secret"), "listenbrainz": ("token",), "own": ("address", "token")}.get(tracker.id, ())
         for what in wanted:
             field = self.fields[what] = QLineEdit(str(tracker.account.get(what) or "") if what != "token" else "")
             if what in ("secret", "token"):

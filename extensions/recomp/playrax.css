@@ -1,0 +1,2 @@
+/* Their window draws its own minimise, maximise and close. Here they are a page of Playrax's, which has its own. */
+.win { display: none !important; }

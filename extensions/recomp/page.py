@@ -1,136 +1,167 @@
-"""The page in Playrax's store: every port, what it needs, and how it stands."""
+"""The page in Playrax that RecompLauncher's screens are shown on."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtCore import QEvent, Qt, QUrl
+from PySide6.QtWidgets import QApplication, QLabel, QProgressBar, QStackedLayout, QVBoxLayout, QWidget
 
-from playrax.api import tr
-from playrax.api.ui import Card, FlowLayout, ScrollArea, SearchField, button, label, picture, theme
+from playrax.api.ui import button, theme
 
-from . import box_art
-from .catalog import BY_KEY, INGAME
-
-
-class Cover(QWidget):
-    """A game's box, or a plain card while there is none."""
-
-    def __init__(self, address: str, name: str, parent=None):
-        super().__init__(parent)
-        self.address, self.name = address, name
-        self.setFixedSize(QSize(120, 88))
-
-    def paintEvent(self, _event) -> None:
-        image = picture(self.address, 240, self) if self.address else None
-        p = QPainter(self)
-        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
-        box = QRectF(self.rect())
-        if image is not None and not image.isNull():
-            share = min(box.width() / image.width(), box.height() / image.height())
-            wide, tall = image.width() * share, image.height() * share
-            there = QRectF((box.width() - wide) / 2, 0, wide, tall)
-            rounded = QPainterPath()
-            rounded.addRoundedRect(there, 6, 6)
-            p.setClipPath(rounded)
-            p.drawImage(there, image)
-        else:
-            colours = theme()
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(colours.elevated))
-            p.drawRoundedRect(box, 6, 6)
-            p.setPen(QColor(colours.text_muted))
-            p.drawText(box.adjusted(8, 8, -8, -8), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self.name)
-        p.end()
+#: Where each button of a controller goes in their own names for them.
+PAD = {"south": "a", "east": "b", "west": "x", "north": "y", "l1": "lb", "r1": "rb", "l2": "lt", "r2": "rt",
+       "l3": "ls", "r3": "rs", "view": "view", "menu": "menu", "up": "up", "down": "down", "left": "left", "right": "right"}
 
 
-class CataloguePage(QWidget):
+class Page(QWidget):
     def __init__(self, ext, parent=None):
         super().__init__(parent)
         self.ext = ext
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        scroll = ScrollArea()
-        scroll.setWidgetResizable(True)
-        outer.addWidget(scroll)
-        body = QWidget()
-        scroll.setWidget(body)
-        self.lay = QVBoxLayout(body)
-        self.lay.setContentsMargins(20, 14, 20, 20)
-        self.lay.setSpacing(12)
+        self.view = None
+        self.site = None
+        self._asked = False
+        self._action = None
+        self.stack = QStackedLayout(self)
 
-        self.lay.addWidget(label(tr("recomp_intro"), "muted", wrap=True))
-        row = FlowLayout(h_spacing=8, v_spacing=8)
-        self.find = button(tr("recomp_find"), "primary", icon_name="folder", on_click=ext.find_in_folder)
-        row.addWidget(self.find)
-        row.addWidget(button(tr("recomp_add"), icon_name="plus", on_click=ext.add_own))
-        self.lay.addLayout(row)
-        self.search = SearchField(tr("recomp_search"))
-        self.search.textChanged.connect(lambda _text: self._filter())
-        self.lay.addWidget(self.search)
-        self.cards = QVBoxLayout()
-        self.cards.setSpacing(10)
-        self.lay.addLayout(self.cards)
-        self.lay.addStretch()
-        self.rows: list[tuple[str, QWidget]] = []
-        self.refresh()
+        waiting = QWidget()
+        box = QVBoxLayout(waiting)
+        box.addStretch(1)
+        self.words = QLabel()
+        self.words.setWordWrap(True)
+        self.words.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.words.setStyleSheet(f"color: {theme().text_muted};")
+        self.bar = QProgressBar()
+        self.bar.setMaximumWidth(360)
+        self.bar.setTextVisible(False)
+        self.again = button("", "primary")
+        self.again.clicked.connect(lambda: self._action and self._action())
+        box.addWidget(self.words)
+        box.addWidget(self.bar, 0, Qt.AlignmentFlag.AlignHCenter)
+        box.addWidget(self.again, 0, Qt.AlignmentFlag.AlignHCenter)
+        box.addStretch(1)
+        self.stack.addWidget(waiting)
+        self.say("")
 
-    def refresh(self) -> None:
-        self.find.setEnabled(not self.ext.searching)
-        self.find.setText(tr("recomp_finding") if self.ext.searching else tr("recomp_find"))
-        for _words, card in self.rows:
-            self.cards.removeWidget(card)
-            card.hide()
-            card.deleteLater()
-        self.rows = []
-        # What somebody has comes first.
-        order = sorted(self.ext.controllers.values(), key=lambda c: (not c.wanted(), c.port.name.lower()))
-        for controller in order:
-            card = self._card(controller)
-            port = controller.port
-            self.rows.append((f"{port.name} {port.project} {port.repo} {port.console}".lower(), card))
-            self.cards.addWidget(card)
-        self._filter()
+    def showEvent(self, event):                              # noqa: N802 – Qt
+        super().showEvent(event)
+        if not self._asked:
+            self._asked = True
+            self.ext.open_screens()
 
-    def _filter(self) -> None:
-        wanted = self.search.text().strip().lower().split()
-        for words, card in self.rows:
-            card.setVisible(all(word in words for word in wanted))
+    def say(self, text: str, button_text: str = "", action=None) -> None:
+        self.words.setText(text)
+        self.bar.setVisible(False)
+        self.again.setText(button_text)
+        self.again.setVisible(bool(button_text))
+        self._action = action
+        self.stack.setCurrentIndex(0)
 
-    def _card(self, controller) -> Card:
-        ext, port = self.ext, controller.port
-        card = Card()
-        line = QHBoxLayout()
-        line.setSpacing(14)
-        line.addWidget(Cover(box_art(port), port.name), 0, Qt.AlignmentFlag.AlignTop)
-        words = QVBoxLayout()
-        words.setSpacing(3)
-        words.addWidget(label(port.name, size=12, bold=True, wrap=True))
-        made = "  ·  ".join(part for part in (port.project, port.console, f"github.com/{port.repo}") if part)
-        words.addWidget(label(made, "faint", size=8.5, wrap=True))
-        if controller.spec.description:
-            words.addWidget(label(controller.spec.description, "muted", wrap=True, size=9.5))
-        if port.key not in BY_KEY:
-            need = tr("recomp_own_note")
-        elif port.give == INGAME:
-            need = tr("recomp_needs_ingame", wanted=port.wanted)
-        else:
-            need = tr("recomp_needs", wanted=port.wanted)
-        words.addWidget(label(need, "faint", wrap=True, size=8.5))
-        row = FlowLayout(h_spacing=8, v_spacing=8)
-        if controller.installed():
-            words.addWidget(label(controller.status_text(), "muted", size=9))
-            row.addWidget(button(tr("recomp_open"), "primary", icon_name="gamepad", on_click=lambda: ext.show(port.key)))
-        elif controller.busy():
-            row.addWidget(button(tr("recomp_working"), on_click=lambda: ext.show(port.key)))
-        else:
-            if controller.rom() is not None:
-                words.addWidget(label(tr("recomp_have_rom", file=controller.rom().name), "muted", size=9, wrap=True))
-            row.addWidget(button(tr("recomp_set_up"), "primary", icon_name="download", on_click=lambda: ext.set_up(port.key)))
-        row.addWidget(button(tr("recomp_project_page"), icon_name="external", on_click=lambda: ext.api.ui.open_link(controller.homepage)))
-        if port.key not in BY_KEY:
-            row.addWidget(button(tr("recomp_forget"), icon_name="close", on_click=lambda: ext.forget_own(port.key)))
-        words.addLayout(row)
-        line.addLayout(words, 1)
-        card.body.addLayout(line)
-        return card
+    def progress(self, done: int, total: int) -> None:
+        self.bar.setVisible(total > 0)
+        if total > 0:
+            self.bar.setRange(0, 1000)
+            self.bar.setValue(int(1000 * done / total))
+
+    def show_screens(self, site) -> None:
+        if self.view is None:
+            self.view = _view(self.ext, site)
+            self.view.left = lambda: self.fullscreen(False)
+            self.stack.addWidget(self.view)
+            self.ext.api.ui.on_pad(self.view, self.pad)
+        self.site = site
+        self.view.setUrl(QUrl(site.address))
+        self.stack.setCurrentWidget(self.view)
+
+    def fullscreen(self, on: bool) -> bool:
+        """Their Big Picture mode fills the screen: the view leaves Playrax's window for as long, and comes back to it."""
+        view = self.view
+        if view is None:
+            return False
+        if on and not view.isWindow():
+            screen = self.window().screen()
+            self.stack.removeWidget(view)
+            view.setParent(None)
+            view.setWindowTitle("RecompLauncher")
+            view.setScreen(screen)
+            view.setGeometry(screen.geometry())
+            view.showFullScreen()
+            view.activateWindow()
+            view.setFocus()
+        elif not on and view.isWindow():
+            self.stack.addWidget(view)
+            self.stack.setCurrentWidget(view)
+            self.window().activateWindow()
+            view.setFocus()
+        return view.isWindow()
+
+    def pad(self, button_name: str) -> None:
+        if self.site is not None and self.view is not None and button_name in PAD:
+            self.site.mail.post({"e": "pad", "p": {"b": PAD[button_name], "kind": "xbox"}})
+
+    def script(self, code: str) -> None:
+        if self.view is not None:
+            self.view.page().runJavaScript(code)
+
+    def zoom(self, factor: float) -> None:
+        if self.view is not None:
+            self.view.setZoomFactor(factor)
+
+
+def _view(ext, site):
+    from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
+    from PySide6.QtWebEngineWidgets import QWebEngineView
+
+    class Screens(QWebEnginePage):
+        def acceptNavigationRequest(self, url, kind, main):  # noqa: N802 – Qt
+            address = url.toString()
+            if address.startswith((site.origin + "/", site.plugins_origin + "/", "about:")):
+                return True
+            if main and url.scheme() in ("http", "https"):
+                ext.api.ui.open_link(address)
+            return False                                     # a dropped file is not a place to go
+
+    class View(QWebEngineView):
+        """Their window takes files dropped on it: a ROM, a disc image. So does this."""
+
+        #: Puts it back in the page, when it has the whole screen and is told to close.
+        left = staticmethod(lambda: None)
+
+        def __init__(self):
+            super().__init__()
+            self.setAcceptDrops(True)
+            self.installEventFilter(self)
+            self.loadFinished.connect(lambda _ok: self.focusProxy() and self.focusProxy().installEventFilter(self))
+
+        def eventFilter(self, watched, event):               # noqa: N802 – Qt
+            kind = event.type()
+            if watched is self and kind == QEvent.Type.Close and self.isWindow():
+                event.ignore()
+                self.left()
+                return True
+            if kind in (QEvent.Type.DragEnter, QEvent.Type.DragMove, QEvent.Type.Drop) and event.mimeData().hasUrls():
+                paths = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
+                if paths:
+                    at = event.position()
+                    said = {"paths": paths, "position": {"x": at.x(), "y": at.y()}}
+                    if kind != QEvent.Type.DragMove:
+                        site.mail.post({"e": "tauri://drag-enter" if kind == QEvent.Type.DragEnter else "tauri://drag-drop", "p": said})
+                    event.acceptProposedAction()
+                    return True
+            if kind == QEvent.Type.DragLeave:
+                site.mail.post({"e": "tauri://drag-leave", "p": None})
+            return super().eventFilter(watched, event)
+
+    app = QApplication.instance()
+    profile = getattr(ext, "profile", None)
+    if profile is None:
+        profile = ext.profile = QWebEngineProfile("playrax-recomp", app)
+        profile.setPersistentStoragePath(str(ext.api.storage.path("web", "x").parent))
+        profile.setCachePath(str(ext.api.storage.cache_dir / "web"))
+    view = View()
+    page = Screens(profile, view)
+    for wanted in (QWebEngineSettings.WebAttribute.JavascriptCanAccessClipboard,):
+        page.settings().setAttribute(wanted, True)
+    page.settings().setAttribute(QWebEngineSettings.WebAttribute.PlaybackRequiresUserGesture, False)
+    page.setBackgroundColor(Qt.GlobalColor.black)
+    view.setPage(page)
+    view.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+    return view

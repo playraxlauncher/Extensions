@@ -739,7 +739,7 @@
     {
       "id": "music",
       "name": "Music",
-      "version": "3.7.0",
+      "version": "3.8.0",
       "kind": "tool",
       "summary": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing.",
       "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. What you listen to can go to Last.fm, ListenBrainz, Libre.fm or a server of your own. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, LISTEN.moe, Navidrome and Jellyfin are extensions of their own that you add from in here.",
@@ -753,10 +753,10 @@
       ],
       "icon": "extensions/music/assets/icon.png",
       "banner": "extensions/music/assets/banner.png",
-      "playrax": ">=2.51",
-      "download": "dist/music-3.7.0.zip",
-      "sha256": "bd9fdb90249c29d5b7fd6124678d34a09c52cd45b91efdbbb80022bef1564e59",
-      "size": 216165
+      "playrax": ">=2.54",
+      "download": "dist/music-3.8.0.zip",
+      "sha256": "88ce39260fd94e50b2c00bcf753f04344890bc6dfde104631b8f4e8f92bb9e71",
+      "size": 216675
     },
     {
       "id": "navidrome",
@@ -858,11 +858,11 @@
     },
     {
       "id": "recomp",
-      "name": "Recompiled games",
-      "version": "1.0.0",
+      "name": "RecompLauncher",
+      "version": "2.0.0",
       "kind": "runner",
-      "summary": "Recompiled console games and PC ports, such as Ship of Harkinian, Zelda 64: Recompiled and the Perfect Dark port.",
-      "description": "Recompiled console games and PC ports, such as Ship of Harkinian, Zelda 64: Recompiled and the Perfect Dark port. Playrax downloads each from the project's own releases, keeps it up to date and puts it in your library. No game files are included or downloaded: you provide your own ROM or disc image.",
+      "summary": "The whole of RecompLauncher (recomplauncher.com, by elripalda) as a page in Playrax: its catalogue of recompiled games and ports, installing and setting up, saves, mods and settings.",
+      "description": "The whole of RecompLauncher (recomplauncher.com, by elripalda) as a page in Playrax: its catalogue of recompiled games and ports, installing and setting up, saves, mods and settings. Playrax downloads its official release, keeps it up to date and runs it out of sight, and what it installs is in your library. Game files are yours to provide, as their launcher asks for them.",
       "author": "Playrax",
       "license": "GPL-3.0-or-later",
       "homepage": "https://github.com/playraxlauncher/Extensions",
@@ -874,10 +874,10 @@
       ],
       "icon": "extensions/recomp/assets/icon.png",
       "banner": "extensions/recomp/assets/banner.png",
-      "playrax": ">=2.53",
-      "download": "dist/recomp-1.0.0.zip",
-      "sha256": "452921db8be2aa8d2d96e5acd5f565597c13e41fb33e56736c0f9223f9dc7f9b",
-      "size": 92492
+      "playrax": ">=2.54",
+      "download": "dist/recomp-2.0.0.zip",
+      "sha256": "8b90b385f7d8c33266b57e5e1c6f6194c5e563b9396c9d1b1f4ec25206864b13",
+      "size": 56049
     },
     {
       "id": "roblox_sober",

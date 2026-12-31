@@ -35,8 +35,10 @@ UNKNOWN = 60.0
 OLDEST, MANY = 13 * 86400, 50
 #: How many wait at most, and how long after a failure it is tried again, in seconds.
 MOST, LATER = 5000, 300.0
-#: The key of Playrax itself at Last.fm. There is none yet, so whoever wants Last.fm makes one of their own there, which costs nothing.
-KEY, SECRET = "", ""
+#: Playrax's own key at Last.fm is in no file of any repository, so that its secret is not published. Where a
+#: computer has it (``api.storage.app_key("lastfm")``) requests are signed there. For everybody else this address
+#: signs them and keeps the secret to itself. It is not a secret, and it is empty until such a signer is running.
+SIGNER = ""
 
 
 class Refused(Exception):
@@ -69,8 +71,9 @@ class Tracker:
     way = "token"
     loves = True
 
-    def __init__(self, account: dict):
+    def __init__(self, account: dict, ours: dict | None = None):
         self.account = account                    # what is kept of it: a token or a session, and who that is
+        self.ours = ours or {}                    # Playrax's own key for it, where this computer has one
         self.trouble = ""
 
     @property
@@ -100,16 +103,37 @@ class LastFm(Tracker):
 
     @property
     def key(self) -> str:
-        return str(self.account.get("key") or KEY)
+        return str(self.account.get("key") or self.ours.get("key") or self._signers_key)
 
     @property
     def secret(self) -> str:
-        return str(self.account.get("secret") or SECRET)
+        return str(self.account.get("secret") or self.ours.get("secret") or "")
 
-    def _call(self, name: str, *, signed: bool = True, **about) -> dict:
-        about = {k: str(v) for k, v in {**about, "method": name, "api_key": self.key}.items() if v not in ("", None)}
-        if signed:
+    #: The key a signer said it signs with. It is in the address of the page to say yes on, so it is no secret.
+    _signers_key = ""
+
+    @property
+    def keyed(self) -> bool:
+        """Whether nobody has to bring a key of their own."""
+        return bool(self.ours.get("key") and self.ours.get("secret") or SIGNER)
+
+    def _signed(self, about: dict) -> dict:
+        if self.secret:
+            about["api_key"] = self.key
             about["api_sig"] = hashlib.md5(("".join(f"{k}{about[k]}" for k in sorted(about)) + self.secret).encode(), usedforsecurity=False).hexdigest()
+            return about
+        if not SIGNER:
+            raise Refused(tr("music_track_no_key"), out=True)
+        answer = self._ask("POST", SIGNER, data=about)
+        try:
+            said = answer.json()
+            self._signers_key = str(said["api_key"])
+            return {**about, "api_key": self._signers_key, "api_sig": str(said["api_sig"])}
+        except (ValueError, KeyError, TypeError):
+            raise Away(f"HTTP {answer.status_code}") from None
+
+    def _call(self, name: str, **about) -> dict:
+        about = self._signed({k: str(v) for k, v in {**about, "method": name}.items() if v not in ("", None)})
         answer = self._ask("POST", self.root, data={**about, "format": "json"})
         try:
             said = answer.json()
@@ -161,6 +185,7 @@ class LibreFm(LastFm):
     id, name, letter, colour, site = "librefm", "Libre.fm", "Lb", "#7b3f98", "https://libre.fm"
     root, page = "https://libre.fm/2.0/", "https://libre.fm/api/auth/"
     key, secret = "playrax0playrax0playrax0playrax0", "playrax0playrax0playrax0playrax0"
+    keyed = True
 
 
 class ListenBrainz(Tracker):
@@ -244,7 +269,7 @@ class Trackers(QObject):
         super().__init__()
         self.hub, self.api = hub, hub.api
         kept = self.api.storage.load(KEPT, {}) or {}
-        self.all: dict[str, Tracker] = {kind.id: kind(dict(kept.get(kind.id) or {})) for kind in KINDS}
+        self.all: dict[str, Tracker] = {kind.id: kind(dict(kept.get(kind.id) or {}), self.api.storage.app_key(kind.id)) for kind in KINDS}
         self._waiting: dict[str, list[dict]] = {k: list(v) for k, v in (self.api.storage.load(WAITING, {}) or {}).items() if k in self.all and isinstance(v, list)}
         self._busy: set[str] = set()
         self._lock = threading.Lock()
