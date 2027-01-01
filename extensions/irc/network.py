@@ -478,7 +478,7 @@ class Network:
             return False
         first = next((m for m in one.messages if m["kind"] != "event"), None)
         one.kept = max(one.kept, len(one.messages) + 50)
-        at = f"timestamp={datetime.fromtimestamp(first["time"] / 1000, UTC).replace(tzinfo=None).isoformat(timespec="milliseconds")}Z" if first else "*"
+        at = f"timestamp={datetime.fromtimestamp(first['time'] / 1000, UTC).replace(tzinfo=None).isoformat(timespec='milliseconds')}Z" if first else "*"
         self.out(write("CHATHISTORY", "BEFORE" if first else "LATEST", one.name, at, "50"))
         return True
 

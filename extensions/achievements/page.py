@@ -701,7 +701,7 @@ class AchievementsPage(QWidget):
         total = len(keys)
         percent = (100.0 * len(earned) / total) if total else 0.0
         self.summary.setText(f"{len(earned)} of {total} unlocked  ·  {percent:.0f}%")
-        self.summary.setToolTip(tr("ach_read_from", where=where) if where else "")
+        self.summary.setToolTip(tr("ach_read_from", where=where if where == "Steam" else tr("ach_own_files")) if where else "")
 
         self._fill(schema, states, keys, earned, appid)
         self.empty.hide()

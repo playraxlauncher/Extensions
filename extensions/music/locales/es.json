@@ -298,6 +298,8 @@
   "music_track_from_hint": "Quita los que ya avisan por su cuenta, o las canciones contarán dos veces. «Otros programas» incluye los vídeos del navegador.",
   "music_track_love": "Enviar mis «me gusta»",
   "music_track_love_hint": "Un corazón en Playrax también marca la canción como favorita allí.",
+  "music_track_now": "Mostrar lo que suena ahora",
+  "music_track_now_hint": "Tu perfil allí muestra la canción mientras suena. Las canciones que terminas se envían igualmente.",
   "music_apps": "Qué programas",
   "music_apps_hint": "Solo se ven los programas que dicen al escritorio lo que reproducen. Lo que se deja fuera aquí ni se muestra ni lo cuenta un rastreador.",
   "music_apps_how": "Mirar",

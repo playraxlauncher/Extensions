@@ -1544,15 +1544,8 @@ class Achievements(Extension):
 
         card = Card()
         card.add(label(tr("ach_where"), bold=True))
-        for name, relative, filename in sources.EMULATORS:
-            relative = relative.replace("users/*/", "users/<you>/")
-            card.add(label(f"{name} — drive_c/{relative}/<appid>/{filename}",
-                           "faint", wrap=True, size=8))
-        for name, folder, filename in sources.NATIVE:
-            card.add(label(f"{name} — ~/.local/share/{folder}/<appid>/{filename}",
-                           "faint", wrap=True, size=8))
-        card.add(label(tr("ach_where_tenoke"), "faint", wrap=True, size=8))
-        card.add(label(tr("ach_where_goldberg"), "faint", wrap=True, size=8))
+        for place in ("ach_where_folder", "ach_where_prefix", "ach_where_home"):
+            card.add(label(tr(place), "faint", wrap=True, size=8))
         card.add(label(tr("ach_where_steam"), "faint", wrap=True, size=8))
         lay.addWidget(card)
         lay.addStretch()

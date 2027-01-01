@@ -33,12 +33,15 @@ ENOUGH, LEAST = 240.0, 30.0
 UNKNOWN = 60.0
 #: Older ones are not taken by Last.fm, in seconds, and so many are sent at once.
 OLDEST, MANY = 13 * 86400, 50
+#: For one whose every call needs a signature from Playrax's server: so many songs are sent in one go, or what there is after so long, in
+#: seconds. Last.fm takes songs up to two weeks later, and the server signs one call instead of ten.
+TOGETHER, AT_LATEST = 10, 1800.0
 #: How many wait at most, and how long after a failure it is tried again, in seconds.
 MOST, LATER = 5000, 300.0
 #: Playrax's own key at Last.fm is in no file of any repository, so that its secret is not published. Where a
 #: computer has it (``api.storage.app_key("lastfm")``) requests are signed there. For everybody else this address
 #: signs them and keeps the secret to itself. It is not a secret. Its code is in Playrax, in tools/lastfm-signer.
-SIGNER = "https://playrax-lastfm.playrax.workers.dev"
+SIGNER = "https://lastfm.playraxlauncher.com"
 
 
 class Refused(Exception):
@@ -70,6 +73,8 @@ class Tracker:
     #: What is asked for to connect it: "browser", "token" or "address".
     way = "token"
     loves = True
+    #: Whether songs are kept for a while and sent together.
+    patient = False
 
     def __init__(self, account: dict, ours: dict | None = None):
         self.account = account                    # what is kept of it: a token or a session, and who that is
@@ -116,6 +121,10 @@ class LastFm(Tracker):
     def keyed(self) -> bool:
         """Whether nobody has to bring a key of their own."""
         return bool(self.ours.get("key") and self.ours.get("secret") or SIGNER)
+
+    @property
+    def patient(self) -> bool:
+        return not self.secret
 
     def _signed(self, about: dict) -> dict:
         if self.secret:
@@ -284,6 +293,9 @@ class Trackers(QObject):
         self._later.setSingleShot(True)
         self._later.setInterval(round(LATER * 1000))
         self._later.timeout.connect(self.flush)
+        self._gather = QTimer(self)
+        self._gather.setSingleShot(True)
+        self._gather.timeout.connect(self.flush)
         hub.changed.connect(self.look)
         if any(self._waiting.values()):
             QTimer.singleShot(20_000, self, self.flush)
@@ -331,7 +343,8 @@ class Trackers(QObject):
             self._likes = now.liked
             if song is not None:
                 song.when = int(time.time() - now.position)
-                self._each("now", song)
+                if self.api.config.get("track_now", True) is not False:
+                    self._each("now", song)
         elif song is not None and self._song is not None:
             self._song.seconds = song.seconds or self._song.seconds          # some only know it a moment later
             if now.liked is not None and self._likes is not None and now.liked != self._likes and self.api.config.get("track_love", True):
@@ -374,6 +387,10 @@ class Trackers(QObject):
             some = [w for w in self._waiting.get(tracker.id, []) if w.get("when", 0) > old]
             self._waiting[tracker.id] = some
             if not some or tracker.id in self._busy:
+                continue
+            if tracker.patient and len(some) < TOGETHER and (left := AT_LATEST - (time.time() - some[0].get("when", 0))) > 0:
+                if not self._gather.isActive():
+                    self._gather.start(round(left * 1000) + 1000)
                 continue
             batch = some[:MANY]
             self._busy.add(tracker.id)
@@ -446,6 +463,7 @@ class Trackers(QObject):
             self.look()
         self._timer.stop()
         self._later.stop()
+        self._gather.stop()
 
 
 __all__ = ["Away", "KINDS", "LastFm", "LibreFm", "Listen", "ListenBrainz", "Own", "Refused", "Tracker", "Trackers"]

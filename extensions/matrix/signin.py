@@ -24,7 +24,7 @@ from playrax.api.ui import PlayraxDialog, Spinner, button, discard, field, label
 from .engine import browser
 
 chats = require("chats")
-SITE = "https://playraxlauncher.github.io/"
+SITE = "https://playraxlauncher.com/"
 SERVER = "matrix.org"
 
 

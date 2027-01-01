@@ -7,7 +7,7 @@ by other people reach Playrax.
 2. You publish an `index.json`, which makes your repository a *source*.
 3. You ask for it to be listed. If it follows the rules below, it is added.
 4. From then on everyone can find it in Playrax under **Extensions → Sources**, and on
-   [the website](https://playraxlauncher.github.io/extensions.html).
+   [the website](https://playraxlauncher.com/extensions.html).
 
 Listed sources are marked **Unofficial**, and Playrax shows a warning before it installs something from one. You can also skip
 the list and just give people the address of your source.
@@ -122,7 +122,7 @@ Your contribution is published under the licence in the extension's manifest, wh
 
 Each extension has one file per language in `locales/`. Copy `en.json`, name it after your language code and translate the values.
 Leave placeholders like `{name}` as they are. Missing lines are shown in English, so a partial translation is fine. More on
-[the translation page](https://playraxlauncher.github.io/docs/translating.html).
+[the translation page](https://playraxlauncher.com/docs/translating.html).
 
 ## Using AI
 

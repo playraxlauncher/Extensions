@@ -7,7 +7,7 @@
     {
       "id": "achievements",
       "name": "Achievements",
-      "version": "2.17.0",
+      "version": "2.17.1",
       "kind": "tool",
       "summary": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux.",
       "description": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux. Also for Steam games you play offline. Names, icons and how rare each one is come from Steam when a game needs them. Can unlock and re-lock achievements by hand, for Steam games and emulated ones alike.",
@@ -34,10 +34,10 @@
           "summary": "Logros como los de Steam, para juegos de Steam y de fuera de Steam, de Windows o nativos de Linux."
         }
       },
-      "download": "dist/achievements-2.17.0.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/achievements-2.17.0/achievements-2.17.0.zip",
-      "sha256": "6c7b9a6ac4ec6b933cd16741abb2b138e926c9cdaa4dc289a1b71649ece1eee0",
-      "size": 145214
+      "download": "dist/achievements-2.17.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/achievements-2.17.1/achievements-2.17.1.zip",
+      "sha256": "5b9d192d578b6f63268be49673cc70de67e6390cf54886a9c458745cdb7f7129",
+      "size": 144968
     },
     {
       "id": "amazon_games",
@@ -372,7 +372,7 @@
     {
       "id": "free_games",
       "name": "Free Games",
-      "version": "1.2.2",
+      "version": "1.2.3",
       "kind": "tool",
       "summary": "Tells you when a game that costs something is given away on Steam, Epic, GOG, itch.io or elsewhere, with a page of all of them: what they cost otherwise, how long there is, and what comes next on Epic.",
       "description": "Tells you when a game that costs something is given away on Steam, Epic, GOG, itch.io or elsewhere, with a page of all of them: what they cost otherwise, how long there is, and what comes next on Epic. You choose which shops, how often to look and what is worth a notification.",
@@ -399,10 +399,10 @@
           "summary": "Te avisa cuando un juego de pago se regala en Steam, Epic, GOG, itch.io u otro sitio, con una página que los reúne todos: cuánto cuestan normalmente, cuánto tiempo queda y qué viene después en Epic."
         }
       },
-      "download": "dist/free_games-1.2.2.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/free_games-1.2.2/free_games-1.2.2.zip",
-      "sha256": "4316b60ea04f15122000be741b75da0a75e0c7bac16398c24b852d8c806b316f",
-      "size": 91200
+      "download": "dist/free_games-1.2.3.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/free_games-1.2.3/free_games-1.2.3.zip",
+      "sha256": "a178e15c975c3eb5eedc2bc135353d39f2933e19b58c1389eaed030c1b0959fa",
+      "size": 91201
     },
     {
       "id": "game_roulette",
@@ -707,7 +707,7 @@
     {
       "id": "irc",
       "name": "IRC",
-      "version": "1.2.1",
+      "version": "1.2.2",
       "kind": "tool",
       "summary": "IRC for Chats: Libera.Chat, OFTC, Twitch chat and any other network, in the window, in console mode and over a game.",
       "description": "IRC for Chats: Libera.Chat, OFTC, Twitch chat and any other network, in the window, in console mode and over a game. Several networks at once, picked from a list or typed in, with a finder for their channels, your registered nickname, messages kept on your computer for as long as you say, and a notice when somebody writes to you or names you. IRC is not encrypted from end to end: the network can read what you write.",
@@ -736,10 +736,10 @@
           "summary": "IRC para Chats: Libera.Chat, OFTC, el chat de Twitch y cualquier otra red, en la ventana, en el modo consola y sobre un juego."
         }
       },
-      "download": "dist/irc-1.2.1.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/irc-1.2.1/irc-1.2.1.zip",
-      "sha256": "06f389f805ce0b19ebd07daca61db38765d6d62f1c14d2b76d10cbd1bedd97a4",
-      "size": 102842
+      "download": "dist/irc-1.2.2.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/irc-1.2.2/irc-1.2.2.zip",
+      "sha256": "f095fe766415497f9130b7af7c4fe673c3f8be4bc203cd4da2e51500129cb83e",
+      "size": 102845
     },
     {
       "id": "itchio",
@@ -892,7 +892,7 @@
     {
       "id": "matrix",
       "name": "Matrix",
-      "version": "1.3.1",
+      "version": "1.3.2",
       "kind": "tool",
       "summary": "Matrix in Playrax: chats, rooms and spaces on any server, encrypted from end to end, in the window, in console mode and over a game.",
       "description": "Matrix in Playrax: chats, rooms and spaces on any server, encrypted from end to end, in the window, in console mode and over a game. With voice and video calls through Element Call, which are encrypted as well, sharing your screen, threads, polls, voice messages and comparing keys. It fetches about 16 MB from npm once: the Matrix foundation's own library and Element Call. Playrax is not made by the Matrix foundation or by Element.",
@@ -922,10 +922,10 @@
           "summary": "Matrix en Playrax: chats, salas y espacios de cualquier servidor, cifrados de extremo a extremo, en la ventana, en el modo consola y sobre un juego."
         }
       },
-      "download": "dist/matrix-1.3.1.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/matrix-1.3.1/matrix-1.3.1.zip",
-      "sha256": "4b12af156b3804e6fddac06b976632a183db04d087f610be393fc99f4ca6078e",
-      "size": 137051
+      "download": "dist/matrix-1.3.2.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/matrix-1.3.2/matrix-1.3.2.zip",
+      "sha256": "9381cb4338c6a63603e97b74ba8ecc18864983592e693e13b184bd3b77a210c1",
+      "size": 137047
     },
     {
       "id": "migoto_mods",
@@ -1072,7 +1072,7 @@
     {
       "id": "music",
       "name": "Music",
-      "version": "3.13.1",
+      "version": "3.14.0",
       "kind": "tool",
       "summary": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing.",
       "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. What you listen to can go to Last.fm, ListenBrainz, Libre.fm or a server of your own. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, LISTEN.moe, Navidrome and Jellyfin are extensions of their own that you add from in here.",
@@ -1099,10 +1099,10 @@
           "summary": "Toda tu música en un sitio: en la ventana, en el modo consola y sobre un juego, con una superposición que muestra lo que suena."
         }
       },
-      "download": "dist/music-3.13.1.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/music-3.13.1/music-3.13.1.zip",
-      "sha256": "ae2de49c91c0b7b1dbea3decde2182923cfd0434de3bff4da19cbe741e4d7dd5",
-      "size": 219593
+      "download": "dist/music-3.14.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/music-3.14.0/music-3.14.0.zip",
+      "sha256": "4711f0b5497edc7d6fe4c7bf1b40e895c33a8db11b5c1da10c01b094398eb057",
+      "size": 219989
     },
     {
       "id": "navidrome",

@@ -2,7 +2,7 @@
 
 The official extensions for [Playrax](https://github.com/playraxlauncher/Playrax), a game launcher for Linux.
 
-You can install them from the store inside Playrax, or [browse them on the website](https://playraxlauncher.github.io/extensions.html).
+You can install them from the store inside Playrax, or [browse them on the website](https://playraxlauncher.com/extensions.html).
 Playrax doesn't install any of them by itself.
 
 Extensions are not sandboxed. They can do anything you can do on your computer, so only install the ones you trust.
@@ -97,7 +97,7 @@ You don't need to restart Playrax.
 - [API reference](docs/api-reference.md)
 - [Manifest](docs/manifest.md)
 - [Example extension](examples/demonstration_extension)
-- [The same documentation on the website](https://playraxlauncher.github.io/docs/)
+- [The same documentation on the website](https://playraxlauncher.com/docs/)
 - [CLAUDE.md](CLAUDE.md), notes for AI tools
 
 Themes have [their own repository](https://github.com/playraxlauncher/Themes).

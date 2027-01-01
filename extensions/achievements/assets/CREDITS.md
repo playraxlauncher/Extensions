@@ -8,17 +8,14 @@ Steam emulator has already written. The only thing it ever changes is that
 emulator's own achievement file, and only when you flip one of the switches
 the "unlock and re-lock" setting adds.
 
-Which emulators write where, and the two file formats they write, are as
-documented by [Sentinel](https://github.com/RemakeCode/sentinel) by
-RemakeCode — the Goldberg/GSE, Goldberg SteamEmu, Goldberg Uplay R2, CODEX and
-RUNE save paths, and the JSON and INI layouts.
+Where achievement files are saved, and the JSON and INI formats they use, are as
+documented by [Sentinel](https://github.com/RemakeCode/sentinel) by RemakeCode.
 
 Sentinel is also where the order Steam is asked in comes from: Steam's own
 endpoint first, then [SteamHunters](https://steamhunters.com/) joined to the
 Steam Community achievement page by display name.
 
-`uplay-steam.json`, which maps the Ubisoft game ids Goldberg's Uplay R2 build
-names its folders after to Steam app ids, is copied from Sentinel, which took
+`uplay-steam.json`, which maps Ubisoft game ids to Steam app ids, is copied from Sentinel, which took
 it from [PSerban93/Achievements](https://github.com/PSerban93/Achievements).
 Both are MIT-licensed:
 

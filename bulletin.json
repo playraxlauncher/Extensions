@@ -1,0 +1,6 @@
+{
+ "body": "{\"alerts\": [], \"number\": 1, \"release\": {\"date\": \"2027-01-01\", \"security\": false, \"title\": {\"en\": \"Update notices, urgent alerts and the first packages\", \"es\": \"Avisos de actualización, alertas urgentes y los primeros paquetes\"}, \"url\": \"\", \"version\": \"2.73.0\"}, \"written\": \"2027-01-01\"}",
+ "signatures": {
+  "main": "kk7MruMrzq2DEYV1AxgNlf2Jnt21VXxtVWIiwz6ZYZPkGn/uySn1cp/OT5wJMFXoTfDzV5fAJalXoOWveMZGDA=="
+ }
+}

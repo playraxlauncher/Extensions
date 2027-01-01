@@ -159,7 +159,8 @@ def others(said: list | None = None) -> list[Offer]:
         if one.get("status") != "Active" or one.get("type") not in ("Game", "DLC", "Loot") or not str(one.get("open_giveaway_url") or "").startswith("https://"):
             continue
         name = html.unescape(str(one.get("title") or ""))
-        there = f"{one.get('platforms') or ''} {' '.join(re.findall(r'\(([^)]*)\)', name))}".lower()          # not in what the game is called
+        said = " ".join(re.findall(r"\(([^)]*)\)", name))
+        there = f"{one.get('platforms') or ''} {said}".lower()          # not in what the game is called
         shop = next((key for named_, key in _NAMED if named_.search(there)), "other")
         named = re.search(r"\(([^)]+)\)[^()]*$", name)
         worth = str(one.get("worth") or "")

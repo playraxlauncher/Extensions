@@ -123,12 +123,33 @@ def check(folder: Path, known: set[str]) -> list[str]:
     return problems
 
 
+
+def for_python_311(text: str) -> list[int]:
+    """Lines with an f-string that only Python 3.12 and later can read: a backslash, or its own quotes again, between the braces."""
+    import io
+    import tokenize
+    if not hasattr(tokenize, "FSTRING_START"):
+        return []                                            # this is an older one, which says so itself
+    wrong, open_ones = [], []
+    for token in tokenize.generate_tokens(io.StringIO(text).readline):
+        if token.type == tokenize.FSTRING_START:
+            if open_ones and open_ones[-1] in token.string:
+                wrong.append(token.start[0])
+            open_ones.append(token.string.lstrip("rRfFbB"))
+        elif token.type == tokenize.FSTRING_END:
+            open_ones.pop()
+        elif open_ones and token.type != tokenize.FSTRING_MIDDLE and ("\\" in token.string or token.type == tokenize.STRING and open_ones[-1] in token.string):
+            wrong.append(token.start[0])
+    return sorted(set(wrong))
+
+
 def main() -> int:
     folders = [f for where in (EXTENSIONS, EXAMPLES) for f in sorted(where.iterdir()) if f.is_dir()]
     known = {f.name for f in folders}
     problems = []
     for folder in folders:
         found = check(folder, known)
+        found += [f"{p.relative_to(folder.parent)}:{n}: Python 3.11 cannot read this f-string" for p in folder.rglob("*.py") for n in for_python_311(p.read_text(encoding="utf-8"))]
         print(f"  {'✗' if found else '✓'} {folder.name}")
         problems += found
     if problems:

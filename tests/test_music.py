@@ -2144,6 +2144,28 @@ def test_what_could_not_be_told_is_told_later(qapp, hub, tracked):
     trackers._later.stop()
 
 
+def test_songs_for_a_signer_are_sent_together(qapp, hub, tracked, monkeypatch):
+    trackers, theirs, _clock, module = tracked
+    theirs.say = {"api_key": "K", "api_sig": "s"}
+    fm = trackers.all["lastfm"]
+    monkeypatch.setattr(fm, "ours", {})
+    trackers.connect_to("lastfm", {"token": "SK", "user": "me"})
+    asked = lambda: [m["data"] for _a, _b, m in theirs.asked if m.get("data", {}).get("method") == "track.scrobble" and "api_sig" in m["data"]]          # noqa: E731
+
+    def heard(n, when=None):
+        trackers._song, trackers._long, trackers._told = module.Listen(f"Song {n}", "Somebody", "", 100, int(when or time.time()), "X"), 60, False
+        trackers._count()
+    for n in range(module.TOGETHER - 1):
+        heard(n)
+    assert trackers.waiting("lastfm") == module.TOGETHER - 1 and not asked() and trackers._gather.isActive()
+    heard(9)
+    assert until(qapp, lambda: trackers.waiting("lastfm") == 0) and len(asked()) == 1 and asked()[0]["track[9]"] == "Song 9", "ten songs are one call"
+    heard(10, time.time() - module.AT_LATEST - 5)
+    assert until(qapp, lambda: trackers.waiting("lastfm") == 0) and len(asked()) == 2, "and one alone does not wait for ever"
+    fm.ours = {"key": "K", "secret": "S"}
+    assert not fm.patient and not trackers.all["listenbrainz"].patient, "whoever needs no signer waits for nothing"
+
+
 def test_last_fm_is_connected_on_its_own_page(tracked):
     import hashlib
     _trackers, theirs, _clock, module = tracked
