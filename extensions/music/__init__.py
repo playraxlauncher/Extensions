@@ -111,6 +111,8 @@ class Music(Extension):
         self.listening.began.connect(self.history.heard)
         self.trackers = Trackers(hub)
         api.ui.settings_page(tr("music_track_page"), self._track_settings, icon="chart", id="trackers")
+        if hasattr(api.ui, "sign_in"):                   # the first start of Playrax offers it
+            api.ui.sign_in("trackers", tr("music_track_page"), lambda: ", ".join(t.name or t.user for t in self.trackers.on), self._ask_trackers, icon="music", text=tr("music_track_none"))
         api.stats.page(tr("music_title"), listened, id="music", icon="music", order=60)
         for name, run in (("toggle", hub.toggle), ("next", hub.next), ("previous", hub.previous), ("overlay", self.over.switch)):
             api.commands.add(name, tr(f"music_command_{name}"), run)
@@ -173,6 +175,10 @@ class Music(Extension):
     def _track_settings(self, parent):
         from .track_page import TrackerSettings
         return TrackerSettings(self, parent)
+
+    def _ask_trackers(self) -> None:
+        from .track_page import ask_trackers
+        ask_trackers(self)
 
     def _show(self, what: str) -> None:
         self.api.ui.show_page("music")

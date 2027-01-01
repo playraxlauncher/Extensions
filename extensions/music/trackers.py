@@ -33,11 +33,11 @@ ENOUGH, LEAST = 240.0, 30.0
 UNKNOWN = 60.0
 #: Older ones are not taken by Last.fm, in seconds, and so many are sent at once.
 OLDEST, MANY = 13 * 86400, 50
-#: For one whose every call needs a signature from Playrax's server: so many songs are sent in one go, or what there is after so long, in
-#: seconds. Last.fm takes songs up to two weeks later, and the server signs one call instead of ten.
-TOGETHER, AT_LATEST = 10, 1800.0
 #: How many wait at most, and how long after a failure it is tried again, in seconds.
 MOST, LATER = 5000, 300.0
+#: How long a tracker that does not take the key is left alone, in seconds, and how often in a row Playrax's shared key may be out of reach
+#: before somebody is told.
+REST, PATIENCE = 3600.0, 3
 #: Playrax's own key at Last.fm is in no file of any repository, so that its secret is not published. Where a
 #: computer has it (``api.storage.app_key("lastfm")``) requests are signed there. For everybody else this address
 #: signs them and keeps the secret to itself. It is not a secret. Its code is in Playrax, in tools/lastfm-signer.
@@ -52,8 +52,16 @@ class Refused(Exception):
         self.out, self.number = out, number
 
 
+class KeyRefused(Refused):
+    """It is the key that is not accepted, and not the account: Playrax's, which everybody shares, or somebody's own."""
+
+
 class Away(Exception):
-    """It cannot be reached just now."""
+    """It cannot be reached just now. ``key`` when that is because of the key: nobody signs with it, or too many use it."""
+
+    def __init__(self, words: str = "", key: bool = False):
+        super().__init__(words)
+        self.key = key
 
 
 @dataclass
@@ -73,13 +81,14 @@ class Tracker:
     #: What is asked for to connect it: "browser", "token" or "address".
     way = "token"
     loves = True
-    #: Whether songs are kept for a while and sent together.
-    patient = False
+    #: Whether it is asked with the key of Playrax that everybody shares, and not with one of somebody's own.
+    shared = False
 
     def __init__(self, account: dict, ours: dict | None = None):
         self.account = account                    # what is kept of it: a token or a session, and who that is
         self.ours = ours or {}                    # Playrax's own key for it, where this computer has one
         self.trouble = ""
+        self.rests, self.missed = 0.0, 0          # until when it is left alone, and how often in a row the key was out of reach
 
     @property
     def on(self) -> bool:
@@ -123,8 +132,8 @@ class LastFm(Tracker):
         return bool(self.ours.get("key") and self.ours.get("secret") or SIGNER)
 
     @property
-    def patient(self) -> bool:
-        return not self.secret
+    def shared(self) -> bool:
+        return not self.account.get("secret")
 
     def _signed(self, about: dict) -> dict:
         if self.secret:
@@ -133,13 +142,17 @@ class LastFm(Tracker):
             return about
         if not SIGNER:
             raise Refused(tr("music_track_no_key"), out=True)
-        answer = self._ask("POST", SIGNER, data=about)
+        try:
+            answer = self._ask("POST", SIGNER, data=about)
+        except Away as exc:
+            self._ask("GET", self.site)                   # does this computer reach Last.fm? Then it is not the internet that is gone
+            raise Away(str(exc), key=True) from None
         try:
             said = answer.json()
             self._signers_key = str(said["api_key"])
             return {**about, "api_key": self._signers_key, "api_sig": str(said["api_sig"])}
         except (ValueError, KeyError, TypeError):
-            raise Away(f"HTTP {answer.status_code}") from None
+            raise Away(f"HTTP {answer.status_code}", key=True) from None
 
     def _call(self, name: str, **about) -> dict:
         about = self._signed({k: str(v) for k, v in {**about, "method": name}.items() if v not in ("", None)})
@@ -150,9 +163,11 @@ class LastFm(Tracker):
             raise Away(f"HTTP {answer.status_code}") from None
         wrong = int(said.get("error") or 0) if isinstance(said, dict) else 0
         if wrong in (8, 11, 16, 29):                      # it fails over there, or it was asked too often
-            raise Away(str(said.get("message")))
+            raise Away(str(said.get("message")), key=wrong == 29)
+        if wrong in (10, 13, 26):                         # no such key, not signed with its secret, or Last.fm has stopped it
+            raise KeyRefused(tr("music_track_key_shared_no" if self.shared else "music_track_key_own_no"), number=wrong)
         if wrong:
-            raise Refused(str(said.get("message") or wrong), out=wrong in (4, 9, 10, 13, 26), number=wrong)
+            raise Refused(str(said.get("message") or wrong), out=wrong in (4, 9), number=wrong)
         return said
 
     # ── connecting: a page of theirs asks whoever is signed in there whether that is all right ──
@@ -194,7 +209,7 @@ class LibreFm(LastFm):
     id, name, letter, colour, site = "librefm", "Libre.fm", "Lb", "#7b3f98", "https://libre.fm"
     root, page = "https://libre.fm/2.0/", "https://libre.fm/api/auth/"
     key, secret = "playrax0playrax0playrax0playrax0", "playrax0playrax0playrax0playrax0"
-    keyed = True
+    keyed, shared = True, False
 
 
 class ListenBrainz(Tracker):
@@ -293,9 +308,6 @@ class Trackers(QObject):
         self._later.setSingleShot(True)
         self._later.setInterval(round(LATER * 1000))
         self._later.timeout.connect(self.flush)
-        self._gather = QTimer(self)
-        self._gather.setSingleShot(True)
-        self._gather.timeout.connect(self.flush)
         hub.changed.connect(self.look)
         if any(self._waiting.values()):
             QTimer.singleShot(20_000, self, self.flush)
@@ -343,8 +355,7 @@ class Trackers(QObject):
             self._likes = now.liked
             if song is not None:
                 song.when = int(time.time() - now.position)
-                if self.api.config.get("track_now", True) is not False:
-                    self._each("now", song)
+                self._each("now", song)
         elif song is not None and self._song is not None:
             self._song.seconds = song.seconds or self._song.seconds          # some only know it a moment later
             if now.liked is not None and self._likes is not None and now.liked != self._likes and self.api.config.get("track_love", True):
@@ -376,7 +387,7 @@ class Trackers(QObject):
     # ── telling them ──
     def _each(self, what: str, song: Listen, *more) -> None:
         for tracker in self.on:
-            if what == "love" and not tracker.loves:
+            if what == "love" and not tracker.loves or tracker.rests > time.monotonic():
                 continue
             self.api.jobs.run_async(getattr(tracker, what), Listen(**asdict(song)), *more, on_error=lambda exc, t=tracker: self._failed(t, exc, small=True))
 
@@ -388,9 +399,9 @@ class Trackers(QObject):
             self._waiting[tracker.id] = some
             if not some or tracker.id in self._busy:
                 continue
-            if tracker.patient and len(some) < TOGETHER and (left := AT_LATEST - (time.time() - some[0].get("when", 0))) > 0:
-                if not self._gather.isActive():
-                    self._gather.start(round(left * 1000) + 1000)
+            if (left := tracker.rests - time.monotonic()) > 0:
+                if not self._later.isActive():
+                    self._later.start(round((left + 1) * 1000))
                 continue
             batch = some[:MANY]
             self._busy.add(tracker.id)
@@ -399,14 +410,14 @@ class Trackers(QObject):
                 self._busy.discard(t.id)
                 self._waiting[t.id] = [w for w in self._waiting.get(t.id, []) if w not in batch]
                 self._keep_waiting()
-                t.trouble = ""
+                self._well(t)
                 self.changed.emit()
                 if self._waiting[t.id]:
                     self.flush()
 
             def failed(exc, t=tracker, batch=batch) -> None:
                 self._busy.discard(t.id)
-                if isinstance(exc, Refused) and not exc.out:
+                if isinstance(exc, Refused) and not exc.out and not isinstance(exc, KeyRefused):
                     self.api.log.info("%s does not take %d songs: %s", t.name or t.id, len(batch), exc)
                     if len(batch) == 1:                  # this one it will never take
                         self._waiting[t.id] = [w for w in self._waiting.get(t.id, []) if w not in batch]
@@ -414,8 +425,19 @@ class Trackers(QObject):
                 self._failed(t, exc)
             self.api.jobs.run_async(tracker.send, [Listen(**w) for w in batch], on_done=sent, on_error=failed)
 
+    def _well(self, tracker: Tracker) -> None:
+        """It has taken something: whatever was the matter with the key is over."""
+        tracker.trouble, tracker.rests = "", 0.0
+        if tracker.missed:
+            tracker.missed = 0
+            self.api.ui.withdraw(f"key.{tracker.id}")
+
     def _failed(self, tracker: Tracker, exc: Exception, *, small: bool = False) -> None:
         name = tracker.name or tracker.user
+        if isinstance(exc, KeyRefused) or isinstance(exc, Away) and exc.key:
+            if tracker.on:
+                self._key_trouble(tracker, exc, name)
+            return
         if isinstance(exc, Refused) and exc.out:
             if tracker.on:
                 self.disconnect_from(tracker.id, keep=True)
@@ -424,16 +446,41 @@ class Trackers(QObject):
         self.api.log.info("%s: %s", name, exc)
         if not small:
             tracker.trouble = tr("music_track_later")
-            self._later.start()
+            self._later.start(round(LATER * 1000))
             self.changed.emit()
+
+    def _key_trouble(self, tracker: Tracker, exc: Exception, name: str) -> None:
+        """The key does not work. The account is kept and so are the songs, and somebody is asked, once, whether they have a key of their own."""
+        refused = isinstance(exc, KeyRefused)
+        self.api.log.warning("%s: the %s key does not work: %s", name, "shared" if tracker.shared else "own", exc)
+        before = tracker.missed
+        tracker.missed = max(PATIENCE, before + 1) if refused else before + 1
+        tracker.rests = time.monotonic() + (REST if refused else LATER - 1)
+        tracker.trouble = str(exc) if refused else tr("music_track_key_busy")
+        self.flush()                                      # which sees to it that this is tried again once the rest is over
+        if before < PATIENCE <= tracker.missed:
+            words = "music_track_key_ask" if tracker.shared else "music_track_key_check"
+            self.api.ui.notify(tr("music_track_key_lost", name=name), tr(words, name=name), key=f"key.{tracker.id}",
+                               action=(tr("music_track_key_use" if tracker.shared else "music_track_key_change"), lambda: self.want_key(tracker.id)))
+        self.changed.emit()
+
+    #: The tracker whose own key is to be asked for as soon as the page with them is open.
+    wants_key = ""
+
+    def want_key(self, tracker_id: str) -> None:
+        self.wants_key = tracker_id
+        self.api.ui.open_settings("ext:music:trackers")
+        self.changed.emit()                               # it may be open already
 
     def waiting(self, tracker_id: str) -> int:
         return len(self._waiting.get(tracker_id, []))
 
     # ── the accounts ──
     def connect_to(self, tracker_id: str, account: dict) -> None:
-        self.all[tracker_id].account = account
-        self.all[tracker_id].trouble = ""
+        tracker = self.all[tracker_id]
+        tracker.account = account
+        tracker.missed = tracker.missed or 1              # so that what was said about the key is taken back
+        self._well(tracker)
         self._keep()
         self.api.ui.withdraw(f"track.{tracker_id}")
         self.look()
@@ -443,6 +490,7 @@ class Trackers(QObject):
         """``keep`` has what waits be sent once somebody has connected it again."""
         tracker = self.all[tracker_id]
         tracker.account = {k: v for k, v in tracker.account.items() if k in ("key", "secret", "address")}
+        self._well(tracker)
         if not keep:
             self._waiting.pop(tracker_id, None)
             self._keep_waiting()
@@ -463,7 +511,6 @@ class Trackers(QObject):
             self.look()
         self._timer.stop()
         self._later.stop()
-        self._gather.stop()
 
 
-__all__ = ["Away", "KINDS", "LastFm", "LibreFm", "Listen", "ListenBrainz", "Own", "Refused", "Tracker", "Trackers"]
+__all__ = ["Away", "KINDS", "KeyRefused", "LastFm", "LibreFm", "Listen", "ListenBrainz", "Own", "Refused", "Tracker", "Trackers"]

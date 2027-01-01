@@ -2144,26 +2144,79 @@ def test_what_could_not_be_told_is_told_later(qapp, hub, tracked):
     trackers._later.stop()
 
 
-def test_songs_for_a_signer_are_sent_together(qapp, hub, tracked, monkeypatch):
+def play_one(trackers, module, title="Song"):
+    trackers._song, trackers._long, trackers._told = module.Listen(title, "Somebody", "", 100, int(time.time()), "X"), 60, False
+    trackers._count()
+
+
+def test_a_key_last_fm_does_not_take_is_said_once_and_loses_nothing(qapp, hub, tracked, monkeypatch):
+    """Playrax's key is everybody's. When Last.fm stops it nobody is signed out, the songs wait, and somebody is asked for a key of their own."""
     trackers, theirs, _clock, module = tracked
-    theirs.say = {"api_key": "K", "api_sig": "s"}
+    said, gone = [], []
+    monkeypatch.setattr(trackers.api.ui, "notify", lambda title, text="", **more: said.append((title, text, more)))
+    monkeypatch.setattr(trackers.api.ui, "withdraw", gone.append)
+    fm = trackers.all["lastfm"]
+    monkeypatch.setattr(fm, "ours", {"key": "K", "secret": "S"})
+    trackers.connect_to("lastfm", {"token": "SK", "user": "me"})
+    theirs.say = {"error": 26, "message": "Suspended API key"}
+    play_one(trackers, module)
+    assert until(qapp, lambda: said) and fm.on and fm.shared and trackers.waiting("lastfm") == 1 and trackers._later.isActive()
+    assert said[0][2]["key"] == "key.lastfm" and said[0][2]["action"][0] == module.tr("music_track_key_use")
+    asked = len(theirs.asked)
+    play_one(trackers, module, "Another")
+    qapp.processEvents()
+    assert len(theirs.asked) == asked and len(said) == 1 and trackers.waiting("lastfm") == 2, "it is left alone for a while, and nobody is told twice"
+    theirs.say = {"ok": 1}
+    trackers.connect_to("lastfm", {"token": "SK2", "user": "me", "key": "MINE", "secret": "MY"})
+    assert until(qapp, lambda: trackers.waiting("lastfm") == 0) and not fm.shared and "key.lastfm" in gone
+    assert theirs.asked[-1][2]["data"]["api_key"] == "MINE"
+    theirs.say = {"error": 10, "message": "Invalid API key"}
+    play_one(trackers, module, "A third")
+    assert until(qapp, lambda: len(said) == 2) and said[1][2]["action"][0] == module.tr("music_track_key_change") and fm.on
+    trackers._later.stop()
+
+
+def test_a_signer_that_is_gone_is_said_after_a_while(tracked, monkeypatch):
+    trackers, _theirs, _clock, module = tracked
+    said = []
+    monkeypatch.setattr(trackers.api.ui, "notify", lambda title, text="", **more: said.append(title))
     fm = trackers.all["lastfm"]
     monkeypatch.setattr(fm, "ours", {})
-    trackers.connect_to("lastfm", {"token": "SK", "user": "me"})
-    asked = lambda: [m["data"] for _a, _b, m in theirs.asked if m.get("data", {}).get("method") == "track.scrobble" and "api_sig" in m["data"]]          # noqa: E731
+    fm.account = {"token": "SK", "user": "me"}
 
-    def heard(n, when=None):
-        trackers._song, trackers._long, trackers._told = module.Listen(f"Song {n}", "Somebody", "", 100, int(when or time.time()), "X"), 60, False
-        trackers._count()
-    for n in range(module.TOGETHER - 1):
-        heard(n)
-    assert trackers.waiting("lastfm") == module.TOGETHER - 1 and not asked() and trackers._gather.isActive()
-    heard(9)
-    assert until(qapp, lambda: trackers.waiting("lastfm") == 0) and len(asked()) == 1 and asked()[0]["track[9]"] == "Song 9", "ten songs are one call"
-    heard(10, time.time() - module.AT_LATEST - 5)
-    assert until(qapp, lambda: trackers.waiting("lastfm") == 0) and len(asked()) == 2, "and one alone does not wait for ever"
-    fm.ours = {"key": "K", "secret": "S"}
-    assert not fm.patient and not trackers.all["listenbrainz"].patient, "whoever needs no signer waits for nothing"
+    def ask(method, address, **_more):
+        if address == module.SIGNER or not here:
+            raise module.Away("ConnectionError")
+    monkeypatch.setattr(fm, "_ask", ask)
+    for here, key in ((True, True), (False, False)):
+        with pytest.raises(module.Away) as caught:
+            fm._signed({"method": "track.scrobble"})
+        assert caught.value.key is key, "no internet at all is not the key's fault"
+    for n in range(module.PATIENCE + 2):
+        trackers._failed(fm, module.Away("HTTP 429", key=True))
+        assert len(said) == (n + 1 >= module.PATIENCE)
+    assert fm.on
+    trackers._later.stop()
+
+
+def test_the_page_offers_both_keys(qapp, hub, tracked, monkeypatch):
+    trackers, _theirs, _clock, _module = tracked
+    page = sys.modules["playrax_ext_music.track_page"] if "playrax_ext_music.track_page" in sys.modules else __import__("importlib").import_module("playrax_ext_music.track_page")
+    monkeypatch.setattr(trackers.api.ui, "open_settings", lambda *_a: None)
+    one = page.One(trackers, trackers.all["lastfm"])
+    one._unfold()
+    assert one.keys.isHidden() and not one.other.isHidden(), "Playrax's key needs nothing typed in"
+    one.other.click()
+    assert not one.keys.isHidden() and not one.where.isHidden()
+    one._go()
+    assert one.trouble.text(), "an empty key is not tried"
+    trackers.connect_to("lastfm", {"token": "SK", "user": "me"})
+    one.form.hide()
+    one.refresh()
+    assert not one.mine.isHidden() and one.open.isHidden()
+    trackers.want_key("lastfm")
+    assert not one.keys.isHidden() and not one.form.isHidden() and not trackers.wants_key, "the notice leads to the fields"
+    one.deleteLater()
 
 
 def test_last_fm_is_connected_on_its_own_page(tracked):
