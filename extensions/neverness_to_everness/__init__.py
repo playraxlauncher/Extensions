@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from playrax.api import Extension
+from playrax.api import Extension, tr
 from playrax.api.run import GameSpec, Step
 from playrax.api.game import Ask, GameController
 
@@ -21,17 +21,11 @@ class Game(GameController):
     folder = HERE
     legacy_names = ("Neverness to Everness",)
     homepage = "https://nte.perfectworld.com/"
-    install_note = ("Playrax downloads a dwProton build and then the game's own launcher, "
-                    "file by file, from the manifest the launcher updates itself from – so "
-                    "there is no Windows installer to click through. The launcher downloads "
-                    "the game itself afterwards, and that part is about 90 GiB.")
+    install_note = (tr("nte_note"))
     spec = GameSpec(
         key="neverness_to_everness", name="Neverness to Everness",
         # https://nte.perfectworld.com/en/index.html
-        description=('NTE is an supernatural urban open-world RPG developed by Hotta Studio, a subsidiary of Perfect World '
-                     "Games. In this Anomaly-filled city, you'll make a dazzling entrance, using your extraordinary Esper "
-                     'abilities to navigate freely and handle unexpected events. Beyond that, you can choose your own '
-                     'lifestyle, manage businesses, and experience a vibrant urban life.'),
+        description=(tr("nte_about")),
         genres=("Open World", "RPG", "Exploration"),
         developers=("Hotta Studio",), publishers=("Perfect World Games",),
         game_modes=("Single player", "Multiplayer"), themes=("Urban fantasy", "Anime"),
@@ -55,8 +49,7 @@ class Game(GameController):
     # ── installing ──
     def install_steps(self, ask: Ask) -> list[Step]:
         if not G.is_installed():
-            chosen = ask.choice("Which edition?", "Pick the edition of Neverness to Everness "
-                                "to install:", list(G.EDITIONS), 0)
+            chosen = ask.choice(tr("nte_which"), tr("nte_which_text"), list(G.EDITIONS), 0)
             if chosen is None:
                 return []
         else:
@@ -88,10 +81,9 @@ class Game(GameController):
             G.save(edition=chosen)              # before the sync: it reads this
             G.sync_launcher(progress, repair=repair)
 
-        return [Step("Getting dwProton", proton),
-                Step("Preparing the Windows environment", prefix),
-                Step(f"{'Reinstalling' if repair else 'Installing'} the {chosen} launcher",
-                     launcher)]
+        return [Step(tr("nte_getting_proton"), proton),
+                Step(tr("nte_preparing"), prefix),
+                Step(tr("nte_reinstalling" if repair else "nte_installing", edition=chosen), launcher)]
 
     # ── keeping it current ──
     def update_waiting(self) -> bool:
@@ -109,14 +101,14 @@ class Game(GameController):
         def launcher(progress):
             G.sync_launcher(progress)
 
-        return [Step("Updating dwProton", proton),
-                Step("Checking the Windows environment", prefix),
-                Step("Updating the launcher", launcher)]
+        return [Step(tr("nte_updating_proton"), proton),
+                Step(tr("nte_windows"), prefix),
+                Step(tr("nte_updating"), launcher)]
 
     def extra_actions(self) -> list[tuple[str, Callable[[], None]]]:
         if not G.is_installed():
             return []
-        return [("Check for updates", self._check_now)]
+        return [(tr("nte_check"), self._check_now)]
 
     def _check_now(self) -> None:
         """Two servers to ask, so not from here: the window waited for both."""
@@ -128,12 +120,11 @@ class Game(GameController):
             if waiting:
                 self.update_now()
                 return
-            self.api.ui.toast(f"The {G.edition_name()} launcher {G.installed_version()} and "
-                              f"{G.installed_proton_tag()} are both current.", "success")
+            self.api.ui.toast(tr("nte_current", edition_name=G.edition_name(), installed_version=G.installed_version(), installed_proton_tag=G.installed_proton_tag()), "success")
 
-        self.api.ui.toast("Checking for updates…")                  # two servers can take a while
+        self.api.ui.toast(tr("nte_checking"))                  # two servers can take a while
         self.api.jobs.run_async(look, on_done=answer,
-                                on_error=lambda exc: self.api.ui.toast(f"Could not check for updates: {exc}", "error"))
+                                on_error=lambda exc: self.api.ui.toast(tr("nte_check_failed", exc=exc), "error"))
 
     # ── playing, and stopping ──
     def launch_spec(self):

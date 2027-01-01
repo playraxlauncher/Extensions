@@ -14,7 +14,7 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from playrax.api import __playrax__
+from playrax.api import __playrax__, tr
 from playrax.api.run import discrete_gpu_env, split_command
 
 from . import install as I, java as J, net, versions as V
@@ -63,8 +63,7 @@ def sign_in(inst: Instance, gsettings: dict, progress: net.Progress | None = Non
     try:
         account = A.for_launch(chosen, progress)
     except A.NeedsSignIn as exc:
-        raise RuntimeError(f"{exc}\n\nSign in again under Settings → Minecraft → Account, or set this "
-                           "instance to play offline.") from exc
+        raise RuntimeError(tr("mc_l_again", exc=exc)) from exc
     raw = str(account["id"]).replace("-", "")
     token = str(account.get("token") or "0")
     return {"name": str(account.get("name") or "Player"), "uuid": raw, "token": token,
@@ -94,7 +93,7 @@ def _run_hook(command: str, variables: dict[str, str], cwd: Path) -> None:
     proc = subprocess.run([_shell(), "-c", command], cwd=str(cwd), env=env, capture_output=True, text=True,
                           timeout=600)
     if proc.returncode != 0:
-        raise RuntimeError(f"The pre-launch command failed (exit {proc.returncode}):\n"
+        raise RuntimeError(tr("mc_l_pre_failed", returncode=proc.returncode)
                            + "\n".join((proc.stdout + proc.stderr).strip().splitlines()[-8:]))
 
 
@@ -341,7 +340,7 @@ def upgrade_legacy_loader(inst: Instance, progress: net.Progress) -> None:
     if (data.get("playraxLoader") or {}).get("loader") in XL.REVISIONS:
         if not XL.needs_repair(data):
             return
-        progress.stage("Repairing the mod loader")
+        progress.stage(tr("mc_l_repair"))
         new_id = XL.repair(inst.version, data, V.base_version(inst.version))
         if new_id and new_id != inst.version:
             inst.set("version", new_id)
@@ -357,7 +356,7 @@ def upgrade_legacy_loader(inst: Instance, progress: net.Progress) -> None:
         return                               # another time: being offline is no reason not to play
     if not options:
         return
-    progress.stage(f"Updating Ornithe for Minecraft {mc}")
+    progress.stage(tr("mc_l_ornithe", mc=mc))
     new_id = LD.install("ornithe", mc, options[0], progress, generation=generation)
     inst.set("loaderBackup", inst.version, save=False)
     inst.set("version", new_id)
@@ -366,7 +365,7 @@ def upgrade_legacy_loader(inst: Instance, progress: net.Progress) -> None:
 def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSpec:
     """Download whatever is missing and build the command (runs on a worker thread)."""
     if not inst.version:
-        raise RuntimeError("This instance has no Minecraft version set.")
+        raise RuntimeError(tr("mc_l_no_version"))
     s = lambda key: inst.setting(key, gsettings)           # noqa: E731
     width, height = int(s("windowWidth") or 0), int(s("windowHeight") or 0)
     features = {"has_custom_resolution": bool(width and height), "is_demo_user": False}
@@ -386,7 +385,7 @@ def prepare(inst: Instance, gsettings: dict, progress: net.Progress) -> LaunchSp
     if custom:
         java = J.probe(custom)
         if java is None:
-            raise RuntimeError(f"The Java set for this instance does not work: {custom}")
+            raise RuntimeError(tr("mc_l_java", custom=custom))
     else:
         java = J.ensure(V.java_major(merged), V.java_component(merged), progress,
                         allow_download=bool(gsettings.get("autoDownloadJava", True)))
@@ -545,7 +544,7 @@ def _finished(inst: Instance, gsettings: dict, cmd: list[str], env: dict[str, st
     if inst.config.get("overrideCommands"):
         pre = inst.config.get("preLaunchCommand") or ""
         if pre.strip():
-            progress.stage("Running the pre-launch command")
+            progress.stage(tr("mc_l_pre"))
             _run_hook(pre, variables, inst.game_dir)
     post = inst.config.get("postExitCommand", "") if inst.config.get("overrideCommands") else ""
     return LaunchSpec(cmd, env, str(inst.game_dir), java, inst.version, post, variables)

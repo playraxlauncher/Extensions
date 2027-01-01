@@ -15,6 +15,7 @@ What it refuses:
 * no description, author, licence or tags
 * no icon or no banner, or one of the wrong shape
 * a declared picture or entry point that is not in the folder
+* no English words, or a translation with other keys or other places for names in it
 * an import of the launcher's internals instead of ``playrax.api``
 
 The last one is the one that matters. An extension that reaches into
@@ -29,6 +30,9 @@ import json
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import locales  # noqa: E402 – beside this one
 
 REPO = Path(__file__).resolve().parents[1]
 EXTENSIONS = REPO / "extensions"
@@ -105,6 +109,9 @@ def check(folder: Path, known: set[str]) -> list[str]:
     if not (folder / entry).is_file() and not is_library:
         problems.append(f"{folder.name}: the entry point {entry} is not there")
 
+    # Asked of everything that is published from here. Of somebody's own source only what is there has to be right.
+    if (folder / "locales").is_dir() or REPO in folder.resolve().parents:
+        problems += locales.check(folder, manifest)
     for source in sorted(folder.rglob("*.py")):
         if "__pycache__" in source.parts:
             continue
@@ -128,6 +135,8 @@ def main() -> int:
         print("\n" + "\n".join(f"  {p}" for p in problems))
         print(f"\n{len(problems)} problem(s).")
         return 1
+    for note in (n for folder in folders for n in locales.missing(folder)):
+        print(f"  {note}")
     print(f"\n{len(folders)} extensions, all in order.")
     return 0
 

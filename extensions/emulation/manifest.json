@@ -1,7 +1,7 @@
 {
   "id": "emulation",
   "name": "Emulation",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "api": 3,
   "kind": "runner",
   "description": "Play games from 64 older and newer consoles, handhelds and computers. Playrax plays most of them itself, in its own window with its own menu for save states and the picture; for PS2, PS3, PS4, PS Vita, Switch, Wii U and Xbox it installs an emulator and starts it straight into the game. It puts your games in the library with names and box art, and shows step by step what a console needs. It offers no games. A file from the console itself is only fetched where its maker gives it to everybody, or where there is a free one that does the same.",

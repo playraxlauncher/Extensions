@@ -23,7 +23,7 @@ from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, Q
 from PySide6.QtWidgets import (QButtonGroup, QGraphicsOpacityEffect, QHBoxLayout, QProgressBar,
                                QScrollArea, QVBoxLayout, QWidget)
 
-from playrax.api import icons
+from playrax.api import icons, tr
 from playrax.api.ui import Chip, EmptyState, SearchField, label, section_label, theme
 
 ICON_SIZE = 44
@@ -39,10 +39,9 @@ FADE_MS = 420
 #: How the list can be ordered: the key, the chip, and what the chip says it
 #: does when you hover it.
 SORTS = [
-    ("progress", "Progress", "What is left to do first, then what you have done"),
-    ("global", "Global", "Everything in one list, from what most players have "
-                         "unlocked down to what almost nobody has"),
-    ("name", "Name", "Everything in one list, A to Z"),
+    ("progress", tr("ach_s_progress"), tr("ach_s_progress_hint")),
+    ("global", tr("ach_s_global"), tr("ach_s_global_hint")),
+    ("name", tr("ach_s_name"), tr("ach_s_name_hint")),
 ]
 
 
@@ -163,9 +162,9 @@ def _when(stamp: int) -> str:
                             (2592000, 86400, "day"), (31536000, 2592000, "month")):
         if seconds < cut:
             count = max(1, seconds // unit)
-            return f"{count} {name}{'s' if count != 1 else ''} ago"
+            return tr(f"ach_ago_{name}" if count == 1 else f"ach_ago_{name}s", n=count)
     years = max(1, seconds // 31536000)
-    return f"{years} year{'s' if years != 1 else ''} ago"
+    return tr("ach_ago_year" if years == 1 else "ach_ago_years", n=years)
 
 
 class AchievementRow(QWidget):
@@ -182,8 +181,8 @@ class AchievementRow(QWidget):
     as missing data rather than as a secret.
     """
 
-    HIDDEN_NAME = "Hidden"
-    HIDDEN_HINT = "Click to show what this is."
+    HIDDEN_NAME = tr("ach_hidden")
+    HIDDEN_HINT = tr("ach_hidden_hint")
 
     def __init__(self, definition, state, icon: QPixmap | None, parent=None,
                  *, on_toggle=None):
@@ -257,7 +256,7 @@ class AchievementRow(QWidget):
         if on_toggle is not None:
             from playrax.api.ui import Toggle
             switch = Toggle(self.earned)
-            switch.setToolTip("Unlock or re-lock this achievement")
+            switch.setToolTip(tr("ach_toggle"))
             switch.toggled.connect(lambda value, k=definition.key: on_toggle(k, bool(value)))
             row.addWidget(switch, 0, Qt.AlignmentFlag.AlignVCenter)
             self.switch = switch
@@ -302,7 +301,7 @@ class AchievementRow(QWidget):
         if definition.percent is not None:
             self._percent.setText(f"{definition.percent:.1f}%")
             self._percent.setToolTip(
-                f"{definition.percent:.1f}% of players have this"
+                tr("ach_share", percent=f'{definition.percent:.1f}')
                 + (f" — {definition.rarity}" if definition.rarity else ""))
         else:
             self._percent.setText("")
@@ -500,7 +499,7 @@ class _IconLabel(QWidget):
         self._earned = earned
         self.setFixedSize(ICON_SIZE, ICON_SIZE)
         if earned:
-            self.setToolTip("Unlocked")
+            self.setToolTip(tr("ach_unlocked"))
 
     def set_pixmap(self, pixmap: QPixmap) -> None:
         """The picture arrived after the row was drawn, which is the usual way."""
@@ -623,7 +622,7 @@ class AchievementsPage(QWidget):
         controls = QHBoxLayout()
         controls.setContentsMargins(0, 0, 0, 0)
         controls.setSpacing(10)
-        self.search = SearchField("Search achievements")
+        self.search = SearchField(tr("ach_search"))
         self.search.textChanged.connect(self._filter)
         controls.addWidget(self.search, 1)
         # Chips, the same as the store's filters: this picks which of several
@@ -687,25 +686,22 @@ class AchievementsPage(QWidget):
         if data is None:
             self._appid = self.ext.appid_of(self.game)      # so that its list arriving is noticed
             self._nothing(
-                "No achievement data yet",
-                "Nothing has written an achievement file for this game. That file appears the "
-                "first time the game's Steam emulator records something, so play it once and "
-                "come back.")
+                tr("ach_no_data"),
+                tr("ach_no_data_text"))
             return
         schema, states, where = data
         self._appid = appid = schema.appid
         if not states and not len(schema):
             self._nothing(
-                "No achievements found",
-                "The save file is there but empty, and Steam does not list achievements for "
-                "this game either.")
+                tr("ach_not_found"),
+                tr("ach_not_found_text"))
             return
 
         keys, earned = listed(schema, states)
         total = len(keys)
         percent = (100.0 * len(earned) / total) if total else 0.0
         self.summary.setText(f"{len(earned)} of {total} unlocked  ·  {percent:.0f}%")
-        self.summary.setToolTip(f"Read from {where}" if where else "")
+        self.summary.setToolTip(tr("ach_read_from", where=where) if where else "")
 
         self._fill(schema, states, keys, earned, appid)
         self.empty.hide()
@@ -937,13 +933,13 @@ class UnlockToast(QWidget):
         text = QVBoxLayout()
         text.setContentsMargins(0, 0, 0, 0)
         text.setSpacing(1)
-        heading = "Achievement unlocked"
+        heading = tr("ach_done_one")
         if definition.rarity:
             heading += f" · {definition.rarity}"
         text.addWidget(label(heading, "faint", size=7.5))
         text.addWidget(label(definition.label, bold=True, wrap=False))
         if definition.percent is not None:
-            text.addWidget(label(f"{definition.percent:.1f}% of players have this",
+            text.addWidget(label(tr("ach_share", percent=f'{definition.percent:.1f}'),
                                  "muted", size=8))
         row.addLayout(text, 1)
 

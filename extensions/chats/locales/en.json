@@ -1,6 +1,7 @@
 {
-  "_lang_code": "en",
   "_language_name": "English",
+  "_lang_code": "en",
+  "about.description": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call. Matrix, XMPP and IRC are extensions of their own that you add from in here.",
   "chats_title": "Chats",
   "chats_accounts": "Accounts",
   "chats_search": "Search chats",

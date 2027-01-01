@@ -1,5 +1,6 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.description": "Apple Music en Playrax: búsqueda, álbumes, listas, emisoras y tu biblioteca, en la ventana, en el modo consola y sobre un juego. Necesita una suscripción. Lo reproduce la página del propio Apple Music, fuera de la vista.",
   "apple_about": "Necesita una suscripción. Sin ella se oye un adelanto de cada canción."
 }

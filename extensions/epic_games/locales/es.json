@@ -1,6 +1,7 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.description": "Tu biblioteca de Epic Games en Playrax. Inicia sesión en la página del propio Epic y luego instala, actualiza, repara, mueve y juega, con los DLC incluidos. Los juegos que instaló Heroic o legendary se aprovechan donde están. Usa legendary. Con partidas en la nube y una copia de lo que sustituyan.",
   "epic_paste": "Termina en una página con unas líneas de texto y un código en ellas. Cópialo todo con Ctrl+A y Ctrl+C, y vuelve aquí. Playrax lo ve y hace el resto.",
   "epic_no_login": "Epic no lo aceptó. Un código sirve una vez y durante unos minutos: vuelve a intentarlo.",
   "epic_managed": "Este se instala con {app}, y Playrax no puede hacerlo.",

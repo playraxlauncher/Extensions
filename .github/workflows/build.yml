@@ -6,9 +6,9 @@ name: Build the extension index
 on:
   push:
     branches: [main]
-    paths: ["extensions/**", "sources.json", "tools/build_index.py"]
+    paths: ["extensions/**", "sources.json", "tools/build_index.py", "tools/locales.py"]
   pull_request:
-    paths: ["extensions/**", "sources.json", "tools/build_index.py"]
+    paths: ["extensions/**", "sources.json", "tools/build_index.py", "tools/locales.py"]
   workflow_dispatch:
 
 permissions:

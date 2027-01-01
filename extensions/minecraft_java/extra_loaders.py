@@ -24,7 +24,7 @@ import re
 import time
 import xml.etree.ElementTree as ET
 
-from playrax.api import write_json
+from playrax.api import tr, write_json
 from playrax.api.run import version_key
 
 from . import install as I, net, versions as V
@@ -124,7 +124,7 @@ def resolve_maven(name: str, repos: list[str]) -> dict:
         url = repo + folder + filename
         if _exists(url):
             return {"name": name, "downloads": {"artifact": {"path": I.maven_path(name), "url": url}}}
-    raise net.DownloadError(f"{name} is no longer in any of the repositories that used to have it")
+    raise net.DownloadError(tr("mc_e_gone_everywhere", name=name))
 
 
 # Bumped when the way a loader is installed changes, so instances installed the
@@ -358,7 +358,7 @@ def direct_url(url: str) -> str:
     m = re.search(r'aria-label="Download file"\s+href="([^"]+)"', html) or \
         re.search(r'href="(https?://download[^"]+mediafire\.com[^"]+)"', html)
     if not m:
-        raise net.DownloadError("MediaFire did not offer the file – it may have been taken down")
+        raise net.DownloadError(tr("mc_e_mediafire"))
     return m.group(1)
 
 

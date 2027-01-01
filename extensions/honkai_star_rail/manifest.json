@@ -1,7 +1,7 @@
 {
   "id": "honkai_star_rail",
   "name": "Honkai: Star Rail",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "api": 3,
   "kind": "game",
   "description": "Honkai: Star Rail is an all-new strategy-RPG title in the Honkai series that takes players on a cosmic adventure across the stars. Hop aboard the Astral Express and experience the galaxy's infinite wonders on this journey filled with adventure and thrill.",
@@ -19,7 +19,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.5",
+  "playrax": ">=2.70",
   "requires": [
     "anime_games"
   ],

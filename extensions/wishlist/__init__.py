@@ -559,7 +559,7 @@ class Wishlist(Extension):
             self.api.ui.notify(tr("wish_many_sales", n=len(sales)), ", ".join(one.title for one, _why, _best in sales[:AT_ONCE]) + " …", key="sales", action=(tr("wish_see"), lambda: self.api.ui.show_page("wishlist")))
             return
         for one, why, best in sales:
-            self.api.ui.notify(tr(f"wish_say_{why}", game=one.title, price=money(best.price)), self._price_words(one), key=f"sale.{one.key}", action=(tr("wish_get"), (lambda a=best.address: self.api.ui.open_url(a)) if best.address else (lambda: self.api.ui.show_page("wishlist"))))
+            self.api.ui.notify(tr(f"wish_say_{why}", game=one.title, price=money(best.price)), self._price_words(one), key=f"sale.{one.key}", action=(tr("wish_get"), (lambda: self.open_deal(one, best)) if best.address else (lambda: self.api.ui.show_page("wishlist"))))
 
     def _say_grey(self, one: Wish) -> bool:
         """The grey market is only ever told of with its name, and only to somebody who has asked for that and said what they would pay."""
@@ -616,8 +616,13 @@ class Wishlist(Extension):
         return ConsolePage(tr("wish_title"), tabs=[(tr("wish_title"), wishes), (tr("wish_bundles"), bundles)], menu=lambda: [ConsoleRow(tr("wish_look"), icon="refresh", run=self.look)])
 
     def _open(self, one: Wish) -> None:
-        best = self.best(one)
-        self.api.ui.open_url(best.address if best is not None and best.address else f"https://store.steampowered.com/app/{one.app}/" if one.app else f"https://www.cheapshark.com/search#q:{one.title}")
+        self.open_deal(one, self.best(one))
+
+    def open_deal(self, one: Wish, deal) -> None:
+        """Where it is sold. The way there is CheapShark's, who found it, except for the browser of console mode: that one is not let in."""
+        straight = deal.straight(one.title, one.app) if deal is not None and getattr(self.api.ui, "in_console", False) else ""
+        usual = f"https://store.steampowered.com/app/{one.app}/" if one.app else f"https://www.cheapshark.com/search#q:{one.title}"
+        self.api.ui.open_url(straight or (deal.address if deal is not None else "") or usual)
 
 
 def money(price: float) -> str:

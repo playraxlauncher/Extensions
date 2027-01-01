@@ -36,19 +36,23 @@ are sure before it installs any of it.
       "download": "dist/my_game-1.2.0.zip",
       "sha256": "4f3c…",
       "size": 1234567,
+      "languages": {"en": 100, "es": 84},
+      "translations": {"es": {"name": "Mi juego", "description": "…", "summary": "…"}},
       "updated": "2026-05-01"
     }
   ]
 }
 ```
 
-Only `id`, `name`, `version` and `download` really matter. `sha256` matters
-more than it looks: Playrax checks it and refuses a download that does not
-match, so **publish it**.
+Only `id`, `name`, `version` and `download` are required. Publish `sha256` as well: Playrax checks it and refuses a download that
+does not match.
+
+`languages` says how much of it is translated, in per cent, and the store shows people whether theirs is among them.
+`translations` is what the store shows in those languages. `tools/build_index.py` fills in both from the extension's `locales/`.
 
 Relative `icon`, `banner`, `screenshots` and `download` paths are resolved
-against the index's own address, so a source can simply be a folder of files
-next to its index — which is exactly what this repository is.
+against the index's own address, so a source can be a folder of files
+next to its index, as this repository is.
 
 ## The archive
 

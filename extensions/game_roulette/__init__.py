@@ -6,20 +6,20 @@ import random
 
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from playrax.api import Extension
+from playrax.api import Extension, tr
 from playrax.api.ui import Card, ToggleRow, label
 
 SETTINGS = [
     {"key": "only_installed", "type": "bool", "default": True,
-     "title": "Only games that are installed", "hint": "Otherwise it may pick one you would have to download first."},
+     "title": tr("roulette_installed"), "hint": tr("roulette_installed_hint")},
     {"key": "prefer_unplayed", "type": "bool", "default": True,
-     "title": "Favour games you've barely played", "hint": "Less play time → higher chance."},
+     "title": tr("roulette_unplayed"), "hint": tr("roulette_unplayed_hint")},
     {"key": "avoid_repeats", "type": "bool", "default": True,
-     "title": "Don't repeat the last few picks"},
+     "title": tr("roulette_repeats")},
     {"key": "skip_running", "type": "bool", "default": True,
-     "title": "Skip games that are already running"},
+     "title": tr("roulette_running")},
     {"key": "launch", "type": "bool", "default": False,
-     "title": "Start the picked game right away", "hint": "Otherwise it is only selected."},
+     "title": tr("roulette_start"), "hint": tr("roulette_start_hint")},
 ]
 
 
@@ -29,10 +29,10 @@ class GameRoulette(Extension):
     def activate(self) -> None:
         self.recent: list[str] = []
         self.config.declare(SETTINGS)
-        self.api.ui.toolbar_button("dice", "Pick a random game", self.roll, id="roll")
-        self.api.ui.settings_page("Game Roulette", self.page, icon="dice")
-        self.api.commands.add("roll", "Pick a random game", self.roll, shortcut="Ctrl+Shift+R",
-                              description="Picks a game from whatever the library is showing.")
+        self.api.ui.toolbar_button("dice", tr("roulette_pick"), self.roll, id="roll")
+        self.api.ui.settings_page(tr("roulette_title"), self.page, icon="dice")
+        self.api.commands.add("roll", tr("roulette_pick"), self.roll, shortcut="Ctrl+Shift+R",
+                              description=tr("roulette_pick_about"))
 
     # ── the dice ──
     def weight(self, game) -> float:
@@ -52,7 +52,7 @@ class GameRoulette(Extension):
         if self.config.get("avoid_repeats") and len(games) > 3:
             games = [g for g in games if g.id not in self.recent] or games
         if not games:
-            self.toast("No games to pick from – check your filters.", "warning")
+            self.toast(tr("roulette_none"), "warning")
             return
         chosen = random.choices(games, weights=[self.weight(g) for g in games], k=1)[0]
         self.recent.append(chosen.id)
@@ -74,10 +74,8 @@ class GameRoulette(Extension):
         lay = QVBoxLayout(widget)
         lay.setContentsMargins(26, 8, 26, 26)
         lay.setSpacing(12)
-        lay.addWidget(label("Game Roulette", "title"))
-        lay.addWidget(label("The dice in the toolbar picks a random game from the games currently "
-                            "shown, so search and filters narrow the choice. Ctrl+Shift+R does the "
-                            "same thing.", "muted", wrap=True))
+        lay.addWidget(label(tr("roulette_title"), "title"))
+        lay.addWidget(label(tr("roulette_about"), "muted", wrap=True))
         card = Card()
         for field in SETTINGS:
             row = ToggleRow(field["title"], field.get("hint", ""), bool(self.config.get(field["key"])))

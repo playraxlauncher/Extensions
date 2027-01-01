@@ -1,6 +1,7 @@
 {
-  "_lang_code": "en",
   "_language_name": "English",
+  "_lang_code": "en",
+  "about.description": "Your Epic Games library in Playrax. Sign in on Epic's own page, then install, update, repair, move and play your games, with their DLC. Games installed by Heroic or legendary are taken over where they are. Uses legendary. With cloud saves, and a copy of whatever they replace.",
   "epic_paste": "It ends on a page with a few lines of text and a code in them. Copy all of it with Ctrl+A and Ctrl+C, and come back here. Playrax sees it and does the rest.",
   "epic_no_login": "Epic did not accept that. A code is good once and for a few minutes: try again.",
   "epic_managed": "This one is installed through {app}, which Playrax cannot do.",

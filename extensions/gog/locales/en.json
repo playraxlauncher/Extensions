@@ -1,6 +1,7 @@
 {
-  "_lang_code": "en",
   "_language_name": "English",
+  "_lang_code": "en",
+  "about.description": "Your GOG library in Playrax. Sign in on GOG's own page, then install, update, repair, move and play your games, Windows and Linux builds alike, in your language and with their DLC. Games installed by Heroic are taken over where they are. Uses gogdl. With cloud saves, and a copy of whatever they replace.",
   "gog_paste": "The address starts with https://embed.gog.com/on_login_success. The page itself is empty, and that is how it should be.",
   "gog_no_login": "GOG did not accept that. A code is good once and for a short while: try again.",
   "gog_signed_out": "GOG has signed you out. Sign in again in Settings → GOG.",

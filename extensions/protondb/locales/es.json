@@ -1,6 +1,7 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.description": "Cómo funciona en Linux cada juego de Windows, según quienes lo juegan ahí: una medalla sobre su imagen, con los informes, la tendencia y lo seguro que es el dato. Filtra la biblioteca por nota y, si quieres, oculta los juegos que no funcionan. Lo consultado se guarda y solo se vuelve a consultar tan a menudo como tú digas.",
   "protondb_platinum": "Platino",
   "protondb_gold": "Oro",
   "protondb_silver": "Plata",

@@ -1,0 +1,19 @@
+{
+  "_language_name": "Español",
+  "_lang_code": "es",
+  "about.name": "Ruleta de juegos",
+  "about.description": "¿No sabes a qué jugar? Un dado en la barra de herramientas elige al azar un juego de la lista que estás viendo y, si quieres, da preferencia a los que apenas has tocado.",
+  "roulette_title": "Ruleta de juegos",
+  "roulette_pick": "Elegir un juego al azar",
+  "roulette_pick_about": "Elige un juego de los que muestra la biblioteca en ese momento.",
+  "roulette_none": "No hay juegos entre los que elegir: revisa los filtros.",
+  "roulette_about": "El dado de la barra de herramientas elige al azar uno de los juegos que se ven en ese momento, así que la búsqueda y los filtros reducen las opciones. Ctrl+Shift+R hace lo mismo.",
+  "roulette_installed": "Solo juegos instalados",
+  "roulette_installed_hint": "Si no, puede elegir uno que antes tendrías que descargar.",
+  "roulette_unplayed": "Dar preferencia a los juegos que apenas has jugado",
+  "roulette_unplayed_hint": "Cuanto menos tiempo jugado, más probabilidades.",
+  "roulette_repeats": "No repetir las últimas elecciones",
+  "roulette_running": "Omitir los juegos que ya están en marcha",
+  "roulette_start": "Iniciar enseguida el juego elegido",
+  "roulette_start_hint": "Si no, solo se selecciona."
+}

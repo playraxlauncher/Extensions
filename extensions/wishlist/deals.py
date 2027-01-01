@@ -36,6 +36,11 @@ AT_ONCE = 25
 SHOPS = {"1": "Steam", "25": "Epic Games", "7": "GOG", "2": "GamersGate", "3": "Green Man Gaming", "15": "Fanatical", "13": "Ubisoft", "21": "WinGameStore", "23": "GameBillet", "27": "Gamesplanet", "30": "IndieGala", "32": "AllYouPlay", "35": "DreamGame"}
 #: The shops whose games stay in a library of their own. All the others sell keys.
 OWN = {"1": "steam", "7": "gog", "25": "epic", "13": "ubisoft"}
+#: The same shops without the way through CheapShark, which lets in only the big browsers and not the one of console mode: their search.
+STRAIGHT = {"25": "https://store.epicgames.com/browse?q={}", "7": "https://www.gog.com/en/games?query={}", "2": "https://www.gamersgate.com/games/?query={}",
+            "3": "https://www.greenmangaming.com/search?query={}", "15": "https://www.fanatical.com/en/search?search={}", "13": "https://store.ubisoft.com/us/search?q={}",
+            "21": "https://www.wingamestore.com/", "23": "https://www.gamebillet.com/search?q={}", "27": "https://us.gamesplanet.com/search?query={}",
+            "30": "https://www.indiegala.com/search/{}", "32": "https://www.allyouplay.com/", "35": "https://www.dreamgame.com/en/search?q={}"}
 #: Where a game can end up.
 PLACES = {"steam": "Steam", "gog": "GOG", "epic": "Epic Games", "ubisoft": "Ubisoft Connect", "other": ""}
 
@@ -72,6 +77,12 @@ class Deal:
     @property
     def address(self) -> str:
         return DEAL + self.id if self.id else ""
+
+    def straight(self, title: str, app: str = "") -> str:
+        """The shop itself, without CheapShark in between."""
+        if self.shop == "1" and app:
+            return f"https://store.steampowered.com/app/{app}/"
+        return STRAIGHT.get(self.shop, "").format(quote(title))
 
 
 @dataclass

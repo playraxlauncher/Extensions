@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFileDialog, QHB
 import functools
 
 from playrax.api.run import format_last_played, format_size
-from playrax.api import icons, theme
+from playrax.api import icons, theme, tr
 from playrax.api.browser import BrowserDialog
 from playrax.api.ui import (IconButton, PlayraxDialog, SearchField, alert, ask_text, button, confirm, label,
                                 make_menu)
@@ -74,7 +74,7 @@ class ContentPage(PageBase):
         self.search = SearchField(T("mc_filter", "Filter…"))
         self.search.textChanged.connect(self._filter)
         bar.addWidget(self.search, 1)
-        dl = button(T("mc_download_kind", "Download {kind}", kind=kind.title.lower()), "primary",
+        dl = button(T("mc_download_kind", "Download {kind}", kind=T(f"mc_kind_{kind.key}", kind.title).lower()), "primary",
                     icon_name="download", on_click=self._browse)
         bar.addWidget(dl)
         bar.addWidget(button(T("mc_add_files", "Add files…"), icon_name="plus", on_click=self._add_files))
@@ -301,7 +301,7 @@ class ContentPage(PageBase):
     def _add_files(self) -> None:
         pattern = " ".join(f"*{e}" for e in self.kind.exts)
         files, _ = QFileDialog.getOpenFileNames(self, T("mc_add_files", "Add files…"), str(Path.home()),
-                                                f"{self.kind.title} ({pattern});;All files (*)")
+                                                f"{T(f'mc_kind_{self.kind.key}', self.kind.title)} ({pattern});;All files (*)")
         if files:
             self._copy_in([Path(f) for f in files])
 
@@ -319,7 +319,7 @@ class ContentPage(PageBase):
                     "under Version, then come back here."))
             return
         loader = V.LOADER_NAMES.get(self.inst.loader[0], self.inst.loader[0])
-        dlg = BrowserDialog(T("mc_browser_title", "{kind} for {name}", kind=self.kind.title, name=self.inst.name),
+        dlg = BrowserDialog(T("mc_browser_title", "{kind} for {name}", kind=T(f"mc_kind_{self.kind.key}", self.kind.title), name=self.inst.name),
                             ContentCatalogue(self.inst, self.kind, int(self.ctl.settings.get("downloadWorkers") or 8)),
                             self.window(), subtitle=f"Minecraft {self.inst.mc_version} · {loader}")
         dlg.exec()
@@ -744,7 +744,7 @@ def _fix_generation_job(inst: Instance, paths: list, progress):
 
 
 def _check_updates_job(inst: Instance, kind: C.Kind, progress) -> list:
-    progress.stage("Asking Modrinth")
+    progress.stage(tr("mc_m_asking"))
     return MR.check_updates(inst, kind)
 
 

@@ -1,6 +1,7 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.description": "Los juegos sin DRM de tu biblioteca de Humble, en Playrax. Inicia sesión en la página del propio Humble y luego instala, actualiza, mueve y juega, con versiones para Windows y para Linux. Las claves para otras tiendas se quedan en la web de Humble: canjéalas en la tienda a la que pertenecen.",
   "humble_no_login": "Humble no dice quién ha iniciado sesión. Vuelve a intentarlo.",
   "humble_signed_out": "Humble ha cerrado tu sesión. Vuelve a iniciarla en Ajustes → Humble Bundle.",
   "humble_changed": "Humble ha cambiado su web de una forma que esta extensión aún no conoce. Hace falta actualizarla.",

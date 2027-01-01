@@ -1,7 +1,7 @@
 {
   "id": "roblox_sober",
   "name": "Roblox",
-  "version": "3.1.2",
+  "version": "3.2.0",
   "api": 3,
   "kind": "game",
   "description": "Roblox on Linux through Sober, the Vinegar team's Android runtime, installed and kept up to date from Flathub.",
@@ -19,7 +19,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.1",
+  "playrax": ">=2.70",
   "capabilities": [
     "network",
     "filesystem",

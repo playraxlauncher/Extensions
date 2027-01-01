@@ -1,0 +1,19 @@
+{
+  "_language_name": "English",
+  "_lang_code": "en",
+  "about.name": "Game Roulette",
+  "about.description": "Can't decide what to play? A dice button in the toolbar picks a random game from the current list – optionally favouring games you've barely touched.",
+  "roulette_title": "Game Roulette",
+  "roulette_pick": "Pick a random game",
+  "roulette_pick_about": "Picks a game from whatever the library is showing.",
+  "roulette_none": "No games to pick from – check your filters.",
+  "roulette_about": "The dice in the toolbar picks a random game from the games currently shown, so search and filters narrow the choice. Ctrl+Shift+R does the same thing.",
+  "roulette_installed": "Only games that are installed",
+  "roulette_installed_hint": "Otherwise it may pick one you would have to download first.",
+  "roulette_unplayed": "Favour games you've barely played",
+  "roulette_unplayed_hint": "Less play time → higher chance.",
+  "roulette_repeats": "Don't repeat the last few picks",
+  "roulette_running": "Skip games that are already running",
+  "roulette_start": "Start the picked game right away",
+  "roulette_start_hint": "Otherwise it is only selected."
+}

@@ -1,6 +1,7 @@
 {
-  "_lang_code": "en",
   "_language_name": "English",
+  "_lang_code": "en",
+  "about.description": "How well each Windows game runs on Linux, by the people who play it there: a medal over its art, with the reports, the trend and how sure that is behind it. Filters the library by rating, and hides borked games if you want. What was looked up is kept, and looked up again only as often as you want.",
   "protondb_platinum": "Platinum",
   "protondb_gold": "Gold",
   "protondb_silver": "Silver",

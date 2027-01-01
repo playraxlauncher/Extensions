@@ -1,6 +1,7 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.description": "Todos los juegos de RecompLauncher (recomplauncher.com, de elripalda) dentro de Playrax: su catálogo de juegos recompilados y adaptaciones en la tienda, la instalación, la preparación con tus propios archivos, los ajustes de cada juego, las partidas, los mods y las actualizaciones, en la ventana y en el modo consola. Su lanzador no se abre nunca: Playrax compila su código, tal como lo publican, como una pieza sin ventana propia. Para compilarlo hacen falta Rust, CMake y las cabeceras de WebKitGTK, una sola vez, y unos minutos. Los archivos de los juegos los pones tú.",
   "recomp_title": "RecompLauncher",
   "recomp_already_open": "RecompLauncher está abierto por su cuenta. Ciérralo y Playrax podrá usar tus juegos.",
   "recomp_engine_busy": "Un juego abierto antes sigue en marcha. Ciérralo primero.",

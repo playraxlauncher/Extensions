@@ -258,7 +258,7 @@ class HorizonContentPage(ContentPage):
         self.refresh()
 
     def _dialog(self) -> BrowserDialog:
-        return BrowserDialog(T("mc_browser_title", "{kind} for {name}", kind=self.kind.title, name=self.inst.name),
+        return BrowserDialog(T("mc_browser_title", "{kind} for {name}", kind=T(f"mc_kind_{self.kind.key}", self.kind.title), name=self.inst.name),
                              HM.HorizonCatalogue(self.inst, self.kind), self.window(), subtitle=self.inst.describe())
 
     def _browse(self) -> None:

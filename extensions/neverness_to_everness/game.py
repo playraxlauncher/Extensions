@@ -47,7 +47,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from playrax.api import paths, read_json
+from playrax.api import paths, read_json, tr
 from playrax.api import run as gamekit
 from playrax.api.run import Cancelled, Progress, StepError, Tally, format_size
 
@@ -272,11 +272,11 @@ _EMPTY_MD5 = hashlib.md5(b"").hexdigest()
 def _release_from(text: str) -> Release:
     cfg = _ini(text)
     if not cfg.has_section("VERSION"):
-        raise StepError("That is not a launcher Version.ini – it has no [VERSION] in it.")
+        raise StepError(tr("nte_no_version"))
     section = cfg["VERSION"]
     url = section.get("FileListURL", "")
     if not url:
-        raise StepError("The launcher's Version.ini named no file list to download.")
+        raise StepError(tr("nte_no_list"))
     return Release(section.get("Version", ""), section.get("Build", ""), url)
 
 
@@ -319,9 +319,7 @@ def current_release(ed: Edition | None = None, progress: Progress | None = None,
         save(version_url=url, version_url_edition=ed.name)
         return release
     raise StepError(
-        f"Neither of the {ed.name} launcher's update servers could be read "
-        f"({'; '.join(problems)}). If this keeps happening the region's branch may have "
-        "been renamed – a Repair reads the new address out of the official installer.")
+        tr("nte_servers", name=ed.name, problems='; '.join(problems)))
 
 
 def file_list(url: str) -> tuple[str, str, list[Item]]:
@@ -329,13 +327,13 @@ def file_list(url: str) -> tuple[str, str, list[Item]]:
     try:
         root = ElementTree.fromstring(_text(url))
     except ElementTree.ParseError as exc:
-        raise StepError(f"The launcher's file list could not be read: {exc}") from exc
+        raise StepError(tr("nte_unread_list", exc=exc)) from exc
     node = root.find("Url")
     base = (node.get("BaseUrl") or "").rstrip("/") if node is not None else ""
     node = root.find("ProductVersion")
     product = (node.get("Version") or "") if node is not None else ""
     if not base or not product:
-        raise StepError("The launcher's file list has no base URL or product version in it.")
+        raise StepError(tr("nte_no_base"))
     items: list[Item] = []
     for element in root.findall("File"):
         path = element.get("Path") or ""
@@ -343,14 +341,14 @@ def file_list(url: str) -> tuple[str, str, list[Item]]:
             continue
         # A manifest is not a reason to write outside the game folder.
         if ".." in path.replace("\\", "/").split("/") or ":" in path:
-            raise StepError(f"The launcher's file list points outside the game folder: {path}")
+            raise StepError(tr("nte_outside", path=path))
         items.append(Item(path=path if path.startswith("/") else "/" + path,
                           size=int(element.get("Size") or 0),
                           md5=(element.get("Checksum") or "").lower(),
                           zip_size=int(element.get("ZipSize") or 0),
                           zip_md5=(element.get("ZipChecksum") or "").lower()))
     if not items:
-        raise StepError("The launcher's file list is empty.")
+        raise StepError(tr("nte_empty_list"))
     return base, product, items
 
 
@@ -419,9 +417,7 @@ def _fetch_item(item: Item, urls: list[str], progress: Progress, tally: Tally) -
                           f"(attempt {attempt + 1} of {MAX_ATTEMPTS}).")
             _pause(progress, RETRY_PAUSE)
     staged.unlink(missing_ok=True)
-    raise StepError(f"{name} could not be downloaded after {MAX_ATTEMPTS} attempts: {last}. "
-                    "Everything already fetched is kept, so starting this again carries on "
-                    "from here.")
+    raise StepError(tr("nte_attempts", name=name, max_attempts=MAX_ATTEMPTS, last=last))
 
 
 def _download_zip(url: str, item: Item, progress: Progress, tally: Tally, name: str) -> bytes:
@@ -526,7 +522,7 @@ def sync_launcher(progress: Progress, *, repair: bool = False) -> str:
     never heard of ninety gibibytes of it.
     """
     ed = edition()
-    progress.text(f"Asking which {ed.name} launcher is current")
+    progress.text(tr("nte_asking", name=ed.name))
     release = current_release(ed, progress, allow_installer=True)
     if not repair and release.version and release.version == installed_version() \
             and is_installed():
@@ -546,8 +542,8 @@ def sync_launcher(progress: Progress, *, repair: bool = False) -> str:
     # those are what the checking bar has to get through.
     present = sum(item.size for item in items if _same_size(item))
     if present:
-        progress.text("Checking the files already here")
-    check = Tally(progress, present, "Checking what is already here")
+        progress.text(tr("nte_files"))
+    check = Tally(progress, present, tr("nte_here"))
     todo = [item for item in items if repair or not _already_right(item, progress, check)]
 
     if not todo:
@@ -563,9 +559,7 @@ def sync_launcher(progress: Progress, *, repair: bool = False) -> str:
     room = free_space(BASE)
     needed = sum(item.size for item in todo) + wanted
     if room < needed:
-        raise StepError(f"There is not enough room for the launcher: about "
-                        f"{format_size(needed)} is needed in {BASE}, and {format_size(room)} "
-                        "is free.")
+        raise StepError(tr("nte_room", needed=format_size(needed), base=BASE, room=format_size(room)))
 
     STAGE_DIR.mkdir(parents=True, exist_ok=True)
     tally = Tally(progress, wanted, f"{ed.name} launcher {release.version}")
@@ -587,8 +581,7 @@ def sync_launcher(progress: Progress, *, repair: bool = False) -> str:
         shutil.rmtree(STAGE_DIR, ignore_errors=True)
 
     if not launcher_exe(ed.name).exists():
-        raise StepError(f"{ed.launcher} is not in {GAME_DIR} after the download. "
-                        "Try Repair.")
+        raise StepError(tr("nte_not_there", launcher=ed.launcher, game_dir=GAME_DIR))
     save(installed=True, edition=ed.name, launcher_version=release.version,
          launcher_build=release.build)
     _UPDATE_CACHE.update({"checked": time.time(), "version": release.version})
@@ -658,14 +651,13 @@ def manifest_url_from_installer(progress: Progress, ed: Edition | None = None) -
     ed = ed or edition()
     sz = gamekit.seven_zip()
     if sz is None:
-        raise StepError("7-Zip is needed to read the official installer "
-                        "(package “7zip” or “p7zip”).")
+        raise StepError(tr("nte_7zip"))
     work = STAGE_DIR / "installer"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True, exist_ok=True)
     try:
         setup = work / "setup.exe"
-        progress.text(f"Fetching the {ed.name} installer to read its settings")
+        progress.text(tr("nte_installer", name=ed.name))
         whole = False
         while not whole:
             progress.check()                       # waits here while paused
@@ -681,17 +673,17 @@ def manifest_url_from_installer(progress: Progress, ed: Edition | None = None) -
                         progress.check()
                         f.write(chunk)
                         done += len(chunk)
-                        progress.text(f"Reading the {ed.name} installer", done, total)
+                        progress.text(tr("nte_reading", name=ed.name), done, total)
                     else:
                         whole = True
-        progress.text("Unpacking the installer")
+        progress.text(tr("nte_unpacking"))
         gamekit.run([sz, "x", "-y", f"-o{work}", str(setup)], progress)
         inner = next(work.rglob("*.7z"), None)
         if inner is not None:
             gamekit.run([sz, "x", "-y", f"-o{work}", str(inner)], progress)
         config = next((p for p in work.rglob("Config.ini")), None)
         if config is None:
-            raise StepError("The installer had no launcher Config.ini in it.")
+            raise StepError(tr("nte_no_config"))
         cfg = _ini(config.read_text(errors="replace"))
         url = ""
         if cfg.has_section("VERSION"):
@@ -699,7 +691,7 @@ def manifest_url_from_installer(progress: Progress, ed: Edition | None = None) -
         if not url and cfg.has_section("UPDATE_CONFIG"):
             url = cfg["UPDATE_CONFIG"].get("BackupVersionURL", "")
         if not url:
-            raise StepError("The installer's Config.ini named no update server.")
+            raise StepError(tr("nte_no_server"))
         progress.line(f"The {ed.name} installer points at {url}.")
         return url
     finally:
@@ -925,9 +917,9 @@ def create_prefix(proton: Path, progress: Progress) -> None:
             shutil.rmtree(PREFIX, ignore_errors=True)
         PREFIX.mkdir(parents=True, exist_ok=True)
         gamekit.run([str(proton / "proton"), "run", "wineboot.exe", "-u"], progress,
-                    env=_whole(environment(proton)), text="Creating the Windows environment")
+                    env=_whole(environment(proton)), text=tr("nte_creating"))
         if not (PREFIX / "pfx" / "system.reg").exists():
-            raise StepError("The Windows environment was not created – see the log above.")
+            raise StepError(tr("nte_not_created"))
     settle_prefix(proton, progress)
 
 
@@ -989,7 +981,7 @@ def launch_command() -> tuple[list[str], dict, str]:
     proton = installed_proton()
     exe = launcher_exe()
     if proton is None or not exe.exists():
-        raise StepError("Neverness to Everness is not fully installed yet.")
+        raise StepError(tr("nte_not_yet"))
     PREFIX.mkdir(parents=True, exist_ok=True)
     return ([str(proton / "proton"), "waitforexitandrun", str(exe)],
             environment(proton), str(GAME_DIR))

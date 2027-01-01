@@ -34,6 +34,9 @@ This goes for both ways.
   does. If something is odd about it, like a slow update or an account that is needed, that is in there too.
 - `capabilities` for everything it touches, and `install_size` if what it fetches is large.
 - `status` and `status_note` when it is broken or half working.
+- Everything somebody reads is in `locales/en.json`, with the description as `about.description`. Other languages are welcome and
+  never required. Playrax shows people whether an extension speaks theirs.
+- Which services it talks to, if that is not obvious from its name.
 - It does not use Playrax's name or logo as if we had made it.
 
 **It is safe**
@@ -49,13 +52,21 @@ Extensions run inside Playrax, as the person who started it, with no sandbox. So
 - It does not count, track or report on anybody.
 - It does not ask for a password that belongs to the system, and does not use `sudo`.
 - It never touches another extension's data or Playrax's keys.
-- No miners, no ads, no paid unlocks.
+- No miners, no ads, no paid unlocks. A link where people can support you is fine in the description and on its settings page.
 
 **It behaves**
 
 - It imports from `playrax.api` and nowhere else.
 - Nothing slow happens on the interface thread. `api.jobs` is there for that.
 - Switched off, it leaves nothing running and nothing behind in the window.
+
+**It stays out of trouble**
+
+- It offers no games, keys or console files that somebody has no right to, and no links to them.
+- It does not get around copy protection or anti-cheat, and does not help to cheat against other people.
+- It does not unlock what has to be paid for, block a service's adverts, or pretend to be another program to be let in.
+- Content for adults is said to be that, in the description and the tags.
+- Nothing that is made to harass or demean people.
 
 ## Putting an extension in here
 
@@ -65,19 +76,31 @@ Extensions run inside Playrax, as the person who started it, with no sandbox. So
 2. Check it out next to [Playrax](https://github.com/playraxlauncher/Playrax) and Playrax follows your copy by itself.
    Press **Reload** in Settings → Extensions after an edit.
 3. If there is something in it that can be tested without the game, put a test in `tests/`.
-4. Run these, and commit what they change:
+4. Run these:
 
    ```bash
    python3 tools/check_extensions.py
-   python3 tools/build_index.py
    python3 -m pytest
    ```
 
-5. Open a pull request. Say what it does and how you tried it. A screenshot helps.
+   Leave `index.json` and `dist/` alone. They are built after your change is in, and the one test that compares them with the
+   manifests fails until then.
+5. Open a pull request. Say what it does, how you tried it, and what you could not try. A screenshot helps.
 
 For a change to one that is here already, raise its `version`, or nobody will be offered the change. Fixes are welcome
 without asking first. For a new extension or a large change, open an issue before you write it, so that nobody does the
 work twice.
+
+### How it is decided
+
+- The rules on this page are the ones that count, and they hold for our own extensions too. If one of ours breaks a rule, open an
+  issue.
+- You get an answer with a reason. "No" names the rule, or says plainly that it is a matter of what this source is for. You can
+  change it and ask again.
+- We would rather say no to something nobody will look after than let it rot. Being small, odd or only of use to a few people is no
+  reason to say no.
+- You stay its author and are named as that. You are asked before a large change to it. If you do not answer for half a year and
+  it breaks, somebody else may take it over.
 
 By sending it you agree that it is published under the licence in its manifest, GPL-3.0-or-later unless it says
 otherwise.
@@ -100,9 +123,28 @@ otherwise.
 Being listed means that we looked at it once and found nothing wrong. It does not make your source official, and we do not
 read every update you publish. Playrax says so to people before they install anything from it.
 
-A source comes off the list when it does something on the wrong side of the rules above, when it changes hands without a
-word, or when its address has been dead for a month. If you find one that is unsafe,
-[tell us](https://github.com/playraxlauncher/Extensions/issues/new?template=unsafe.yml).
+A source comes off the list when it breaks the rules above, when it changes hands without a word, or when its address has been
+dead for a month. You are told first and have two weeks to put it right. One that is harmful comes off at once. It can come back
+when the reason is gone. If you find one that is unsafe,
+[tell us](SECURITY.md).
+
+## Translating
+
+Every extension has its words in `locales/`, one file for each language. Copy `en.json` to the code of your language, translate the
+right-hand side and leave `{name}` and the like as they are. What is missing is shown in English, so half a file is useful too.
+`about.name` and `about.description` are what the store shows. Keep the name when it is the name of a game or a service.
+
+[The page about translating](https://playraxlauncher.github.io/docs/translating.html) has the rest.
+
+## Using AI
+
+You may use it, and nobody is turned away for using it or for not using it. Three things are asked:
+
+- Say so: name it in the commit with a `Co-Authored-By` line, or in the pull request.
+- Read what it wrote, and be able to answer questions about it yourself.
+- Try it. "It should work" from an AI is not a test.
+
+`CLAUDE.md` in this repository has what an AI needs to know, whichever one it is.
 
 ## Reporting something broken
 

@@ -1,5 +1,6 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.description": "Deezer en Playrax: búsqueda, álbumes, listas y tus favoritos, en la ventana, en el modo consola y sobre un juego. Necesita Deezer Premium: con una cuenta gratuita solo se oyen 30 segundos de las canciones que eliges. Lo reproduce la página del propio Deezer, fuera de la vista.",
   "deezer_about": "Necesita Deezer Premium. Con una cuenta gratuita, o sin cuenta, solo se oyen 30 segundos de las canciones que eliges."
 }

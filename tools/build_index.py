@@ -26,6 +26,9 @@ import zipfile
 import zlib
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import locales  # noqa: E402 – beside this one
+
 REPO = Path(__file__).resolve().parents[1]
 EXTENSIONS = REPO / "extensions"
 DIST = REPO / "dist"
@@ -149,11 +152,15 @@ def entry_for(folder: Path, base: str, check: bool) -> dict:
         "status": (manifest.get("status") or "").strip().lower()
                   if (manifest.get("status") or "working").strip().lower() != "working" else "",
         "status_note": (manifest.get("status_note") or "").strip(),
+        # What it can be read in, and what the store says of it in those languages.
+        "languages": locales.languages(folder),
+        "translations": {code: {**said, **({"summary": summary_of(said)} if said.get("description") else {})}
+                         for code, said in locales.about(folder).items()},
         "download": f"{base}dist/{archive.name}",
         "sha256": digest,
         "size": size,
     }
-    return {k: v for k, v in entry.items() if v not in ("", [], None)}
+    return {k: v for k, v in entry.items() if v not in ("", [], {}, None)}
 
 
 def build(base: str, check: bool = False) -> dict:

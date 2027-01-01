@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from playrax.api import Extension
+from playrax.api import Extension, tr
 from playrax.api.run import GameSpec
 from playrax.api.game import FlatpakGameController
 
@@ -17,13 +17,11 @@ class Game(FlatpakGameController):
     app_id = "org.vinegarhq.Sober"
     legacy_names = ('Roblox',)
     homepage = "https://flathub.org/apps/org.vinegarhq.Sober"
-    install_note = ("Sober is made by the Vinegar team and runs the Android build of Roblox.")
+    install_note = (tr("sober_note"))
     spec = GameSpec(
         key="roblox_sober", name='Roblox',
         # https://www.roblox.com/
-        description=('Roblox is the ultimate virtual universe that lets you create, share experiences with friends, and be '
-                     'anything you can imagine. Join millions of people and discover an infinite variety of immersive '
-                     'experiences created by a global community!'),
+        description=(tr("sober_about")),
         genres=('Platform', 'Sandbox', 'Multiplayer'),
         developers=('Roblox Corporation',), publishers=('Roblox Corporation',),
         game_modes=('Multiplayer', 'Single player'),

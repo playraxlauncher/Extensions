@@ -1,6 +1,8 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.name": "Emulación",
+  "about.description": "Juega a títulos de 64 consolas, portátiles y ordenadores, antiguos y recientes. Playrax ejecuta casi todos él mismo, en su propia ventana y con su propio menú para los guardados y la imagen; para PS2, PS3, PS4, PS Vita, Switch, Wii U y Xbox instala un emulador y lo abre directamente en el juego. Pone tus juegos en la biblioteca con nombre y carátula, y muestra paso a paso qué necesita cada consola. No ofrece juegos. Un archivo de la propia consola solo se descarga cuando su fabricante lo da a todo el mundo, o cuando hay uno libre que hace lo mismo.",
   "emu_title": "Emulación",
   "emu_hello_title": "Juega a juegos de consolas antiguas",
   "emu_hello_text": "Nintendo, PlayStation, Sega y muchas más. Playrax te enseña lo que necesitas, consola por consola.",

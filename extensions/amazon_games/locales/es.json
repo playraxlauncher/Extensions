@@ -1,6 +1,7 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.description": "Tu biblioteca de Amazon Games en Playrax, con todo lo que has conseguido con Prime. Inicia sesión en la página del propio Amazon y luego instala, actualiza, repara, mueve y juega. Los juegos que instaló Heroic o nile se aprovechan donde están. Usa nile.",
   "amazon_paste": "La dirección es una larga de amazon.com que contiene openid.oa2.authorization_code.",
   "amazon_no_login": "Amazon no lo aceptó. Un código sirve una vez: vuelve a intentarlo.",
   "amazon_not_finished": "La descarga de {name} no terminó. Instálalo otra vez para seguir donde se quedó.",

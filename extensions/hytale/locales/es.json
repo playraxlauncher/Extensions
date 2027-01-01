@@ -1,0 +1,13 @@
+{
+  "_language_name": "Español",
+  "_lang_code": "es",
+  "about.description": "La aventura de mundo abierto de Hypixel Studios, con su propio lanzador para Linux. El lanzador se descarga de hytale.com y se comprueba, y descarga el juego cuando inicias sesión. Necesita una cuenta que tenga el juego.",
+  "hytale_note": "Esto instala el lanzador propio de Hypixel Studios, que descarga el juego y mantiene ambos actualizados. Hytale es un juego de pago: necesitas una cuenta que lo tenga, e inicias sesión en el lanzador.",
+  "hytale_none": "Hypixel Studios no ofrece ahora mismo un lanzador para Linux.",
+  "hytale_about": "Una aventura de mundo abierto generada proceduralmente, de los creadores del servidor Hypixel de Minecraft. Explora las zonas de Orbis, lucha, construye y crea tus propios mods y minijuegos con las herramientas que usan los desarrolladores. En acceso anticipado.",
+  "hytale_downloading": "Descargando el lanzador de Hytale",
+  "hytale_empty": "La descarga no contiene ningún lanzador.",
+  "hytale_getting": "Obteniendo el lanzador de Hytale",
+  "hytale_mods": "Mods",
+  "hytale_mods_folder": "Abrir la carpeta de mods"
+}

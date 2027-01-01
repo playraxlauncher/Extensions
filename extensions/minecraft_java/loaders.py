@@ -11,7 +11,7 @@ import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 
-from playrax.api import write_json
+from playrax.api import tr, write_json
 from playrax.api.run import Cancelled, Progress, StepError, version_key
 from playrax.api.run import run as run_command
 
@@ -133,7 +133,7 @@ def _forge_builds() -> list[str]:
     try:
         root = ET.fromstring(net.get_list(f"{FORGE_MAVEN}/maven-metadata.xml", text=True))
     except ET.ParseError as exc:
-        raise net.DownloadError(f"Forge's list of versions could not be read: {exc}") from exc
+        raise net.DownloadError(tr("mc_d_forge", exc=exc)) from exc
     return [v.text for v in root.findall("./versioning/versions/version") if v.text]
 
 
@@ -196,7 +196,7 @@ def install(loader: str, mc: str, loader_version: str, progress: net.Progress,
     if not loader_version:
         options = versions_for(loader, mc, generation)
         if not options:
-            raise net.DownloadError(f"{V.LOADER_NAMES.get(loader, loader)} is not available for Minecraft {mc}")
+            raise net.DownloadError(tr("mc_d_none", loader=V.LOADER_NAMES.get(loader, loader), mc=mc))
         loader_version = options[0]
     progress.stage(f"Installing {V.LOADER_NAMES.get(loader, loader)} {loader_version}")
     if loader in _FABRIC_FAMILY:
@@ -205,7 +205,7 @@ def install(loader: str, mc: str, loader_version: str, progress: net.Progress,
         return _install_ornithe(mc, loader_version, generation)
     if loader in ("forge", "neoforge"):
         if not java_path:
-            raise RuntimeError("a Java runtime is needed to run the installer")
+            raise RuntimeError(tr("mc_d_java"))
         return _install_forge_like(loader, mc, loader_version, java_path, progress)
     if loader in XL.EXTRA_LOADERS:
         return XL.install(loader, mc, loader_version)
@@ -306,12 +306,12 @@ def _install_forge_like(loader: str, mc: str, loader_version: str, java_path: st
         pass
     job = net.Job(url, jar, sha1)
     if not job.satisfied(verify=bool(sha1)):
-        net.fetch(job, progress, f"Downloading the {V.LOADER_NAMES[loader]} installer")
+        net.fetch(job, progress, tr("mc_d_installer_down", loader_names=V.LOADER_NAMES[loader]))
     # The installer needs the vanilla version files present.
     from . import install as I
     I.ensure_client_jar(V.resolve(mc), progress)
     before = {d.name for d in V.VERSIONS_DIR.iterdir() if d.is_dir()}
-    progress.stage(f"Running the {V.LOADER_NAMES[loader]} installer (this can take a few minutes)")
+    progress.stage(tr("mc_d_installer", loader_names=V.LOADER_NAMES[loader]))
     log_lines: list[str] = []
 
     def heard(line: str) -> bool:
@@ -330,7 +330,7 @@ def _install_forge_like(loader: str, mc: str, loader_version: str, java_path: st
         tail = "\n".join(log_lines[-12:])
         raise net.DownloadError(f"The {V.LOADER_NAMES[loader]} installer failed:\n{tail or exc}") from exc
     except OSError as exc:
-        raise net.DownloadError(f"Could not run Java: {exc}") from exc
+        raise net.DownloadError(tr("mc_d_java_run", exc=exc)) from exc
     finally:
         (V.TMP_DIR / f"{jar.stem}.log").write_text("\n".join(log_lines), encoding="utf-8")
     return _find_installed(loader, mc, loader_version, before)
@@ -368,5 +368,5 @@ def _find_installed(loader: str, mc: str, loader_version: str, before: set[str])
             continue
         if data.get("inheritsFrom") == mc and hint in vid.lower() and loader_version.split("-")[-1] in vid:
             return vid
-    raise net.DownloadError("The installer finished but its version could not be found in versions/")
+    raise net.DownloadError(tr("mc_d_lost"))
 

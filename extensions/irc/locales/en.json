@@ -1,6 +1,7 @@
 {
-  "_lang_code": "en",
   "_language_name": "English",
+  "_lang_code": "en",
+  "about.description": "IRC for Chats: Libera.Chat, OFTC, Twitch chat and any other network, in the window, in console mode and over a game. Several networks at once, picked from a list or typed in, with a finder for their channels, your registered nickname, messages kept on your computer for as long as you say, and a notice when somebody writes to you or names you. IRC is not encrypted from end to end: the network can read what you write.",
   "irc_about": "Channels on Libera.Chat, OFTC, Twitch and any other IRC network.",
   "irc_add": "Add an IRC network",
   "irc_add_text": "Pick a network and a nickname. Most networks need no account.",

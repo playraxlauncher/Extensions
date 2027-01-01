@@ -1,6 +1,8 @@
 {
-  "_lang_code": "en",
   "_language_name": "English",
+  "_lang_code": "en",
+  "about.name": "Storefronts",
+  "about.description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. Also their shops, as parts of Playrax's store. The stores that need it bring it along.",
   "store_signin": "Sign in",
   "store_signout": "Sign out",
   "store_try_again": "Try again",

@@ -20,7 +20,7 @@ from PySide6.QtGui import (QColor, QDesktopServices, QKeySequence, QPainter, QSh
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QPlainTextEdit,
                                QTextEdit, QVBoxLayout, QWidget)
 
-from playrax.api import theme
+from playrax.api import theme, tr
 from playrax.api.run import format_size
 from playrax.api.ui import IconButton, SearchField, alert, button, confirm, label
 
@@ -81,7 +81,7 @@ def log_files(game_dir: Path) -> list[tuple[Path, float, int]]:
 def _upload(text: str) -> str:
     data = net.session().post("https://api.mclo.gs/1/log", data={"content": text}, timeout=30).json()
     if not data.get("success"):
-        raise net.DownloadError(data.get("error") or "mclo.gs refused the log")
+        raise net.DownloadError(data.get("error") or tr("mc_g_refused"))
     return data["url"]
 
 

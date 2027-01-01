@@ -9,7 +9,7 @@ import re
 import time
 from pathlib import Path
 
-from playrax.api import paths as app_paths
+from playrax.api import paths as app_paths, tr
 from playrax.api import read_json, write_json
 
 from . import net
@@ -107,7 +107,7 @@ def load(version_id: str) -> dict:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise FileNotFoundError(f"Version {version_id} is not installed ({exc})") from exc
+        raise FileNotFoundError(tr("mc_v_not_in", version_id=version_id, exc=exc)) from exc
 
 
 def ensure_vanilla_json(version_id: str) -> dict:
@@ -122,7 +122,7 @@ def ensure_vanilla_json(version_id: str) -> dict:
     if entry is None:
         entry = next((v for v in manifest(force=True).get("versions", []) if v["id"] == version_id), None)
     if entry is None:
-        raise net.DownloadError(f"Minecraft {version_id} does not exist in Mojang's version list")
+        raise net.DownloadError(tr("mc_v_none", version_id=version_id))
     net.download(net.Job(entry["url"], path, entry.get("sha1", "")))
     return load(version_id)
 

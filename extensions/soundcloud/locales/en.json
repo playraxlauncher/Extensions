@@ -1,5 +1,6 @@
 {
-  "_lang_code": "en",
   "_language_name": "English",
+  "_lang_code": "en",
+  "about.description": "SoundCloud in Playrax: search, playlists and your likes, in the window, in console mode and over a game. It needs an account, and a free one is enough. It is played by SoundCloud's own page, out of sight.",
   "soundcloud_about": "Needs an account, and a free one is enough. It plays nothing without one."
 }

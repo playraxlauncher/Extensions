@@ -1,0 +1,15 @@
+{
+  "_language_name": "English",
+  "_lang_code": "en",
+  "about.description": "A free stealth game, downloaded from its developer's site and run under Proton. New versions can take up to 24 hours to arrive. The developer had sexual conversations with a 16-year-old fan: the game's page says what is known, with the sources.",
+  "yandere_note": "Playrax downloads the current build from the author's own site and a Proton-GE build to run it with. There is no store and no account. The site can be up to 24 hours behind the official launcher.",
+  "yandere_getting_proton": "Getting Proton",
+  "yandere_downloading": "Downloading Yandere Simulator",
+  "yandere_updating": "Updating Yandere Simulator",
+  "yandere_again": "Fetching the build again",
+  "yandere_asking": "Asking which version is current",
+  "yandere_shape": "{game_exe} is not in {game_dir} after unpacking. The published archive may have changed shape.",
+  "yandere_not_yet": "Yandere Simulator is not fully installed yet.",
+  "yandere_bad_zip": "The download is not a valid zip – it may have been interrupted. Try again.",
+  "yandere_about": "A stealth game about a schoolgirl who gets rid of her rivals without being caught. It has been in open development since 2014.\n\n## About the developer\nIn September 2023 recordings came out of YandereDev, whose name is Alex Mahan, talking with a 16-year-old fan in private. He was 35. She had told him her age in their first call, and he wrote later that he had not seen it as a problem ([his own post]({blog})).\n\nIn the recordings he keeps calling her cute, talks with her about breast and penis sizes, tells her that her body is \"kind of hot\", and defends adults being attracted to minors ([TheGamer, September 2023]({recordings})). In his post he admits to vulgar jokes and to letting her flirt with him.\n\nIn January 2024 he admitted to inappropriate conversations with her. He denied that he had tried to groom her, and said he had not wanted a romantic or sexual relationship ([TheGamer, January 2024]({answer})).\n\n## Who left\nMichaela Laws, the voice of the main character and the game's voice director, left the project. So did other voice actors and developers ([Wikipedia]({wikipedia})). He wrote that several volunteers wanted their work taken out of the game.\n\n## If you play it\nThe game is free, so you can play it without giving him anything. If you have something to give, [Darkness to Light]({charity}) teaches adults how to prevent and recognise the sexual abuse of children, and what to do about it.\n\n## New versions\nThey can take up to 24 hours to show up here. Playrax downloads the game from the developer's website, which runs a day behind his own launcher."
+}

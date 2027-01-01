@@ -47,18 +47,18 @@ import time
 
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from playrax.api import Extension, LibraryFilter, ThemeDef
+from playrax.api import Extension, LibraryFilter, ThemeDef, tr
 from playrax.api.run import Step
 from playrax.api.ui import Card, EmptyState, ToggleRow, button, label, section_label
 
 SETTINGS = [
     {"key": "show_demo_game", "type": "bool", "default": False,
-     "title": "Add a demo game to the library",
-     "hint": "Play opens a Python shell in a terminal, tracked like any game."},
-    {"key": "greeting", "type": "text", "default": "Hello",
-     "title": "What the toolbar star says", "placeholder": "Hello"},
+     "title": tr("demo_game"),
+     "hint": tr("demo_game_hint")},
+    {"key": "greeting", "type": "text", "default": tr("demo_hello"),
+     "title": tr("demo_star"), "placeholder": tr("demo_hello")},
     {"key": "shout_after", "type": "int", "default": 5, "min": 1, "max": 100,
-     "title": "Mention the launch count every", "hint": "Launches between notifications."},
+     "title": tr("demo_every"), "hint": tr("demo_every_hint")},
 ]
 
 
@@ -75,29 +75,29 @@ class Demonstration(Extension):
         self.api.games.provide(self.games, id="demo")
 
         # ── 2. the toolbar and the menus ────────────────────────────────
-        self.api.ui.toolbar_button("star", "Demonstration Extension", self.hello, id="hello")
-        self.api.ui.game_action("Demo: what Playrax knows about this game", self.describe,
+        self.api.ui.toolbar_button("star", tr("demo_extension"), self.hello, id="hello")
+        self.api.ui.game_action(tr("demo_about_game"), self.describe,
                                 icon="info")
 
         # ── 3. a tab on every game, not only our own ────────────────────
         # This is the difference between a tab and an extension point: it
         # needs no cooperation from whoever provided the game.
-        self.api.ui.game_tab("Demo", self.game_tab, predicate=lambda game: True, id="demo_tab")
+        self.api.ui.game_tab(tr("demo_short"), self.game_tab, predicate=lambda game: True, id="demo_tab")
 
         # ── 4. a page in Settings ───────────────────────────────────────
         # Leave this out and Playrax builds one from SETTINGS instead.
-        self.api.ui.settings_page("Demonstration", self.settings_page)
+        self.api.ui.settings_page(tr("demo_title"), self.settings_page)
 
         # ── 5. a whole screen of our own ────────────────────────────────
-        self.api.ui.sidebar_item("Demo", self.screen, icon="puzzle", id="screen")
+        self.api.ui.sidebar_item(tr("demo_short"), self.screen, icon="puzzle", id="screen")
 
         # And one in console mode, which Playrax paints in its theme. Since 2.25.
         if hasattr(self.api.ui, "console_page"):
-            self.api.ui.console_page("Demo", self.console_page, id="console")
+            self.api.ui.console_page(tr("demo_short"), self.console_page, id="console")
 
         # ── 6. named actions, with shortcuts ────────────────────────────
-        self.api.commands.add("hello", "Demo: say hello", self.hello, shortcut="Ctrl+Shift+D",
-                              description="Counts what is on screen and says so.")
+        self.api.commands.add("hello", tr("demo_say_hello"), self.hello, shortcut="Ctrl+Shift+D",
+                              description=tr("demo_counts"))
 
         # ── 7. events ───────────────────────────────────────────────────
         self.api.events.on("pre_launch", self.before_launch)      # returning False stops it
@@ -107,7 +107,7 @@ class Demonstration(Extension):
 
         # ── 8. narrowing the library ────────────────────────────────────
         self.api.library.filter(LibraryFilter(
-            id="never_played", title="Never played",
+            id="never_played", title=tr("demo_never"),
             matches=lambda game: self.api.library.playtime(game) <= 0))
 
         # ── 9. a look ───────────────────────────────────────────────────
@@ -124,7 +124,7 @@ class Demonstration(Extension):
 
         # ── 11. playrax:// links ────────────────────────────────────────
         self.api.protocol.handle("demo", self.open_link,
-                                 description="playrax://demo/hello says hello.")
+                                 description=tr("demo_link"))
 
     def deactivate(self) -> None:
         """Only what Playrax cannot see needs tidying here.
@@ -148,16 +148,14 @@ class Demonstration(Extension):
             return []
         return [{
             "key": "python-shell",
-            "name": "Demo: Python shell",
+            "name": tr("demo_shell"),
             "platform": "linux",
-            "metadata": {"description": "A “game” from the Demonstration Extension. Play opens an "
-                                        "interactive Python shell in a terminal – tracked, logged "
-                                        "and stoppable like any game.",
+            "metadata": {"description": tr("demo_shell_about"),
                          "genres": ["Example"]},
             "launch": lambda game: self.api.process.launch(game, [sys.executable, "-q"],
                                                            in_terminal=True),
-            "status": lambda game: f"Launched {self.launches} times through Playrax",
-            "actions": [("Demo: pretend to install something", lambda game: self.fake_install(game))],
+            "status": lambda game: tr("demo_launched", launches=self.launches),
+            "actions": [(tr("demo_pretend"), lambda game: self.fake_install(game))],
         }]
 
     def fake_install(self, game) -> None:
@@ -168,17 +166,17 @@ class Demonstration(Extension):
         """
         def slowly(progress):
             for done in range(0, 101, 5):
-                progress.text("Pretending to download", done, 100)
+                progress.text(tr("demo_pretending"), done, 100)
                 progress.line(f"… {done}%")
                 time.sleep(0.05)
 
-        self.api.jobs.start(game, "Demonstration", [Step("Downloading nothing", slowly)],
-                            on_success=lambda: self.toast("Nothing was downloaded, as promised."))
+        self.api.jobs.start(game, tr("demo_title"), [Step(tr("demo_nothing"), slowly)],
+                            on_success=lambda: self.toast(tr("demo_promised")))
 
     # ── 2. buttons and menus ────────────────────────────────────────────
     def hello(self) -> None:
         shown = len(self.api.library.visible())
-        self.notify(self.config.get("greeting"), f"{shown} games are on screen")
+        self.notify(self.config.get("greeting"), tr("demo_on_screen", shown=shown))
 
     def describe(self, game) -> None:
         self.api.ui.alert(game.name,
@@ -193,7 +191,7 @@ class Demonstration(Extension):
         lay.setSpacing(12)
         lay.addWidget(label(game.name, "title"))
         card = Card()
-        card.add(label("This tab is on every game, and it came from an extension.", "muted",
+        card.add(label(tr("demo_tab"), "muted",
                        wrap=True))
         card.add(label(f"Playtime: {self.api.library.playtime(game) / 3600:.1f} hours", "muted"))
         lay.addWidget(card)
@@ -205,20 +203,18 @@ class Demonstration(Extension):
         lay = QVBoxLayout(page)
         lay.setContentsMargins(26, 8, 26, 26)
         lay.setSpacing(12)
-        lay.addWidget(label("Demonstration Extension", "title"))
-        lay.addWidget(label("This page, the toolbar star, the Demo tab on every game, the Demo "
-                            "screen and the optional demo game all come from one file: "
-                            "examples/demonstration_extension/__init__.py.", "muted", wrap=True))
+        lay.addWidget(label(tr("demo_extension"), "title"))
+        lay.addWidget(label(tr("demo_page"), "muted", wrap=True))
         card = Card()
-        row = ToggleRow("Add a demo game to the library",
-                        "Play opens a Python shell in a terminal.",
+        row = ToggleRow(tr("demo_game"),
+                        tr("demo_game_short"),
                         bool(self.config.get("show_demo_game")))
         row.toggled.connect(self.toggle_demo_game)
         card.add(row)
-        card.add(label(f"Launches seen by the pre_launch handler: {self.launches}", "muted"))
-        card.add(button("Send a test notification",
-                        on_click=lambda: self.notify("Demonstration Extension",
-                                                     "Notifications work.")))
+        card.add(label(tr("demo_seen", launches=self.launches), "muted"))
+        card.add(button(tr("demo_notify"),
+                        on_click=lambda: self.notify(tr("demo_extension"),
+                                                     tr("demo_works"))))
         lay.addWidget(card)
         lay.addStretch()
         return page
@@ -227,7 +223,7 @@ class Demonstration(Extension):
         """The same for console mode: what is on it, and not how it looks."""
         from playrax.api.types import ConsolePage, ConsoleRow
         games = sorted(self.api.library.all(), key=self.api.library.last_played, reverse=True)[:12]
-        return ConsolePage("Demonstration", f"{len(games)} games", [
+        return ConsolePage(tr("demo_title"), f"{len(games)} games", [
             ConsoleRow(game.name, value=f"{self.api.library.playtime(game) / 3600:.1f} h", picture=self.api.artwork.path(game, "icon") or "", id=game.id,
                        run=lambda game=game: self.api.ui.select_game(game)) for game in games])
 
@@ -237,11 +233,11 @@ class Demonstration(Extension):
         lay = QVBoxLayout(widget)
         lay.setContentsMargins(40, 32, 40, 32)
         lay.setSpacing(14)
-        lay.addWidget(label("Demonstration", "title"))
-        lay.addWidget(section_label("What an extension can take over"))
+        lay.addWidget(label(tr("demo_title"), "title"))
+        lay.addWidget(section_label(tr("demo_take_over")))
         games = self.api.library.all()
         if not games:
-            lay.addWidget(EmptyState("puzzle", "Nothing in the library yet."))
+            lay.addWidget(EmptyState("puzzle", tr("demo_empty")))
         else:
             card = Card()
             card.add(label(f"{len(games)} games, "
@@ -252,7 +248,7 @@ class Demonstration(Extension):
                 card.add(label(f"{game.name}  ·  {self.api.library.playtime(game) / 3600:.1f} h",
                                "muted", size=9))
             lay.addWidget(card)
-        lay.addWidget(button("Pick the first one", "primary",
+        lay.addWidget(button(tr("demo_first"), "primary",
                              on_click=lambda: games and self.api.ui.select_game(games[0])))
         lay.addStretch()
         return widget
@@ -268,7 +264,7 @@ class Demonstration(Extension):
         self.api.storage.save("launches.json", self.launches)
         every = max(1, int(self.config.get("shout_after") or 5))
         if self.launches % every == 0:
-            self.notify("Demonstration Extension", f"That is launch number {self.launches}.")
+            self.notify(tr("demo_extension"), tr("demo_number", launches=self.launches))
         self.log.info("about to launch %s", game.name)
 
     def change_launch(self, plan, game):
@@ -293,4 +289,4 @@ class Demonstration(Extension):
 
     # ── 11. links ───────────────────────────────────────────────────────
     def open_link(self, url: str) -> None:
-        self.notify("Demonstration Extension", f"Playrax was opened with {url}")
+        self.notify(tr("demo_extension"), tr("demo_opened_with", url=url))

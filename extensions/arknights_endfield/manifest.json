@@ -1,7 +1,7 @@
 {
   "id": "arknights_endfield",
   "name": "Arknights: Endfield",
-  "version": "4.0.3",
+  "version": "4.1.0",
   "api": 3,
   "kind": "game",
   "description": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
@@ -19,7 +19,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.5",
+  "playrax": ">=2.70",
   "requires": [
     "migoto_mods"
   ],

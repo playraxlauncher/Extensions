@@ -1,7 +1,7 @@
 {
   "id": "game_roulette",
   "name": "Game Roulette",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "api": 3,
   "kind": "tool",
   "description": "Can't decide what to play? A dice button in the toolbar picks a random game from the current list – optionally favouring games you've barely touched.",
@@ -16,7 +16,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.1",
+  "playrax": ">=2.70",
   "capabilities": [
     "ui",
     "library"

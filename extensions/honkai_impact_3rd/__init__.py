@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from playrax.api import require
+from playrax.api import require, tr
 from playrax.api.run import GameSpec
 
 anime = require("anime_games")
@@ -29,8 +29,7 @@ class Game(anime.AnimeGame):
     logo_anchor = (0.5, 0.42, 0.40)
     spec = GameSpec(
         key="honkai_impact_3rd", name="Honkai Impact 3rd",
-        description=("In this Honkai-corrupted world, the Valkyries, brave girls with Honkai resistance, have "
-                     "been fighting for all that is beautiful in the world."),
+        description=(tr("honkai3_about")),
         genres=('Action', 'Hack and slash', 'Gacha'),
         developers=("HoYoverse",), publishers=("HoYoverse",),
         game_modes=('Single player', 'Multiplayer'),

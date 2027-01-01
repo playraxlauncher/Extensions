@@ -1,7 +1,7 @@
 {
   "id": "wishlist",
   "name": "Wishlist",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "api": 3,
   "kind": "tool",
   "entry": "__init__.py:Wishlist",

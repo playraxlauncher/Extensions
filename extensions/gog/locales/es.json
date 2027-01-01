@@ -1,6 +1,7 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.description": "Tu biblioteca de GOG en Playrax. Inicia sesión en la página del propio GOG y luego instala, actualiza, repara, mueve y juega, con versiones para Windows y para Linux, en tu idioma y con los DLC. Los juegos que instaló Heroic se aprovechan donde están. Usa gogdl. Con partidas en la nube y una copia de lo que sustituyan.",
   "gog_paste": "La dirección empieza por https://embed.gog.com/on_login_success. La página está vacía, y así debe ser.",
   "gog_no_login": "GOG no lo aceptó. Un código sirve una vez y durante poco tiempo: vuelve a intentarlo.",
   "gog_signed_out": "GOG ha cerrado tu sesión. Vuelve a iniciarla en Ajustes → GOG.",

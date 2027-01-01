@@ -1,6 +1,7 @@
 {
-  "_lang_code": "en",
   "_language_name": "English",
+  "_lang_code": "en",
+  "about.description": "Matrix in Playrax: chats, rooms and spaces on any server, encrypted from end to end, in the window, in console mode and over a game. With voice and video calls through Element Call, which are encrypted as well, sharing your screen, threads, polls, voice messages and comparing keys. It fetches about 16 MB from npm once: the Matrix foundation's own library and Element Call. Playrax is not made by the Matrix foundation or by Element.",
   "matrix_about": "Encrypted chats, rooms and calls on any Matrix server.",
   "matrix_about_long": "Use an account from any Matrix server. Your password is sent to that server and is not kept.",
   "matrix_links": "Matrix links",

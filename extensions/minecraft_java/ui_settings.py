@@ -119,7 +119,7 @@ class SettingsPage(QWidget):
                      T("mc_library_entries_hint", "Adds an entry per instance next to “Minecraft: Java Edition”, "
                        "with its own play time – and lets several instances run at once."))
 
-        card = self._section(T("mc_updates_section", "Modpack updates"))
+        card = self._section(T("mc_updates_global", "Modpack updates"))
         self._toggle(card, "checkModpackUpdates", T("mc_updates_auto", "Check modpacks for updates automatically"),
                      T("mc_updates_auto_hint", "Instances made from a Modrinth modpack are checked every few "
                        "hours; the ones with a new version show up under Instances → Updates. An instance can "

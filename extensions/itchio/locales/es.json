@@ -1,6 +1,7 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.description": "Tus juegos de itch.io en Playrax: los que compraste, los de tus lotes y los gratuitos de tus colecciones. Inicia sesión y luego instala, actualiza, mueve y juega, con versiones para Windows y para Linux. Usa butler, la herramienta del propio itch.io.",
   "itch_paste": "En esa página crea una clave de API nueva y pégala aquí. Da acceso a tu cuenta como una contraseña, y puedes retirarla en la misma página.",
   "itch_no_login": "itch.io no lo aceptó.",
   "itch_nothing": "No hay nada que descargar para {platform}. Puede ser un juego que se juega en su página.",

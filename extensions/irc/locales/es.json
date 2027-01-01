@@ -1,6 +1,7 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.description": "IRC para Chats: Libera.Chat, OFTC, el chat de Twitch y cualquier otra red, en la ventana, en el modo consola y sobre un juego. Varias redes a la vez, elegidas de una lista o escritas a mano, con un buscador de canales, tu apodo registrado, mensajes guardados en tu equipo el tiempo que digas y un aviso cuando alguien te escribe o te nombra. IRC no está cifrado de extremo a extremo: la red puede leer lo que escribes.",
   "irc_about": "Canales en Libera.Chat, OFTC, Twitch y cualquier otra red IRC.",
   "irc_add": "Añadir una red IRC",
   "irc_add_text": "Elige una red y un apodo. La mayoría de las redes no necesitan cuenta.",

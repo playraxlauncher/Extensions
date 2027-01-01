@@ -6,7 +6,7 @@
     {
       "id": "achievements",
       "name": "Achievements",
-      "version": "2.16.0",
+      "version": "2.17.0",
       "kind": "tool",
       "summary": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux.",
       "description": "Steam-style achievements, for games on Steam and games that are not – Windows or native Linux. Also for Steam games you play offline. Names, icons and how rare each one is come from Steam when a game needs them. Can unlock and re-lock achievements by hand, for Steam games and emulated ones alike.",
@@ -20,15 +20,26 @@
       ],
       "icon": "extensions/achievements/assets/icon.png",
       "banner": "extensions/achievements/assets/banner.png",
-      "playrax": ">=2.39",
-      "download": "dist/achievements-2.16.0.zip",
-      "sha256": "eb189a8bee23991d07f38b38c7b44ef92ca0def2212036940c17a915f19e135e",
-      "size": 140435
+      "playrax": ">=2.70",
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "name": "Logros",
+          "description": "Logros como los de Steam, para juegos de Steam y de fuera de Steam, de Windows o nativos de Linux. También para los juegos de Steam que juegas sin conexión. Los nombres, los iconos y lo raro que es cada uno vienen de Steam cuando un juego los necesita. Puede conseguir y quitar logros a mano, tanto en juegos de Steam como en emulados.",
+          "summary": "Logros como los de Steam, para juegos de Steam y de fuera de Steam, de Windows o nativos de Linux."
+        }
+      },
+      "download": "dist/achievements-2.17.0.zip",
+      "sha256": "6c7b9a6ac4ec6b933cd16741abb2b138e926c9cdaa4dc289a1b71649ece1eee0",
+      "size": 145214
     },
     {
       "id": "amazon_games",
       "name": "Amazon Games",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "kind": "source",
       "summary": "Your Amazon Games library in Playrax, with everything claimed through Prime.",
       "description": "Your Amazon Games library in Playrax, with everything claimed through Prime. Sign in on Amazon's own page, then install, update, repair, move and play your games. Games installed by Heroic or nile are taken over where they are. Uses nile.",
@@ -46,14 +57,24 @@
       "requires": [
         "storefronts"
       ],
-      "download": "dist/amazon_games-1.2.0.zip",
-      "sha256": "cd82c3264b8d59e739fb65a623babeff5408ff8afd01084f016c46b1dd7b7083",
-      "size": 67125
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Tu biblioteca de Amazon Games en Playrax, con todo lo que has conseguido con Prime. Inicia sesión en la página del propio Amazon y luego instala, actualiza, repara, mueve y juega. Los juegos que instaló Heroic o nile se aprovechan donde están. Usa nile.",
+          "summary": "Tu biblioteca de Amazon Games en Playrax, con todo lo que has conseguido con Prime."
+        }
+      },
+      "download": "dist/amazon_games-1.2.1.zip",
+      "sha256": "b49ac1599f5e63610e22edf47d6093058ada47ef555dd9b50fa5a1991867846c",
+      "size": 67422
     },
     {
       "id": "amazon_music",
       "name": "Amazon Music",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "tool",
       "summary": "Amazon Music in Playrax: search, albums, playlists and your library, in the window, in console mode and over a game.",
       "description": "Amazon Music in Playrax: search, albums, playlists and your library, in the window, in console mode and over a game. Picking any song you like needs Music Unlimited: with Prime, or with no plan, Amazon mostly shuffles. It is played by Amazon Music's own page, out of sight.",
@@ -71,14 +92,24 @@
       "requires": [
         "music"
       ],
-      "download": "dist/amazon_music-1.0.0.zip",
-      "sha256": "24dab523a7cff2c71170d6c2a8ad1725b3170a5e7d177caca35ec52ca553f32a",
-      "size": 112156
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Amazon Music en Playrax: búsqueda, álbumes, listas y tu biblioteca, en la ventana, en el modo consola y sobre un juego. Para elegir cualquier canción hace falta Music Unlimited: con Prime, o sin plan, Amazon casi siempre reproduce en aleatorio. Lo reproduce la página del propio Amazon Music, fuera de la vista.",
+          "summary": "Amazon Music en Playrax: búsqueda, álbumes, listas y tu biblioteca, en la ventana, en el modo consola y sobre un juego."
+        }
+      },
+      "download": "dist/amazon_music-1.0.1.zip",
+      "sha256": "ba252065304eb6980704192a8991fcc34c06bd11d62ef3ede588a9d177dbf989",
+      "size": 112426
     },
     {
       "id": "anime_games",
       "name": "Anime Game Launcher",
-      "version": "1.0.3",
+      "version": "1.1.0",
       "kind": "library",
       "summary": "What Genshin Impact, Honkai Impact 3rd, Honkai: Star Rail and Zenless Zone Zero have in common: the an-anime-team launcher SDK, driven by Playrax.",
       "description": "What Genshin Impact, Honkai Impact 3rd, Honkai: Star Rail and Zenless Zone Zero have in common: the an-anime-team launcher SDK, driven by Playrax. A library: it adds nothing on its own, and the games that need it bring it along.",
@@ -91,18 +122,28 @@
       ],
       "icon": "extensions/anime_games/assets/icon.png",
       "banner": "extensions/anime_games/assets/banner.png",
-      "playrax": ">=2.5",
+      "playrax": ">=2.70",
       "requires": [
         "migoto_mods"
       ],
-      "download": "dist/anime_games-1.0.3.zip",
-      "sha256": "74dafb63d187acfbd84b9c7865e427fe0818fd970d4449c41144bb8e1e1ce8e8",
-      "size": 80626
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Lo que tienen en común Genshin Impact, Honkai Impact 3rd, Honkai: Star Rail y Zenless Zone Zero: el SDK de lanzadores de an-anime-team, manejado por Playrax. Es una biblioteca: no añade nada por sí sola, y los juegos que la necesitan la traen consigo.",
+          "summary": "Lo que tienen en común Genshin Impact, Honkai Impact 3rd, Honkai: Star Rail y Zenless Zone Zero: el SDK de lanzadores de an-anime-team, manejado por Playrax."
+        }
+      },
+      "download": "dist/anime_games-1.1.0.zip",
+      "sha256": "f199b71165b4820c50131d8a62eacc8ac13065e13658d6ed3e5f3d99c572101c",
+      "size": 83780
     },
     {
       "id": "apple_music",
       "name": "Apple Music",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "tool",
       "summary": "Apple Music in Playrax: search, albums, playlists, stations and your library, in the window, in console mode and over a game.",
       "description": "Apple Music in Playrax: search, albums, playlists, stations and your library, in the window, in console mode and over a game. It needs a subscription. It is played by Apple Music's own page, out of sight.",
@@ -120,14 +161,24 @@
       "requires": [
         "music"
       ],
-      "download": "dist/apple_music-1.0.0.zip",
-      "sha256": "f271a00855d2bf1326ba61936afe33140aaf479e12edc1a8e5488fd33d9a8e33",
-      "size": 103915
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Apple Music en Playrax: búsqueda, álbumes, listas, emisoras y tu biblioteca, en la ventana, en el modo consola y sobre un juego. Necesita una suscripción. Lo reproduce la página del propio Apple Music, fuera de la vista.",
+          "summary": "Apple Music en Playrax: búsqueda, álbumes, listas, emisoras y tu biblioteca, en la ventana, en el modo consola y sobre un juego."
+        }
+      },
+      "download": "dist/apple_music-1.0.1.zip",
+      "sha256": "87f42b0d3f003757fb4ffcc289931676cc3c8c05204fdcde0ec553af7ee10ea5",
+      "size": 104166
     },
     {
       "id": "arknights_endfield",
       "name": "Arknights: Endfield",
-      "version": "4.0.3",
+      "version": "4.1.0",
       "kind": "game",
       "summary": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
       "description": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
@@ -142,19 +193,29 @@
       ],
       "icon": "extensions/arknights_endfield/assets/icon.png",
       "banner": "extensions/arknights_endfield/assets/hero.jpg",
-      "playrax": ">=2.5",
+      "playrax": ">=2.70",
       "requires": [
         "migoto_mods"
       ],
       "install_size": "61 GB",
-      "download": "dist/arknights_endfield-4.0.3.zip",
-      "sha256": "0ee6f24b395c503b860c5b1f2c062d692456711fd7cc317790d94b60cc19f5af",
-      "size": 5309903
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "El RPG de estrategia 3D en tiempo real de Hypergryph, instalado desde los servidores oficiales de Gryphline en un prefijo de Proton, con mods de XXMI si quieres.",
+          "summary": "El RPG de estrategia 3D en tiempo real de Hypergryph, instalado desde los servidores oficiales de Gryphline en un prefijo de Proton, con mods de XXMI si quieres."
+        }
+      },
+      "download": "dist/arknights_endfield-4.1.0.zip",
+      "sha256": "8064afe1f8e656d95c4a2c84e80a40aca21dc1a3a7ac35a9bd5dc93e135e25b0",
+      "size": 5311869
     },
     {
       "id": "chats",
       "name": "Chats",
-      "version": "1.9.0",
+      "version": "1.9.1",
       "kind": "tool",
       "summary": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call.",
       "description": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call. Matrix, XMPP and IRC are extensions of their own that you add from in here.",
@@ -169,14 +230,24 @@
       "icon": "extensions/chats/assets/icon.png",
       "banner": "extensions/chats/assets/banner.png",
       "playrax": ">=2.51",
-      "download": "dist/chats-1.9.0.zip",
-      "sha256": "d60523285cdd45bf4b81717de1b331e1535a600bfe9d0a9644dbb09089815e21",
-      "size": 249172
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Todos tus chats en un sitio: en la ventana, en el modo consola y sobre un juego, con un aviso cuando alguien escribe y una vista de quién habla en una llamada. Matrix, XMPP e IRC son extensiones aparte que añades desde aquí.",
+          "summary": "Todos tus chats en un sitio: en la ventana, en el modo consola y sobre un juego, con un aviso cuando alguien escribe y una vista de quién habla en una llamada."
+        }
+      },
+      "download": "dist/chats-1.9.1.zip",
+      "sha256": "9cb071729f591596628af5c433ddd3a1502d83cea0738688f8bec002a1fb9797",
+      "size": 249361
     },
     {
       "id": "deezer",
       "name": "Deezer",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "tool",
       "summary": "Deezer in Playrax: search, albums, playlists and your favourites, in the window, in console mode and over a game.",
       "description": "Deezer in Playrax: search, albums, playlists and your favourites, in the window, in console mode and over a game. It needs Deezer Premium: with a free account you only hear 30 seconds of the songs you pick. It is played by Deezer's own page, out of sight.",
@@ -194,14 +265,24 @@
       "requires": [
         "music"
       ],
-      "download": "dist/deezer-1.0.0.zip",
-      "sha256": "169d8f2ddc592f9e6d6f59361bcc0e83a94afabf9f9512a07b38059a04f4fd86",
-      "size": 109014
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Deezer en Playrax: búsqueda, álbumes, listas y tus favoritos, en la ventana, en el modo consola y sobre un juego. Necesita Deezer Premium: con una cuenta gratuita solo se oyen 30 segundos de las canciones que eliges. Lo reproduce la página del propio Deezer, fuera de la vista.",
+          "summary": "Deezer en Playrax: búsqueda, álbumes, listas y tus favoritos, en la ventana, en el modo consola y sobre un juego."
+        }
+      },
+      "download": "dist/deezer-1.0.1.zip",
+      "sha256": "77f6cee6a0e21ab61036d6dd9b9f3e0c290fa27452c0becdf88a1ba4baa67566",
+      "size": 109268
     },
     {
       "id": "emulation",
       "name": "Emulation",
-      "version": "2.0.0",
+      "version": "2.0.1",
       "kind": "runner",
       "summary": "Play games from 64 older and newer consoles, handhelds and computers.",
       "description": "Play games from 64 older and newer consoles, handhelds and computers. Playrax plays most of them itself, in its own window with its own menu for save states and the picture; for PS2, PS3, PS4, PS Vita, Switch, Wii U and Xbox it installs an emulator and starts it straight into the game. It puts your games in the library with names and box art, and shows step by step what a console needs. It offers no games. A file from the console itself is only fetched where its maker gives it to everybody, or where there is a free one that does the same.",
@@ -217,14 +298,25 @@
       "icon": "extensions/emulation/assets/icon.png",
       "banner": "extensions/emulation/assets/banner.png",
       "playrax": ">=2.61",
-      "download": "dist/emulation-2.0.0.zip",
-      "sha256": "3b7f55e67178312de735b988871eb06d8f8f7690072ec9255e1d971ba9c8c2b0",
-      "size": 143574
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "name": "Emulación",
+          "description": "Juega a títulos de 64 consolas, portátiles y ordenadores, antiguos y recientes. Playrax ejecuta casi todos él mismo, en su propia ventana y con su propio menú para los guardados y la imagen; para PS2, PS3, PS4, PS Vita, Switch, Wii U y Xbox instala un emulador y lo abre directamente en el juego. Pone tus juegos en la biblioteca con nombre y carátula, y muestra paso a paso qué necesita cada consola. No ofrece juegos. Un archivo de la propia consola solo se descarga cuando su fabricante lo da a todo el mundo, o cuando hay uno libre que hace lo mismo.",
+          "summary": "Juega a títulos de 64 consolas, portátiles y ordenadores, antiguos y recientes."
+        }
+      },
+      "download": "dist/emulation-2.0.1.zip",
+      "sha256": "b73f8c63a0693b99434a16180ff9d9a054dd637a869a6444911d875267453309",
+      "size": 143980
     },
     {
       "id": "epic_games",
       "name": "Epic Games",
-      "version": "1.7.0",
+      "version": "1.7.1",
       "kind": "source",
       "summary": "Your Epic Games library in Playrax.",
       "description": "Your Epic Games library in Playrax. Sign in on Epic's own page, then install, update, repair, move and play your games, with their DLC. Games installed by Heroic or legendary are taken over where they are. Uses legendary. With cloud saves, and a copy of whatever they replace.",
@@ -242,14 +334,24 @@
       "requires": [
         "storefronts"
       ],
-      "download": "dist/epic_games-1.7.0.zip",
-      "sha256": "0ed28b85acfb60b1dbb2edd37fa9cd9ae09463a87794ce0868b2a4bed43cb86b",
-      "size": 86938
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Tu biblioteca de Epic Games en Playrax. Inicia sesión en la página del propio Epic y luego instala, actualiza, repara, mueve y juega, con los DLC incluidos. Los juegos que instaló Heroic o legendary se aprovechan donde están. Usa legendary. Con partidas en la nube y una copia de lo que sustituyan.",
+          "summary": "Tu biblioteca de Epic Games en Playrax."
+        }
+      },
+      "download": "dist/epic_games-1.7.1.zip",
+      "sha256": "77614091a4678960745c54f1e0316b087abdbfd7cb02bb52cb0ef72971a27a45",
+      "size": 87242
     },
     {
       "id": "free_games",
       "name": "Free Games",
-      "version": "1.2.1",
+      "version": "1.2.2",
       "kind": "tool",
       "summary": "Tells you when a game that costs something is given away on Steam, Epic, GOG, itch.io or elsewhere, with a page of all of them: what they cost otherwise, how long there is, and what comes next on Epic.",
       "description": "Tells you when a game that costs something is given away on Steam, Epic, GOG, itch.io or elsewhere, with a page of all of them: what they cost otherwise, how long there is, and what comes next on Epic. You choose which shops, how often to look and what is worth a notification.",
@@ -264,14 +366,25 @@
       "icon": "extensions/free_games/assets/icon.png",
       "banner": "extensions/free_games/assets/banner.png",
       "playrax": ">=2.40",
-      "download": "dist/free_games-1.2.1.zip",
-      "sha256": "31fe8ca6a986b383bd1ce0daa5afb81e6e79b91ee36a4ee4ccea8d662ac99867",
-      "size": 90931
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "name": "Juegos gratis",
+          "description": "Te avisa cuando un juego de pago se regala en Steam, Epic, GOG, itch.io u otro sitio, con una página que los reúne todos: cuánto cuestan normalmente, cuánto tiempo queda y qué viene después en Epic. Tú eliges qué tiendas, cada cuánto mirar y qué merece una notificación.",
+          "summary": "Te avisa cuando un juego de pago se regala en Steam, Epic, GOG, itch.io u otro sitio, con una página que los reúne todos: cuánto cuestan normalmente, cuánto tiempo queda y qué viene después en Epic."
+        }
+      },
+      "download": "dist/free_games-1.2.2.zip",
+      "sha256": "4316b60ea04f15122000be741b75da0a75e0c7bac16398c24b852d8c806b316f",
+      "size": 91200
     },
     {
       "id": "game_roulette",
       "name": "Game Roulette",
-      "version": "3.3.0",
+      "version": "3.4.0",
       "kind": "tool",
       "summary": "Can't decide what to play? A dice button in the toolbar picks a random game from the current list – optionally favouring games you've barely touched.",
       "description": "Can't decide what to play? A dice button in the toolbar picks a random game from the current list – optionally favouring games you've barely touched.",
@@ -285,15 +398,26 @@
       ],
       "icon": "extensions/game_roulette/assets/icon.png",
       "banner": "extensions/game_roulette/assets/banner.png",
-      "playrax": ">=2.1",
-      "download": "dist/game_roulette-3.3.0.zip",
-      "sha256": "104c9dd3d4e44517b0f6a8aa546573487d4cbbc45d67fd1d154a47e2db5e1481",
-      "size": 84371
+      "playrax": ">=2.70",
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "name": "Ruleta de juegos",
+          "description": "¿No sabes a qué jugar? Un dado en la barra de herramientas elige al azar un juego de la lista que estás viendo y, si quieres, da preferencia a los que apenas has tocado.",
+          "summary": "¿No sabes a qué jugar? Un dado en la barra de herramientas elige al azar un juego de la lista que estás viendo y, si quieres, da preferencia a los que apenas has tocado."
+        }
+      },
+      "download": "dist/game_roulette-3.4.0.zip",
+      "sha256": "9265aba02304e785053c72fd5fb74a37c2d3d361a562ad526fa28b80ec9215f9",
+      "size": 85506
     },
     {
       "id": "genshin_impact",
       "name": "Genshin Impact",
-      "version": "4.0.0",
+      "version": "4.1.0",
       "kind": "game",
       "summary": "Genshin Impact is an open-world action RPG.",
       "description": "Genshin Impact is an open-world action RPG. In the game, set forth on a journey across a fantasy world called Teyvat. In this vast world, you can explore seven nations, meet a diverse cast of characters with unique personalities and abilities, and fight powerful enemies together with them, all on the way during your quest to find your lost sibling.",
@@ -308,19 +432,29 @@
       ],
       "icon": "extensions/genshin_impact/assets/icon.png",
       "banner": "extensions/genshin_impact/assets/hero.jpg",
-      "playrax": ">=2.5",
+      "playrax": ">=2.70",
       "requires": [
         "anime_games"
       ],
       "install_size": "141 GB",
-      "download": "dist/genshin_impact-4.0.0.zip",
-      "sha256": "4b8219804b37ba5e55b83e9cc2657395a57a9525502b08c861bd49bffb1a2364",
-      "size": 1610600
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Genshin Impact es un RPG de acción de mundo abierto. En el juego emprendes un viaje por un mundo de fantasía llamado Teyvat. En este mundo inmenso puedes explorar siete naciones, conocer a un reparto variado de personajes con personalidades y habilidades únicas, y luchar junto a ellos contra enemigos poderosos, todo mientras buscas a tu hermano perdido.",
+          "summary": "Genshin Impact es un RPG de acción de mundo abierto."
+        }
+      },
+      "download": "dist/genshin_impact-4.1.0.zip",
+      "sha256": "90326648d4647288dcfc4cf178adb2f06fa1bb3d8e5bcadc4c7988be7e198f62",
+      "size": 1611281
     },
     {
       "id": "gog",
       "name": "GOG",
-      "version": "1.5.0",
+      "version": "1.5.1",
       "kind": "source",
       "summary": "Your GOG library in Playrax.",
       "description": "Your GOG library in Playrax. Sign in on GOG's own page, then install, update, repair, move and play your games, Windows and Linux builds alike, in your language and with their DLC. Games installed by Heroic are taken over where they are. Uses gogdl. With cloud saves, and a copy of whatever they replace.",
@@ -338,14 +472,24 @@
       "requires": [
         "storefronts"
       ],
-      "download": "dist/gog-1.5.0.zip",
-      "sha256": "546af592310c5547535d2bd6e2047795260054dda5f57cd594c88e8c09da3dab",
-      "size": 84104
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Tu biblioteca de GOG en Playrax. Inicia sesión en la página del propio GOG y luego instala, actualiza, repara, mueve y juega, con versiones para Windows y para Linux, en tu idioma y con los DLC. Los juegos que instaló Heroic se aprovechan donde están. Usa gogdl. Con partidas en la nube y una copia de lo que sustituyan.",
+          "summary": "Tu biblioteca de GOG en Playrax."
+        }
+      },
+      "download": "dist/gog-1.5.1.zip",
+      "sha256": "7bbe48e6b22b49fb13515f6fff12d4fb7bd245ad7804d9cd3577a216b09eb27c",
+      "size": 84467
     },
     {
       "id": "honkai_impact_3rd",
       "name": "Honkai Impact 3rd",
-      "version": "4.0.0",
+      "version": "4.1.0",
       "kind": "game",
       "summary": "In this Honkai-corrupted world, the Valkyries, brave girls with Honkai resistance, have been fighting for all that is beautiful in the world.",
       "description": "In this Honkai-corrupted world, the Valkyries, brave girls with Honkai resistance, have been fighting for all that is beautiful in the world.",
@@ -360,19 +504,29 @@
       ],
       "icon": "extensions/honkai_impact_3rd/assets/icon.png",
       "banner": "extensions/honkai_impact_3rd/assets/hero.png",
-      "playrax": ">=2.5",
+      "playrax": ">=2.70",
       "requires": [
         "anime_games"
       ],
       "install_size": "60 GB",
-      "download": "dist/honkai_impact_3rd-4.0.0.zip",
-      "sha256": "f6ba36ef85cd41bc2abaa1369681abfb0fdb2a104c1c2662e33a01ad889cbfc5",
-      "size": 2308962
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "En este mundo corrompido por el Honkai, las valquirias, jóvenes valientes con resistencia al Honkai, luchan por todo lo bello que hay en el mundo.",
+          "summary": "En este mundo corrompido por el Honkai, las valquirias, jóvenes valientes con resistencia al Honkai, luchan por todo lo bello que hay en el mundo."
+        }
+      },
+      "download": "dist/honkai_impact_3rd-4.1.0.zip",
+      "sha256": "d4a1bc6903fc68a0668c1ac162c19c868f5affef14c9262322d47bd2fdf8bc42",
+      "size": 2309527
     },
     {
       "id": "honkai_star_rail",
       "name": "Honkai: Star Rail",
-      "version": "4.0.0",
+      "version": "4.1.0",
       "kind": "game",
       "summary": "Honkai: Star Rail is an all-new strategy-RPG title in the Honkai series that takes players on a cosmic adventure across the stars.",
       "description": "Honkai: Star Rail is an all-new strategy-RPG title in the Honkai series that takes players on a cosmic adventure across the stars. Hop aboard the Astral Express and experience the galaxy's infinite wonders on this journey filled with adventure and thrill.",
@@ -387,21 +541,32 @@
       ],
       "icon": "extensions/honkai_star_rail/assets/icon.png",
       "banner": "extensions/honkai_star_rail/assets/hero.png",
-      "playrax": ">=2.5",
+      "playrax": ">=2.70",
       "requires": [
         "anime_games"
       ],
       "install_size": "116 GB",
       "status": "partial",
       "status_note": "Playable and updatable. The community patch reports itself unverified against this game build, which is the patch authors' own advice, not a fault here.",
-      "download": "dist/honkai_star_rail-4.0.0.zip",
-      "sha256": "8d5ee1f164045dc0ad831a5682b84f21032d898abdc5584deec93df994e7d587",
-      "size": 2971572
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Honkai: Star Rail es un RPG de estrategia de la serie Honkai que lleva a los jugadores a una aventura cósmica entre las estrellas. Sube al Expreso Astral y descubre las infinitas maravillas de la galaxia en este viaje lleno de aventura y emoción.",
+          "status_note": "Se puede jugar y actualizar. El parche de la comunidad dice que no está verificado con esta versión del juego: es el aviso de sus propios autores, no un fallo de aquí.",
+          "summary": "Honkai: Star Rail es un RPG de estrategia de la serie Honkai que lleva a los jugadores a una aventura cósmica entre las estrellas."
+        }
+      },
+      "download": "dist/honkai_star_rail-4.1.0.zip",
+      "sha256": "69d8f3cad4d36508d959b6a22a94be47e86f099a69127df90fabfea4f5067c42",
+      "size": 2972403
     },
     {
       "id": "howlongtobeat",
       "name": "HowLongToBeat",
-      "version": "1.5.0",
+      "version": "1.6.0",
       "kind": "metadata",
       "summary": "How long each game takes, over its artwork and above the Play button: the main story, the main story with the side things, and everything.",
       "description": "How long each game takes, over its artwork and above the Play button: the main story, the main story with the side things, and everything. Every game is looked up once by its title and kept, and the id it matched is in Edit metadata so a wrong match can be corrected.",
@@ -416,15 +581,25 @@
       ],
       "icon": "extensions/howlongtobeat/assets/icon.png",
       "banner": "extensions/howlongtobeat/assets/banner.png",
-      "playrax": ">=2.8",
-      "download": "dist/howlongtobeat-1.5.0.zip",
-      "sha256": "739a784aa788f440cbedf5418f45200717342d8b001613ef09560a75093935c6",
-      "size": 100645
+      "playrax": ">=2.70",
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Cuánto dura cada juego, sobre su imagen y encima del botón Jugar: la historia principal, la historia con lo secundario y todo completo. Cada juego se busca una vez por su título y se guarda, y el identificador encontrado está en «Editar metadatos», así que una coincidencia equivocada se puede corregir.",
+          "summary": "Cuánto dura cada juego, sobre su imagen y encima del botón Jugar: la historia principal, la historia con lo secundario y todo completo."
+        }
+      },
+      "download": "dist/howlongtobeat-1.6.0.zip",
+      "sha256": "e887fdb8214100511b5ab9fcd131e0e29c4f687a4acebad06d0930506ab11942",
+      "size": 102464
     },
     {
       "id": "humble_bundle",
       "name": "Humble Bundle",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "kind": "source",
       "summary": "The DRM-free games in your Humble library, in Playrax.",
       "description": "The DRM-free games in your Humble library, in Playrax. Sign in on Humble's own page, then install, update, move and play them, Windows and Linux builds alike. Keys for other stores stay on Humble's site: redeem them in the store they are for.",
@@ -442,14 +617,24 @@
       "requires": [
         "storefronts"
       ],
-      "download": "dist/humble_bundle-1.1.0.zip",
-      "sha256": "3ef627c0e07790f61b732040e96be582d3f4e7c5997550bab760e9875a9b872a",
-      "size": 73305
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Los juegos sin DRM de tu biblioteca de Humble, en Playrax. Inicia sesión en la página del propio Humble y luego instala, actualiza, mueve y juega, con versiones para Windows y para Linux. Las claves para otras tiendas se quedan en la web de Humble: canjéalas en la tienda a la que pertenecen.",
+          "summary": "Los juegos sin DRM de tu biblioteca de Humble, en Playrax."
+        }
+      },
+      "download": "dist/humble_bundle-1.1.1.zip",
+      "sha256": "16e0f36fb08d181d760364c6a61eaf8fa66ee370295eb48e0f0b243506c4d9dd",
+      "size": 73574
     },
     {
       "id": "hytale",
       "name": "Hytale",
-      "version": "1.1.1",
+      "version": "1.2.0",
       "kind": "game",
       "summary": "Hypixel Studios' sandbox adventure, through its own Linux launcher.",
       "description": "Hypixel Studios' sandbox adventure, through its own Linux launcher. The launcher is fetched from hytale.com and checked, and downloads the game once you have signed in. Needs an account that owns the game.",
@@ -464,16 +649,26 @@
       ],
       "icon": "extensions/hytale/assets/icon.png",
       "banner": "extensions/hytale/assets/hero.jpg",
-      "playrax": ">=2.6",
+      "playrax": ">=2.70",
       "install_size": "4 GB",
-      "download": "dist/hytale-1.1.1.zip",
-      "sha256": "1b08f84e61d4b31abec7aad1dda6d10060fbb6c0db4920cb0991f45f2c983f2a",
-      "size": 1552705
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "La aventura de mundo abierto de Hypixel Studios, con su propio lanzador para Linux. El lanzador se descarga de hytale.com y se comprueba, y descarga el juego cuando inicias sesión. Necesita una cuenta que tenga el juego.",
+          "summary": "La aventura de mundo abierto de Hypixel Studios, con su propio lanzador para Linux."
+        }
+      },
+      "download": "dist/hytale-1.2.0.zip",
+      "sha256": "3b794ed666c97373c129e0e6211052c65580fc93044040f242e7f099212c566d",
+      "size": 1553743
     },
     {
       "id": "irc",
       "name": "IRC",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "kind": "tool",
       "summary": "IRC for Chats: Libera.Chat, OFTC, Twitch chat and any other network, in the window, in console mode and over a game.",
       "description": "IRC for Chats: Libera.Chat, OFTC, Twitch chat and any other network, in the window, in console mode and over a game. Several networks at once, picked from a list or typed in, with a finder for their channels, your registered nickname, messages kept on your computer for as long as you say, and a notice when somebody writes to you or names you. IRC is not encrypted from end to end: the network can read what you write.",
@@ -491,14 +686,24 @@
       "requires": [
         "chats"
       ],
-      "download": "dist/irc-1.2.0.zip",
-      "sha256": "71915c5234f1f286eed8794b9d424ea82d93eac4d81f26fc7f2d91e3f106a8ad",
-      "size": 102390
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "IRC para Chats: Libera.Chat, OFTC, el chat de Twitch y cualquier otra red, en la ventana, en el modo consola y sobre un juego. Varias redes a la vez, elegidas de una lista o escritas a mano, con un buscador de canales, tu apodo registrado, mensajes guardados en tu equipo el tiempo que digas y un aviso cuando alguien te escribe o te nombra. IRC no está cifrado de extremo a extremo: la red puede leer lo que escribes.",
+          "summary": "IRC para Chats: Libera.Chat, OFTC, el chat de Twitch y cualquier otra red, en la ventana, en el modo consola y sobre un juego."
+        }
+      },
+      "download": "dist/irc-1.2.1.zip",
+      "sha256": "06f389f805ce0b19ebd07daca61db38765d6d62f1c14d2b76d10cbd1bedd97a4",
+      "size": 102842
     },
     {
       "id": "itchio",
       "name": "itch.io",
-      "version": "1.5.0",
+      "version": "1.5.1",
       "kind": "source",
       "summary": "Your itch.io games in Playrax: what you bought, what is in your bundles, and free games from your collections.",
       "description": "Your itch.io games in Playrax: what you bought, what is in your bundles, and free games from your collections. Sign in, then install, update, move and play them, Windows and Linux builds alike. Uses butler, itch.io's own tool.",
@@ -516,14 +721,24 @@
       "requires": [
         "storefronts"
       ],
-      "download": "dist/itchio-1.5.0.zip",
-      "sha256": "6a765d60eb1df04eec39a78f614f801f8b5c9e7260ef7d31a39d601679fb5825",
-      "size": 70037
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Tus juegos de itch.io en Playrax: los que compraste, los de tus lotes y los gratuitos de tus colecciones. Inicia sesión y luego instala, actualiza, mueve y juega, con versiones para Windows y para Linux. Usa butler, la herramienta del propio itch.io.",
+          "summary": "Tus juegos de itch.io en Playrax: los que compraste, los de tus lotes y los gratuitos de tus colecciones."
+        }
+      },
+      "download": "dist/itchio-1.5.1.zip",
+      "sha256": "6e9a9cf4dd9255578a983453043133e5ef8392ba4090ffbe2b3037c73a6d10ab",
+      "size": 70285
     },
     {
       "id": "jellyfin",
       "name": "Jellyfin",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "kind": "tool",
       "summary": "The music on your Jellyfin server in Playrax: playlists, albums, search and favourites, in the window, in console mode and over a game.",
       "description": "The music on your Jellyfin server in Playrax: playlists, albums, search and favourites, in the window, in console mode and over a game. Sign in with a password, or with a code from a device where you are signed in already.",
@@ -541,14 +756,24 @@
       "requires": [
         "music"
       ],
-      "download": "dist/jellyfin-1.3.0.zip",
-      "sha256": "c65a81189dc6fafdf107dbea7b0c0ed11dfe2661d3754bc32aef603fc174ea41",
-      "size": 120133
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "La música de tu servidor Jellyfin en Playrax: listas, álbumes, búsqueda y favoritos, en la ventana, en el modo consola y sobre un juego. Inicia sesión con contraseña, o con un código desde un dispositivo donde ya la tengas iniciada.",
+          "summary": "La música de tu servidor Jellyfin en Playrax: listas, álbumes, búsqueda y favoritos, en la ventana, en el modo consola y sobre un juego."
+        }
+      },
+      "download": "dist/jellyfin-1.3.1.zip",
+      "sha256": "37ecfd96ce1ecb4dd95f1fd9db468dd71dc877311f1611f41d0098f7f2ce3eaa",
+      "size": 120344
     },
     {
       "id": "listen_moe",
       "name": "LISTEN.moe",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "kind": "tool",
       "summary": "LISTEN.moe in Playrax: Japanese and Korean pop, day and night, without adverts and without an account.",
       "description": "LISTEN.moe in Playrax: Japanese and Korean pop, day and night, without adverts and without an account. The song that is on is shown with its cover, in the window, in console mode and over a game. With an account you can give songs a heart and ask for them.",
@@ -566,14 +791,24 @@
       "requires": [
         "music"
       ],
-      "download": "dist/listen_moe-1.2.0.zip",
-      "sha256": "4facb229b26aaa49c5d9f36ffa7761f32c8b6466d8fc898e3056fb9badddb3f5",
-      "size": 201345
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "LISTEN.moe en Playrax: pop japonés y coreano, día y noche, sin anuncios y sin cuenta. La canción que suena se muestra con su carátula, en la ventana, en el modo consola y sobre un juego. Con una cuenta puedes marcar canciones con un corazón y pedirlas.",
+          "summary": "LISTEN.moe en Playrax: pop japonés y coreano, día y noche, sin anuncios y sin cuenta."
+        }
+      },
+      "download": "dist/listen_moe-1.2.1.zip",
+      "sha256": "f5d2f0f1796272390a2e942a507002cf8555c7d05c9b5040b4e6c280762c9ed0",
+      "size": 201523
     },
     {
       "id": "luanti",
       "name": "Luanti",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "kind": "game",
       "summary": "The open source voxel engine that used to be called Minetest, from Flathub. Browse and install the games, mods and texture packs on ContentDB from its page, with what they need.",
       "description": "The open source voxel engine that used to be called Minetest, from Flathub. Browse and install the games, mods and texture packs on ContentDB from its page, with what they need.",
@@ -589,16 +824,26 @@
       ],
       "icon": "extensions/luanti/assets/icon.png",
       "banner": "extensions/luanti/assets/hero.jpg",
-      "playrax": ">=2.7",
+      "playrax": ">=2.70",
       "install_size": "30 MB",
-      "download": "dist/luanti-1.3.0.zip",
-      "sha256": "082b7c5076bee11ee05018ac5c4d5c37f5b3a44030e5e7a858a101583128e0f2",
-      "size": 783320
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "El motor de vóxeles de código abierto que antes se llamaba Minetest, desde Flathub. Busca e instala los juegos, mods y paquetes de texturas de ContentDB desde su página, con todo lo que necesitan.",
+          "summary": "El motor de vóxeles de código abierto que antes se llamaba Minetest, desde Flathub."
+        }
+      },
+      "download": "dist/luanti-1.4.0.zip",
+      "sha256": "ef3995190447473cf6c703dc03cbfc690aeadc1db556cd61aece4e93133da77d",
+      "size": 784841
     },
     {
       "id": "matrix",
       "name": "Matrix",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "kind": "tool",
       "summary": "Matrix in Playrax: chats, rooms and spaces on any server, encrypted from end to end, in the window, in console mode and over a game.",
       "description": "Matrix in Playrax: chats, rooms and spaces on any server, encrypted from end to end, in the window, in console mode and over a game. With voice and video calls through Element Call, which are encrypted as well, sharing your screen, threads, polls, voice messages and comparing keys. It fetches about 16 MB from npm once: the Matrix foundation's own library and Element Call. Playrax is not made by the Matrix foundation or by Element.",
@@ -617,14 +862,24 @@
         "chats"
       ],
       "install_size": "50 MB",
-      "download": "dist/matrix-1.3.0.zip",
-      "sha256": "93f531481b43dd04137456d791007207c98f2f6f8e8f91f79803cb8eee2b382d",
-      "size": 136679
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Matrix en Playrax: chats, salas y espacios de cualquier servidor, cifrados de extremo a extremo, en la ventana, en el modo consola y sobre un juego. Con llamadas de voz y vídeo mediante Element Call, también cifradas, pantalla compartida, hilos, encuestas, mensajes de voz y comparación de claves. Descarga unos 16 MB de npm una sola vez: la biblioteca de la propia fundación Matrix y Element Call. Playrax no está hecho por la fundación Matrix ni por Element.",
+          "summary": "Matrix en Playrax: chats, salas y espacios de cualquier servidor, cifrados de extremo a extremo, en la ventana, en el modo consola y sobre un juego."
+        }
+      },
+      "download": "dist/matrix-1.3.1.zip",
+      "sha256": "4b12af156b3804e6fddac06b976632a183db04d087f610be393fc99f4ca6078e",
+      "size": 137051
     },
     {
       "id": "migoto_mods",
       "name": "3dmigoto Mods",
-      "version": "3.6.1",
+      "version": "3.6.2",
       "kind": "library",
       "summary": "The 3dmigoto mod loader and its Mods tab, for the games that use it. A library: it adds nothing on its own, and the games that need it bring it along.",
       "description": "The 3dmigoto mod loader and its Mods tab, for the games that use it. A library: it adds nothing on its own, and the games that need it bring it along.",
@@ -639,14 +894,25 @@
       "icon": "extensions/migoto_mods/assets/icon.png",
       "banner": "extensions/migoto_mods/assets/banner.png",
       "playrax": ">=2.8",
-      "download": "dist/migoto_mods-3.6.1.zip",
-      "sha256": "48742ae191a5ea5654dc485ce468fbcc617be07b356a2b62d2a488bfb1202450",
-      "size": 121671
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "name": "Mods de 3dmigoto",
+          "description": "El cargador de mods 3dmigoto y su pestaña Mods, para los juegos que lo usan. Es una biblioteca: no añade nada por sí sola, y los juegos que la necesitan la traen consigo.",
+          "summary": "El cargador de mods 3dmigoto y su pestaña Mods, para los juegos que lo usan. Es una biblioteca: no añade nada por sí sola, y los juegos que la necesitan la traen consigo."
+        }
+      },
+      "download": "dist/migoto_mods-3.6.2.zip",
+      "sha256": "96286f248277e71fb72731c4523344b8fe6313ac18d91b24f232fb7be4cf46ac",
+      "size": 121870
     },
     {
       "id": "mindustry",
       "name": "Mindustry",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "kind": "game",
       "summary": "The free factory and tower defence game, from its own releases, with the Java it runs on if you have none. Its thousand mods can be browsed and installed from its page.",
       "description": "The free factory and tower defence game, from its own releases, with the Java it runs on if you have none. Its thousand mods can be browsed and installed from its page.",
@@ -662,16 +928,26 @@
       ],
       "icon": "extensions/mindustry/assets/icon.png",
       "banner": "extensions/mindustry/assets/hero.jpg",
-      "playrax": ">=2.7",
+      "playrax": ">=2.70",
       "install_size": "90 MB",
-      "download": "dist/mindustry-1.2.1.zip",
-      "sha256": "600f7c7310cb01a659066b788039eb279e5bffe21e239464bbef9b4182b749f5",
-      "size": 528486
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "El juego gratuito de fábricas y defensa de torres, desde sus propias publicaciones, con el Java que necesita si no tienes ninguno. Sus mil mods se pueden buscar e instalar desde su página.",
+          "summary": "El juego gratuito de fábricas y defensa de torres, desde sus propias publicaciones, con el Java que necesita si no tienes ninguno."
+        }
+      },
+      "download": "dist/mindustry-1.3.0.zip",
+      "sha256": "739d6a3241f999ff41abc29938ea7741bc06e336882a8fefc6727584f6689717",
+      "size": 530258
     },
     {
       "id": "minecraft_bedrock",
       "name": "Minecraft: Bedrock",
-      "version": "3.7.0",
+      "version": "3.8.0",
       "kind": "game",
       "summary": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – you sign in to Microsoft on their own page in a Playrax window…",
       "description": "Minecraft Bedrock's Windows build, run on Linux through BedrockOnLinux's engine and driven entirely from Playrax – you sign in to Microsoft on their own page in a Playrax window, and the version picker, the downloaded builds and the Wine prefix are Playrax pages too. No second launcher window ever opens.",
@@ -686,15 +962,25 @@
       ],
       "icon": "extensions/minecraft_bedrock/assets/icon.png",
       "banner": "extensions/minecraft_bedrock/assets/hero.png",
-      "playrax": ">=2.5",
-      "download": "dist/minecraft_bedrock-3.7.0.zip",
-      "sha256": "8dda76dd1127b2c19943dfc19690f53b6d278d237235fd90c727d9c3f9b7dccc",
-      "size": 2462280
+      "playrax": ">=2.70",
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "La versión de Windows de Minecraft Bedrock, ejecutada en Linux con el motor de BedrockOnLinux y manejada por completo desde Playrax: inicias sesión en la página del propio Microsoft dentro de una ventana de Playrax, y la elección de versión, las versiones descargadas y el prefijo de Wine también son páginas de Playrax. Nunca se abre la ventana de un segundo lanzador.",
+          "summary": "La versión de Windows de Minecraft Bedrock, ejecutada en Linux con el motor de BedrockOnLinux y manejada por completo desde Playrax: inicias sesión en la página del propio Micro…"
+        }
+      },
+      "download": "dist/minecraft_bedrock-3.8.0.zip",
+      "sha256": "b0130763594eb281a08f410c9fde0f8bd18179190761bff107782a2335d62c42",
+      "size": 2468704
     },
     {
       "id": "minecraft_java",
       "name": "Minecraft: Java Edition",
-      "version": "3.13.1",
+      "version": "3.14.0",
       "kind": "game",
       "summary": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure!",
       "description": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure! and Horizon, Minecraft in Rust; Modrinth mods and modpacks.",
@@ -709,15 +995,25 @@
       ],
       "icon": "extensions/minecraft_java/assets/icon.png",
       "banner": "extensions/minecraft_java/assets/hero.png",
-      "playrax": ">=2.51",
-      "download": "dist/minecraft_java-3.13.1.zip",
-      "sha256": "e59a1ac9cc6d1cffa7934ff8441a2344b46b00e151b5ff14f483eeef46ca89df",
-      "size": 2625830
+      "playrax": ">=2.70",
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Instancias en las secciones que tú ordenas; cuentas de Microsoft o sin conexión, con skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure! y Horizon, que es Minecraft en Rust; mods y paquetes de mods de Modrinth.",
+          "summary": "Instancias en las secciones que tú ordenas; cuentas de Microsoft o sin conexión, con skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure!"
+        }
+      },
+      "download": "dist/minecraft_java-3.14.0.zip",
+      "sha256": "4e7d5a9596782adea2aa270e66a4828d578173f5c8f856968ea12d22835f6c7a",
+      "size": 2649801
     },
     {
       "id": "music",
       "name": "Music",
-      "version": "3.13.0",
+      "version": "3.13.1",
       "kind": "tool",
       "summary": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing.",
       "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. What you listen to can go to Last.fm, ListenBrainz, Libre.fm or a server of your own. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, LISTEN.moe, Navidrome and Jellyfin are extensions of their own that you add from in here.",
@@ -732,14 +1028,25 @@
       "icon": "extensions/music/assets/icon.png",
       "banner": "extensions/music/assets/banner.png",
       "playrax": ">=2.63",
-      "download": "dist/music-3.13.0.zip",
-      "sha256": "f719cb463fe30b8eeaf104238bcfcaf95dd64d9c2da0d7ad70206b81daf2f505",
-      "size": 219232
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "name": "Música",
+          "description": "Toda tu música en un sitio: en la ventana, en el modo consola y sobre un juego, con una superposición que muestra lo que suena. Reproduce los archivos de este equipo y emisoras de radio, y controla lo que suene en otros programas, como un navegador. Lo que escuchas puede ir a Last.fm, ListenBrainz, Libre.fm o un servidor tuyo. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, LISTEN.moe, Navidrome y Jellyfin son extensiones aparte que añades desde aquí.",
+          "summary": "Toda tu música en un sitio: en la ventana, en el modo consola y sobre un juego, con una superposición que muestra lo que suena."
+        }
+      },
+      "download": "dist/music-3.13.1.zip",
+      "sha256": "ae2de49c91c0b7b1dbea3decde2182923cfd0434de3bff4da19cbe741e4d7dd5",
+      "size": 219593
     },
     {
       "id": "navidrome",
       "name": "Navidrome",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "kind": "tool",
       "summary": "Music from your own server in Playrax: playlists, albums, search and likes, in the window, in console mode and over a game.",
       "description": "Music from your own server in Playrax: playlists, albums, search and likes, in the window, in console mode and over a game. For Navidrome, and for others that speak Subsonic: Gonic, Airsonic, Funkwhale, Nextcloud Music.",
@@ -757,14 +1064,24 @@
       "requires": [
         "music"
       ],
-      "download": "dist/navidrome-1.3.0.zip",
-      "sha256": "2c99f2f2d148ba7263ab25326404f41abdf3ceda20530310c5a5aaa1f7fee8c1",
-      "size": 116371
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Música de tu propio servidor en Playrax: listas, álbumes, búsqueda y favoritos, en la ventana, en el modo consola y sobre un juego. Para Navidrome y para otros que hablan Subsonic: Gonic, Airsonic, Funkwhale, Nextcloud Music.",
+          "summary": "Música de tu propio servidor en Playrax: listas, álbumes, búsqueda y favoritos, en la ventana, en el modo consola y sobre un juego."
+        }
+      },
+      "download": "dist/navidrome-1.3.1.zip",
+      "sha256": "f60572ec9d98911e4af6dabe1c5e23419f3c43354a0202e3492192f50812bee1",
+      "size": 116543
     },
     {
       "id": "neverness_to_everness",
       "name": "Neverness to Everness",
-      "version": "5.0.4",
+      "version": "5.1.0",
       "kind": "game",
       "summary": "Urban open-world RPG.",
       "description": "Urban open-world RPG. Playrax builds the game's own launcher from the manifest it updates itself from, so there is no Windows installer to run; the launcher then downloads the game.",
@@ -779,18 +1096,29 @@
       ],
       "icon": "extensions/neverness_to_everness/assets/icon.png",
       "banner": "extensions/neverness_to_everness/assets/hero.png",
-      "playrax": ">=2.5",
+      "playrax": ">=2.70",
       "install_size": "95 GB",
       "status": "partial",
       "status_note": "Playrax keeps both the launcher and dwProton current – stock Proton does not run this game. Playing needs an account for the edition you pick.",
-      "download": "dist/neverness_to_everness-5.0.4.zip",
-      "sha256": "00926b5c2cc4063599f1909095c9195612b0d8ca07f2a501ed97282984e37935",
-      "size": 5297386
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "RPG urbano de mundo abierto. Playrax monta el lanzador propio del juego a partir del manifiesto con el que se actualiza, así que no hay que ejecutar ningún instalador de Windows; después el lanzador descarga el juego.",
+          "status_note": "Playrax mantiene al día tanto el lanzador como dwProton: el Proton normal no ejecuta este juego. Para jugar hace falta una cuenta de la edición que elijas.",
+          "summary": "RPG urbano de mundo abierto."
+        }
+      },
+      "download": "dist/neverness_to_everness-5.1.0.zip",
+      "sha256": "cfea7ff5465270c061e2e9fcb8bc9df1220d7f19ce2ae82a82ed672193267857",
+      "size": 5299976
     },
     {
       "id": "osu",
       "name": "osu!",
-      "version": "1.0.4",
+      "version": "1.1.0",
       "kind": "game",
       "summary": "The free rhythm game, in its current version (lazer). Installed from its own releases, unpacked so that it needs no FUSE, and kept up to date from Playrax.",
       "description": "The free rhythm game, in its current version (lazer). Installed from its own releases, unpacked so that it needs no FUSE, and kept up to date from Playrax.",
@@ -805,16 +1133,26 @@
       ],
       "icon": "extensions/osu/assets/icon.png",
       "banner": "extensions/osu/assets/hero.jpg",
-      "playrax": ">=2.6",
+      "playrax": ">=2.70",
       "install_size": "320 MB",
-      "download": "dist/osu-1.0.4.zip",
-      "sha256": "5824457522b0c9e3d3a6148a97e8f558002f5cd3d4f7c5bc3eb0aef24c4d217f",
-      "size": 732903
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "El juego de ritmo gratuito, en su versión actual (lazer). Se instala desde sus propias publicaciones, descomprimido para no necesitar FUSE, y Playrax lo mantiene al día.",
+          "summary": "El juego de ritmo gratuito, en su versión actual (lazer). Se instala desde sus propias publicaciones, descomprimido para no necesitar FUSE, y Playrax lo mantiene al día."
+        }
+      },
+      "download": "dist/osu-1.1.0.zip",
+      "sha256": "ff47923ec36f33857b415d45a044bbc39e0002e25e8daee9e1528ab12c1310c5",
+      "size": 734049
     },
     {
       "id": "protondb",
       "name": "ProtonDB",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "kind": "metadata",
       "summary": "How well each Windows game runs on Linux, by the people who play it there: a medal over its art, with the reports, the trend and how sure that is behind it.",
       "description": "How well each Windows game runs on Linux, by the people who play it there: a medal over its art, with the reports, the trend and how sure that is behind it. Filters the library by rating, and hides borked games if you want. What was looked up is kept, and looked up again only as often as you want.",
@@ -830,14 +1168,24 @@
       "icon": "extensions/protondb/assets/icon.png",
       "banner": "extensions/protondb/assets/banner.png",
       "playrax": ">=2.36",
-      "download": "dist/protondb-1.2.0.zip",
-      "sha256": "c6ef54bce51ef465f75fc52b443935a9562550d196c5fb679c1dc7b690758fc3",
-      "size": 109262
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Cómo funciona en Linux cada juego de Windows, según quienes lo juegan ahí: una medalla sobre su imagen, con los informes, la tendencia y lo seguro que es el dato. Filtra la biblioteca por nota y, si quieres, oculta los juegos que no funcionan. Lo consultado se guarda y solo se vuelve a consultar tan a menudo como tú digas.",
+          "summary": "Cómo funciona en Linux cada juego de Windows, según quienes lo juegan ahí: una medalla sobre su imagen, con los informes, la tendencia y lo seguro que es el dato."
+        }
+      },
+      "download": "dist/protondb-1.2.1.zip",
+      "sha256": "1685bf21adba0762d3ffd8ada49201cab8dc7cc29f877b87a4479ef9e93fbbb6",
+      "size": 109532
     },
     {
       "id": "recomp",
       "name": "RecompLauncher",
-      "version": "3.2.0",
+      "version": "3.2.1",
       "kind": "runner",
       "summary": "Every game of RecompLauncher (recomplauncher.com, by elripalda) inside Playrax: its catalogue of recompiled games and ports in the store, installing, setup with your own game fi…",
       "description": "Every game of RecompLauncher (recomplauncher.com, by elripalda) inside Playrax: its catalogue of recompiled games and ports in the store, installing, setup with your own game files, each game's settings, saves, mods and updates, in the window and in console mode. Their launcher is never started: Playrax builds their code from their release into a part with no window of its own. Building needs Rust, CMake and the WebKitGTK headers, once, and a few minutes. Game files are yours to provide.",
@@ -853,14 +1201,24 @@
       "icon": "extensions/recomp/assets/icon.png",
       "banner": "extensions/recomp/assets/banner.png",
       "playrax": ">=2.64",
-      "download": "dist/recomp-3.2.0.zip",
-      "sha256": "602cde43d83f94efe7e56730f22c505a25445c23d5abae771e42cef196ca852a",
-      "size": 104678
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Todos los juegos de RecompLauncher (recomplauncher.com, de elripalda) dentro de Playrax: su catálogo de juegos recompilados y adaptaciones en la tienda, la instalación, la preparación con tus propios archivos, los ajustes de cada juego, las partidas, los mods y las actualizaciones, en la ventana y en el modo consola. Su lanzador no se abre nunca: Playrax compila su código, tal como lo publican, como una pieza sin ventana propia. Para compilarlo hacen falta Rust, CMake y las cabeceras de WebKitGTK, una sola vez, y unos minutos. Los archivos de los juegos los pones tú.",
+          "summary": "Todos los juegos de RecompLauncher (recomplauncher.com, de elripalda) dentro de Playrax: su catálogo de juegos recompilados y adaptaciones en la tienda, la instalación, la prepa…"
+        }
+      },
+      "download": "dist/recomp-3.2.1.zip",
+      "sha256": "e111b8fb6ad8a22140601c43a20fa27f25629273e2074cc8b0ff86c65f70b2bf",
+      "size": 105141
     },
     {
       "id": "roblox_sober",
       "name": "Roblox",
-      "version": "3.1.2",
+      "version": "3.2.0",
       "kind": "game",
       "summary": "Roblox on Linux through Sober, the Vinegar team's Android runtime, installed and kept up to date from Flathub.",
       "description": "Roblox on Linux through Sober, the Vinegar team's Android runtime, installed and kept up to date from Flathub.",
@@ -875,16 +1233,26 @@
       ],
       "icon": "extensions/roblox_sober/assets/icon.png",
       "banner": "extensions/roblox_sober/assets/hero.png",
-      "playrax": ">=2.1",
+      "playrax": ">=2.70",
       "install_size": "1.5 GB",
-      "download": "dist/roblox_sober-3.1.2.zip",
-      "sha256": "c68f615620fc242508a544673b5520d6d1af6ceb6f7e714043fecccc8fa1d25b",
-      "size": 2886292
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Roblox en Linux mediante Sober, el entorno para Android del equipo de Vinegar, instalado desde Flathub y siempre al día.",
+          "summary": "Roblox en Linux mediante Sober, el entorno para Android del equipo de Vinegar, instalado desde Flathub y siempre al día."
+        }
+      },
+      "download": "dist/roblox_sober-3.2.0.zip",
+      "sha256": "eca49c69b4b722eea45718ba4d906d32f70c8f13fc4aa3b4c4667b71b93c7d46",
+      "size": 2887046
     },
     {
       "id": "soundcloud",
       "name": "SoundCloud",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "tool",
       "summary": "SoundCloud in Playrax: search, playlists and your likes, in the window, in console mode and over a game.",
       "description": "SoundCloud in Playrax: search, playlists and your likes, in the window, in console mode and over a game. It needs an account, and a free one is enough. It is played by SoundCloud's own page, out of sight.",
@@ -902,14 +1270,24 @@
       "requires": [
         "music"
       ],
-      "download": "dist/soundcloud-1.0.0.zip",
-      "sha256": "c42aa4b78d8763465a72564d731ec8de58678b8e26c55a2aa5702a3bbd214030",
-      "size": 100876
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "SoundCloud en Playrax: búsqueda, listas y tus favoritos, en la ventana, en el modo consola y sobre un juego. Necesita una cuenta, y basta con una gratuita. Lo reproduce la página del propio SoundCloud, fuera de la vista.",
+          "summary": "SoundCloud en Playrax: búsqueda, listas y tus favoritos, en la ventana, en el modo consola y sobre un juego."
+        }
+      },
+      "download": "dist/soundcloud-1.0.1.zip",
+      "sha256": "983783a710713ae3200052a3dd80fd6645f27d33677e8637d4543a2b469a2ba7",
+      "size": 101102
     },
     {
       "id": "spotify",
       "name": "Spotify",
-      "version": "2.3.1",
+      "version": "2.3.2",
       "kind": "tool",
       "summary": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game.",
       "description": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game. It plays in Playrax itself, through Spotify's own web player, and needs no other program. Best with Premium, and it works with a free account. If you would rather, it goes through the Spotify that is installed.",
@@ -927,14 +1305,24 @@
       "requires": [
         "music"
       ],
-      "download": "dist/spotify-2.3.1.zip",
-      "sha256": "e623c4b0cf22a42fcb9f95f188840bf653ed34ac4da2b7061419378d7496acef",
-      "size": 117643
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Tu Spotify en Playrax: listas, búsqueda, favoritos y lo que suena, en la ventana, en el modo consola y sobre un juego. Suena en el propio Playrax, mediante el reproductor web de Spotify, y no necesita otro programa. Va mejor con Premium y funciona con una cuenta gratuita. Si lo prefieres, usa el Spotify que tengas instalado.",
+          "summary": "Tu Spotify en Playrax: listas, búsqueda, favoritos y lo que suena, en la ventana, en el modo consola y sobre un juego."
+        }
+      },
+      "download": "dist/spotify-2.3.2.zip",
+      "sha256": "9acfecb3eec13cff3310ab0798f37e824ea656105d98744457462f65e05e268a",
+      "size": 117866
     },
     {
       "id": "steam_library",
       "name": "Steam Library",
-      "version": "1.5.1",
+      "version": "1.5.2",
       "kind": "source",
       "summary": "Every game in your Steam account, also those that are not installed.",
       "description": "Every game in your Steam account, also those that are not installed. Playrax installs, updates, repairs, moves and removes them itself, and can start one without Steam if you choose that for it. Uses Aurelia, a Steam client that is not made by Valve. Playrax lists installed Steam games without this.",
@@ -952,14 +1340,25 @@
       "requires": [
         "storefronts"
       ],
-      "download": "dist/steam_library-1.5.1.zip",
-      "sha256": "a028f277ffb1980f1dad944b320c7d0accba99044f3ff6fd5877817b92dcada1",
-      "size": 96473
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "name": "Biblioteca de Steam",
+          "description": "Todos los juegos de tu cuenta de Steam, también los que no están instalados. Playrax los instala, actualiza, repara, mueve y quita él mismo, y puede iniciar uno sin Steam si lo eliges para ese juego. Usa Aurelia, un cliente de Steam que no es de Valve. Sin esto, Playrax ya muestra los juegos de Steam instalados.",
+          "summary": "Todos los juegos de tu cuenta de Steam, también los que no están instalados."
+        }
+      },
+      "download": "dist/steam_library-1.5.2.zip",
+      "sha256": "1c8dba5a379f03f8cc416d7879b3f11a78e3ba075c2d788552e47d29862e9dd0",
+      "size": 96711
     },
     {
       "id": "storefronts",
       "name": "Storefronts",
-      "version": "1.12.0",
+      "version": "1.12.1",
       "kind": "library",
       "summary": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton.",
       "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. Also their shops, as parts of Playrax's store. The stores that need it bring it along.",
@@ -974,14 +1373,25 @@
       "icon": "extensions/storefronts/assets/icon.png",
       "banner": "extensions/storefronts/assets/banner.png",
       "playrax": ">=2.65",
-      "download": "dist/storefronts-1.12.0.zip",
-      "sha256": "917071acfce5161ed2a251fe0b220832467d873f06d6ce2bbfb06cb7dc087835",
-      "size": 132000
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "name": "Tiendas",
+          "description": "Lo que tienen en común las tiendas de juegos: el inicio de sesión, la biblioteca, una sola cola de descargas y los juegos de Windows con Proton. También sus escaparates, como partes de la tienda de Playrax. Las tiendas que la necesitan la traen consigo.",
+          "summary": "Lo que tienen en común las tiendas de juegos: el inicio de sesión, la biblioteca, una sola cola de descargas y los juegos de Windows con Proton."
+        }
+      },
+      "download": "dist/storefronts-1.12.1.zip",
+      "sha256": "6da661c375e59eecbaf99eebde1a73b98b9a7cd0d81b43f42b748215ad8cef98",
+      "size": 132237
     },
     {
       "id": "tidal",
       "name": "Tidal",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "tool",
       "summary": "Tidal in Playrax: search, albums, playlists and your collection, in the window, in console mode and over a game.",
       "description": "Tidal in Playrax: search, albums, playlists and your collection, in the window, in console mode and over a game. It needs a subscription. It is played by Tidal's own page, out of sight.",
@@ -999,14 +1409,24 @@
       "requires": [
         "music"
       ],
-      "download": "dist/tidal-1.0.0.zip",
-      "sha256": "a9b21db27d24817f71b2187715213f38e02d66d6ef0e45faca987b83ef75cba2",
-      "size": 118100
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Tidal en Playrax: búsqueda, álbumes, listas y tu colección, en la ventana, en el modo consola y sobre un juego. Necesita una suscripción. Lo reproduce la página del propio Tidal, fuera de la vista.",
+          "summary": "Tidal en Playrax: búsqueda, álbumes, listas y tu colección, en la ventana, en el modo consola y sobre un juego."
+        }
+      },
+      "download": "dist/tidal-1.0.1.zip",
+      "sha256": "16845db793e3a406b2adf881f3269d9a2c57837912be98b1822db057922906b9",
+      "size": 118331
     },
     {
       "id": "vintage_story",
       "name": "Vintage Story",
-      "version": "3.5.1",
+      "version": "3.6.0",
       "kind": "game",
       "summary": "Vintage Story with shared game versions, isolated instances (worlds, mods, settings), automatic .NET and the official mod database.",
       "description": "Vintage Story with shared game versions, isolated instances (worlds, mods, settings), automatic .NET and the official mod database.",
@@ -1021,15 +1441,25 @@
       ],
       "icon": "extensions/vintage_story/assets/icon.png",
       "banner": "extensions/vintage_story/assets/hero.png",
-      "playrax": ">=2.7",
-      "download": "dist/vintage_story-3.5.1.zip",
-      "sha256": "cfc4f6a3b8b5fee2985f322f4fb3c40920da1e1f2f70c39efc3f41a7bea4b40a",
-      "size": 1941168
+      "playrax": ">=2.70",
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Vintage Story con versiones del juego compartidas, instancias separadas (mundos, mods, ajustes), .NET automático y la base de datos oficial de mods.",
+          "summary": "Vintage Story con versiones del juego compartidas, instancias separadas (mundos, mods, ajustes), .NET automático y la base de datos oficial de mods."
+        }
+      },
+      "download": "dist/vintage_story-3.6.0.zip",
+      "sha256": "c78e30ebb235ef99715b4934ee682711d68ced06f6a7f56e8e5eee2e1d9bc44b",
+      "size": 1945919
     },
     {
       "id": "wishlist",
       "name": "Wishlist",
-      "version": "2.2.0",
+      "version": "2.2.1",
       "kind": "tool",
       "summary": "Games you want, with every official shop's price side by side and what each key is for, so that only the ones you can use count.",
       "description": "Games you want, with every official shop's price side by side and what each key is for, so that only the ones you can use count. Tells you when one is cheap enough, comes out, is given away or is in a bundle. Your Steam wishlist comes over with one press and stays in step. No account needed.",
@@ -1044,14 +1474,25 @@
       "icon": "extensions/wishlist/assets/icon.png",
       "banner": "extensions/wishlist/assets/banner.png",
       "playrax": ">=2.51",
-      "download": "dist/wishlist-2.2.0.zip",
-      "sha256": "f2f3fecada187cdbef784b84ae8dd698efab3a30a725e102cab317a6f5eb8f68",
-      "size": 116164
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "name": "Lista de deseos",
+          "description": "Los juegos que quieres, con el precio de todas las tiendas oficiales lado a lado y para qué sirve cada clave, de modo que solo cuenten las que puedes usar. Te avisa cuando uno está lo bastante barato, sale, se regala o entra en un lote. Tu lista de deseos de Steam se trae con un clic y se mantiene igual. No hace falta cuenta.",
+          "summary": "Los juegos que quieres, con el precio de todas las tiendas oficiales lado a lado y para qué sirve cada clave, de modo que solo cuenten las que puedes usar."
+        }
+      },
+      "download": "dist/wishlist-2.2.1.zip",
+      "sha256": "32f1d155d4bf32f9b2d70b8b60b30474c571773f6d3def9005a4fab9a5a27f17",
+      "size": 116864
     },
     {
       "id": "xmpp",
       "name": "XMPP",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "kind": "tool",
       "summary": "XMPP, also called Jabber, for Chats: your contacts, who is there, and rooms on any server, in the window, in console mode and over a game.",
       "description": "XMPP, also called Jabber, for Chats: your contacts, who is there, and rooms on any server, in the window, in console mode and over a game. With a list of servers to make an account on, a search for public rooms, earlier messages, replies, reactions, edits and files. Messages are encrypted on the way to the servers but not from end to end, and what others encrypt with OMEMO cannot be read here.",
@@ -1069,14 +1510,24 @@
       "requires": [
         "chats"
       ],
-      "download": "dist/xmpp-1.2.0.zip",
-      "sha256": "b09d13016a3158d12f6dc60e6b1b7afe3dad2f3901236acd04f2b9511caa88f5",
-      "size": 102394
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "XMPP, también llamado Jabber, para Chats: tus contactos, quién está conectado y salas de cualquier servidor, en la ventana, en el modo consola y sobre un juego. Con una lista de servidores donde crear una cuenta, un buscador de salas públicas, mensajes anteriores, respuestas, reacciones, ediciones y archivos. Los mensajes van cifrados hasta los servidores, pero no de extremo a extremo, y lo que otros cifran con OMEMO no se puede leer aquí.",
+          "summary": "XMPP, también llamado Jabber, para Chats: tus contactos, quién está conectado y salas de cualquier servidor, en la ventana, en el modo consola y sobre un juego."
+        }
+      },
+      "download": "dist/xmpp-1.2.1.zip",
+      "sha256": "eec8f02edce43a33e83bf817cb1e3829b46fd16168e62efb928d0e123c49d8ee",
+      "size": 102679
     },
     {
       "id": "yandere_simulator",
       "name": "Yandere Simulator",
-      "version": "2.2.1",
+      "version": "2.3.0",
       "kind": "game",
       "summary": "A free stealth game, downloaded from its developer's site and run under Proton.",
       "description": "A free stealth game, downloaded from its developer's site and run under Proton. New versions can take up to 24 hours to arrive. The developer had sexual conversations with a 16-year-old fan: the game's page says what is known, with the sources.",
@@ -1091,16 +1542,26 @@
       ],
       "icon": "extensions/yandere_simulator/assets/icon.png",
       "banner": "extensions/yandere_simulator/assets/hero.png",
-      "playrax": ">=2.11",
+      "playrax": ">=2.70",
       "install_size": "6 GB",
-      "download": "dist/yandere_simulator-2.2.1.zip",
-      "sha256": "48c2f9de8771cef9ffa688ee00930188aa176e45b0c7deb06838af5a92d5a42f",
-      "size": 4785803
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Un juego de sigilo gratuito, descargado de la web de su desarrollador y ejecutado con Proton. Las versiones nuevas pueden tardar hasta 24 horas en llegar. El desarrollador tuvo conversaciones sexuales con una fan de 16 años: la página del juego cuenta lo que se sabe, con las fuentes.",
+          "summary": "Un juego de sigilo gratuito, descargado de la web de su desarrollador y ejecutado con Proton."
+        }
+      },
+      "download": "dist/yandere_simulator-2.3.0.zip",
+      "sha256": "f6477781b38815c9b6cac88c56660a600bbb500acdf26c4a3c559c3787926ce7",
+      "size": 4787827
     },
     {
       "id": "youtube_music",
       "name": "YouTube Music",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "tool",
       "summary": "YouTube Music in Playrax: search, albums, mixes and your own playlists, in the window, in console mode and over a game.",
       "description": "YouTube Music in Playrax: search, albums, mixes and your own playlists, in the window, in console mode and over a game. Works without an account, with adverts. It is played by YouTube Music's own page, out of sight.",
@@ -1118,14 +1579,24 @@
       "requires": [
         "music"
       ],
-      "download": "dist/youtube_music-1.0.0.zip",
-      "sha256": "694dec88f092804a4e6ce914302220999508f26b3555875b2564778caf810ab1",
-      "size": 99613
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "YouTube Music en Playrax: búsqueda, álbumes, mezclas y tus propias listas, en la ventana, en el modo consola y sobre un juego. Funciona sin cuenta, con anuncios. Lo reproduce la página del propio YouTube Music, fuera de la vista.",
+          "summary": "YouTube Music en Playrax: búsqueda, álbumes, mezclas y tus propias listas, en la ventana, en el modo consola y sobre un juego."
+        }
+      },
+      "download": "dist/youtube_music-1.0.1.zip",
+      "sha256": "2c47b4c1b56052de2aa1cf4e75564a463cfae0ec187fdf5d0ae56d81340046ba",
+      "size": 99857
     },
     {
       "id": "zenless_zone_zero",
       "name": "Zenless Zone Zero",
-      "version": "4.0.0",
+      "version": "4.1.0",
       "kind": "game",
       "summary": "Zenless Zone Zero is an all-new 3D action game from HoYoverse that takes place in a near future, with the world plagued by a mysterious disaster known as “Hollows.”",
       "description": "Zenless Zone Zero is an all-new 3D action game from HoYoverse that takes place in a near future, with the world plagued by a mysterious disaster known as “Hollows.”",
@@ -1140,14 +1611,24 @@
       ],
       "icon": "extensions/zenless_zone_zero/assets/icon.png",
       "banner": "extensions/zenless_zone_zero/assets/hero.png",
-      "playrax": ">=2.5",
+      "playrax": ">=2.70",
       "requires": [
         "anime_games"
       ],
       "install_size": "61 GB",
-      "download": "dist/zenless_zone_zero-4.0.0.zip",
-      "sha256": "895ba46f0948606cde7964c48e021fa82c39584e49ec6afdabffe9d3a385f545",
-      "size": 2892991
+      "languages": {
+        "en": 100,
+        "es": 100
+      },
+      "translations": {
+        "es": {
+          "description": "Zenless Zone Zero es un juego de acción en 3D de HoYoverse ambientado en un futuro cercano, en un mundo azotado por un misterioso desastre conocido como «Cavidades».",
+          "summary": "Zenless Zone Zero es un juego de acción en 3D de HoYoverse ambientado en un futuro cercano, en un mundo azotado por un misterioso desastre conocido como «Cavidades»."
+        }
+      },
+      "download": "dist/zenless_zone_zero-4.1.0.zip",
+      "sha256": "3bc0c2aae8ace3e3f8a6e75c66d5913d89a4eb52b5a99f45aa5918cf1984bdd5",
+      "size": 2893588
     }
   ],
   "sources": []

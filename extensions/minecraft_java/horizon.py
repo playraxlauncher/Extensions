@@ -36,7 +36,7 @@ import threading
 import time
 from pathlib import Path
 
-from playrax.api import read_json, write_json
+from playrax.api import read_json, tr, write_json
 
 from . import net, signing, versions as V
 
@@ -50,7 +50,7 @@ ARCHIVE = "horizon-linux-x86_64.tar.gz"
 KEYS = ("MU4oiIQcCxkZvbwSjjXs7SySCuM6ywRQ3nGaJYZG0gw=", "m++JJAsVOqwwVfOArWR4yvwctB7mxJbeapvFs2ZcUfw=")
 #: "Nightly 2026-12-23 · fe2aeab" – and the signature is for exactly that one.
 _TITLE = re.compile(r"^Nightly (\d{4}-\d{2}-\d{2}) · ([0-9a-f]{7,40})$")
-GETTING_READY = "Horizon is getting itself ready, which it does once"
+GETTING_READY = tr("mc_hz_first")
 #: How often an instance that follows the newest build looks for one.
 LOOK_EVERY = 6 * 3600
 #: The line of the Launch API this was written for. Within it, a newer one only adds.
@@ -91,8 +91,7 @@ def newest(*, fresh: bool = False) -> dict:
     release = net.get_json(RELEASES)
     title = _TITLE.match(str(release.get("name") or "").strip())
     if title is None:
-        raise HorizonError("Horizon's newest release is not named the way it should be, so it cannot be checked. "
-                           "Try again later.")
+        raise HorizonError(tr("mc_hz_e_named"))
     files = {str(a.get("name")): a for a in release.get("assets") or []}
     missing = [n for n in (ARCHIVE, "SHA256SUMS", "SHA256SUMS.v2.sig") if n not in files]
     if missing:
@@ -110,7 +109,7 @@ def newest(*, fresh: bool = False) -> dict:
 def checksum(build: str, sums: str, signature: str) -> str:
     """What the archive's SHA-256 has to be, from a list that Horizon signed for this very build."""
     if not signing.verify_text(KEYS, f"horizon release {build}\n".encode() + sums.encode("utf-8"), signature):
-        raise HorizonError(f"The checksums of {build} are not signed by Horizon. It was not installed.")
+        raise HorizonError(tr("mc_hz_e_signed", build=build))
     for line in sums.splitlines():
         digest, _, name = line.partition("  ")
         if name.strip() == ARCHIVE and re.fullmatch(r"[0-9a-f]{64}", digest):
@@ -133,17 +132,17 @@ def install_build(progress: net.Progress, found: dict | None = None) -> str:
     archive = root() / f"{build}.tar.gz"
     fresh = root() / "builds" / f".{build}.new"
     try:
-        net.fetch(net.Job(found["url"], archive, size=found["size"]), progress, "Downloading Horizon")
+        net.fetch(net.Job(found["url"], archive, size=found["size"]), progress, tr("mc_hz_e_down"))
         if net.sha256_file(archive) != wanted:
-            raise HorizonError("The download of Horizon is not what Horizon published. It was not installed.")
-        progress.stage("Unpacking Horizon")
+            raise HorizonError(tr("mc_hz_e_other"))
+        progress.stage(tr("mc_hz_e_unpack"))
         shutil.rmtree(fresh, ignore_errors=True)
         fresh.mkdir(parents=True)
         with tarfile.open(archive) as tar:
             tar.extractall(fresh, filter="data")
         inside = next((p for p in fresh.iterdir() if (p / "horizon-client").is_file()), None)
         if inside is None:
-            raise HorizonError("There is no game in the download of Horizon.")
+            raise HorizonError(tr("mc_hz_e_empty"))
         api = {"client": _asked(inside / "horizon-client"), "prepare": _asked(inside / "horizon-prepare")}
         write_json(inside / "playrax.json", {"build": build, "title": found["title"], **api})
         shutil.rmtree(build_dir(build), ignore_errors=True)
@@ -161,7 +160,7 @@ def _asked(program: Path) -> dict:
                               cwd=str(program.parent))
         answer = json.loads(said.stdout)
     except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
-        raise HorizonError(f"Horizon does not run on this computer: {exc}") from exc
+        raise HorizonError(tr("mc_hz_e_computer", exc=exc)) from exc
     if not str(answer.get("launch_api") or "").startswith(LAUNCH_API):
         raise HorizonError(f"This build of Horizon is started in a way Playrax does not know yet "
                            f"(Launch API {answer.get('launch_api') or '?'}). Look for an update of this extension.")
@@ -203,7 +202,7 @@ def settle(inst, progress: net.Progress, *, look: bool = False) -> str:
     if not due:
         return build
     try:
-        progress.stage("Looking for a newer Horizon" if here else "Looking for Horizon")
+        progress.stage(tr("mc_hz_e_newer") if here else tr("mc_hz_e_looking"))
         got = install_build(progress, newest(fresh=look))
     except (net.DownloadError, HorizonError) as exc:
         if not here or look:
@@ -264,7 +263,7 @@ def prepare(build: str, java_home: Path, progress: net.Progress) -> Path:
     # It would rather have whichever Java is on the PATH. This is the one that was seen to.
     trouble = _follow(cmd, here, progress, {**os.environ, "JAVA_HOME": str(java_home)})
     if trouble:
-        raise HorizonError(f"Horizon could not get itself ready: {trouble}")
+        raise HorizonError(tr("mc_hz_e_not_ready", trouble=trouble))
     jar.unlink(missing_ok=True)                 # sixty megabytes nobody asks for again until the next Minecraft
     return out
 

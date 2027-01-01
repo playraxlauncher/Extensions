@@ -1,6 +1,8 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.name": "Música",
+  "about.description": "Toda tu música en un sitio: en la ventana, en el modo consola y sobre un juego, con una superposición que muestra lo que suena. Reproduce los archivos de este equipo y emisoras de radio, y controla lo que suene en otros programas, como un navegador. Lo que escuchas puede ir a Last.fm, ListenBrainz, Libre.fm o un servidor tuyo. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, LISTEN.moe, Navidrome y Jellyfin son extensiones aparte que añades desde aquí.",
   "music_title": "Música",
   "music_local": "Este equipo",
   "music_radio": "Radio",

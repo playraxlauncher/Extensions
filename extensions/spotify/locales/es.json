@@ -1,6 +1,7 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.description": "Tu Spotify en Playrax: listas, búsqueda, favoritos y lo que suena, en la ventana, en el modo consola y sobre un juego. Suena en el propio Playrax, mediante el reproductor web de Spotify, y no necesita otro programa. Va mejor con Premium y funciona con una cuenta gratuita. Si lo prefieres, usa el Spotify que tengas instalado.",
   "spotify_warning_title": "Antes de conectar Spotify",
   "spotify_warning": "Spotify no permite que otros programas vean tus listas sin una cuenta Premium. Por eso Playrax usa Spicetify, que ya tienes: cambia el programa de Spotify de este equipo para que cargue complementos, y Playrax añade uno.\n\nFunciona con una cuenta gratuita, y nada cambia en tu cuenta ni en sus anuncios. Tus temas y complementos de Spicetify se quedan. Spicetify no es de Spotify, que podría estar en contra.\n\nSpotify se cierra y vuelve a abrirse para esto.",
   "spotify_warning_fetch": "Spotify no permite que otros programas vean tus listas sin una cuenta Premium. Por eso Playrax usa Spicetify, un programa de código abierto que cambia el Spotify de este equipo para que cargue complementos. Playrax lo descarga de su página en GitHub y añade uno.\n\nFunciona con una cuenta gratuita, y nada cambia en tu cuenta ni en sus anuncios. Spicetify no es de Spotify, que podría estar en contra.\n\nSpotify se cierra y vuelve a abrirse para esto.",

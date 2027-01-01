@@ -1,6 +1,7 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.description": "La música de tu servidor Jellyfin en Playrax: listas, álbumes, búsqueda y favoritos, en la ventana, en el modo consola y sobre un juego. Inicia sesión con contraseña, o con un código desde un dispositivo donde ya la tengas iniciada.",
   "jellyfin_about": "La música de tu servidor Jellyfin. Tu contraseña no se guarda.",
   "jellyfin_not_one": "Esa dirección responde, pero no como un servidor Jellyfin.",
   "jellyfin_again": "Jellyfin quiere que inicies sesión de nuevo.",

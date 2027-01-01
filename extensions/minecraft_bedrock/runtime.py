@@ -41,7 +41,7 @@ import threading
 import time
 from pathlib import Path
 
-from playrax.api import paths, read_json, write_json
+from playrax.api import paths, read_json, tr, write_json
 from playrax.api import run as gamekit
 from playrax.api.run import Cancelled, Progress, StepError, version_key
 
@@ -220,7 +220,7 @@ def _published_sha256(release: dict, name: str) -> str:
 
 def fetch(progress: Progress, *, force: bool = False) -> str:
     """Download BedrockOnLinux if it is missing or out of date. Returns its version."""
-    progress.text("Looking for the newest BedrockOnLinux")
+    progress.text(tr("bedrock_e_looking"))
     try:
         release = latest_release()
     except Exception as exc:                         # noqa: BLE001 – shown to the user
@@ -319,6 +319,11 @@ def run(args: list[str], progress: Progress, *, text: str = "") -> int:
 
 
 # ── asking it things ─────────────────────────────────────────────────────────
+#: What the probe may say, which runs on its own and has no words but English ones.
+SAID = {"The Microsoft sign-in did not finish.": "bedrock_e_ms", "The Microsoft Store sign-in did not finish.": "bedrock_e_store",
+        "The Microsoft sign-in was cancelled.": "bedrock_e_cancelled", "BedrockOnLinux stopped.": "bedrock_e_stopped"}
+
+
 class ProbeError(StepError):
     """BedrockOnLinux could not answer."""
 
@@ -478,7 +483,7 @@ def probe(command_name: str, *args: str, timeout: float = PROBE_TIMEOUT,
     if asking.cancelled:
         raise Cancelled()
     if failure:
-        raise ProbeError(failure)
+        raise ProbeError(tr(SAID[failure]) if failure in SAID else failure)
     if process.returncode != 0 and not result:
         raise ProbeError(f"BedrockOnLinux stopped with exit code {process.returncode}."
                          + (f"\n{noise.strip()[-400:]}" if noise.strip() else ""))
@@ -539,17 +544,15 @@ BOOT_ID_FILE = Path("/proc/sys/kernel/random/boot_id")
 #: device credentials every xodus-cli command provisions for itself.
 STORE_USER_TOKENS = b"user-tokens"
 
-NO_BUILD = ("No Minecraft build is installed yet. Pick one in this game's Properties.")
-NO_ACCOUNT = ("No Microsoft account is linked yet. Sign in from this game's Properties.")
+NO_BUILD = (tr("bedrock_e_build"))
+NO_ACCOUNT = (tr("bedrock_e_account"))
 #: Said when a launch is refused over a previous session that never returned.
 #: It names the command, because clearing the block is deliberately not
 #: something Playrax does on somebody's behalf – see :func:`gpu_safety`.
 GPU_BLOCKED = (
-    "BedrockOnLinux will not start Minecraft: the last graphics session did not come back "
-    "cleanly. Check the graphics driver, then clear the block from this game's Properties.")
+    tr("bedrock_e_gpu"))
 GPU_BLOCKED_THIS_BOOT = (
-    "BedrockOnLinux will not start Minecraft: a graphics session was interrupted during this "
-    "boot. Reboot before trying again.")
+    tr("bedrock_e_boot"))
 
 
 def bol_path(*parts: str) -> Path:

@@ -14,7 +14,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPixmap
 
-from playrax.api import icons as app_icons
+from playrax.api import icons as app_icons, tr
 
 from . import core as C
 
@@ -53,7 +53,7 @@ def set_instance_icon(inst: C.Instance, source: Path) -> None:
     img = QImage(str(source))
     dest = inst.dir / "icon.png"
     if img.isNull():
-        raise C.VSError(f"{source.name} is not an image Playrax can read.")
+        raise C.VSError(tr("vs_e_image", name=source.name))
     side = min(img.width(), img.height())
     img = img.copy((img.width() - side) // 2, (img.height() - side) // 2, side, side)
     if side > 256:

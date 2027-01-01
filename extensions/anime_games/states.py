@@ -7,48 +7,46 @@ could clear it, so Update could be pressed for ever.
 """
 
 from __future__ import annotations
+from playrax.api import tr
 
 # Short enough for the bar under the hero; STATE_TEXT is the full sentence.
 SHORT_STATE = {
-    "ready": "Ready to play",
-    "game-missing": "Not downloaded",
-    "game-update": "Update waiting",
-    "voice-missing": "Voice pack missing",
-    "voice-update": "Voice update waiting",
-    "predownload": "Ready to play",
-    "prefix-missing": "Needs setting up",
-    "wine-missing": "Needs a Wine build",
-    "dxvk-missing": "Needs DXVK",
-    "mfc140-missing": "Needs the Visual C++ runtime",
-    "telemetry": "Telemetry reachable",
-    "patch-missing": "Needs the patch",
-    "patch-update": "Patch update waiting",
-    "patch-unverified": "Patch not verified yet",
-    "patch-concerning": "Patch flagged as risky",
-    "not-built": "Not installed",
+    "ready": tr("anime_ready"),
+    "game-missing": tr("anime_s_missing"),
+    "game-update": tr("anime_s_update"),
+    "voice-missing": tr("anime_s_voice"),
+    "voice-update": tr("anime_s_voice_update"),
+    "predownload": tr("anime_ready"),
+    "prefix-missing": tr("anime_s_prefix"),
+    "wine-missing": tr("anime_s_wine"),
+    "dxvk-missing": tr("anime_s_dxvk"),
+    "mfc140-missing": tr("anime_s_mfc"),
+    "telemetry": tr("anime_s_telemetry"),
+    "patch-missing": tr("anime_s_patch"),
+    "patch-update": tr("anime_s_patch_update"),
+    "patch-unverified": tr("anime_s_unverified"),
+    "patch-concerning": tr("anime_s_risky"),
+    "not-built": tr("anime_s_none"),
 }
 
 STATE_TEXT = {
-    "ready": "Ready to play",
-    "game-missing": "The game has not been downloaded yet",
-    "game-update": "An update is waiting",
-    "voice-missing": "A voice pack has not been downloaded yet",
-    "voice-update": "A voice pack update is waiting",
-    "predownload": "Ready to play (the next update can be pre-downloaded)",
-    "prefix-missing": "The Windows environment has to be created",
-    "wine-missing": "No Wine build has been chosen yet",
-    "dxvk-missing": "DXVK has to be installed",
-    "mfc140-missing": "The Visual C++ runtime has to be installed in the prefix",
-    "telemetry": "The telemetry servers are still reachable",
-    "patch-missing": "The community patch has to be installed",
-    "patch-update": "The community patch has an update",
-    "patch-unverified": ("The patch's own authors have not verified it against this game "
-                         "build yet. Nothing is missing and nothing can be downloaded to "
-                         "change it – playing is a decision, not an update."),
-    "patch-concerning": ("The patch's own authors have flagged this build as risky to play "
-                         "patched. Nothing can be downloaded to change it."),
-    "migration": "The game folder has to be moved",
-    "not-built": "Playrax's helper has to be built first",
+    "ready": tr("anime_ready"),
+    "game-missing": tr("anime_t_missing"),
+    "game-update": tr("anime_t_update"),
+    "voice-missing": tr("anime_t_voice"),
+    "voice-update": tr("anime_t_voice_update"),
+    "predownload": tr("anime_t_pre"),
+    "prefix-missing": tr("anime_t_prefix"),
+    "wine-missing": tr("anime_t_wine"),
+    "dxvk-missing": tr("anime_t_dxvk"),
+    "mfc140-missing": tr("anime_t_mfc"),
+    "telemetry": tr("anime_t_telemetry"),
+    "patch-missing": tr("anime_t_patch"),
+    "patch-update": tr("anime_t_patch_update"),
+    "patch-unverified": (tr("anime_t_unverified")),
+    "patch-concerning": (tr("anime_t_risky")),
+    "migration": tr("anime_t_folder"),
+    "not-built": tr("anime_t_helper"),
     "unknown": "",
 }
 
@@ -76,15 +74,15 @@ MISSING_STATES = ("game-missing", "voice-missing", "not-built")
 # got ``update`` – which has nothing to do with the patch – and stayed exactly
 # where it was.
 STATE_COMMAND = {
-    "game-update": ("update", "Updating {name}"),
-    "voice-update": ("update", "Updating the voice pack"),
-    "game-missing": ("update", "Downloading {name}"),
-    "voice-missing": ("update", "Downloading the voice pack"),
-    "patch-missing": ("patch", "Installing the community patch"),
-    "patch-update": ("patch", "Updating the community patch"),
-    "prefix-missing": ("prepare", "Preparing Wine, DXVK and the prefix"),
-    "dxvk-missing": ("prepare", "Installing DXVK"),
-    "mfc140-missing": ("prepare", "Installing the Visual C++ runtime"),
+    "game-update": ("update", tr("anime_updating_name")),
+    "voice-update": ("update", tr("anime_c_voice_update")),
+    "game-missing": ("update", tr("anime_downloading_name")),
+    "voice-missing": ("update", tr("anime_c_voice")),
+    "patch-missing": ("patch", tr("anime_c_patch")),
+    "patch-update": ("patch", tr("anime_c_patch_update")),
+    "prefix-missing": ("prepare", tr("anime_prepare")),
+    "dxvk-missing": ("prepare", tr("anime_c_dxvk")),
+    "mfc140-missing": ("prepare", tr("anime_c_mfc")),
 }
 
 
@@ -99,6 +97,6 @@ def update_commands(state: str, name: str) -> list[tuple[str, str]]:
         return []
     found = STATE_COMMAND.get(state)
     if found is None:
-        return [("update", f"Updating {name}")]
+        return [("update", tr("anime_updating_name", name=name))]
     command, label = found
     return [(command, label.format(name=name))]

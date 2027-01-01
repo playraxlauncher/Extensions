@@ -1,6 +1,8 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.name": "Biblioteca de Steam",
+  "about.description": "Todos los juegos de tu cuenta de Steam, también los que no están instalados. Playrax los instala, actualiza, repara, mueve y quita él mismo, y puede iniciar uno sin Steam si lo eliges para ese juego. Usa Aurelia, un cliente de Steam que no es de Valve. Sin esto, Playrax ya muestra los juegos de Steam instalados.",
   "steamlib_warning_title": "Antes de iniciar sesión en Steam",
   "steamlib_warning": "Playrax ya muestra los juegos de Steam de este equipo. Para mostrar el resto de tu cuenta e instalar desde ella, tiene que iniciar sesión por su cuenta.\n\nLo hace con Aurelia, un cliente de Steam de código abierto que no es de Valve. En tu cuenta aparece como un dispositivo llamado «Playrax», que puedes quitar allí cuando quieras. Valve podría oponerse a programas así, y nadie puede prometer que nunca afecte a una cuenta.\n\nEl Steam de este equipo sigue con la sesión iniciada, y tus juegos se siguen iniciando a través de él.",
   "steamlib_understood": "Continuar",

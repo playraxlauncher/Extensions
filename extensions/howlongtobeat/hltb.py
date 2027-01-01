@@ -27,6 +27,7 @@ import unicodedata
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from playrax.api import tr
 
 BASE = "https://howlongtobeat.com"
 #: The site serves a different page to something that does not look like a
@@ -112,7 +113,7 @@ class Client:
         try:
             token = str(json.loads(_ask(urllib.request.Request(url, headers=HEADERS)))["token"])
         except (KeyError, TypeError, ValueError) as exc:
-            raise Unreachable("HowLongToBeat did not hand out a search token") from exc
+            raise Unreachable(tr("hltb_no_token")) from exc
         self._token, self._got_at = token, time.time()
         return token
 
@@ -139,7 +140,7 @@ class Client:
             try:
                 body = self._post(title, limit, self.token(refresh=True))
             except PermissionError as exc:
-                raise Unreachable("HowLongToBeat refused the search") from exc
+                raise Unreachable(tr("hltb_refused")) from exc
         return [_from_result(item) for item in body if isinstance(item, dict)]
 
     @staticmethod
@@ -171,7 +172,7 @@ class Client:
         try:
             return json.loads(_ask(request)).get("data") or []
         except (AttributeError, ValueError) as exc:
-            raise Unreachable("HowLongToBeat's answer could not be read") from exc
+            raise Unreachable(tr("hltb_unread")) from exc
 
     @staticmethod
     def by_id(game_id: int) -> Times | None:
@@ -202,9 +203,9 @@ def _ask(request: urllib.request.Request, *, missing: str | None = None) -> str:
             raise PermissionError from exc
         if exc.code == 404 and missing is not None:
             return missing
-        raise Unreachable(f"HowLongToBeat answered {exc.code}") from exc
+        raise Unreachable(tr("hltb_code", code=exc.code)) from exc
     except (OSError, http.client.HTTPException) as exc:
-        raise Unreachable(f"HowLongToBeat could not be reached ({exc})") from exc
+        raise Unreachable(tr("hltb_unreached", exc=exc)) from exc
 
 
 def _from_result(item: dict) -> Times:

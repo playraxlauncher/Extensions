@@ -1,5 +1,8 @@
 {
+  "_language_name": "English",
   "_lang_code": "en",
+  "about.name": "3dmigoto Mods",
+  "about.description": "The 3dmigoto mod loader and its Mods tab, for the games that use it. A library: it adds nothing on its own, and the games that need it bring it along.",
   "mods_add": "Add mods…",
   "mods_add_failed": "{count} could not be added.",
   "mods_adding": "Adding…",

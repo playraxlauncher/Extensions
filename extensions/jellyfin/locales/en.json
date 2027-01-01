@@ -1,6 +1,7 @@
 {
-  "_lang_code": "en",
   "_language_name": "English",
+  "_lang_code": "en",
+  "about.description": "The music on your Jellyfin server in Playrax: playlists, albums, search and favourites, in the window, in console mode and over a game. Sign in with a password, or with a code from a device where you are signed in already.",
   "jellyfin_about": "The music on your Jellyfin server. Your password is not kept.",
   "jellyfin_not_one": "That address answers, but not like a Jellyfin server.",
   "jellyfin_again": "Jellyfin wants you to sign in again.",

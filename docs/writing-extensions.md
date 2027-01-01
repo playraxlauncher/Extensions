@@ -11,9 +11,7 @@ my_extension/
     locales/           its translations
 ```
 
-Nothing about it is special-cased. The extensions in this repository are
-loaded by exactly the same code as yours, get exactly the same API, and can be
-switched off in exactly the same place.
+The extensions in this repository are loaded by the same code as yours and get the same API.
 
 ## The smallest one that does something
 
@@ -44,9 +42,8 @@ class Hello(Extension):
         self.notify("Hello", f"{len(self.api.library.all())} games in the library")
 ```
 
-Turn it on in **Settings → Extensions**. After an edit, press **Reload** on its
-row — the version on disk runs immediately, with no restart. That is the whole
-development loop.
+Turn it on in **Settings → Extensions**. After an edit, press **Reload** on its row, and the version on disk runs. Playrax does not
+have to be restarted.
 
 ## The one rule
 
@@ -60,9 +57,8 @@ from playrax.api import theme, icons                     # for painting your own
 from playrax.api.game import GameController              # a whole game
 ```
 
-`playrax.ui.main_window`, `playrax.core.games` and the rest are the launcher's
-own furniture. They get rewritten. `playrax.api` is the part that is kept, and
-it is kept precisely so that an extension written today still loads next year.
+`playrax.ui.main_window`, `playrax.core.games` and the other modules of the launcher are renamed and moved between releases. In
+`playrax.api` things are added and nothing is taken away, so an extension from today still loads next year.
 
 ## Two shapes
 
@@ -90,7 +86,7 @@ the next load finds the last one's leavings. Playrax finds the class by
 itself. If a file defines more than one, say which in the manifest:
 `"entry": "__init__.py:Hello"`.
 
-`deactivate` is only for what Playrax cannot see — a thread, a watcher, an
+`deactivate` is only for what Playrax cannot see – a thread, a watcher, an
 open file. Every button, menu entry, page, tab, filter, theme, command,
 protocol handler and event handler you registered is removed for you.
 
@@ -134,7 +130,7 @@ does all of this for you.
 **Say how big it is.** A game extension is a few hundred kilobytes that
 fetches tens of gigabytes, so `"install_size"` in the manifest (or on the
 controller) is the number people actually need. Write it the way you would
-say it — `"45 GB"` — and the store and the game's page both show it before
+say it – `"45 GB"` – and the store and the game's page both show it before
 anything is downloaded.
 
 **Name your own buttons.** "Install" is wrong for a first step that fetches a
@@ -161,7 +157,7 @@ self.api.ui.home_card(self.card, id="progress")                      # on the ho
 self.api.ui.console_page("Quests", self.quests, games=True)          # a page in console mode
 ```
 
-`game_tab` and `game_page` apply to any game, including Steam's — an extension
+`game_tab` and `game_page` apply to any game, including Steam's – an extension
 that recognises a game can give it a tab without the extension that provided
 the game knowing anything about it.
 
@@ -415,7 +411,7 @@ stops what was about to happen if a handler returns `False`. **Filter**
 (`launch_plan`, `game_metadata`, `game_artwork`) passes a value through every
 handler in turn; return a new one or `None` to leave it.
 
-`api.events.names()` lists them all. You can emit your own too — name it after
+`api.events.names()` lists them all. You can emit your own too – name it after
 your extension, `"my_ext.something"`, and another extension can listen for it.
 
 A handler that touches a widget needs `until=` that widget, or it will outlive
@@ -508,10 +504,10 @@ class MyGameExtension(Extension):
 `ask` asks its questions *before* the work starts, so nothing blocks half way
 through a download. `FlatpakGameController` covers a game from Flathub and
 `WindowsInstallerGameController` a Windows game with its own installer under
-Proton — both need only a few lines.
+Proton – both need only a few lines.
 
 Two pages come with it in Properties: **Setup**, and **Launch** with what every
-other game has — GameMode, MangoHud, Gamescope, arguments, variables. Set
+other game has – GameMode, MangoHud, Gamescope, arguments, variables. Set
 `launch_options = False` if they would mean nothing to your game.
 
 `update_waiting` is asked off the interface thread and its answer is
@@ -598,7 +594,7 @@ anywhere is loose, and there is a section for those only while there are any.
 
 An extension with `"kind": "library"` exists for other extensions. It adds no
 games and no UI, needs no entry point, and is loaded because something asked
-for it — being switched off does not stop it, since on its own it does
+for it – being switched off does not stop it, since on its own it does
 nothing.
 
 ```json
@@ -650,7 +646,7 @@ it from `theme.styled(widget, lambda t: f"color: {t.warning};")`, which writes i
 again whenever the theme changes.
 
 Never copy a hex value into a stylesheet of your own, and never keep the
-result of `theme.current()` — then your page is the one thing that does not
+result of `theme.current()` – then your page is the one thing that does not
 change when the person changes theme. `theme.on_change(callback)` is for
 anything that has to be rebuilt rather than repainted.
 
@@ -660,15 +656,49 @@ An extension that should *not* follow the theme says so in its manifest:
 wear it on the extension's pages and dialogs. The rest of the launcher is not
 touched.
 
-## Translations
+## Languages
 
-Put flat JSON files in `locales/` (`en.json`, `es.json`, …) with
-`"_lang_code"` and `"_language_name"`, and Playrax merges them. `self.tr("key")`
-looks them up, falling back to English.
+Everything somebody reads belongs in `locales/`, in one file for each language:
+
+```
+locales/en.json
+locales/es.json
+```
+
+```json
+{
+  "_language_name": "English",
+  "_lang_code": "en",
+  "about.description": "A dice that picks something to play.",
+  "dice_pick": "Pick a game",
+  "dice_found": "{n} games to choose from"
+}
+```
+
+```python
+from playrax.api import tr
+
+self.api.ui.toolbar_button("dice", tr("dice_pick"), self.roll)
+self.notify(tr("dice_pick"), tr("dice_found", n=12))
+```
+
+* English is the one the others are translated from. A sentence that a language does not have is shown in English.
+* All extensions share one list, and Playrax's own words win. Begin your keys with something of yours: `dice_pick`, not `pick`.
+* `{n}` is filled in from what you hand to `tr()`. Use names in them and whole sentences around them, because other languages put the
+  words in another order.
+* Keys that begin with `about.` are for the store and Settings: `about.name`, `about.description` and `about.status_note`. In English
+  they say the same as the manifest.
+* The files are read before your code is, so `tr()` also works at the top of a module. That needs `"playrax": ">=2.70"`.
+* Log lines stay in English. They are for whoever helps with a problem.
+* To see another language while you write, choose it in **Settings → General** and press **Reload**.
+
+Playrax shows people on every extension whether it speaks their language. It counts the keys: at 90 per cent and more it is
+translated, and below that it says how much. `tools/check_extensions.py` finds keys that are missing in English and `{places}` that do
+not match.
 
 ## When something goes wrong
 
-An extension that raises is logged against its own name and skipped — it never
+An extension that raises is logged against its own name and skipped – it never
 takes a menu, a page or the app down with it. One that keeps raising is shut
 out for the rest of the session and the person is told. Your errors are yours;
 everybody else keeps working.
@@ -678,6 +708,6 @@ output is kept beside it in `job-<game>.log`.
 
 ## Publishing
 
-Put it in a repository with an `index.json` — see
-[source-format.md](source-format.md) — and anyone can follow your source
+Put it in a repository with an `index.json` – see
+[source-format.md](source-format.md) – and anyone can follow your source
 from **Settings → Extensions → Sources**. Or open a pull request here.

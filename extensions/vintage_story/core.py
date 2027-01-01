@@ -17,7 +17,7 @@ from typing import Any, Callable
 
 import requests
 
-from playrax.api import paths as app_paths
+from playrax.api import paths as app_paths, tr
 from playrax.api import read_json, write_json
 from playrax.api.run import (UA, Progress, StepError, discrete_gpu_env, download, split_command,
                              untar, version_key)
@@ -205,12 +205,12 @@ def install_version(f: Folders, entry: dict, progress: Progress) -> Path:
         inside = list(tmp.iterdir())
         root = inside[0] if len(inside) == 1 and inside[0].is_dir() else tmp
         if _exe(root) is None:
-            raise StepError(f"The download of Vintage Story {version} has no game in it.")
+            raise StepError(tr("vs_e_no_game", version=version))
         shutil.rmtree(target, ignore_errors=True)
         root.rename(target)
     except (tarfile.TarError, OSError) as exc:
         archive.unlink(missing_ok=True)
-        raise StepError(f"Unpacking failed: {exc}") from exc
+        raise StepError(tr("vs_e_unpack", exc=exc)) from exc
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     archive.unlink(missing_ok=True)          # 600 MB we don't need any more
@@ -253,7 +253,7 @@ def install_dotnet(f: Folders, major: int, progress: Progress) -> str:
     runtime = (meta.get("releases") or [{}])[0].get("runtime") or {}
     file = next((x for x in runtime.get("files", []) if x.get("name") == "dotnet-runtime-linux-x64.tar.gz"), None)
     if not file:
-        raise StepError(f"Microsoft offers no Linux download for .NET {major}")
+        raise StepError(tr("vs_e_microsoft", major=major))
     archive = f.downloads / f"dotnet-runtime-{runtime.get('version', major)}-linux-x64.tar.gz"
     download(file["url"], archive, progress, f"Downloading .NET {runtime.get('version', major)}",
              checksum=file.get("hash", ""))
@@ -326,7 +326,7 @@ def list_instances(f: Folders) -> list[Instance]:
 
 def create_instance(f: Folders, name: str, version: str) -> Instance:
     ensure(f)
-    base = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", name).strip(" .") or "Instance"
+    base = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", name).strip(" .") or tr("vs_instance")
     folder = f.instances / base
     n = 2
     while folder.exists():
@@ -351,10 +351,10 @@ def fetch_missing(f: Folders, inst: Instance, settings: dict, progress: Progress
     """Get the game version an instance is set to and the .NET it runs on."""
     vdir = f.versions / inst.version
     if _exe(vdir) is None:
-        progress.text(f"Looking for Vintage Story {inst.version}")
+        progress.text(tr("vs_e_looking", version=inst.version))
         entry = next((v for v in available_versions(f, True) if v["version"] == inst.version), None)
         if entry is None:
-            raise StepError(f"Vintage Story {inst.version} is not installed and can't be downloaded.")
+            raise StepError(tr("vs_e_cannot", version=inst.version))
         install_version(f, entry, progress)
     need = required_dotnet(vdir)
     if need and settings.get("autoDownloadDotnet", True) and need not in dotnet_runtimes(f):
@@ -366,14 +366,14 @@ def command(f: Folders, inst: Instance, settings: dict) -> tuple[list[str], dict
     vdir = f.versions / inst.version
     exe = _exe(vdir)
     if exe is None:
-        raise StepError(f"Vintage Story {inst.version} is not installed.")
+        raise StepError(tr("vs_e_not_in", version=inst.version))
     env: dict[str, str | None] = {}
     if (vdir / "fonts.conf").exists():
         env["FONTCONFIG_FILE"] = str(vdir / "fonts.conf")
     if exe.name.endswith(".exe"):
         mono = shutil.which("mono")
         if not mono:
-            raise StepError(f"Vintage Story {inst.version} is an old Mono build – install mono to run it.")
+            raise StepError(tr("vs_e_mono", version=inst.version))
         cmd = [mono, str(exe)]
     else:
         cmd = [str(exe)]
@@ -381,9 +381,7 @@ def command(f: Folders, inst: Instance, settings: dict) -> tuple[list[str], dict
         if need:
             where = dotnet_runtimes(f).get(need)
             if where is None:
-                raise StepError(f"Vintage Story {inst.version} needs the .NET {need} runtime. Install it with "
-                                f"your package manager (e.g. dotnet-runtime-{need}.0) or enable automatic "
-                                ".NET downloads in Settings → Vintage Story.")
+                raise StepError(tr("vs_e_dotnet", version=inst.version, need=need))
             if where != "system":
                 env["DOTNET_ROOT"] = where
     inst.data_path.mkdir(parents=True, exist_ok=True)
@@ -409,7 +407,7 @@ def game_icon(f: Folders) -> Path | None:
     return None
 
 
-def instance_icon(f: Folders, inst: "Instance") -> Path | None:
+def instance_icon(f: Folders, inst: tr("vs_instance")) -> Path | None:
     own = inst.dir / "icon.png"
     return own if own.exists() else game_icon(f)
 
@@ -698,7 +696,7 @@ def plan_mods(f: Folders, inst: Instance, chosen: list[tuple[dict, dict | None]]
 
         with ThreadPoolExecutor(workers) as pool:
             for item, answer in [(item, pool.submit(get, item)) for item in ready]:
-                progress.text(f"Seeing what {item.title} needs")
+                progress.text(tr("vs_e_seeing", title=item.title))
                 answer.result()
         waiting = []
         for item in ready:
@@ -737,7 +735,7 @@ def plan_mods(f: Folders, inst: Instance, chosen: list[tuple[dict, dict | None]]
                     elif have["name"] not in plan.already:
                         plan.already.append(have["name"])
                     continue
-                progress.text(f"Looking for what {item.title} needs")
+                progress.text(tr("vs_e_needs", title=item.title))
                 try:
                     mod = mod_details(need)
                 except StepError as exc:
@@ -831,7 +829,7 @@ def set_mod_enabled(path: Path, enabled: bool) -> Path:
         return path
     target = path.with_name(path.name.removesuffix(OFF) if enabled else path.name + OFF)
     if target.exists():
-        raise FileExistsError(f"There is already a file called {target.name}.")
+        raise FileExistsError(tr("vs_e_already", name=target.name))
     return path.rename(target)
 
 

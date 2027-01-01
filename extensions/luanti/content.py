@@ -17,12 +17,13 @@ import requests
 
 from playrax.api.browser import Catalogue, Entry, Filter, Found, Item, Page, Plan, Query, Release
 from playrax.api.run import UA, Progress, StepError, download, unpack
+from playrax.api import tr
 
 SITE = "https://content.luanti.org"
 FRESH = 1800
 #: Where each kind goes, and the file in it that says what it is.
 KINDS = {"game": ("games", "game.conf"), "mod": ("mods", "mod.conf"), "txp": ("textures", "texture_pack.conf")}
-WHAT = {"game": "Game", "mod": "Mod", "txp": "Texture pack"}
+WHAT = {"game": tr("luanti_game"), "mod": tr("luanti_mod"), "txp": tr("luanti_texture")}
 _LINE = re.compile(r"^\s*([\w.]+)\s*=\s*(.*?)\s*$")
 
 _session = requests.Session()
@@ -43,7 +44,7 @@ def ask(path: str, **params):
         answer.raise_for_status()
         return answer.json()
     except (requests.RequestException, ValueError) as exc:
-        raise StepError(f"ContentDB did not answer: {exc}") from exc
+        raise StepError(tr("luanti_silent", exc=exc)) from exc
 
 
 def packages(kind: str, sort: str) -> list[dict]:
@@ -99,15 +100,15 @@ def provided() -> set[str]:
 
 
 class ContentCatalogue(Catalogue):
-    prompt = "Search ContentDB…"
+    prompt = tr("luanti_search")
     instant = True
 
     def sorts(self) -> list[tuple[str, str]]:
-        return [("score", "Most popular"), ("downloads", "Most downloaded"), ("last_release", "Recently updated"),
-                ("created_at", "Newest"), ("title", "Name")]
+        return [("score", tr("luanti_popular")), ("downloads", tr("luanti_downloaded")), ("last_release", tr("luanti_updated")),
+                ("created_at", tr("luanti_newest")), ("title", tr("luanti_name"))]
 
     def filters(self) -> list[Filter]:
-        return [Filter("kind", [("game", "Games"), ("mod", "Mods"), ("txp", "Texture packs")], "game")]
+        return [Filter("kind", [("game", tr("luanti_games")), ("mod", tr("luanti_mods")), ("txp", tr("luanti_textures"))], "game")]
 
     def search(self, query: Query) -> Found:
         found = packages(query.filters.get("kind") or "game", query.sort or "score")
@@ -122,18 +123,18 @@ class ContentCatalogue(Catalogue):
     def open(self, entry: Entry, query: Query) -> Page:
         with ThreadPoolExecutor(2) as pool:
             about, releases = pool.map(ask, (f"packages/{entry.id}/", f"packages/{entry.id}/releases/"))
-        links = [(text, about[key]) for key, text in (("website", "Website"), ("repo", "Source"),
-                                                      ("issue_tracker", "Issues"), ("video_url", "Video"))
+        links = [(text, about[key]) for key, text in (("website", tr("luanti_website")), ("repo", tr("luanti_source")),
+                                                      ("issue_tracker", tr("luanti_issues")), ("video_url", tr("luanti_video")))
                  if about.get(key)]
         if about.get("forums"):
-            links.append(("Forum", f"https://forum.luanti.org/viewtopic.php?t={about['forums']}"))
+            links.append((tr("luanti_forum"), f"https://forum.luanti.org/viewtopic.php?t={about['forums']}"))
         page = Page(about.get("long_description") or about.get("short_description") or "", True, links=links,
                     pictures=list(about.get("screenshots") or []))
         for r in releases[:60]:
             page.releases.append(Release(str(r["id"]), r.get("title") or r.get("name") or str(r["id"]), needs(r),
                                          r.get("release_date") or "", changes=r.get("release_notes") or "", data=r))
         if entry.data["type"] == "mod" and not any(t["kind"] == "game" for t in there().values()):
-            page.warning = "A mod needs a game to go with. Install one first: switch the list from Mods to Games."
+            page.warning = tr("luanti_need_game")
         return page
 
     # ── what is there ──
@@ -157,7 +158,7 @@ class ContentCatalogue(Catalogue):
                            data=found) if found else None
 
         def put_down(entry: Entry, release: Release | None, asking: str = "") -> bool:
-            progress.text(f"Looking at {entry.title}")
+            progress.text(tr("luanti_looking", title=entry.title))
             release = release or newest(entry.id)
             if release is None:
                 return False
@@ -169,7 +170,7 @@ class ContentCatalogue(Catalogue):
 
         for entry, release in chosen:
             if not put_down(entry, release):
-                plan.problems.append(f"{entry.title} has no release.")
+                plan.problems.append(tr("luanti_no_release", title=entry.title))
         if not any(item.entry.data["type"] == "mod" for item in plan.items):
             return plan
         mods = {_id(p): p for p in packages("mod", "score")}
@@ -216,7 +217,7 @@ def needs(release: dict) -> str:
     """The versions of the engine a release is for, in a few words."""
     low = (release.get("min_minetest_version") or {}).get("name")
     high = (release.get("max_minetest_version") or {}).get("name")
-    return f"Luanti {low} – {high}" if low and high else f"Luanti {low}+" if low else f"up to {high}" if high else ""
+    return f"Luanti {low} – {high}" if low and high else f"Luanti {low}+" if low else tr("luanti_up_to", high=high) if high else ""
 
 
 def put(package: dict, release: dict, progress: Progress) -> None:

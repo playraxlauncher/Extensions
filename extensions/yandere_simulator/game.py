@@ -22,7 +22,7 @@ from pathlib import Path
 
 import requests
 
-from playrax.api import paths, read_json, write_json
+from playrax.api import paths, read_json, tr, write_json
 from playrax.api import run as gamekit
 from playrax.api.run import Progress, StepError
 
@@ -125,7 +125,7 @@ def install_proton(progress: Progress) -> Path:
 # ── the game ─────────────────────────────────────────────────────────────────
 def download_game(progress: Progress, *, force: bool = False) -> str:
     """Fetch the published zip and unpack it over whatever is here."""
-    progress.text("Asking which version is current")
+    progress.text(tr("yandere_asking"))
     newest = latest_version()
     have = installed_version()
     if newest and have and newest == have and is_installed() and not force:
@@ -141,19 +141,17 @@ def download_game(progress: Progress, *, force: bool = False) -> str:
 
     BASE.mkdir(parents=True, exist_ok=True)
     archive = BASE / "latest.zip"
-    gamekit.download(DOWNLOAD_URL, archive, progress, "Downloading Yandere Simulator")
+    gamekit.download(DOWNLOAD_URL, archive, progress, tr("yandere_downloading"))
 
     try:
         gamekit.unpack(archive, GAME_DIR, progress)
     except zipfile.BadZipFile as exc:
         archive.unlink(missing_ok=True)
-        raise StepError("The download is not a valid zip – it may have been "
-                        "interrupted. Try again.") from exc
+        raise StepError(tr("yandere_bad_zip")) from exc
     archive.unlink(missing_ok=True)
 
     if not is_installed():
-        raise StepError(f"{GAME_EXE} is not in {GAME_DIR} after unpacking. The published "
-                        "archive may have changed shape.")
+        raise StepError(tr("yandere_shape", game_exe=GAME_EXE, game_dir=GAME_DIR))
     save(version=newest or have, newest=newest or have)
     progress.line(f"Yandere Simulator {newest or ''} is installed.".replace("  ", " "))
     return newest or have
@@ -174,7 +172,7 @@ def environment() -> dict:
 def launch_command() -> tuple[list[str], dict, str]:
     proton = installed_proton()
     if proton is None or not is_installed():
-        raise StepError("Yandere Simulator is not fully installed yet.")
+        raise StepError(tr("yandere_not_yet"))
     return [str(proton / "proton"), "run", str(game_exe())], environment(), str(GAME_DIR)
 
 

@@ -1,6 +1,7 @@
 {
-  "_lang_code": "en",
   "_language_name": "English",
+  "_lang_code": "en",
+  "about.description": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game. It plays in Playrax itself, through Spotify's own web player, and needs no other program. Best with Premium, and it works with a free account. If you would rather, it goes through the Spotify that is installed.",
   "spotify_warning_title": "Before Spotify is connected",
   "spotify_warning": "Spotify itself has no way for other programs to see your playlists without a Premium account. So Playrax uses Spicetify, which you already have: it changes the Spotify program on this computer so that it loads add-ons, and Playrax adds one.\n\nIt works with a free account, and nothing about your account or its adverts changes. Your Spicetify themes and add-ons stay. Spicetify is not made by Spotify, which could object to it.\n\nSpotify closes and starts again for this.",
   "spotify_warning_fetch": "Spotify itself has no way for other programs to see your playlists without a Premium account. So Playrax uses Spicetify, an open-source program that changes the Spotify on this computer so that it loads add-ons. Playrax downloads it from its own page on GitHub and adds one.\n\nIt works with a free account, and nothing about your account or its adverts changes. Spicetify is not made by Spotify, which could object to it.\n\nSpotify closes and starts again for this.",

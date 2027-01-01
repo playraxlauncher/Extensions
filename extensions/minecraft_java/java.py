@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import net, versions as V
+from playrax.api import tr
 
 log = logging.getLogger("playrax.ext.minecraft_java")
 
@@ -169,7 +170,7 @@ def install_runtime(component: str, progress: net.Progress) -> JavaInstall:
             os.chmod(job.dest, 0o755)
     info = probe(str(runtime_java(component)))
     if info is None:
-        raise net.DownloadError(f"The downloaded Java runtime {component} does not start")
+        raise net.DownloadError(tr("mc_j_bad", component=component))
     detect(refresh=True)
     return info
 
@@ -192,5 +193,4 @@ def ensure(major: int, component: str, progress: net.Progress, *, allow_download
                 return fallback
             raise
     raise net.DownloadError(
-        f"This Minecraft version needs Java {major}, which isn't installed. Install it with your "
-        f"package manager (e.g. jdk{major}-openjdk) or enable “Download Java automatically”.")
+        tr("mc_j_needs", major=major))

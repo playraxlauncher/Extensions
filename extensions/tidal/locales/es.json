@@ -1,5 +1,6 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.description": "Tidal en Playrax: búsqueda, álbumes, listas y tu colección, en la ventana, en el modo consola y sobre un juego. Necesita una suscripción. Lo reproduce la página del propio Tidal, fuera de la vista.",
   "tidal_about": "Necesita una suscripción. Sin ella se oyen 30 segundos de cada canción."
 }

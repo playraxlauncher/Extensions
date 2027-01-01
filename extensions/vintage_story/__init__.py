@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
 
-from playrax.api import Extension
+from playrax.api import Extension, tr
 from playrax.api import run as gamekit
 from playrax.api.board import Sections
 from playrax.api.run import LaunchError, Step
@@ -111,7 +111,7 @@ class Controller(QObject):
                 return
             self.api.set_preparing(game, None)
             self.api.start_job(game, f"Getting {inst.name} ready",
-                               [Step("Downloading", lambda p: C.fetch_missing(f, inst, settings, p))],
+                               [Step(tr("vs_downloading"), lambda p: C.fetch_missing(f, inst, settings, p))],
                                on_success=lambda: self.launch(game))
 
         self.api.jobs.run_async(look, on_done=ready,
@@ -141,8 +141,8 @@ class Controller(QObject):
         inst = self.selected()
         if running:
             playing = next((i.name for i in self.instances() if i.id == running), running)
-            return "Playing", playing
-        return "Instance", f"{inst.name} ({inst.version})" if inst else "None yet – Play makes one"
+            return tr("vs_playing"), playing
+        return tr("vs_instance"), f"{inst.name} ({inst.version})" if inst else tr("vs_none_yet")
 
     def games(self) -> list[dict]:
         from .ui import InstancesTab
@@ -150,10 +150,7 @@ class Controller(QObject):
             "key": MAIN_KEY, "name": GAME_NAME, "platform": "linux",
             "metadata": {
                 # https://www.vintagestory.at/
-                "description": "Vintage Story is an uncompromising wilderness survival sandbox game inspired by "
-                               "eldritch horror themes. Find yourself in a ruined world reclaimed by nature and "
-                               "permeated by unnerving temporal disturbances. Relive the advent of human "
-                               "civilization, or take your own path.",
+                "description": tr("vs_about"),
                 "genres": ["Survival", "Sandbox", "Crafting"], "developers": ["Anego Studios"],
                 "publishers": ["Anego Studios"], "game_modes": ["Single player", "Multiplayer"],
                 "player_perspectives": ["First person", "Third person"], "themes": ["Open world", "Survival"],
@@ -161,9 +158,9 @@ class Controller(QObject):
             },
             "images": gamekit.images(ASSETS, (0.5, 0.42, 0.40)),
             "launch": self.launch,
-            "tabs": [("Instances", lambda game, parent: InstancesTab(self, game, parent))],
+            "tabs": [(tr("vs_instances"), lambda game, parent: InstancesTab(self, game, parent))],
             "default_tab": 1, "status": self.status, "size_path": str(self.folders().root), "movable": True,
-            "actions": [("New Vintage Story instance…", lambda g: self.open_new())],
+            "actions": [(tr("vs_new_action"), lambda g: self.open_new())],
         }]
 
 

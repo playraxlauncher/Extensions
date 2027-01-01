@@ -1,6 +1,8 @@
 {
-  "_lang_code": "en",
   "_language_name": "English",
+  "_lang_code": "en",
+  "about.name": "Free Games",
+  "about.description": "Tells you when a game that costs something is given away on Steam, Epic, GOG, itch.io or elsewhere, with a page of all of them: what they cost otherwise, how long there is, and what comes next on Epic. You choose which shops, how often to look and what is worth a notification.",
   "free_title": "Free Games",
   "free_look": "Look again",
   "free_look_at": "Look at them",

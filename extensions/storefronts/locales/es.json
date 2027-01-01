@@ -1,6 +1,8 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.name": "Tiendas",
+  "about.description": "Lo que tienen en común las tiendas de juegos: el inicio de sesión, la biblioteca, una sola cola de descargas y los juegos de Windows con Proton. También sus escaparates, como partes de la tienda de Playrax. Las tiendas que la necesitan la traen consigo.",
   "store_signin": "Iniciar sesión",
   "store_signout": "Cerrar sesión",
   "store_try_again": "Reintentar",

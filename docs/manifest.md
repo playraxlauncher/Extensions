@@ -53,7 +53,7 @@ still loads on an earlier one.
 | **`name`** | What a person sees. |
 | **`version`** | Dotted. Playrax compares these to find updates, so bump it or nobody gets your change. |
 | **`api`** | The extension API you wrote against. `3` is current; `2` still loads. |
-| `kind` | `game`, `tool`, `library`, `theme`, `metadata`, `artwork`, `runner`, `source`, `other`. Only `library` changes anything — it is loaded on demand rather than on its own, and is never offered as a choice. The rest are for the person choosing. |
+| `kind` | `game`, `tool`, `library`, `theme`, `metadata`, `artwork`, `runner`, `source`, `other`. Only `library` changes anything – it is loaded on demand rather than on its own, and is never offered as a choice. The rest are for the person choosing. |
 | `entry` | The file to run, and optionally the class in it: `"main.py"` or `"main.py:MyExtension"`. Default `__init__.py`, with the class found by looking. |
 | `description` | Its first sentence is the store card's summary; the whole thing is its page. |
 | `author`, `license`, `homepage`, `repository` | Shown in the store and in Settings. |
@@ -64,8 +64,8 @@ still loads on an earlier one.
 | `python` | The same, for the interpreter. |
 | `requires` | Other extensions. `["migoto_mods"]`, or `[{"id": "migoto_mods", "version": ">=3.0", "optional": true}]`. They load first, and Playrax will not remove one something still needs. |
 | `packages` | Third-party Python modules. Checked before loading; if one is missing the extension is not run and the person is told which. Playrax does not install them. |
-| `capabilities` | What it will do: `network`, `process`, `filesystem`, `ui`, `library`, `settings`, `shell`. Shown before installing. **Advisory, not enforced** — an extension is Python inside Playrax and can do anything Playrax can. This is honest labelling, not a sandbox. |
-| `install_size` | Roughly how much space the thing it installs ends up taking. Written the way you would say it — `"45 GB"`, `"1.5 GB"`, `"900 MB"` — and shown in the store beside the download size and on the game's page before it is fetched. A 400 KB download that pulls down 45 GB has to say so. |
+| `capabilities` | What it will do: `network`, `process`, `filesystem`, `ui`, `library`, `settings`, `shell`. Shown before installing. **Advisory, not enforced** – an extension is Python inside Playrax and can do anything Playrax can. This is honest labelling, not a sandbox. |
+| `install_size` | Roughly how much space the thing it installs ends up taking. Written the way you would say it – `"45 GB"`, `"1.5 GB"`, `"900 MB"` – and shown in the store beside the download size and on the game's page before it is fetched. A 400 KB download that pulls down 45 GB has to say so. |
 | `default_enabled` | Whether it runs as soon as it is installed. Game extensions usually say `false`, so installing one does not silently add a game. |
 | `theming` | How its pages look. Leave it out and they follow the theme the person chose, which is what everything should do that has no reason not to. `false` keeps them in Playrax's own look whatever theme is on. An object is a theme of its own for its pages and nothing else: `{"extends": "obsidian", "accent": "#ff66aa", "metrics": {"radius": 2}}`, in the [format themes use](https://github.com/playraxlauncher/Themes/blob/main/docs/writing-themes.md). |
 | `settings` | The settings page Playrax builds for you. Same shape as `api.config.declare`. |

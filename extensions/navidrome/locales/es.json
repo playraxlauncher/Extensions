@@ -1,6 +1,7 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.description": "Música de tu propio servidor en Playrax: listas, álbumes, búsqueda y favoritos, en la ventana, en el modo consola y sobre un juego. Para Navidrome y para otros que hablan Subsonic: Gonic, Airsonic, Funkwhale, Nextcloud Music.",
   "navidrome_about": "Música de tu propio servidor. Funciona con Navidrome y con otros que hablan Subsonic: Gonic, Airsonic, Funkwhale, Nextcloud Music. Tu contraseña no se guarda.",
   "navidrome_not_one": "Esa dirección responde, pero no como un servidor de música.",
   "navidrome_albums": "{count} álbumes",

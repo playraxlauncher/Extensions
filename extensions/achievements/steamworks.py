@@ -36,6 +36,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from playrax.api import tr
 
 log = logging.getLogger(__name__)
 
@@ -88,7 +89,7 @@ def apply(steam_root: Path, appid: str, unlock: list[str], relock: list[str]) ->
     """
     lib = library(steam_root)
     if lib is None:
-        return Result(False, error="Steam's own libsteam_api.so was not found.")
+        return Result(False, error=tr("ach_e_no_lib"))
     if not unlock and not relock:
         return Result(True)
 
@@ -107,20 +108,20 @@ def apply(steam_root: Path, appid: str, unlock: list[str], relock: list[str]) ->
             capture_output=True, text=True, timeout=TIMEOUT, env=environment,
             cwd=str(Path(lib).parent))
     except subprocess.TimeoutExpired:
-        return Result(False, error="Steam did not answer. Is it running and signed in?")
+        return Result(False, error=tr("ach_e_silent"))
     except OSError as exc:
-        return Result(False, error=f"The helper could not be started: {exc}")
+        return Result(False, error=tr("ach_e_helper", exc=exc))
 
     line = (done.stdout or "").strip().splitlines()
     if not line:
         detail = (done.stderr or "").strip().splitlines()
-        return Result(False, error=detail[-1] if detail else "The helper said nothing.")
+        return Result(False, error=detail[-1] if detail else tr("ach_e_nothing"))
     try:
         answer = json.loads(line[-1])
     except ValueError:
-        return Result(False, error="The helper said something unreadable.")
+        return Result(False, error=tr("ach_e_unread"))
     if not answer.get("ok"):
-        return Result(False, error=str(answer.get("error") or "Steam refused."))
+        return Result(False, error=str(answer.get("error") or tr("ach_e_refused")))
     return Result(True, tuple(answer.get("changed") or ()))
 
 

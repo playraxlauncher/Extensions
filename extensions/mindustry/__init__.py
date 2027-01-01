@@ -8,7 +8,7 @@ import subprocess
 import zipfile
 from pathlib import Path
 
-from playrax.api import Extension
+from playrax.api import Extension, tr
 from playrax.api.browser import Shelf
 from playrax.api.game import Ask, GameController
 from playrax.api.run import GameSpec, Progress, Step, StepError, download, get_json, untar
@@ -27,7 +27,7 @@ def newest() -> dict:
     release = get_json(RELEASE)
     asset = next((a for a in release.get("assets") or [] if a.get("name") == "Mindustry.jar"), None)
     if asset is None:
-        raise StepError("The newest Mindustry release has no desktop build in it.")
+        raise StepError(tr("mindustry_none"))
     return {"version": str(release["tag_name"]).removeprefix("v"), "url": asset["browser_download_url"],
             "sha256": str(asset.get("digest") or "").removeprefix("sha256:")}
 
@@ -46,14 +46,10 @@ class Mindustry(GameController):
     ext_id = "mindustry"
     folder = HERE
     homepage = "https://mindustrygame.github.io/"
-    install_note = ("The free desktop version, from Anuken's own releases on GitHub. If your system has no Java 17 or "
-                    "newer, a copy of Eclipse Temurin is put beside the game. Saves, maps and mods are kept in "
-                    "~/.local/share/Mindustry and stay when the game is uninstalled.")
+    install_note = (tr("mindustry_note"))
     spec = GameSpec(
         key="mindustry", name="Mindustry",
-        description=("A factory-building game with tower defence and real-time strategy. Lay out supply chains of "
-                     "conveyor belts to feed ammunition to your turrets, build units, and hold two planets against "
-                     "waves of enemies – alone, together or against each other."),
+        description=(tr("mindustry_about")),
         genres=("Strategy", "Simulation", "Real Time Strategy (RTS)", "Tower defence"), developers=("Anuken",),
         publishers=("Anuken",), game_modes=("Single player", "Multiplayer", "Co-operative"),
         themes=("Science fiction", "Sandbox"), perspectives=("Bird view",), release_year=2019)
@@ -80,9 +76,9 @@ class Mindustry(GameController):
         about = (get_json(JAVA) or [{}])[0]
         package = (about.get("binary") or {}).get("package") or {}
         if not package.get("link"):
-            raise StepError("Eclipse Temurin offers no Java for this system. Install Java 17 or newer and try again.")
+            raise StepError(tr("mindustry_no_java"))
         root = self.game_folder.root
-        archive = download(package["link"], root / "java.tar.gz", progress, "Downloading Java",
+        archive = download(package["link"], root / "java.tar.gz", progress, tr("mindustry_java_down"),
                            checksum=package.get("checksum") or "")
         fresh = root / "java.new"
         shutil.rmtree(fresh, ignore_errors=True)
@@ -99,19 +95,19 @@ class Mindustry(GameController):
         self.game_folder.save(version=found["version"])
 
     def install_steps(self, ask: Ask) -> list[Step]:
-        return [Step("Getting Java", self._get_java, skip_if=lambda: bool(self.java())),
-                Step("Getting Mindustry", self._fetch)]
+        return [Step(tr("mindustry_getting_java"), self._get_java, skip_if=lambda: bool(self.java())),
+                Step(tr("mindustry_getting"), self._fetch)]
 
     def update_waiting(self) -> bool:
         return self.installed() and newest()["version"] != self.version()
 
     def update_steps(self) -> list[Step]:
-        return [Step("Updating Mindustry", self._fetch)]
+        return [Step(tr("mindustry_updating"), self._fetch)]
 
     def launch_spec(self):
         java = self.java()
         if not java:
-            raise StepError("Mindustry needs Java 17 or newer. Repair the game to have one put beside it.")
+            raise StepError(tr("mindustry_needs_java"))
         return [java, "-jar", str(self.jar)], {}, str(self.game_folder.root)
 
     def build_number(self) -> int:
@@ -127,8 +123,8 @@ class Mindustry(GameController):
         return [Path.home() / ".local" / "share" / "Mindustry"]      # saves, maps and mods
 
     def tabs(self):
-        return [("Mods", lambda game, parent: Shelf("Mods", lambda: ModCatalogue(self), mods_folder, parent,
-                                                    subtitle="Restart Mindustry to load what you install"))]
+        return [(tr("mindustry_mods"), lambda game, parent: Shelf(tr("mindustry_mods"), lambda: ModCatalogue(self), mods_folder, parent,
+                                                    subtitle=tr("mindustry_restart")))]
 
 
 class MindustryExtension(Extension):

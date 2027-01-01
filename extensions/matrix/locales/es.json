@@ -1,6 +1,7 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.description": "Matrix en Playrax: chats, salas y espacios de cualquier servidor, cifrados de extremo a extremo, en la ventana, en el modo consola y sobre un juego. Con llamadas de voz y vídeo mediante Element Call, también cifradas, pantalla compartida, hilos, encuestas, mensajes de voz y comparación de claves. Descarga unos 16 MB de npm una sola vez: la biblioteca de la propia fundación Matrix y Element Call. Playrax no está hecho por la fundación Matrix ni por Element.",
   "matrix_about": "Chats, salas y llamadas cifradas en cualquier servidor Matrix.",
   "matrix_about_long": "Usa una cuenta de cualquier servidor Matrix. Tu contraseña se envía a ese servidor y no se guarda.",
   "matrix_links": "Enlaces de Matrix",

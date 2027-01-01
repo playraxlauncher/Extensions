@@ -6,7 +6,7 @@ import ctypes.util
 import os
 from pathlib import Path
 
-from playrax.api import Extension
+from playrax.api import Extension, tr
 from playrax.api.game import Ask, GameController
 from playrax.api.run import GameSpec, Progress, Step, StepError, download, get_json, unpack
 
@@ -19,7 +19,7 @@ def newest() -> dict:
     about = get_json(LAUNCHER)
     build = ((about.get("download_url") or {}).get("linux") or {}).get("amd64") or {}
     if not build.get("url"):
-        raise StepError("Hypixel Studios does not offer a Linux launcher at the moment.")
+        raise StepError(tr("hytale_none"))
     return {"version": str(about.get("version") or ""), "url": build["url"], "sha256": str(build.get("sha256") or "")}
 
 
@@ -33,13 +33,10 @@ class Hytale(GameController):
     ext_id = "hytale"
     folder = HERE
     homepage = "https://hytale.com/"
-    install_note = ("This installs Hypixel Studios' own launcher, which downloads the game and keeps both up to "
-                    "date. Hytale is a paid game: you need an account that owns it, and you sign in in the launcher.")
+    install_note = (tr("hytale_note"))
     spec = GameSpec(
         key="hytale", name="Hytale",
-        description=("A sandbox adventure in a procedurally generated world, by the people behind the Hypixel "
-                     "Minecraft server. Explore the zones of Orbis, fight, build, and make your own mods and "
-                     "minigames with the tools the developers use. In early access."),
+        description=(tr("hytale_about")),
         genres=("Adventure", "Sandbox", "Role-playing (RPG)"), developers=("Hypixel Studios",),
         publishers=("Hypixel Studios",), game_modes=("Single player", "Multiplayer", "Co-operative"),
         themes=("Fantasy", "Open world"), perspectives=("First person", "Third person"), release_year=2026)
@@ -58,15 +55,15 @@ class Hytale(GameController):
     def _fetch(self, progress: Progress) -> None:
         found = newest()
         archive = download(found["url"], self.game_folder.root / "launcher.zip", progress,
-                           "Downloading the Hytale launcher", checksum=found["sha256"])
+                           tr("hytale_downloading"), checksum=found["sha256"])
         unpack(archive, self.launcher.parent, progress)
         archive.unlink(missing_ok=True)
         if not self.launcher.is_file():
-            raise StepError("The download has no launcher in it.")
+            raise StepError(tr("hytale_empty"))
         self.launcher.chmod(0o755)
 
     def install_steps(self, ask: Ask) -> list[Step]:
-        return [Step("Getting the Hytale launcher", self._fetch)]
+        return [Step(tr("hytale_getting"), self._fetch)]
 
     def launch_spec(self):
         return [str(self.launcher)], {}, str(self.launcher.parent)
@@ -75,8 +72,8 @@ class Hytale(GameController):
         return [user_data().parent]                                  # where its own launcher puts the game, and the worlds
 
     def extra_actions(self):
-        mods = user_data() / "Mods"
-        return [("Open mods folder", lambda: self.api.ui.open_path(mods))] if mods.is_dir() else []
+        mods = user_data() / tr("hytale_mods")
+        return [(tr("hytale_mods_folder"), lambda: self.api.ui.open_path(mods))] if mods.is_dir() else []
 
 
 class HytaleExtension(Extension):

@@ -27,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from playrax.api import read_json, write_json
+from playrax.api import read_json, tr, write_json
 from playrax.api.browser import Catalogue, Entry, Filter, Found, Item, Outcome, Page, Plan, Query, Release
 from playrax.api.run import Cancelled, Progress
 
@@ -80,8 +80,7 @@ def index() -> dict:
             try:
                 newer = net.get_json(INDEX)
                 if not isinstance(newer, dict) or int(newer.get("schema") or 0) > SCHEMA:
-                    raise net.DownloadError("Horizon's list of mods is in a form Playrax does not know yet. Look for "
-                                            "an update of this extension.")
+                    raise net.DownloadError(tr("mc_hz_m_form"))
                 path.parent.mkdir(parents=True, exist_ok=True)
                 write_json(path, newer, indent=None)
                 found, when = newer, time.time()
@@ -101,7 +100,7 @@ def taken_down(project_id: str, sha256: str = "") -> str:
     """Why something is not to be installed any more, or nothing."""
     for gone in index().get("revoked") or []:
         if gone.get("id") == project_id and gone.get("sha256") in (None, "", sha256):
-            return str(gone.get("reason") or "It was taken down.")
+            return str(gone.get("reason") or tr("mc_hz_m_gone"))
     return ""
 
 
@@ -110,18 +109,18 @@ def why_not(project: dict, version: dict, build: str) -> str:
     client = H.said(build).get("client") or {}
     loads, mc, kind = client.get("content") or {}, str(client.get("minecraft") or ""), project.get("kind")
     if kind == NATIVE:
-        return "is compiled together with the game, which only Horizon's own launcher does"
+        return tr("mc_hz_m_together")
     if gone := taken_down(str(project.get("id")), str((version.get("file") or {}).get("sha256"))):
-        return f"was taken down: {gone}"
+        return tr("mc_hz_m_down", gone=gone)
     game = str(version.get("game") or "")
     if kind != "resourcepack" and game != mc and game not in ALSO_RUNS.get(mc, ()):
-        return f"is made for Minecraft {game}"
+        return tr("mc_hz_m_for", game=game)
     knows = (loads.get("mod" if kind == "mod" else "shader") or {}).get("api") or []
     if kind in ("mod", "shader") and str(version.get("api")) not in knows:
-        return f"needs another version of Horizon (API {version.get('api')})"
+        return tr("mc_hz_m_api", api=version.get('api'))
     wasm = version.get("wasm") or {}
     if wasm.get("legacy_transport") or set(wasm.get("denied_calls") or ()) - set(wasm.get("unused_denied_calls") or ()):
-        return "was made for an older Horizon"
+        return tr("mc_hz_m_older")
     return ""
 
 
@@ -181,15 +180,15 @@ def check(project: dict, version: dict, path: Path) -> None:
     name, listed = project.get("name") or project["id"], version["file"]
     raw = path.read_bytes()
     if len(raw) != int(listed.get("size") or -1) or hashlib.sha256(raw).hexdigest() != listed.get("sha256"):
-        raise net.DownloadError(f"The download of {name} is not the file that was reviewed. It was not installed.")
+        raise net.DownloadError(tr("mc_hz_m_reviewed", name=name))
     if project.get("key") and not signing.verify_minisign(str(project["key"]), raw, str(listed.get("signature") or "")):
-        raise net.DownloadError(f"{name} is not signed by its author. It was not installed.")
+        raise net.DownloadError(tr("mc_hz_m_signed", name=name))
     if project.get("kind") in ("mod", "shader"):
         said = manifest(path)
         if str(said.get("id")) != project["id"] or str(said.get("version")) != str(version.get("version")):
-            raise net.DownloadError(f"{name} says it is something else than the list does. It was not installed.")
+            raise net.DownloadError(tr("mc_hz_m_says", name=name))
         if "native" in said:
-            raise net.DownloadError(f"{name} has code in it that Playrax cannot build. It was not installed.")
+            raise net.DownloadError(tr("mc_hz_m_code", name=name))
 
 
 def address(project: dict, version: dict) -> str:
@@ -311,7 +310,7 @@ class HorizonCatalogue(Catalogue):
         self.inst, self.kind, self.workers = inst, kind, workers
         self.build = inst.loader[1]
         self.placeholder = {"mod": "cube", "shader": "bolt"}.get(kind.key, "image")
-        self.prompt = T("mc_hz_search", "Search Horizon's {kind}…", kind=kind.title.lower())
+        self.prompt = T("mc_hz_search", "Search Horizon's {kind}…", kind=T(f"mc_kind_{kind.key}", kind.title).lower())
         self._staging = H.root() / "queue"
         self._switch_on: list[There] = []
 
@@ -442,7 +441,7 @@ class HorizonCatalogue(Catalogue):
                 with ThreadPoolExecutor(self.workers) as pool:
                     jobs = [(item, pool.submit(self._get, *item.data, progress.cancel)) for item in ready]
                     for item, job in jobs:
-                        progress.text(f"Seeing what {item.entry.title} needs")
+                        progress.text(tr("mc_hz_m_needs", title=item.entry.title))
                         job.result()
             except net.Cancelled:
                 raise Cancelled() from None

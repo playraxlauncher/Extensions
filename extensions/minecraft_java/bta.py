@@ -32,7 +32,7 @@ import time
 import zipfile
 from pathlib import Path
 
-from playrax.api import read_json, write_json
+from playrax.api import read_json, tr, write_json
 
 from . import install as I, net, versions as V
 
@@ -147,7 +147,7 @@ def _download_pack(channel: str, version: str, progress: net.Progress) -> Path |
     for name in (f"bta.{version}.mmc.zip", "instance.zip"):
         url = f"{DOWNLOADS}/{channel}/{version}/{name}"
         try:
-            net.fetch(net.Job(url, dest), progress, f"Downloading Better than Adventure! {version}")
+            net.fetch(net.Job(url, dest), progress, tr("mc_e_bta_down", version=version))
         except net.DownloadError as exc:
             log.info("no BTA pack at %s: %s", url, exc)
             dest.unlink(missing_ok=True)
@@ -271,11 +271,11 @@ def ensure_game_jar(merged: dict, progress: net.Progress) -> Path:
         path = CACHE / "jarmods" / mod["file"]
         if mod.get("url"):
             net.fetch(net.Job(mod["url"], path, mod.get("sha1", ""), int(mod.get("size") or 0)), progress,
-                      f"Downloading Better than Adventure! {build.get('version', '')}")
+                      tr("mc_e_bta_down", version=build.get('version', '')))
         elif not path.exists():
-            raise net.DownloadError("Better than Adventure!'s own jar is missing – reinstall this instance.")
+            raise net.DownloadError(tr("mc_e_bta_jar"))
         mods.append(path)
-    progress.stage("Putting Better than Adventure! together")
+    progress.stage(tr("mc_e_bta_together"))
     I.merge_jars(target, vanilla, mods)
     write_json(stamp, wanted)
     return target
@@ -287,7 +287,7 @@ def install(channel: str, version: str, progress: net.Progress) -> str:
     vid = game_id(version)
     if V.is_installed(vid):
         return vid
-    progress.stage(f"Reading Better than Adventure! {version}")
+    progress.stage(tr("mc_e_bta_reading", version=version))
     vanilla = V.ensure_vanilla_json(VANILLA)
     pack = _download_pack(channel, version, progress)
     libraries: list[dict] = []
@@ -332,7 +332,7 @@ def install(channel: str, version: str, progress: net.Progress) -> str:
         # Older builds: only the client jar. What it needs is read off the jar.
         url = f"{DOWNLOADS}/{channel}/{version}/client.jar"
         dest = CACHE / "jarmods" / f"{version}-client.jar"
-        net.fetch(net.Job(url, dest), progress, f"Downloading Better than Adventure! {version}")
+        net.fetch(net.Job(url, dest), progress, tr("mc_e_bta_down", version=version))
         jarmods.append({"file": dest.name, "url": url})
         java_major = _jar_major(dest)
         if _has_lwjgl3(dest):
@@ -367,10 +367,9 @@ def install_babric(version: str, base_id: str, progress: net.Progress, mods_dir:
     builds = babric_builds()
     build = builds.get(version)
     if build is None:
-        raise net.DownloadError(f"Turnip Labs has not published BTA Babric for {version} – "
-                                "mods are only possible on the builds it supports.")
+        raise net.DownloadError(tr("mc_e_bta_none", version=version))
     pack = CACHE / "babric" / Path(build["url"]).name
-    net.fetch(net.Job(build["url"], pack, "", build.get("size", 0)), progress, f"Downloading BTA Babric for {version}")
+    net.fetch(net.Job(build["url"], pack, "", build.get("size", 0)), progress, tr("mc_e_bta_babric_down", version=version))
     parts = _read_pack(pack)
     prefix = parts.get("_prefix", "")
     loader = parts.get("net.fabricmc.fabric-loader") or {}

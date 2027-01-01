@@ -1,5 +1,8 @@
 {
+  "_language_name": "Español",
   "_lang_code": "es",
+  "about.name": "Mods de 3dmigoto",
+  "about.description": "El cargador de mods 3dmigoto y su pestaña Mods, para los juegos que lo usan. Es una biblioteca: no añade nada por sí sola, y los juegos que la necesitan la traen consigo.",
   "mods_add": "Añadir mods…",
   "mods_add_failed": "No se pudieron añadir {count}.",
   "mods_adding": "Añadiendo…",

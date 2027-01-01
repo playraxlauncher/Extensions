@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from playrax.api import Extension
+from playrax.api import Extension, tr
 from playrax.api.game import Ask, GameController
 from playrax.api.run import GameSpec, Step
 
@@ -26,34 +26,11 @@ class YandereSimulator(GameController):
     platform = "windows"
     prefix_folder = G.PREFIX
     homepage = "https://yanderesimulator.com/"
-    install_note = ("Playrax downloads the current build from the author's own site and a "
-                    "Proton-GE build to run it with. There is no store and no account. The "
-                    "site can be up to 24 hours behind the official launcher.")
+    install_note = (tr("yandere_note"))
     spec = GameSpec(
         key="yandere_simulator", name="Yandere Simulator",
         description=(
-            "A stealth game about a schoolgirl who gets rid of her rivals without being caught. It has been in open "
-            "development since 2014.\n\n"
-            "## About the developer\n"
-            "In September 2023 recordings came out of YandereDev, whose name is Alex Mahan, talking with a 16-year-old fan "
-            "in private. He was 35. She had told him her age in their first call, and he wrote later that he had not seen it as "
-            f"a problem ([his own post]({BLOG})).\n\n"
-            "In the recordings he keeps calling her cute, talks with her about breast and penis sizes, tells her that her body "
-            f"is \"kind of hot\", and defends adults being attracted to minors ([TheGamer, September 2023]({RECORDINGS})). In his "
-            "post he admits to vulgar jokes and to letting her flirt with him.\n\n"
-            "In January 2024 he admitted to inappropriate conversations with her. He denied that he had tried to groom her, and "
-            f"said he had not wanted a romantic or sexual relationship ([TheGamer, January 2024]({ANSWER})).\n\n"
-            "## Who left\n"
-            "Michaela Laws, the voice of the main character and the game's voice director, left the project. So did other voice "
-            f"actors and developers ([Wikipedia]({WIKIPEDIA})). He wrote that several volunteers wanted their work taken out of "
-            "the game.\n\n"
-            "## If you play it\n"
-            "The game is free, so you can play it without giving him anything. If you have something to give, "
-            f"[Darkness to Light]({CHARITY}) teaches adults how to prevent and recognise the sexual abuse of children, and what "
-            "to do about it.\n\n"
-            "## New versions\n"
-            "They can take up to 24 hours to show up here. Playrax downloads the game from the developer's website, which runs a "
-            "day behind his own launcher."),
+            tr("yandere_about", blog=BLOG, recordings=RECORDINGS, answer=ANSWER, wikipedia=WIKIPEDIA, charity=CHARITY)),
         genres=("Stealth", "Simulation", "Action"),
         developers=("YandereDev",), publishers=("YandereDev",),
         game_modes=("Single player",), themes=("School", "Anime"),
@@ -72,19 +49,19 @@ class YandereSimulator(GameController):
 
     # ── the work ──
     def install_steps(self, ask: Ask) -> list[Step]:
-        return [Step("Getting Proton", G.install_proton),
-                Step("Downloading Yandere Simulator", G.download_game)]
+        return [Step(tr("yandere_getting_proton"), G.install_proton),
+                Step(tr("yandere_downloading"), G.download_game)]
 
     def update_waiting(self) -> bool:
         return self.installed() and G.update_waiting()
 
     def update_steps(self) -> list[Step]:
-        return [Step("Getting Proton", G.install_proton),
-                Step("Updating Yandere Simulator", G.download_game)]
+        return [Step(tr("yandere_getting_proton"), G.install_proton),
+                Step(tr("yandere_updating"), G.download_game)]
 
     def repair_steps(self, ask: Ask) -> list[Step]:
-        return [Step("Getting Proton", G.install_proton),
-                Step("Fetching the build again",
+        return [Step(tr("yandere_getting_proton"), G.install_proton),
+                Step(tr("yandere_again"),
                      lambda p: G.download_game(p, force=True))]
 
     # ── playing ──

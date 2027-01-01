@@ -1,6 +1,8 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.name": "Juegos gratis",
+  "about.description": "Te avisa cuando un juego de pago se regala en Steam, Epic, GOG, itch.io u otro sitio, con una página que los reúne todos: cuánto cuestan normalmente, cuánto tiempo queda y qué viene después en Epic. Tú eliges qué tiendas, cada cuánto mirar y qué merece una notificación.",
   "free_title": "Juegos gratis",
   "free_look": "Mirar otra vez",
   "free_look_at": "Verlos",

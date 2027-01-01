@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import time
 
-from playrax.api import Extension, on_gui
+from playrax.api import Extension, on_gui, tr
 
 from . import hltb
 from .strip import TimesStrip
@@ -27,15 +27,14 @@ from .strip import TimesStrip
 
 SETTINGS = [
     {"key": "enabled", "type": "bool", "default": True,
-     "title": "Show times over a game's artwork",
-     "hint": "The strip above the Play button. Off keeps the times and the ids, and "
-             "stops drawing them."},
-    {"key": "show_main", "type": "bool", "default": True, "title": "Main story"},
-    {"key": "show_extra", "type": "bool", "default": True, "title": "Main + extras"},
-    {"key": "show_completionist", "type": "bool", "default": True, "title": "Completionist"},
+     "title": tr("hltb_strip"),
+     "hint": tr("hltb_strip_hint")},
+    {"key": "show_main", "type": "bool", "default": True, "title": tr("hltb_main")},
+    {"key": "show_extra", "type": "bool", "default": True, "title": tr("hltb_extras")},
+    {"key": "show_completionist", "type": "bool", "default": True, "title": tr("hltb_all")},
     {"key": "look_up_new", "type": "bool", "default": True,
-     "title": "Look up games as they are added",
-     "hint": "Otherwise only games you open are looked up."},
+     "title": tr("hltb_ahead"),
+     "hint": tr("hltb_ahead_hint")},
 ]
 
 #: How long a lookup that found nothing is believed before trying again. A game
@@ -65,7 +64,7 @@ class HowLongToBeat(Extension):
         # And the id it matched, where somebody would go to correct it.
         self.api.ui.region("metadata.ids", self.id_field, id="hltb_id")
         self.api.ui.settings_page("HowLongToBeat", self.settings_page, icon="clock")
-        self.api.commands.add("refresh", "Look this game up on HowLongToBeat again",
+        self.api.commands.add("refresh", tr("hltb_again"),
                               self.refresh_selected)
 
         self.on("library_loaded", self._library_loaded)
@@ -165,7 +164,7 @@ class HowLongToBeat(Extension):
             if index > 1:
                 time.sleep(0.35)
             if not quietly:
-                self.api.ui.status(f"Getting play times — {index} of {len(games)}: {game.name}")
+                self.api.ui.status(tr("hltb_getting", index=index, games=len(games), name=game.name))
             record = self._look_up(game)
             found += "times" in record
             on_gui(self._learned, game, record, index % 10 == 0)
@@ -204,7 +203,7 @@ class HowLongToBeat(Extension):
 
         def done(found):
             if found is None:
-                self.toast(f"HowLongToBeat has no game {game_id}.", "warning")
+                self.toast(tr("hltb_no_id", game_id=game_id), "warning")
                 return
             self._times[key] = {"times": found.to_dict(), "found_at": int(time.time()),
                                 "manual": True}
@@ -214,7 +213,7 @@ class HowLongToBeat(Extension):
         self.run_async(self.client.by_id, int(game_id), on_done=done, on_error=self._could_not)
 
     def _could_not(self, exc: Exception) -> None:
-        self.toast(str(exc) or "HowLongToBeat would not answer.", "error")
+        self.toast(str(exc) or tr("hltb_silent"), "error")
 
     def refresh_selected(self) -> None:
         game = self.api.library.selected()
@@ -223,7 +222,7 @@ class HowLongToBeat(Extension):
 
         def found(record: dict) -> None:
             if "times" not in record:
-                self.toast(f"HowLongToBeat has no match for {game.name}.", "info")
+                self.toast(tr("hltb_no_match", name=game.name), "info")
                 return
             self._times[self.key(game)] = record
             self._save()
@@ -244,11 +243,11 @@ class HowLongToBeat(Extension):
             return widget
         fields = []
         if self.config.get("show_main"):
-            fields.append(("Main story", hltb.hours(found.main)))
+            fields.append((tr("hltb_main"), hltb.hours(found.main)))
         if self.config.get("show_extra"):
-            fields.append(("Main + extras", hltb.hours(found.main_extra)))
+            fields.append((tr("hltb_extras"), hltb.hours(found.main_extra)))
         if self.config.get("show_completionist"):
-            fields.append(("Completionist", hltb.hours(found.completionist)))
+            fields.append((tr("hltb_all"), hltb.hours(found.completionist)))
         widget.set_times(fields, found.url)
         widget.opened.connect(lambda: self.api.ui.open_url(found.url))
         return widget
@@ -271,9 +270,9 @@ class HowLongToBeat(Extension):
                 self.edit = QLineEdit()
                 self.edit.setPlaceholderText("e.g. 18962")
                 self.edit.setText(str(found.game_id) if found else "")
-                box.addWidget(field("HowLongToBeat id", self.edit))
-                caption = (f"Matched “{found.name}”. Another id here corrects it; clear it to look again."
-                           if found else "Nothing matched. Put an id here to say which game.")
+                box.addWidget(field(tr("hltb_id"), self.edit))
+                caption = (tr("hltb_matched", name=found.name)
+                           if found else tr("hltb_unmatched"))
                 box.addWidget(label(caption, "faint", size=8, wrap=True))
                 self._was = self.edit.text().strip()
 
@@ -297,13 +296,9 @@ class HowLongToBeat(Extension):
         lay.setSpacing(12)
         lay.addWidget(label("HowLongToBeat", "title"))
         lay.addWidget(label(
-            "How long each game takes, over its artwork and above the Play button. Every game "
-            "is looked up once by its title and kept — a game's length does not change — so "
-            "this is quiet after the first pass.", "muted", wrap=True))
+            tr("hltb_about"), "muted", wrap=True))
         lay.addWidget(label(
-            "Matching on a title is sometimes wrong. Each game's Edit metadata has the id it "
-            "settled on, next to the Steam and IGDB ones, and correcting it there looks the "
-            "right game up.", "faint", wrap=True, size=8))
+            tr("hltb_wrong"), "faint", wrap=True, size=8))
 
         card = Card()
         for item in SETTINGS:
@@ -316,10 +311,10 @@ class HowLongToBeat(Extension):
         records = [self.record(game) for game in self.api.library.all()]
         known = sum(1 for v in records if v.get("times"))
         missed = sum(1 for v in records if v and not v.get("times"))
-        card.add(label(f"{known} games have times. {missed} were looked up and not found.",
+        card.add(label(tr("hltb_known", known=known, missed=missed),
                        "muted", wrap=True))
         row = QHBoxLayout()
-        row.addWidget(button("Look everything up again", icon_name="refresh", on_click=self._refresh_all))
+        row.addWidget(button(tr("hltb_everything"), icon_name="refresh", on_click=self._refresh_all))
         row.addStretch()
         card.body.addLayout(row)
         lay.addWidget(card)
@@ -337,7 +332,7 @@ class HowLongToBeat(Extension):
 
     def _refresh_all(self) -> None:
         if self._sweeping:
-            self.toast("Already looking games up.", "info")
+            self.toast(tr("hltb_busy"), "info")
             return
         # What is known stays until something better replaces it, and an id put
         # in by hand is the answer to exactly this going wrong.

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from playrax.api import require
+from playrax.api import require, tr
 from playrax.api.run import GameSpec
 
 anime = require("anime_games")
@@ -29,11 +29,7 @@ class Game(anime.AnimeGame):
     logo_anchor = (0.5, 0.42, 0.40)
     spec = GameSpec(
         key="genshin_impact", name="Genshin Impact",
-        description=("Genshin Impact is an open-world action RPG. In the game, set forth on a journey across "
-                     "a fantasy world called Teyvat. In this vast world, you can explore seven nations, meet "
-                     "a diverse cast of characters with unique personalities and abilities, and fight "
-                     "powerful enemies together with them, all on the way during your quest to find your lost "
-                     "sibling."),
+        description=(tr("genshin_about")),
         genres=('Action RPG', 'Open World', 'Gacha'),
         developers=("HoYoverse",), publishers=("HoYoverse",),
         game_modes=('Single player', 'Co-operative'),

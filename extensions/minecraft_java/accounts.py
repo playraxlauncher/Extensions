@@ -36,7 +36,7 @@ from urllib.parse import urlencode
 
 import requests
 
-from playrax.api import read_json, write_json
+from playrax.api import read_json, tr, write_json
 
 from . import net
 
@@ -64,14 +64,12 @@ _lock = threading.RLock()
 
 # What the XSTS hop's error numbers mean, in the words a person can act on.
 XSTS_ERRORS = {
-    2148916227: "This Microsoft account is banned from Xbox Live.",
-    2148916233: "This Microsoft account has no Xbox profile yet. Sign in once at minecraft.net or xbox.com "
-                "to create one, then try again.",
-    2148916235: "Xbox Live is not available in this account's country.",
-    2148916236: "This account needs adult verification (South Korea) on xbox.com first.",
-    2148916237: "This account needs adult verification (South Korea) on xbox.com first.",
-    2148916238: "This is a child account. An adult has to add it to a Microsoft family and allow it to play "
-                "Minecraft first.",
+    2148916227: tr("mc_e_banned"),
+    2148916233: tr("mc_e_no_xbox"),
+    2148916235: tr("mc_e_country"),
+    2148916236: tr("mc_e_korea"),
+    2148916237: tr("mc_e_korea"),
+    2148916238: tr("mc_e_child"),
 }
 
 
@@ -89,13 +87,13 @@ class Unavailable(AuthError):
 
 def _check_up(service: str, status: int) -> None:
     if status == 429 or status >= 500:
-        raise Unavailable(f"{service} is not available just now ({status}). Try again in a minute.")
+        raise Unavailable(tr("mc_e_not_now", service=service, status=status))
 
 
 # ── storage ──────────────────────────────────────────────────────────────────
 def _path() -> Path:
     if STORE is None:
-        raise AuthError("The Minecraft extension is not running")
+        raise AuthError(tr("mc_e_off"))
     return STORE
 
 
@@ -172,8 +170,8 @@ def _microsoft_token(form: dict) -> dict:
     _check_up("Microsoft's sign-in", status)
     error = str(body.get("error") or "")
     if error in ("invalid_grant", "interaction_required", "consent_required"):
-        raise NeedsSignIn("Microsoft no longer accepts this sign-in. Sign in again.")
-    raise AuthError(f"Microsoft refused the sign-in: {body.get('error_description') or error or status}")
+        raise NeedsSignIn(tr("mc_e_again"))
+    raise AuthError(tr("mc_e_ms_refused", error_description=body.get('error_description') or error or status))
 
 
 def redeem_code(code: str) -> dict:
@@ -186,7 +184,7 @@ def device_code() -> dict:
     """``{user_code, device_code, verification_uri, interval, expires_in}`` for signing in on another device."""
     status, body = _post(DEVICE_URL, form={"client_id": CLIENT_ID, "scope": SCOPE, "response_type": "device_code"})
     if status != 200 or not body.get("device_code"):
-        raise AuthError(f"Microsoft did not hand out a code: {body.get('error_description') or status}")
+        raise AuthError(tr("mc_e_no_code", error_description=body.get('error_description') or status))
     return body
 
 
@@ -206,8 +204,8 @@ def wait_for_device(progress: net.Progress, device: dict) -> dict:
         if error == "slow_down":
             interval += 5
         elif error != "authorization_pending":
-            raise AuthError(f"Microsoft refused the sign-in: {body.get('error_description') or error or status}")
-    raise AuthError("The code ran out before it was used. Ask for a new one.")
+            raise AuthError(tr("mc_e_ms_refused", error_description=body.get('error_description') or error or status))
+    raise AuthError(tr("mc_e_code_over"))
 
 
 # ── 2–4. Xbox Live, XSTS, Minecraft ──────────────────────────────────────────
@@ -218,16 +216,16 @@ def _xbox(ms_access: str) -> tuple[str, str, str]:
         "RelyingParty": "http://auth.xboxlive.com", "TokenType": "JWT"})
     _check_up("Xbox Live", status)
     if status != 200 or not body.get("Token"):
-        raise AuthError(f"Xbox Live refused the sign-in ({status})")
+        raise AuthError(tr("mc_e_xbox_refused", status=status))
     status, xsts = _post(XSTS_URL, json_body={
         "Properties": {"SandboxId": "RETAIL", "UserTokens": [body["Token"]]},
         "RelyingParty": "rp://api.minecraftservices.com/", "TokenType": "JWT"})
     _check_up("Xbox Live", status)
     if status == 401:
         raise AuthError(XSTS_ERRORS.get(int(xsts.get("XErr") or 0),
-                                        f"Xbox Live refused this account (error {xsts.get('XErr')})."))
+                                        tr("mc_e_xbox_account", xerr=xsts.get('XErr'))))
     if status != 200 or not xsts.get("Token"):
-        raise AuthError(f"Xbox Live refused the sign-in ({status})")
+        raise AuthError(tr("mc_e_xbox_refused", status=status))
     claims = ((xsts.get("DisplayClaims") or {}).get("xui") or [{}])[0]
     return xsts["Token"], str(claims.get("uhs") or ""), str(claims.get("xid") or "")
 
@@ -235,26 +233,24 @@ def _xbox(ms_access: str) -> tuple[str, str, str]:
 def _minecraft(xsts: str, uhs: str) -> tuple[str, int]:
     status, body = _post(MC_LOGIN_URL, json_body={"identityToken": f"XBL3.0 x={uhs};{xsts}",
                                                   "ensureLegacyEnabled": True})
-    _check_up("Minecraft's sign-in service", status)
+    _check_up(tr("mc_e_signin_service"), status)
     if status != 200 or not body.get("access_token"):
-        raise AuthError(f"Minecraft's services refused the sign-in ({status})")
+        raise AuthError(tr("mc_e_mc_refused", status=status))
     return body["access_token"], int(body.get("expires_in") or 86400)
 
 
 def _profile(mc_token: str) -> dict:
     status, body = _get(MC_PROFILE_URL, mc_token)
-    _check_up("Minecraft's services", status)
+    _check_up(tr("mc_e_services"), status)
     if status == 404:
         _status, ent = _get(MC_ENTITLEMENTS_URL, mc_token)
         owns = any(str(i.get("name", "")).endswith(("minecraft", "game_minecraft"))
                    for i in (ent.get("items") or []))
         if owns:
-            raise AuthError("This account owns Minecraft but has no Java Edition profile yet. Pick a name "
-                            "at minecraft.net/profile, then sign in again.")
-        raise AuthError("This Microsoft account does not own Minecraft: Java Edition. You can still play "
-                        "in offline mode.")
+            raise AuthError(tr("mc_e_no_java_profile"))
+        raise AuthError(tr("mc_e_not_owned"))
     if status != 200 or not body.get("id"):
-        raise AuthError(f"Minecraft's services did not return a profile ({status})")
+        raise AuthError(tr("mc_e_no_profile", status=status))
     return body
 
 
@@ -279,9 +275,9 @@ def refresh(account_id: str) -> dict:
     """Renew every token of a stored account. Raises :class:`NeedsSignIn` if Microsoft says no."""
     account = get(account_id)
     if account is None:
-        raise NeedsSignIn("This account is no longer signed in.")
+        raise NeedsSignIn(tr("mc_e_gone"))
     if not account.get("refresh"):
-        raise NeedsSignIn("This account has to be signed in again.")
+        raise NeedsSignIn(tr("mc_e_resign"))
     ms = _microsoft_token({"grant_type": "refresh_token", "refresh_token": account["refresh"]})
     return _finish(ms, account_id)
 
@@ -309,11 +305,11 @@ def for_launch(account_id: str, progress: net.Progress | None = None) -> dict:
     """
     account = get(account_id)
     if account is None:
-        raise NeedsSignIn("This account is no longer signed in.")
+        raise NeedsSignIn(tr("mc_e_gone"))
     if float(account.get("expires") or 0) - time.time() > RENEW_BEFORE:
         return account
     if progress is not None:
-        progress.stage(f"Signing in as {account.get('name') or 'your account'}")
+        progress.stage(tr("mc_e_signing", name=account.get('name') or 'your account'))
     try:
         return refresh(account_id)
     except (net.DownloadError, Unavailable) as exc:

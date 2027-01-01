@@ -14,7 +14,7 @@ it is filling, and the rest of the library stays where it is. What a game
 needs settling before its first start – blocking the HoYoverse telemetry
 servers, for instance – takes the same place, so the game cannot begin until
 it has been dealt with. Everything else about a game lives in its
-**Properties**, next to every other game's settings. No terminal.
+**Properties**, next to every other game's settings. You never need a terminal.
 
 | Game | How it is installed |
 |---|---|
@@ -126,7 +126,7 @@ its Store downloader. That project does the hard part and follows Minecraft's
 releases; this extension does not try to.
 
 What it does do is keep BedrockOnLinux out of sight. The extension takes the
-one-megabyte **zipapp** BedrockOnLinux publishes — not the 174 MB AppImage,
+one-megabyte **zipapp** BedrockOnLinux publishes – not the 174 MB AppImage,
 which wants libfuse, unpacks itself into your temp directory, and opens a
 launcher window of its own. A game in Playrax should not need a second
 launcher to be played.
@@ -144,13 +144,13 @@ Play starts the game and nothing else. Until there is an account and a build,
 the Play button is a **Set up Minecraft** button that opens that page, so the
 game can never be started into a failure.
 
-**How Playrax talks to it.** Questions — which builds exist, is an account
-linked, what is installed — go to `probe.py`, which runs in a throwaway
+**How Playrax talks to it.** Questions – which builds exist, is an account
+linked, what is installed – go to `probe.py`, which runs in a throwaway
 interpreter with the zipapp on its path and prints JSON. Nothing from
 BedrockOnLinux is ever imported into Playrax's own process: `bol.config`
 decides where everything lives at import time, its logger writes to stdout,
 it calls `sys.exit` on fatal errors, and it brings its own dependencies. Work
-— install, update, repair — runs the zipapp's command line inside a Playrax
+– install, update, repair – runs the zipapp's command line inside a Playrax
 job with its output in the job log. Playing runs `play`, tracked like any
 other game.
 
@@ -163,5 +163,5 @@ for it, and nothing is lost. Minecraft itself is downloaded from the Store
 with your own account, which has to own the game; neither BedrockOnLinux nor
 Playrax ships any Minecraft files.
 
-Everything lands in `~/.local/share/playrax/games/minecraft_bedrock` — the engine,
-the prefix, the builds and your worlds — rather than in `~/.local/share`.
+Everything lands in `~/.local/share/playrax/games/minecraft_bedrock` – the engine,
+the prefix, the builds and your worlds – rather than in `~/.local/share`.

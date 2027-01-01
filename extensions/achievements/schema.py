@@ -39,6 +39,7 @@ import urllib.request
 from dataclasses import asdict, dataclass, field
 from html import unescape
 from pathlib import Path
+from playrax.api import tr
 
 SCHEMA_URL = "https://api.steampowered.com/IPlayerService/GetGameAchievements/v1/"
 
@@ -116,14 +117,14 @@ class Definition:
         if self.percent is None:
             return ""
         if self.percent < 1:
-            return "ultra rare"
+            return tr("ach_r_ultra")
         if self.percent < 5:
-            return "very rare"
+            return tr("ach_r_very")
         if self.percent < 20:
-            return "rare"
+            return tr("ach_r_rare")
         if self.percent < 50:
-            return "uncommon"
-        return "common"
+            return tr("ach_r_uncommon")
+        return tr("ach_r_common")
 
     def icon_url(self, appid: str, *, locked: bool = False) -> str:
         name = (self.icon_locked or self.icon) if locked else self.icon

@@ -1,0 +1,14 @@
+{
+  "_language_name": "English",
+  "_lang_code": "en",
+  "about.description": "The free rhythm game, in its current version (lazer). Installed from its own releases, unpacked so that it needs no FUSE, and kept up to date from Playrax.",
+  "osu_note": "The current osu!, also called lazer, from ppy's own releases on GitHub. Playing online needs a free osu! account. Beatmaps, scores and settings are kept in ~/.local/share/osu, so they are shared with any other copy of the game and stay when this one is uninstalled.",
+  "osu_none": "The newest osu! release has no Linux build in it.",
+  "osu_about": "A free rhythm game with one of the largest libraries of player-made levels there is. Click circles, slide sliders and spin spinners to the beat, or play the taiko, catch and piano modes. Compete on the leaderboards of millions of beatmaps, alone or with friends.",
+  "osu_downloading": "Downloading osu! {version}",
+  "osu_unpacking": "Unpacking osu!",
+  "osu_broken": "The osu! download could not be unpacked.",
+  "osu_getting": "Getting osu!",
+  "osu_updating": "Updating osu!",
+  "osu_open": "Open beatmaps and settings"
+}

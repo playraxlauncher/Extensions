@@ -537,7 +537,7 @@ class SettingsPage(QWidget):
             row = ToggleRow(text, hint, bool(ctl.settings.get(key, key == "autoDownloadDotnet")))
             row.toggled.connect(lambda v, k=key: ctl.set_setting(k, bool(v)))
             card.add(row)
-        runtimes = label(T("vs_checking", "Checking .NET…"), "muted", wrap=True, size=8.5)
+        runtimes = label(T("vs_checking_net", "Checking .NET…"), "muted", wrap=True, size=8.5)
         card.add(runtimes)
 
         def show_runtimes(found):

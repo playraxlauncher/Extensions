@@ -1,6 +1,7 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.description": "Todos tus chats en un sitio: en la ventana, en el modo consola y sobre un juego, con un aviso cuando alguien escribe y una vista de quién habla en una llamada. Matrix, XMPP e IRC son extensiones aparte que añades desde aquí.",
   "chats_title": "Chats",
   "chats_accounts": "Cuentas",
   "chats_search": "Buscar chats",

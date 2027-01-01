@@ -9,7 +9,7 @@ from pathlib import Path
 
 import requests
 
-from playrax.api import read_json, write_json
+from playrax.api import read_json, tr, write_json
 from playrax.api.browser import Catalogue, Entry, Filter, Found, Item, Page, Plan, Query, Release
 from playrax.api.run import UA, Progress, StepError, download, fetch, get_json
 
@@ -57,7 +57,7 @@ def _stem(repo: str) -> str:
 
 
 class ModCatalogue(Catalogue):
-    prompt = "Search mods…"
+    prompt = tr("mindustry_search")
     instant = True
 
     def __init__(self, game):
@@ -70,16 +70,16 @@ class ModCatalogue(Catalogue):
     def _mods(self) -> list[dict]:
         old = not self._cache.is_file() or time.time() - self._cache.stat().st_mtime > FRESH
         if old and fetch(f"{LIST}/mods.json", self._cache, refresh=True) is None and not self._cache.is_file():
-            raise StepError("The mod list could not be fetched.")
+            raise StepError(tr("mindustry_no_list"))
         return read_json(self._cache, []) or []
 
     def sorts(self) -> list[tuple[str, str]]:
-        return [("stars", "Most stars"), ("lastUpdated", "Recently updated"), ("name", "Name")]
+        return [("stars", tr("mindustry_stars")), ("lastUpdated", tr("mindustry_updated")), ("name", tr("mindustry_name"))]
 
     def filters(self) -> list[Filter]:
-        mine = f"Works with build {self.build}" if self.build else "Works with this version"
-        return [Filter("fits", [("yes", mine), ("", "Any game version")], "yes"),
-                Filter("kind", [("", "All mods"), ("java", "Java mods"), ("script", "Content and scripts")])]
+        mine = tr("mindustry_build", build=self.build) if self.build else tr("mindustry_this")
+        return [Filter("fits", [("yes", mine), ("", tr("mindustry_any"))], "yes"),
+                Filter("kind", [("", tr("mindustry_all")), ("java", tr("mindustry_java")), ("script", tr("mindustry_content"))])]
 
     def _entry(self, mod: dict) -> Entry:
         repo = mod["repo"]
@@ -123,12 +123,11 @@ class ModCatalogue(Catalogue):
                                  f"build {mod.get('minGameVersion') or '?'}+", mod.get("lastUpdated") or "",
                                  runs_on(mod, self.build))]
         if not page.releases[0].fits:
-            page.warning = (f"This is made for build {mod.get('minGameVersion') or '?'}, and Mindustry "
-                            f"{self.build or ''} will not load it.")
+            page.warning = (tr("mindustry_wont", mingameversion=mod.get('minGameVersion') or '?', build=self.build or ''))
         return page
 
     def question(self, entry: Entry, release: Release) -> str:
-        return "" if release.fits else "Mindustry will not load this mod. Install it anyway?"
+        return "" if release.fits else tr("mindustry_anyway")
 
     # ── what is there ──
     def _files(self) -> dict[str, Path]:
@@ -163,19 +162,18 @@ class ModCatalogue(Catalogue):
                 if asking and planned[entry.id].needed_by and asking not in planned[entry.id].needed_by:
                     planned[entry.id].needed_by.append(asking)
                 continue
-            progress.text(f"Looking at {entry.title}")
+            progress.text(tr("mindustry_looking", title=entry.title))
             version = plain(entry.data.get("version"))
             old = here.get(entry.id, "")
             planned[entry.id] = Item(entry, Release(version, version or "newest"), [asking] if asking else [],
                                      old if old != version else "")
             plan.items.append(planned[entry.id])
             if not runs_on(entry.data, self.build):
-                plan.problems.append(f"{entry.title} is made for build {entry.data.get('minGameVersion') or '?'}, and "
-                                     "will not load.")
+                plan.problems.append(tr("mindustry_made_for", title=entry.title, mingameversion=entry.data.get('minGameVersion') or '?'))
             for name in self._needs(entry.id):
                 mod = by_name.get(name.lower())
                 if mod is None:
-                    plan.problems.append(f"{entry.title} needs {name}, which is not in the list of mods.")
+                    plan.problems.append(tr("mindustry_missing", title=entry.title, name=name))
                 elif mod["repo"] in here:
                     plan.already.append(plain(mod.get("name")))
                 else:
@@ -202,7 +200,7 @@ class ModCatalogue(Catalogue):
             files = [a for a in get_json(f"https://api.github.com/repos/{entry.id}/releases/latest").get("assets") or []
                      if str(a.get("name")).endswith(".jar")]
             if not files:
-                raise StepError("its newest release has no .jar to install")
+                raise StepError(tr("mindustry_no_jar"))
             # A "dexed" one runs on phones as well as here, and is the one the game itself takes.
             best = next((a for a in files if a["name"].startswith("dexed")), files[0])
             url, suffix = best["browser_download_url"], ".jar"

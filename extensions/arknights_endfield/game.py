@@ -21,7 +21,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from playrax.api import paths
+from playrax.api import paths, tr
 from playrax.api import run as gamekit
 from playrax.api import require
 from playrax.api.run import Cancelled, Progress, StepError, Tally
@@ -126,17 +126,15 @@ def latest_version(current: str = "") -> dict:
     try:
         answer = http.post(BATCH_PROXY_URL, json=payload, timeout=API_TIMEOUT).json()
     except requests.Timeout as exc:
-        raise StepError("Gryphline's launcher API did not answer within "
-                        f"{API_TIMEOUT} seconds. Check the connection and try again.") from exc
+        raise StepError(tr("endfield_timeout", api_timeout=API_TIMEOUT)) from exc
     except requests.RequestException as exc:
-        raise StepError(f"Gryphline's launcher API could not be reached: {exc}") from exc
+        raise StepError(tr("endfield_unreached", exc=exc)) from exc
     except ValueError as exc:
-        raise StepError("Gryphline's launcher API answered with something that is not "
-                        "JSON.") from exc
+        raise StepError(tr("endfield_not_json")) from exc
     replies = answer.get("proxy_rsps") or []
     data = replies[0].get("get_latest_game_rsp") if replies else None
     if not data or not data.get("version"):
-        raise StepError("Gryphline's launcher API did not answer with a version.")
+        raise StepError(tr("endfield_no_version"))
     pkg = data.get("pkg") or {}
     return {"version": data["version"], "packs": pkg.get("packs", []),
             "diff_packs": (data.get("diff_pkg") or {}).get("packs", []),
@@ -215,7 +213,7 @@ def _stream_to(response, handle, tally: Tally, what: str, progress: Progress,
         if not chunk:
             # A keep-alive, not data. Still proof the server is alive.
             if time.monotonic() - last > STALL_TIMEOUT:
-                raise StepError(f"{what} stopped sending data for {STALL_TIMEOUT} seconds.")
+                raise StepError(tr("endfield_stalled", what=what, stall_timeout=STALL_TIMEOUT))
             continue
         handle.write(chunk)
         if digest is not None:
@@ -266,14 +264,12 @@ def download_pack(pack: dict, dest: Path, progress: Progress, tally: Tally) -> P
                 continue
             if attempt >= MAX_ATTEMPTS:
                 raise StepError(
-                    f"{name} could not be downloaded after {MAX_ATTEMPTS} attempts: {exc}. "
-                    "What has been fetched is kept, so pressing Install again carries on "
-                    "from here.") from exc
+                    tr("endfield_attempts", name=name, max_attempts=MAX_ATTEMPTS, exc=exc)) from exc
             have = (dest / name).stat().st_size if (dest / name).exists() else 0
             progress.line(f"{name}: the connection dropped at {have / (1024 ** 2):.0f} MB "
                           f"(attempt {attempt} of {MAX_ATTEMPTS}) – picking it up again.")
             _pause(progress, RETRY_PAUSE)
-    raise StepError(f"{name} could not be downloaded.")     # unreachable
+    raise StepError(tr("endfield_failed", name=name))     # unreachable
 
 
 def _pause(progress: Progress, seconds: float) -> None:
@@ -340,8 +336,7 @@ def _attempt_pack(pack: dict, dest: Path, progress: Progress, tally: Tally) -> P
 
     if wanted and digest.hexdigest() != wanted:
         target.unlink(missing_ok=True)
-        raise StepError(f"{name} did not download correctly (checksum mismatch). "
-                        "Press Install again to try it once more.")
+        raise StepError(tr("endfield_checksum", name=name))
     return target
 
 
@@ -380,7 +375,7 @@ def free_space(path: Path) -> int:
 def download_game(progress: Progress, *, repair: bool = False) -> str:
     cfg = settings()
     current = "" if repair else str(cfg.get("installed_version") or "")
-    progress.text("Asking Gryphline which version is current")
+    progress.text(tr("endfield_asking"))
     info = latest_version(current)
     version = info["version"]
     if current and version == current and is_installed() and not repair:
@@ -388,7 +383,7 @@ def download_game(progress: Progress, *, repair: bool = False) -> str:
         return version
     packs = info["diff_packs"] if (not repair and current and info["diff_packs"]) else info["packs"]
     if not packs:
-        raise StepError("Gryphline offered no packages to download.")
+        raise StepError(tr("endfield_no_packs"))
 
     total = sum(pack_size(p) for p in packs) or info.get("total_size") or 0
     gigabytes = total / (1024 ** 3)
@@ -404,9 +399,7 @@ def download_game(progress: Progress, *, repair: bool = False) -> str:
     room = free_space(DOWNLOAD_DIR)
     if total and room < needed:
         raise StepError(
-            f"There is not enough room for Endfield {version}: about "
-            f"{needed / (1024 ** 3):.0f} GiB is needed in {BASE} (the download and the "
-            f"game unpacked from it), and {room / (1024 ** 3):.0f} GiB is free.")
+            tr("endfield_room", version=version, needed=f'{needed / 1024 ** 3:.0f}', base=BASE, room=f'{room / 1024 ** 3:.0f}'))
 
     # Anything already downloaded is read through once to check it, so the
     # tally covers that too and the bar reflects the whole job.
@@ -427,14 +420,14 @@ def download_game(progress: Progress, *, repair: bool = False) -> str:
 
     sz = gamekit.seven_zip()
     if sz is None:
-        raise StepError("7-Zip is needed to unpack the game (package “7zip” or “p7zip”).")
+        raise StepError(tr("endfield_7zip"))
     GAME_DIR.mkdir(parents=True, exist_ok=True)
     # The packages are one split archive: 7-Zip is given the first part and
     # reads the rest itself, so handing it every part unpacks the lot N times.
     parts = sorted(files)
     first = next((f for f in parts if f.name.endswith(".001")), parts[0] if parts else None)
     if first is None:
-        raise StepError("Nothing was downloaded to unpack.")
+        raise StepError(tr("endfield_nothing"))
     progress.text(f"Unpacking Endfield {version}")
     gamekit.run([sz, "x", "-y", f"-o{GAME_DIR}", str(first)], progress,
                 text=f"Unpacking Endfield {version}")
@@ -442,8 +435,7 @@ def download_game(progress: Progress, *, repair: bool = False) -> str:
         archive.unlink(missing_ok=True)
     shutil.rmtree(DOWNLOAD_DIR, ignore_errors=True)
     if not is_installed():
-        raise StepError(f"{GAME_EXE} is not in {GAME_DIR} after unpacking – the download "
-                        "may be incomplete. Try Repair.")
+        raise StepError(tr("endfield_shape", game_exe=GAME_EXE, game_dir=GAME_DIR))
     cfg["installed_version"] = version
     save_settings(cfg)
     _UPDATE_CACHE.update({"checked": time.time(), "version": version})
@@ -537,7 +529,7 @@ def launch_command() -> tuple[list[str], dict, str]:
     cfg = settings()
     proton = installed_proton()
     if proton is None or not is_installed():
-        raise StepError("Arknights: Endfield is not fully installed yet.")
+        raise StepError(tr("endfield_not_yet"))
     PREFIX.mkdir(parents=True, exist_ok=True)
     extra = [a for a in str(cfg.get("custom_launch_args") or "").split() if a]
     env = environment()

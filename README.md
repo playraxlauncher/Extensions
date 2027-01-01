@@ -2,10 +2,8 @@
 
 The official extension source for [Playrax](https://github.com/playraxlauncher/Playrax).
 
-Playrax ships with no extensions. It follows this source out of the box and
-installs nothing from it until you ask — the games, tools and libraries
-here are all optional, and every one of them can be switched off, reloaded or
-removed without touching the launcher.
+Playrax comes without extensions. It reads this source and installs nothing from it until you ask. Each one can be switched off or
+removed at any time.
 
 ```
 https://raw.githubusercontent.com/playraxlauncher/Extensions/main/index.json
@@ -46,8 +44,8 @@ is safe.
 | 🎮 | **Zenless Zone Zero** | Same helper, with ZZMI mods. |
 | 🎮 | **Hytale** | Hypixel Studios' own Linux launcher, fetched from hytale.com and checked. Needs an account that owns the game. |
 | 🎮 | **Luanti** | The voxel engine once called Minetest, from Flathub, with every game, mod and texture pack on ContentDB. |
-| 🎮 | **Minecraft: Java Edition** | Instances in your own sections, Fabric/Quilt/Forge/NeoForge/Ornithe/Babric/LiteLoader/Rift/ModLoader, Better than Adventure!, Modrinth mods and modpacks with updates, Java picking, Microsoft or offline accounts with skins. |
-| 🎮 | **Minecraft: Bedrock** | BedrockOnLinux's engine, driven entirely from Playrax — no second launcher window. |
+| 🎮 | **Minecraft: Java Edition** | Instances in your own sections, Fabric/Quilt/Forge/NeoForge/Ornithe/Babric/LiteLoader/Rift/ModLoader, Better than Adventure!, Horizon, Modrinth mods and modpacks with updates, Java picking, Microsoft or offline accounts with skins. |
+| 🎮 | **Minecraft: Bedrock** | BedrockOnLinux's engine, driven entirely from Playrax – no second launcher window. |
 | 🎮 | **Mindustry** | The free desktop version with its Java, kept up to date, and its thousand mods to browse. |
 | 🎮 | **Neverness to Everness** | Installed into a Proton prefix. |
 | 🎮 | **osu!** | The current version (lazer), from its own releases and kept up to date. |
@@ -102,13 +100,17 @@ Drop that folder in `~/.local/share/playrax/extensions/` and turn it on in
 **Settings → Extensions**. Press **Reload** there after every edit; you do not
 need to restart Playrax.
 
-* [docs/writing-extensions.md](docs/writing-extensions.md) — the guide
-* [docs/api-reference.md](docs/api-reference.md) — everything on `api`
-* [docs/manifest.md](docs/manifest.md) — every manifest field
-* [docs/source-format.md](docs/source-format.md) — hosting your own source
+Every extension here is in English and Spanish. Playrax shows on each one whether it speaks your language, and
+[anybody can add another](https://playraxlauncher.github.io/docs/translating.html).
+
+* [docs/writing-extensions.md](docs/writing-extensions.md) – the guide
+* [docs/api-reference.md](docs/api-reference.md) – everything on `api`
+* [docs/manifest.md](docs/manifest.md) – every manifest field
+* [docs/source-format.md](docs/source-format.md) – hosting your own source
 * [playraxlauncher.github.io/docs](https://playraxlauncher.github.io/docs/) – the same, on the web, with the
   api reference generated from the source
-* [examples/demonstration_extension](examples/demonstration_extension) — a
+* [CLAUDE.md](CLAUDE.md) – the same in short, for an AI that helps you
+* [examples/demonstration_extension](examples/demonstration_extension) – a
   working tour of all of it
 
 An extension is ordinary Python running inside Playrax. It can add games,

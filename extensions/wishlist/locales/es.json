@@ -1,6 +1,8 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.name": "Lista de deseos",
+  "about.description": "Los juegos que quieres, con el precio de todas las tiendas oficiales lado a lado y para qué sirve cada clave, de modo que solo cuenten las que puedes usar. Te avisa cuando uno está lo bastante barato, sale, se regala o entra en un lote. Tu lista de deseos de Steam se trae con un clic y se mantiene igual. No hace falta cuenta.",
   "wish_title": "Lista de deseos",
   "wish_bundles": "Paquetes",
   "wish_look": "Consultar precios",

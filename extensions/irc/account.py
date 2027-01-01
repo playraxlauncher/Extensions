@@ -66,6 +66,7 @@ class Irc(chats.Account):
         self.about = tr("irc_about")
         self.networks: dict[str, Network] = {}
         self.wrong = ""                                  # why the last sign-in came to nothing
+        self._marks: dict[str, object] = {}               # which connection of a network's is the one that counts
         self._wires: dict[str, Connection] = {}
         self._tries: dict[str, int] = {}
         self._asked: dict[str, list] = {}                # who waits for a list of channels, or for who somebody is
@@ -211,17 +212,19 @@ class Irc(chats.Account):
             for one in net.channels.values():
                 self._show(net, one)
             self._show_network(net)
-        wire = self._wires[id] = Connection(about["host"], int(about["port"]), tls=bool(about.get("tls", True)), heard=lambda line: self._heard.emit(id, (wire, line)), ended=lambda why: self._ended.emit(id, wire, why), check=not about.get("unchecked"))
+        # Without a network it can be over before there is anything to call it by, so what it says goes by a mark that is there first.
+        mark = self._marks[id] = object()
+        self._wires[id] = Connection(about["host"], int(about["port"]), tls=bool(about.get("tls", True)), heard=lambda line: self._heard.emit(id, (mark, line)), ended=lambda why: self._ended.emit(id, mark, why), check=not about.get("unchecked"))
         net.begin()
 
     def _hear(self, id: str, what) -> None:
-        wire, line = what
-        if self._wires.get(id) is wire and id in self.networks:
+        mark, line = what
+        if id in self._wires and self._marks.get(id) is mark and id in self.networks:
             self.networks[id].hear(line)
 
-    def _over(self, id: str, wire, why: str) -> None:
+    def _over(self, id: str, mark, why: str) -> None:
         """A connection has ended. Unless somebody wanted that, there is another one soon."""
-        if self._wires.get(id) is not wire:
+        if id not in self._wires or self._marks.get(id) is not mark:
             return
         self._wires.pop(id)
         net = self.networks.get(id)

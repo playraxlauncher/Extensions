@@ -42,7 +42,7 @@ from pathlib import Path
 
 import requests
 
-from playrax.api import read_json, write_json
+from playrax.api import read_json, tr, write_json
 
 from . import accounts as A, net, versions as V
 
@@ -81,7 +81,7 @@ def folder() -> Path:
 
 def _meta_path() -> Path:
     if DATA is None:
-        raise SkinError("The Minecraft extension is not running")
+        raise SkinError(tr("mc_e_off"))
     return DATA / "skins.json"
 
 
@@ -163,7 +163,7 @@ def _free_name(name: str, data: bytes | None = None) -> str:
 def add(png: bytes, name: str, variant: str | None = None) -> dict:
     """Put a skin in the folder (as ``<name>.png``). The same picture already there is kept, not copied."""
     if not png.startswith(b"\x89PNG"):
-        raise SkinError("A skin has to be a PNG image")
+        raise SkinError(tr("mc_k_png"))
     with _lock:
         folder().mkdir(parents=True, exist_ok=True)
         existing = next((p.name for p in folder().glob("*.png") if p.is_file() and p.read_bytes() == png), None)
@@ -275,9 +275,9 @@ def _ms_request(method: str, url: str, account_id: str, **kw) -> dict:
     except requests.RequestException as exc:
         raise net.DownloadError(f"Minecraft's services could not be reached ({type(exc).__name__})") from exc
     if r.status_code == 401:
-        raise A.NeedsSignIn("Minecraft's services no longer accept this sign-in. Sign in again.")
+        raise A.NeedsSignIn(tr("mc_k_again"))
     if r.status_code == 429:
-        raise SkinError("Minecraft's services are asking to slow down. Try again in a minute.")
+        raise SkinError(tr("mc_k_slow"))
     if r.status_code == 400:
         try:
             detail = r.json().get("errorMessage") or r.json().get("error") or ""
@@ -285,7 +285,7 @@ def _ms_request(method: str, url: str, account_id: str, **kw) -> dict:
             detail = ""
         raise SkinError(f"Minecraft's services refused it{': ' + detail if detail else ''}.")
     if r.status_code >= 300:
-        raise SkinError(f"Minecraft's services answered {r.status_code}.")
+        raise SkinError(tr("mc_k_code", status_code=r.status_code))
     try:
         return r.json() if r.content else {}
     except ValueError:
@@ -344,13 +344,13 @@ def by_player_name(name: str) -> tuple[bytes, str, str]:
     """``(png, variant, exact name)`` of the skin a real player wears – for "copy from a player"."""
     name = name.strip()
     if not re.fullmatch(r"[A-Za-z0-9_]{1,16}", name):
-        raise SkinError("That is not a Minecraft player name.")
+        raise SkinError(tr("mc_k_name"))
     try:
         r = net.session().get(MOJANG_NAME_URL.format(name=name), timeout=20)
     except requests.RequestException as exc:
         raise net.DownloadError(f"Mojang could not be reached ({type(exc).__name__})") from exc
     if r.status_code in (204, 404) or not r.content:
-        raise SkinError(f"There is no player called {name}.")
+        raise SkinError(tr("mc_k_nobody", name=name))
     info = r.json()
     profile = net.get_json(MOJANG_PROFILE_URL.format(id=info["id"]))
     textures = {}
@@ -359,7 +359,7 @@ def by_player_name(name: str) -> tuple[bytes, str, str]:
             textures = json.loads(base64.b64decode(prop["value"])).get("textures") or {}
     skin = textures.get("SKIN")
     if not skin:
-        raise SkinError(f"{info.get('name', name)} wears a default skin.")
+        raise SkinError(tr("mc_k_default", name=info.get('name', name)))
     variant = "slim" if (skin.get("metadata") or {}).get("model") == "slim" else "classic"
     return download(skin["url"]), variant, str(info.get("name") or name)
 
@@ -403,7 +403,7 @@ def _prime(bits: int) -> int:
 def _key() -> dict:
     """This installation's signing key, made the first time it is needed (a second or two)."""
     if DATA is None:
-        raise SkinError("The Minecraft extension is not running")
+        raise SkinError(tr("mc_e_off"))
     path = DATA / "yggdrasil-key.json"
     # A lock of its own: this can take seconds, and the other one is what the
     # skins page waits for.
@@ -616,12 +616,12 @@ def ensure_injector(progress: net.Progress | None = None) -> Path:
         return path
     job = net.Job(INJECTOR_URL, path, "", INJECTOR_SIZE)
     if progress is not None:
-        net.fetch(job, progress, "Downloading authlib-injector")
+        net.fetch(job, progress, tr("mc_k_lib"))
     else:
         net.download(job)
     if hashlib.sha256(path.read_bytes()).hexdigest() != INJECTOR_SHA256:
         path.unlink(missing_ok=True)
-        raise net.DownloadError("authlib-injector did not match its published checksum – not using it")
+        raise net.DownloadError(tr("mc_k_lib_bad"))
     return path
 
 

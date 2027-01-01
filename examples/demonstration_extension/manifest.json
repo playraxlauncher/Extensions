@@ -1,7 +1,7 @@
 {
   "id": "demonstration_extension",
   "name": "Demonstration Extension",
-  "version": "3.1.2",
+  "version": "3.2.0",
   "api": 3,
   "kind": "other",
   "description": "A commented example that uses every part of the extension API. Enable it to see what extensions can do, or copy it as a starting point for your own.",
@@ -16,7 +16,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.1",
+  "playrax": ">=2.70",
   "capabilities": [
     "ui",
     "library",

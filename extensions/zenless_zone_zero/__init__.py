@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from playrax.api import require
+from playrax.api import require, tr
 from playrax.api.run import GameSpec
 
 anime = require("anime_games")
@@ -29,8 +29,7 @@ class Game(anime.AnimeGame):
     logo_anchor = (0.5, 0.42, 0.40)
     spec = GameSpec(
         key="zenless_zone_zero", name="Zenless Zone Zero",
-        description=("Zenless Zone Zero is an all-new 3D action game from HoYoverse that takes place in a "
-                     "near future, with the world plagued by a mysterious disaster known as “Hollows.”"),
+        description=(tr("zzz_about")),
         genres=('Action', 'Urban Fantasy', 'Gacha'),
         developers=("HoYoverse",), publishers=("HoYoverse",),
         game_modes=('Single player',),

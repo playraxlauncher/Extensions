@@ -11,7 +11,7 @@ api.log                                          a logger named after it
 api.tr(key, **kwargs)                            translations
 api.settings                                     Playrax's settings
 api.paths                                        every folder Playrax uses
-api.app  api.window                              the live objects — an escape hatch
+api.app  api.window                              the running application. Changes without notice
 ```
 
 `api.app` and `api.window` are the launcher itself. They are there for the
@@ -20,13 +20,13 @@ that reaches for them is on its own when they change. Everything below is.
 
 ---
 
-## `api.games` — putting games in the library
+## `api.games` – putting games in the library
 
 | | |
 |---|---|
 | `provide(fn, *, id="", order=0)` | Register a source of games. `fn()` returns a list of game specs. Called on every refresh, so keep it cheap. |
 | `provide(GameProvider(games=fn, source="My Store", icon="bag"))` | The same for a store. With a `source`, its games are listed under that name beside Steam and Playrax, in the filters and in themes. |
-| `changed()` | The games are not what they were — rebuild the library. |
+| `changed()` | The games are not what they were – rebuild the library. |
 | `updated(game)` | One game has moved on. Redraws its row, and its page if it is open, from whatever `state`, `gate` and `status` now answer. |
 | `mine()` | This extension's games, as they are in the library now. |
 | `find(key)` | One of them, by the `key` it was given. |
@@ -72,12 +72,12 @@ with `update` gets a sign for it, in every theme.
 
 `platform` is the *game's*, not the launcher's. A Windows build run under
 Proton is `windows` even when the thing Playrax starts is a Linux binary that
-runs Wine itself — saying `linux` because of that is how a Windows game came
+runs Wine itself – saying `linux` because of that is how a Windows game came
 to be described on its page as native. Say which Proton or Wine build with
 `runner_label`, and the page reads "Windows (GE-Proton10-34)".
 
-A `GameController` has all three as methods to fill in — `platform`,
-`runner_label()` and `version()` — and writes the status line itself from
+A `GameController` has all three as methods to fill in – `platform`,
+`runner_label()` and `version()` – and writes the status line itself from
 them, so every game says where it stands and which build in the same words:
 
 ```python
@@ -89,13 +89,13 @@ class MyGame(GameController):
     # -> "Ready to play · 5.2.0"   ·   "Windows (dwproton-11.0-13-x86_64)"
 ```
 
-Override `status_text()` only for something this cannot say — a game that
-needs signing in to first, say — and call `super().status_text()` for the
+Override `status_text()` only for something this cannot say – a game that
+needs signing in to first, say – and call `super().status_text()` for the
 ordinary case.
 
 ---
 
-## `api.library` — reading the library
+## `api.library` – reading the library
 
 | | |
 |---|---|
@@ -112,7 +112,7 @@ ordinary case.
 
 ---
 
-## `api.ui` — the interface
+## `api.ui` – the interface
 
 ### Contributing
 
@@ -120,7 +120,7 @@ ordinary case.
 |---|---|
 | `toolbar_button(icon, tooltip, cb, *, id, order, menu)` | Beside the search box. |
 | `game_action(label, cb, *, predicate, icon, id, order)` | In a game's right-click menu. |
-| `game_tab(title, factory, *, predicate, id, order)` | A tab on a game's page — **any** game. |
+| `game_tab(title, factory, *, predicate, id, order)` | A tab on a game's page – **any** game. |
 | `tabs_changed()` | A tab's `predicate` answers differently now: ask again. |
 | `game_page(title, factory, *, predicate, icon, id, order)` | A page in a game's Properties. |
 | `settings_page(title, factory, *, icon, id, order)` | A page in Settings. |
@@ -131,7 +131,7 @@ ordinary case.
 | `sign_in(id, name, who, run, *, icon, text, website, website_waits)` | How somebody signs in here. The first start of Playrax offers it for what was chosen. `who()` is who is signed in, or `""`. Playrax 2.69. |
 | `store_section(title, factory, *, icon, id, order, catalogue, web)` | A shop in Playrax's store, beside Extensions and Themes. |
 | `home_card(make, *, id, order)` | A place on the menu of the controller's home button. `make(game)` returns a `HomeCard` or `None`. Since 2.24. A `cover`, `controls` and lists in its list: since 2.28. A whole `page`: since 2.29. |
-| `console_page(title, make, *, icon, games, predicate, value, id, order)` | A page in console mode. `make(game)` returns a `ConsolePage` or a widget. Since 2.25. `ConsolePlayer`, square covers, sliders and text to type: since 2.28. Shelves, badges, pills, a `picture` and a `value`: since 2.30. `ConsoleMessage` for what people wrote, `ends`, and `write` for a page that can be written on: since 2.33. |
+| `console_page(title, make, *, icon, games, predicate, value, id, order)` | A page in console mode. Without `games` it is in the menu, unless `ConsoleScreen(menu=False)` says that it is opened from somewhere else (2.70). `make(game)` returns a `ConsolePage` or a widget. Since 2.25. `ConsolePlayer`, square covers, sliders and text to type: since 2.28. Shelves, badges, pills, a `picture` and a `value`: since 2.30. `ConsoleMessage` for what people wrote, `ends`, and `write` for a page that can be written on: since 2.33. |
 | `game_key(id, title, down, *, up, keys, anywhere, when)` | Keys that are heard while a game has the keyboard. They are in Settings → Controls and can be changed there. `when()` says whether they do anything now, and until then the game keeps them. Since 2.33. |
 | `game_keys_changed()` | Have every `when` asked again. Safe from any thread. |
 | `home_changed()` | A `home_card` or a `console_page` has something else to say. Safe from any thread. |
@@ -150,10 +150,12 @@ nobody opens is never built, so it may do its looking-up in its constructor.
 `confirm(title, text)` · `ask_text(...)` · `ask_file(...)` · `ask_folder(...)` ·
 `ask_choice(...)` · `open_url(url)` · `open_path(path)`
 
+In console mode `open_url` shows a web page in Playrax. A few websites refuse its browser. `in_console` says whether that is where
+somebody is, for an extension that has a second address to offer. Since 2.70
+
 `notify` is a desktop notification *and* a line in Playrax's own notifications,
 in the top right. `notice` is only the latter, for something that does not
-deserve to interrupt. Both take `action=(label, callback)`, which is what makes
-a notification worth showing – one that can only be read is a sentence.
+deserve to interrupt. Both take `action=(label, callback)` for a button, so that somebody can do something about it.
 
 `standing=True` is for something that is *true* rather than something that
 *happened* ("this game has an update"): saying it again does not make it unread
@@ -169,12 +171,12 @@ every install or update as it finishes or fails, every game whose `state` says
 
 ### Looks
 
-`theme` (the colours in use — read at paint time, never keep) ·
+`theme` (the colours in use – read at paint time, never keep) ·
 `icon(name, size, color)` · `widgets()`
 
 ---
 
-## `api.events` — what Playrax says, and what you can say back
+## `api.events` – what Playrax says, and what you can say back
 
 ```python
 api.events.on(event, callback, *, priority=0, once=False, until=None)  # also a decorator
@@ -201,14 +203,14 @@ QObject is recognised on its own.
 
 | Event | Handler gets | |
 |---|---|---|
-| `app_started` | — | the window is up and the library has loaded once |
-| `app_quit` | — | |
+| `app_started` | nothing | the window is up and the library has loaded once |
+| `app_quit` | nothing | |
 | `library_loading` / `library_loaded` | `(games)` | |
 | `game_selected` | `(game \| None)` | |
 | `game_added` / `game_removed` | `(game)` | |
 | `game_updated` | `(game, what)` | `artwork`, `metadata` or `state` |
-| **`pre_launch`** | `(game)` | **veto** — return `False` to stop it |
-| **`launch_plan`** | `(plan, game)` | **filter** — change the command, env or cwd |
+| **`pre_launch`** | `(game)` | **veto** – return `False` to stop it |
+| **`launch_plan`** | `(plan, game)` | **filter** – change the command, env or cwd |
 | `game_started` | `(game)` | |
 | **`game_stopping`** | `(game)` | **veto** |
 | `game_stopped` | `(game, code, seconds)` | |
@@ -221,14 +223,14 @@ QObject is recognised on its own.
 | `theme_changed` | `(theme)` | |
 | `language_changed` | `(code)` | |
 | `extension_loaded` / `extension_unloaded` | | |
-| `window_shown` / `window_hidden` | — | |
+| `window_shown` / `window_hidden` | nothing | |
 
 A `LaunchPlan` has `cmd`, `env`, `cwd`, `in_terminal`, `track_playtime`, and
 `wrap(*prefix)` / `set_env(**values)` for the two things you usually want.
 
 ---
 
-## `api.jobs` — background work
+## `api.jobs` – background work
 
 | | |
 |---|---|
@@ -238,7 +240,7 @@ A `LaunchPlan` has `cmd`, `env`, `cwd`, `in_terminal`, `track_playtime`, and
 | `run_async(fn, *args, on_done=, on_error=, until=)` | Off the interface thread; callbacks come back on it. With `until=self` in a page, an answer that comes after the page was closed is dropped. |
 
 A `Step(title, run)` gets a `Progress`: `progress.text(what, done, total)`,
-`progress.line(text)` for the log, and it raises if the person cancels — so
+`progress.line(text)` for the log, and it raises if the person cancels – so
 you do not have to check.
 
 Code of yours that is already off the interface thread, and has something to
@@ -246,14 +248,14 @@ show, hands it over with `playrax.api.on_gui(fn, *args)`.
 
 ---
 
-## `api.process` — starting and stopping things
+## `api.process` – starting and stopping things
 
 | | |
 |---|---|
 | `launch(game, cmd, env=, cwd=, in_terminal=, track_playtime=, output_filter=, runner=, wineprefix=)` | Run a command *as* this game. `runner` and `wineprefix` are for a Windows game a helper of yours starts, so that Stop knows what to end. |
-| `play(game)` | Do whatever the big button would do — Play, Install, Update, or the gate. For an extension with its own list of things to start. |
+| `play(game)` | Do whatever the big button would do – Play, Install, Update, or the gate. For an extension with its own list of things to start. |
 | `is_running(game)` · `running()` · `stop(game)` | |
-| `busy(game)` | Running, getting ready, or installing — anything under way. |
+| `busy(game)` | Running, getting ready, or installing – anything under way. |
 | `preparing(game, text, cancel=)` · `preparing_text(game)` | The line under a busy Play button. With `cancel` the button says Stop, and pressing it calls that. |
 | `failed(game, message)` | Report a launch that could not start. |
 | `run_detached(cmd, env)` | Something Playrax does not track at all. |
@@ -294,17 +296,21 @@ draws a page of its own can put the same controls on it with
 |---|---|
 | `api.net` | `download(url, dest, progress, checksum=)` · `get_json(url)` · `unpack(archive, dest, progress)` · `run(cmd, progress)` |
 | `api.themes` | `add(ThemeDef(...))` · `add_folder(path)` · `apply(key)` |
-| `api.metadata` | `provide(fn)` — `fn(game)` returns a dict or `None` · `search_steam(title)` · `search_igdb(title)` |
-| `api.artwork` | `provide(fn, kinds=(...))` — `fn(game, kind)` returns a URL, a path or `None`. An `ArtworkProvider` with `last=True` is only asked when SteamGridDB has nothing · `forget(games)` throws away what was fetched and looks again |
+| `api.metadata` | `provide(fn)` – `fn(game)` returns a dict or `None` · `search_steam(title)` · `search_igdb(title)` |
+| `api.artwork` | `provide(fn, kinds=(...))` – `fn(game, kind)` returns a URL, a path or `None`. An `ArtworkProvider` with `last=True` is only asked when SteamGridDB has nothing · `forget(games)` throws away what was fetched and looks again |
 | `api.runners` | `provide(fn)` · `all()` · `default()` · `resolve(id)` |
 | `api.commands` | `add(id, title, cb, *, shortcut=, when=)` · `run(id)` · `all()` |
-| `api.protocol` | `handle(name, cb)` — `playrax://<name>/…` |
+| `api.protocol` | `handle(name, cb)` – `playrax://<name>/…` |
 | `api.i18n` | `add_folder(path)` · `tr(key)` · `language` |
 | `api.extensions` | `require(id)` · `optional(id)` · `get(id)` · `all()` · `installed(id)` · `loaded(id)` |
 
 Extension metadata and artwork providers are asked **before** Playrax's own
 sources, so an extension that knows a game properly beats a guess made from
 the title.
+
+---
+
+[api-index.md](api-index.md) has every call and every module on one page. It is generated from Playrax's source.
 
 ---
 

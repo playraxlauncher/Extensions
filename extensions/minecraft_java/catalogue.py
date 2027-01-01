@@ -83,7 +83,7 @@ class ContentCatalogue(_Modrinth):
         super().__init__()
         self.inst, self.content, self.kind, self.workers = inst, kind, kind.key, workers
         self.placeholder = "cube" if kind.key == "mod" else "image"
-        self.prompt = T("mc_browse_prompt", "Search {kind} on Modrinth…", kind=kind.title.lower())
+        self.prompt = T("mc_browse_prompt", "Search {kind} on Modrinth…", kind=T(f"mc_kind_{kind.key}", kind.title).lower())
         self._known: dict[tuple, tuple[str, str]] = {}        # files looked up by their contents
         self._files: dict[str, Path] = {}
         self._switch_on: list[tuple[str, Path, list[str]]] = []

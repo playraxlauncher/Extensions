@@ -45,14 +45,11 @@ class MinecraftBedrock(GameController):
     # wants a Microsoft account: nothing of Minecraft is installed by it.
     install_label = "Set up"
     install_note = (
-        "Playrax fetches BedrockOnLinux's engine and keeps it current. Minecraft itself comes "
-        "from the Microsoft Store with your own account, which has to own the game — you sign "
-        "in on Microsoft's own page, from this game's Properties.")
+        tr("bedrock_note"))
     spec = GameSpec(
         key="minecraft_bedrock", name="Minecraft: Bedrock",
         # the Microsoft Store listing by Mojang
-        description=('Explore randomly generated worlds and build amazing things from the simplest '
-                     'of homes to the grandest of castles.'),
+        description=(tr("bedrock_about")),
         genres=("Sandbox", "Survival", "Multiplayer"),
         developers=("Mojang Studios",), publishers=("Microsoft",),
         game_modes=("Single player", "Multiplayer", "Co-operative"),
@@ -143,7 +140,7 @@ class MinecraftBedrock(GameController):
         return [Step(T("bedrock_getting_engine", "Getting BedrockOnLinux"),
                      lambda p: runtime.fetch(p, force=True)),
                 Step(T("bedrock_repairing", "Repairing the Windows environment"),
-                     lambda p: runtime.run(["repair"], p, text="Rebuilding the Wine prefix"))]
+                     lambda p: runtime.run(["repair"], p, text=tr("bedrock_rebuilding")))]
 
     def update_waiting(self) -> bool:
         """A newer Minecraft, or a newer BedrockOnLinux – both are updates.
@@ -180,9 +177,9 @@ class MinecraftBedrock(GameController):
         newest = runtime.check_game_update(force=True)
         current = str(runtime.status().get("mc_version") or "")
         if runtime.game_update_waiting():
-            progress.line(f"Minecraft {newest} is out – press Update again to fetch it.")
+            progress.line(tr("bedrock_out", newest=newest))
         elif newest:
-            progress.line(f"Minecraft {current or newest} is the newest build.")
+            progress.line(tr("bedrock_newest", current=current or newest))
 
     # ── playing ──
     def launch_spec(self):

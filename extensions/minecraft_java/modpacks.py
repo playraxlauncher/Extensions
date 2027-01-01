@@ -20,6 +20,7 @@ from pathlib import Path
 
 from . import content as C, instances as IM, java as J, loaders as LD, modrinth as MR, net, versions as V
 from . import install as I
+from playrax.api import tr
 
 log = logging.getLogger("playrax.ext.minecraft_java")
 
@@ -33,17 +34,17 @@ def pack_versions(project_id: str) -> list[dict]:
 def _download_pack(version: dict, progress: net.Progress) -> Path:
     file = MR.primary_file(version)
     if file is None or not file.get("filename", "").endswith(".mrpack"):
-        raise net.DownloadError("This modpack version has no .mrpack file to install")
+        raise net.DownloadError(tr("mc_p_empty"))
     dest = V.TMP_DIR / "modpacks" / file["filename"]
     net.fetch(net.Job(file["url"], dest, (file.get("hashes") or {}).get("sha1", ""), int(file.get("size") or 0)),
-              progress, f"Downloading {version.get('name') or file['filename']}")
+              progress, tr("mc_p_down", name=version.get('name') or file['filename']))
     return dest
 
 
 def _loader_for(index: dict, settings: dict, progress: net.Progress) -> str:
     mc, loader, lv = MR.mrpack_loader(index)
     if not mc:
-        raise net.DownloadError("The modpack does not say which Minecraft it is for")
+        raise net.DownloadError(tr("mc_p_which"))
     V.ensure_vanilla_json(mc)
     java_path = None
     if loader in ("forge", "neoforge"):
@@ -177,7 +178,7 @@ def update(progress: net.Progress, instance_id: str, version_id: str, settings: 
     """Move an instance to another version of its pack. Returns the version number."""
     inst = IM.get(instance_id)
     if inst is None:
-        raise RuntimeError("The instance no longer exists")
+        raise RuntimeError(tr("mc_p_gone"))
     pack = inst.modpack
     version = net.get_json(f"{MR.API}/version/{version_id}")
     path = _download_pack(version, progress)
@@ -197,7 +198,7 @@ def update(progress: net.Progress, instance_id: str, version_id: str, settings: 
            and (twin := target.with_name(target.name + C.DISABLED)).exists()}
 
     def take_out_the_old() -> None:
-        progress.stage("Removing what the new version no longer has")
+        progress.stage(tr("mc_p_old"))
         for rel, sha1 in old_files.items():
             target = MR.safe_target(inst.game_dir, rel)
             if rel in new_rels or target is None:

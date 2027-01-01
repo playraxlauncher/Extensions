@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from playrax.api import require
+from playrax.api import require, tr
 from playrax.api.run import GameSpec
 
 anime = require("anime_games")
@@ -29,10 +29,7 @@ class Game(anime.AnimeGame):
     logo_anchor = (0.5, 0.42, 0.40)
     spec = GameSpec(
         key="honkai_star_rail", name="Honkai: Star Rail",
-        description=("Honkai: Star Rail is an all-new strategy-RPG title in the Honkai series that takes "
-                     "players on a cosmic adventure across the stars. Hop aboard the Astral Express and "
-                     "experience the galaxy's infinite wonders on this journey filled with adventure and "
-                     "thrill."),
+        description=(tr("starrail_about")),
         genres=('Turn-Based RPG', 'Sci-Fi', 'Gacha'),
         developers=("HoYoverse",), publishers=("HoYoverse",),
         game_modes=('Single player',),

@@ -1,5 +1,6 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.description": "SoundCloud en Playrax: búsqueda, listas y tus favoritos, en la ventana, en el modo consola y sobre un juego. Necesita una cuenta, y basta con una gratuita. Lo reproduce la página del propio SoundCloud, fuera de la vista.",
   "soundcloud_about": "Necesita una cuenta, y basta con una gratuita. Sin ella no suena nada."
 }

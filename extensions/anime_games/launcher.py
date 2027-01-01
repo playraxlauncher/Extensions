@@ -21,7 +21,7 @@ from pathlib import Path
 
 import requests
 
-from playrax.api import paths, read_json, require, write_json
+from playrax.api import paths, read_json, require, tr, write_json
 from playrax.api import run as gamekit
 from playrax.api.run import Progress, Runner, StepError
 
@@ -39,8 +39,8 @@ SDK_REPO = "https://github.com/an-anime-team/anime-launcher-sdk.git"
 COMMUNITY = "https://raw.githubusercontent.com/an-anime-team/{launcher}/main/Cargo.toml"
 COMPONENTS_SERVER = "https://github.com/an-anime-team/components"
 
-_STAGES = {"downloading": "Downloading", "unpacking": "Unpacking", "patching": "Applying patches",
-           "cleaning": "Removing old files", "checking": "Checking files", "repairing": "Repairing"}
+_STAGES = {"downloading": tr("anime_stage_down"), "unpacking": tr("anime_stage_unpack"), "patching": tr("anime_stage_patch"),
+           "cleaning": tr("anime_stage_clean"), "checking": tr("anime_stage_check"), "repairing": tr("anime_stage_repair")}
 
 
 def _dependency(toml: str, name: str) -> str:
@@ -181,12 +181,12 @@ class Launcher:
         """
         toml = self.sdk_dir / "Cargo.toml"
         if not toml.exists():
-            raise StepError("The launcher SDK is missing its Cargo.toml – it has to be downloaded again.")
+            raise StepError(tr("anime_git"))
         said = _dependency(toml.read_text(encoding="utf-8"), "anime-game-core")
         git = re.search(r'\bgit\s*=\s*"([^"]+)"', said)
         tag = re.search(r'\btag\s*=\s*"([^"]+)"', said)
         if not (git and tag):
-            raise StepError("Could not tell which anime-game-core the SDK wants.")
+            raise StepError(tr("anime_core"))
         return (f'anime-game-core = {{ git = "{git.group(1)}", tag = "{tag.group(1)}", '
                 f'features = ["all", "patch-mfc140", "sophon"] }}')
 
@@ -200,10 +200,10 @@ class Launcher:
     def build(self, progress: Progress, release: str) -> None:
         env = {**os.environ, "CARGO_TERM_COLOR": "never"}
         gamekit.run(["cargo", "build", "--release"], progress, cwd=self.project_dir, env=env,
-                    text="Building Playrax's helper (the first time takes a few minutes)")
+                    text=tr("anime_building_long"))
         made = self.project_dir / "target" / "release" / self.binary_name
         if not made.exists():
-            raise StepError("The helper was not built – see the output above.")
+            raise StepError(tr("anime_not_built"))
         self.binary.parent.mkdir(parents=True, exist_ok=True)
         # Put in place in one step: a program that is running cannot be written
         # over, and half of one cannot be run.
@@ -294,7 +294,7 @@ class Launcher:
         it downloading, with nobody left who could stop it.
         """
         if not self.built():
-            raise StepError(f"Playrax's helper for {self.name} has not been built yet.")
+            raise StepError(tr("anime_not_built_yet", name=self.name))
         self.write_config()
         progress = gamekit.as_progress(progress)
         answers: list[dict] = []
@@ -322,7 +322,7 @@ class Launcher:
             return True
 
         gamekit.run([str(self.binary), *args], progress, cwd=self.root,
-                    env={**os.environ, **self.environment()}, text=f"Asking about {self.name}",
+                    env={**os.environ, **self.environment()}, text=tr("anime_asking", name=self.name),
                     on_line=heard)
         return answers
 
@@ -349,9 +349,7 @@ class Launcher:
         state = str(now.get("state") or "")
         if state in states.UPDATE_STATES and state == before:
             raise StepError(
-                f"{self.name} is still reporting “{states.STATE_TEXT.get(state, state)}” after "
-                f"that finished, so nothing changed. This is the helper's own state, not "
-                f"Playrax's – try Repair, which checks every file.")
+                tr("anime_no_change", name=self.name, state=states.STATE_TEXT.get(state, state)))
         return now
 
     # ── Wine ─────────────────────────────────────────────────────────────
@@ -380,13 +378,13 @@ class Launcher:
         try:
             if (here / ".git").is_dir():
                 gamekit.run(["git", "fetch", "--depth=1", "origin", "HEAD"], progress, cwd=here,
-                            text="Checking the list of Wine builds")
+                            text=tr("anime_list_check"))
                 gamekit.run(["git", "reset", "--hard", "FETCH_HEAD"], progress, cwd=here,
-                            text="Checking the list of Wine builds")
+                            text=tr("anime_list_check"))
             else:
                 shutil.rmtree(here, ignore_errors=True)
                 gamekit.run(["git", "clone", "--depth=1", COMPONENTS_SERVER, str(here)], progress,
-                            text="Getting the list of Wine builds")
+                            text=tr("anime_list_get"))
         except StepError as exc:
             if not (here / ".git").is_dir():
                 raise
@@ -404,7 +402,7 @@ class Launcher:
         data = answers[0] if answers else {}
         best = next((v for v in data.get("versions", []) if v.get("suggested")), None)
         if best is None:
-            progress.line("The components list suggested no Wine build.")
+            progress.line(tr("anime_no_suggestion"))
             return
         if data.get("selected") == best["name"] and best.get("downloaded"):
             progress.line(f"Already using {best.get('title') or best['name']}.")
@@ -430,7 +428,7 @@ class Launcher:
 
     def install_mods(self, progress: Progress) -> None:
         if not self.installed():
-            raise StepError(f"Download {self.name} first – the mod loader goes into its folder.")
+            raise StepError(tr("anime_first", name=self.name))
         mods = self.loader()
         mods.install(progress)
         mods.save_state(enabled=True)
@@ -442,9 +440,9 @@ class Launcher:
     # ── playing ──────────────────────────────────────────────────────────
     def launch_command(self) -> tuple[list[str], dict, str]:
         if not self.built():
-            raise StepError(f"Playrax's helper for {self.name} has not been built yet.")
+            raise StepError(tr("anime_not_built_yet", name=self.name))
         if not self.installed():
-            raise StepError(f"{self.name} has not been downloaded yet.")
+            raise StepError(tr("anime_not_downloaded", name=self.name))
         self.write_config()
         mods = self.loader()
         if self.mods_enabled():

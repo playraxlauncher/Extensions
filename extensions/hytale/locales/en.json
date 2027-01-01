@@ -1,0 +1,13 @@
+{
+  "_language_name": "English",
+  "_lang_code": "en",
+  "about.description": "Hypixel Studios' sandbox adventure, through its own Linux launcher. The launcher is fetched from hytale.com and checked, and downloads the game once you have signed in. Needs an account that owns the game.",
+  "hytale_note": "This installs Hypixel Studios' own launcher, which downloads the game and keeps both up to date. Hytale is a paid game: you need an account that owns it, and you sign in in the launcher.",
+  "hytale_none": "Hypixel Studios does not offer a Linux launcher at the moment.",
+  "hytale_about": "A sandbox adventure in a procedurally generated world, by the people behind the Hypixel Minecraft server. Explore the zones of Orbis, fight, build, and make your own mods and minigames with the tools the developers use. In early access.",
+  "hytale_downloading": "Downloading the Hytale launcher",
+  "hytale_empty": "The download has no launcher in it.",
+  "hytale_getting": "Getting the Hytale launcher",
+  "hytale_mods": "Mods",
+  "hytale_mods_folder": "Open mods folder"
+}

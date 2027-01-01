@@ -929,9 +929,8 @@ class SettingsPage(PageBase):
         # performance
         card, box = self._override(T("mc_performance", "Performance"), "overridePerformance")
         self._toggle(box, T("mc_gamemode", "Feral GameMode"), "enableGameMode",
-                     T("mc_gamemode_hint", "Asks the system for more CPU performance while playing "
-                       "(needs gamemode installed)." if shutil.which("gamemoderun") else
-                       "gamemode is not installed on this system."))
+                     T("mc_gamemode_hint", "Asks the system for more CPU performance while playing (needs gamemode installed).")
+                     if shutil.which("gamemoderun") else T("mc_gamemode_missing", "gamemode is not installed on this system."))
         self._toggle(box, T("mc_mangohud", "MangoHud overlay"), "enableMangoHud",
                      T("mc_mangohud_hint", "FPS and frame-time overlay (needs mangohud)."))
         if not inst.is_horizon:

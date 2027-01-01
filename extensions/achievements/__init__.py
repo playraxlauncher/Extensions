@@ -37,7 +37,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QPixmap
 
-from playrax.api import Extension
+from playrax.api import Extension, tr
 from playrax.api.run import fetch
 
 from . import gamefolder
@@ -49,49 +49,42 @@ from .page import AchievementsPage, ToastStack
 from .stats import page as stats_page
 
 #: Where the pop-up over the game goes, and what each is called on the page.
-CORNERS = [("bottom-left", "Bottom left"), ("bottom-right", "Bottom right"),
-           ("top-left", "Top left"), ("top-right", "Top right")]
+CORNERS = [("bottom-left", tr("ach_bl")), ("bottom-right", tr("ach_br")),
+           ("top-left", tr("ach_tl")), ("top-right", tr("ach_tr"))]
 
 SETTINGS = [
     {"key": "notify", "type": "bool", "default": True,
-     "title": "Announce an achievement when it unlocks",
-     "hint": "A card in the corner of the screen, over the game — the way Steam does it."},
+     "title": tr("ach_announce"),
+     "hint": tr("ach_announce_hint")},
     {"key": "notify_corner", "type": "choice", "default": "bottom-left",
      "options": [key for key, _ in CORNERS],
-     "title": "Which corner the pop-up appears in",
-     "hint": "Bottom left by default, which is where Steam puts it and the corner games "
-             "are least likely to be using."},
+     "title": tr("ach_corner"),
+     "hint": tr("ach_corner_hint")},
     {"key": "notify_desktop", "type": "bool", "default": False,
-     "title": "Also send a desktop notification",
-     "hint": "A line in the desktop's notification tray as well as the card over the game. "
-             "Off: the card is the announcement."},
+     "title": tr("ach_desktop"),
+     "hint": tr("ach_desktop_hint")},
     {"key": "notify_progress", "type": "bool", "default": False,
-     "title": "Announce progress as well as unlocks",
-     "hint": "Counters like \"47 of 100 wins\". Off by default: a game that counts every "
-             "kill is relentless about it."},
+     "title": tr("ach_progress_say"),
+     "hint": tr("ach_progress_hint")},
     {"key": "fetch_details", "type": "bool", "default": True,
-     "title": "Get names and pictures from Steam",
-     "hint": "Off shows the raw achievement keys and no icons, and asks Steam nothing."},
+     "title": tr("ach_names"),
+     "hint": tr("ach_names_hint")},
     {"key": "fetch_ahead", "type": "bool", "default": True,
-     "title": "Have every game's achievements ready",
-     "hint": "Fetches the list and the pictures for the whole library after Playrax has started, "
-             "so that a game's page is there the moment you open it."},
+     "title": tr("ach_ahead"),
+     "hint": tr("ach_ahead_hint")},
     {"key": "cheat_mode", "type": "bool", "default": False,
-     "title": "Let me unlock and re-lock Steam achievements",
-     "hint": "Adds a switch to each achievement of a Steam game. This changes your real "
-             "Steam profile and other people can see it. Steam must be running."},
+     "title": tr("ach_cheat"),
+     "hint": tr("ach_cheat_hint")},
     {"key": "cheat_emulated", "type": "bool", "default": False,
-     "title": "Let me unlock and re-lock achievements of games not on Steam",
-     "hint": "Adds a switch to each achievement of a game that runs through a Steam "
-             "emulator. It changes the emulator's own save file, nothing online. The game "
-             "has to be closed while you do it."},
+     "title": tr("ach_cheat_emu"),
+     "hint": tr("ach_cheat_emu_hint")},
     {"key": "sort", "type": "choice", "default": "progress",
      "options": ["progress", "global", "name"],
-     "title": "How the achievement list is ordered",
-     "hint": "Chosen on the list itself rather than here, and remembered."},
+     "title": tr("ach_order"),
+     "hint": tr("ach_order_hint")},
     {"key": "poll_seconds", "type": "int", "default": 5, "min": 2, "max": 60,
-     "title": "How often to look while a game is running",
-     "hint": "Seconds. The file is only looked at while something is actually playing."},
+     "title": tr("ach_poll"),
+     "hint": tr("ach_poll_hint")},
 ]
 
 
@@ -137,7 +130,7 @@ class Achievements(Extension):
 
     def activate(self) -> None:
         self.config.declare(SETTINGS)
-        self.api.stats.page("Achievements", lambda ask: stats_page(self, ask), id="achievements", icon="trophy", order=55)
+        self.api.stats.page(tr("ach_title"), lambda ask: stats_page(self, ask), id="achievements", icon="trophy", order=55)
         self._schemas: dict[str, schema_mod.Schema] = {}
         #: Per game being watched: the file it was read from, and what was in it.
         self._seen: dict[str, tuple] = {}
@@ -180,16 +173,16 @@ class Achievements(Extension):
         self._icon_timer.setInterval(60)
         self._icon_timer.timeout.connect(self._start_icon_fetch)
 
-        self.api.ui.game_tab("Achievements", self.tab, predicate=self.handles,
+        self.api.ui.game_tab(tr("ach_title"), self.tab, predicate=self.handles,
                              id="achievements", order=35)
         # The pop-up goes in an overlay so it appears over whatever screen is
         # up, which is the only way it is any use: an achievement arrives
         # while the user is looking at something else.
         self.api.ui.overlay(self.build_overlay, id="achievement_toasts")
-        self.api.ui.settings_page("Achievements", self.settings_page, icon="trophy")
+        self.api.ui.settings_page(tr("ach_title"), self.settings_page, icon="trophy")
         if hasattr(self.api.ui, "quick_switch"):         # under Overlays in the menus over a game, from Playrax 2.57
-            self.api.ui.quick_switch("Achievement pop-ups", lambda: bool(self.config.get("notify")), lambda on: self.config.set("notify", on),
-                                     id="notify", icon="trophy", hint="A card when one unlocks while you play", order=10)
+            self.api.ui.quick_switch(tr("ach_popups"), lambda: bool(self.config.get("notify")), lambda on: self.config.set("notify", on),
+                                     id="notify", icon="trophy", hint=tr("ach_popups_hint"), order=10)
         # On the menu a controller's home button brings up over the game. Playrax has one since 2.24.
         if hasattr(self.api.ui, "home_card"):
             self.api.ui.home_card(self.home_card, id="achievements", order=10)
@@ -199,9 +192,9 @@ class Achievements(Extension):
         if hasattr(self.api.library, "progress"):          # Playrax 2.61: one with all of them is taken to be completed
             self.api.library.progress(self.progress)
         if hasattr(self.api.ui, "console_page"):
-            self.api.ui.console_page("Achievements", self.console_game, icon="trophy", games=True, predicate=self.known_to_have, value=self.console_count, id="game", order=10)
-            self.api.ui.console_page("Achievements", self.console_games, icon="trophy", id="games", order=10)
-        self.api.commands.add("refresh", "Re-read achievements for the selected game",
+            self.api.ui.console_page(tr("ach_title"), self.console_game, icon="trophy", games=True, predicate=self.known_to_have, value=self.console_count, id="game", order=10)
+            self.api.ui.console_page(tr("ach_title"), self.console_games, icon="trophy", id="games", order=10)
+        self.api.commands.add("refresh", tr("ach_reread"),
                               self.refresh_selected, shortcut="Ctrl+Shift+A")
 
         # Watching only while something is playing: the file does not change
@@ -614,7 +607,7 @@ class Achievements(Extension):
         self._asked[appid] = time.monotonic()
         if self._to_look:
             self._said_so = True
-            self.api.ui.status(f"Fetching achievements — {game.name}")
+            self.api.ui.status(tr("ach_fetching", name=game.name))
         try:
             found = schema_mod.fetch(appid)
             schema_mod.save_cached(folder, found)
@@ -1212,10 +1205,10 @@ class Achievements(Extension):
         if not self.config.get("notify"):
             return
         icon = self.icon_for(game, definition)
-        heading = "Achievement unlocked"
+        heading = tr("ach_done_one")
         if definition.rarity:
             heading += f" · {definition.rarity}"
-        note = (f"{definition.percent:.1f}% of players have this"
+        note = (tr("ach_share", percent=f'{definition.percent:.1f}')
                 if definition.percent is not None else game.name)
         rare = definition.percent is not None and definition.percent < 5
 
@@ -1267,8 +1260,8 @@ class Achievements(Extension):
             return None
         newest = sorted(earned, key=lambda k: states[k].earned_at or 0, reverse=True)
         pictures = [path for path in (self.icon_path(game, schema.get(k), schema.appid) for k in newest[:5]) if path]
-        note = f"Latest: {schema.get(newest[0]).label}" if newest else "None unlocked yet"
-        return HomeCard("Achievements", note, f"{len(earned)} / {len(keys)}", len(earned) / len(keys), "trophy", pictures, page=lambda: self.home_page(game))
+        note = tr("ach_latest", label=schema.get(newest[0]).label) if newest else tr("ach_none_yet")
+        return HomeCard(tr("ach_title"), note, f"{len(earned)} / {len(keys)}", len(earned) / len(keys), "trophy", pictures, page=lambda: self.home_page(game))
 
     def home_page(self, game):
         """All of them as a wall of badges: what is new first, and what is left with the easiest at the top. The one that is chosen says what it is for."""
@@ -1277,10 +1270,10 @@ class Achievements(Extension):
         if not parts:
             return None
         many = {heading: len(rows) for heading, rows in parts}
-        have = next((n for heading, n in many.items() if heading.startswith("Unlocked")), 0)
+        have = next((n for heading, n in many.items() if heading.startswith(tr("ach_unlocked"))), 0)
         whole = sum(many.values())
 
-        return ConsolePage("Achievements", f"{100 * have // whole} % done" if have < whole else "All of them unlocked", value=f"{have} / {whole}", share=have / whole,
+        return ConsolePage(tr("ach_title"), tr("ach_percent_done", whole=100 * have // whole) if have < whole else tr("ach_all"), value=f"{have} / {whole}", share=have / whole,
                            tabs=[(heading, lambda rows=rows: self.badges(rows)) for heading, rows in parts])
 
     @staticmethod
@@ -1300,7 +1293,7 @@ class Achievements(Extension):
         keys, earned = listed(schema, states)
         found = dict(groups_for("progress", schema, states, keys, earned))
         parts = []
-        for part, heading in (("unlocked", "Unlocked"), ("locked", "Still locked")):
+        for part, heading in (("unlocked", tr("ach_unlocked")), ("locked", tr("ach_locked"))):
             some = found.get(part) or []
             if not some:
                 continue
@@ -1311,7 +1304,7 @@ class Achievements(Extension):
                 secret = locked and about.hidden
                 target = (getattr(state, "target", 0) or about.target) if locked else 0
                 so_far = getattr(state, "progress", 0) or 0
-                out.append(HomeRow(about.label, "A secret one. What it is for shows once you have it." if secret else about.description,
+                out.append(HomeRow(about.label, tr("ach_secret") if secret else about.description,
                                    "  \u00b7  ".join(filter(None, (_when(getattr(state, "earned_at", 0) or 0) if dates and not locked else "",
                                                                f"{about.percent:.0f} %" if about.percent is not None else ""))), "trophy", self.icon_path(game, about, schema.appid),
                                    min(1.0, so_far / target) if target and so_far else -1.0, dim=locked))
@@ -1366,12 +1359,12 @@ class Achievements(Extension):
             all_of_them += len(earned)
             newest = max(earned, key=lambda k: states[k].earned_at or 0, default=None)
             picture = self.api.artwork.path(game, "hero") or self.api.artwork.path(game, "cover") or ""
-            row = ConsoleRow(game.name, f"Latest: {schema.get(newest).label}" if newest else "None unlocked yet", f"{len(earned)} / {len(keys)}", picture=str(picture),
+            row = ConsoleRow(game.name, tr("ach_latest", label=schema.get(newest).label) if newest else tr("ach_none_yet"), f"{len(earned)} / {len(keys)}", picture=str(picture),
                              share=len(earned) / len(keys), id=game.id, page=lambda game=game: self.console_game(game))
             some.append((self.api.library.last_played(game) or 0, len(earned), row))
         some.sort(key=lambda one: (-one[0], -one[1], one[2].words.lower()))
-        rows = [row for _when_, _many, row in some] or [ConsoleRow("Nothing yet", "Games with achievements show up here once they have been looked at.")]
-        return ConsolePage("Achievements", f"{all_of_them} unlocked in {len(some)} games" if some else "", rows, cards=bool(some))
+        rows = [row for _when_, _many, row in some] or [ConsoleRow(tr("ach_nothing"), tr("ach_nothing_text"))]
+        return ConsolePage(tr("ach_title"), tr("ach_in_games", all_of_them=all_of_them, some=len(some)) if some else "", rows, cards=bool(some))
 
     # ── what it puts on the screen ──
     def tab(self, game, parent):
@@ -1431,9 +1424,8 @@ class Achievements(Extension):
             return
         if not self.api.steam.is_running():
             self.api.ui.alert(
-                "Steam is not running",
-                "Changing an achievement means telling Steam, and there is nobody to tell. "
-                "Start Steam, sign in, and try again.", kind="warning")
+                tr("ach_steam_off"),
+                tr("ach_steam_off_text"), kind="warning")
             return
 
         def work():
@@ -1443,7 +1435,7 @@ class Achievements(Extension):
 
         def finished(result):
             if not result.ok:
-                self.api.ui.alert("Steam would not change it", result.error, kind="error")
+                self.api.ui.alert(tr("ach_steam_wont"), result.error, kind="error")
             else:
                 # Steam writes it down when it gets round to it; until then its
                 # file still says what was true before.
@@ -1454,7 +1446,7 @@ class Achievements(Extension):
 
         self.run_async(work, on_done=finished,
                        on_error=lambda exc: self.api.ui.alert(
-                           "Steam would not change it", str(exc), kind="error"))
+                           tr("ach_steam_wont"), str(exc), kind="error"))
 
     def _set_emulated(self, game, key: str, unlocked: bool) -> bool:
         save = self.editable_save(game)
@@ -1462,10 +1454,8 @@ class Achievements(Extension):
             return False
         if self.api.process.is_running(game):
             self.api.ui.alert(
-                "Close the game first",
-                f"{game.name} is running, and its emulator keeps its own copy of what is "
-                "unlocked while it does – it would write that straight back over this change. "
-                "Quit the game and try again.", kind="warning")
+                tr("ach_close_first"),
+                tr("ach_close_first_text", name=game.name), kind="warning")
             return False
         # The spelling the file already uses, if it has this one at all.
         current = sources.read_state(save) if save.exists else {}
@@ -1473,7 +1463,7 @@ class Achievements(Extension):
         try:
             sources.write(save, written, unlocked)
         except OSError as exc:
-            self.api.ui.alert("The achievement could not be changed", str(exc), kind="error")
+            self.api.ui.alert(tr("ach_wont"), str(exc), kind="error")
             return False
         self.log.info("%s %s for %s in %s", "unlocked" if unlocked else "re-locked", key,
                       game.name, save.path)
@@ -1488,13 +1478,13 @@ class Achievements(Extension):
     def refresh_selected(self) -> None:
         game = self.api.library.selected()
         if game is None:
-            self.toast("Pick a game with achievements first.", "info")
+            self.toast(tr("ach_pick"), "info")
             return
         self.forget(game)
         appid = self.appid_of(game)
         if not self.handles(game):
             self._fetch_schema(appid, force=True)
-            self.toast(f"{game.name} has no achievements that Playrax knows of.", "info")
+            self.toast(tr("ach_unknown", name=game.name), "info")
             return
         self._mtimes.pop(game.id, None)
         self._fetch_schema(appid, force=True)
@@ -1512,9 +1502,8 @@ class Achievements(Extension):
         text = QVBoxLayout()
         text.setContentsMargins(0, 0, 0, 0)
         text.setSpacing(1)
-        text.addWidget(label("Which corner the pop-up appears in"))
-        text.addWidget(label("Bottom left by default, which is where Steam puts it and the "
-                             "corner games are least likely to be using.",
+        text.addWidget(label(tr("ach_corner")))
+        text.addWidget(label(tr("ach_corner_hint"),
                              "faint", wrap=True, size=8))
         line.addLayout(text, 1)
         picker = Segmented(CORNERS)
@@ -1531,16 +1520,11 @@ class Achievements(Extension):
         lay = QVBoxLayout(widget)
         lay.setContentsMargins(26, 8, 26, 26)
         lay.setSpacing(12)
-        lay.addWidget(label("Achievements", "title"))
+        lay.addWidget(label(tr("ach_title"), "title"))
         lay.addWidget(label(
-            "Games running under a Steam emulator still record what you unlock. This reads "
-            "those files and shows the result on each game's own page, with a pop-up over the "
-            "window when something unlocks.", "muted", wrap=True))
+            tr("ach_about"), "muted", wrap=True))
         lay.addWidget(label(
-            "The emulator's file says which achievements you have, as internal keys. Steam is "
-            "asked — with no key and no account — what each of those keys is called, what it "
-            "looks like, and how many players have it. A game Steam knows nothing about still "
-            "counts correctly; it just shows the keys.", "faint", wrap=True, size=8))
+            tr("ach_about_steam"), "faint", wrap=True, size=8))
         card = Card()
         for field in SETTINGS:
             if field["type"] == "bool":
@@ -1555,13 +1539,11 @@ class Achievements(Extension):
 
         if not self.api.ui.screen_notices_available():
             lay.addWidget(label(
-                "This session cannot put a window over everything, so the pop-up appears "
-                "inside Playrax instead of over the game. On Wayland that needs the "
-                "layer-shell support Playrax uses for it; on X11 it always works.",
+                tr("ach_no_overlay"),
                 "faint", wrap=True, size=8))
 
         card = Card()
-        card.add(label("Where it looks", bold=True))
+        card.add(label(tr("ach_where"), bold=True))
         for name, relative, filename in sources.EMULATORS:
             relative = relative.replace("users/*/", "users/<you>/")
             card.add(label(f"{name} — drive_c/{relative}/<appid>/{filename}",
@@ -1569,12 +1551,9 @@ class Achievements(Extension):
         for name, folder, filename in sources.NATIVE:
             card.add(label(f"{name} — ~/.local/share/{folder}/<appid>/{filename}",
                            "faint", wrap=True, size=8))
-        card.add(label("TENOKE — tenoke.ini anywhere in the game's folder, and "
-                       "SteamData/user_stats.ini beside the game", "faint", wrap=True, size=8))
-        card.add(label("Goldberg set up to save beside the game — steam_settings/configs.user.ini "
-                       "(local_save_path), or local_save.txt", "faint", wrap=True, size=8))
-        card.add(label("Steam — its own cached stats, for Steam games and for native games "
-                       "run against the real Steam library", "faint", wrap=True, size=8))
+        card.add(label(tr("ach_where_tenoke"), "faint", wrap=True, size=8))
+        card.add(label(tr("ach_where_goldberg"), "faint", wrap=True, size=8))
+        card.add(label(tr("ach_where_steam"), "faint", wrap=True, size=8))
         lay.addWidget(card)
         lay.addStretch()
         return widget

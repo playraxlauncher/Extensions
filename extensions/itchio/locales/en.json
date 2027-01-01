@@ -1,6 +1,7 @@
 {
-  "_lang_code": "en",
   "_language_name": "English",
+  "_lang_code": "en",
+  "about.description": "Your itch.io games in Playrax: what you bought, what is in your bundles, and free games from your collections. Sign in, then install, update, move and play them, Windows and Linux builds alike. Uses butler, itch.io's own tool.",
   "itch_paste": "On that page make a new API key and paste it here. It gives access to your account like a password, and you can take it back on the same page.",
   "itch_no_login": "itch.io did not accept that.",
   "itch_nothing": "There is nothing to download for {platform} here. This may be a game that is played on its page.",

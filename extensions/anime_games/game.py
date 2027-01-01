@@ -26,9 +26,7 @@ class AnimeGame(GameController):
     launcher: Launcher
     requires = ("git", "cargo")
     platform = "windows"
-    install_note = ("Playrax builds a small helper from the an-anime-team launcher SDK, which needs "
-                    "git and cargo and takes a few minutes the first time. After that it downloads "
-                    "the game, which is large.")
+    install_note = (tr("anime_note"))
 
     def __init__(self, folder=None):
         super().__init__(folder)
@@ -142,15 +140,15 @@ class AnimeGame(GameController):
             return None
         if self.game_folder.state().get("telemetry_blocked"):
             return None
-        return "Block telemetry", lambda game: self.block_telemetry()
+        return tr("anime_block"), lambda game: self.block_telemetry()
 
     # ── the work ─────────────────────────────────────────────────────────
     def install_steps(self, ask: Ask) -> list[Step]:
-        return [Step("Building Playrax's helper", self.launcher.build_all),
-                Step("Choosing the best Wine build", self.launcher.use_best_wine),
-                Step("Preparing Wine, DXVK and the prefix", lambda p: self.launcher.cli(["prepare"], p)),
-                Step(f"Downloading {self.spec.name}", lambda p: self.launcher.cli(["update"], p)),
-                Step("Checking the game over", self._look)]
+        return [Step(tr("anime_building"), self.launcher.build_all),
+                Step(tr("anime_best_wine"), self.launcher.use_best_wine),
+                Step(tr("anime_prepare"), lambda p: self.launcher.cli(["prepare"], p)),
+                Step(tr("anime_downloading_name", name=self.spec.name), lambda p: self.launcher.cli(["update"], p)),
+                Step(tr("anime_looking_over"), self._look)]
 
     def update_steps(self) -> list[Step]:
         """What the game is asking for *when the update runs*, and nothing else.
@@ -158,16 +156,16 @@ class AnimeGame(GameController):
         Looked up as a step rather than beforehand, because what is known here
         can be five minutes old and the wrong command changes nothing.
         """
-        return [Step("Checking Playrax's helper", self.launcher.refresh_helper),
-                Step("Looking at what the game needs", self._look),
-                Step(f"Updating {self.spec.name}", self._bring_up_to_date)]
+        return [Step(tr("anime_helper_check"), self.launcher.refresh_helper),
+                Step(tr("anime_needs"), self._look),
+                Step(tr("anime_updating_name", name=self.spec.name), self._bring_up_to_date)]
 
     def _bring_up_to_date(self, progress) -> None:
         before = self.state()
         # Only when there is no usable Wine: it is a network round trip, and
         # done every time it made each update look like more than it was.
         if before == "wine-missing" or not self._status.get("wine_selected"):
-            progress.text("Choosing the best Wine build")
+            progress.text(tr("anime_best_wine"))
             self.launcher.use_best_wine(progress)
             before = str(self.launcher.status(progress).get("state") or "")
         commands = states.update_commands(before, self.spec.name)
@@ -182,9 +180,9 @@ class AnimeGame(GameController):
         self._know(self.launcher.check_moved(before, progress), self.launcher.mods_update_waiting())
 
     def repair_steps(self, ask: Ask) -> list[Step]:
-        return [Step("Checking Playrax's helper", self.launcher.refresh_helper),
-                Step("Checking every game file", lambda p: self.launcher.cli(["repair"], p)),
-                Step("Checking the game over", self._look)]
+        return [Step(tr("anime_helper_check"), self.launcher.refresh_helper),
+                Step(tr("anime_every_file"), lambda p: self.launcher.cli(["repair"], p)),
+                Step(tr("anime_looking_over"), self._look)]
 
     def _look(self, progress) -> None:
         self._know(self.launcher.status(progress), self.launcher.mods_update_waiting())
@@ -193,18 +191,18 @@ class AnimeGame(GameController):
         def blocked() -> None:
             self.game_folder.save(telemetry_blocked=True)
             self.refresh()
-        return self.start("Blocking the telemetry servers",
-                          [Step("Editing /etc/hosts", lambda p: self.launcher.cli(["telemetry"], p)),
-                           Step("Checking the game over", self._look)], on_success=blocked)
+        return self.start(tr("anime_blocking"),
+                          [Step(tr("anime_hosts"), lambda p: self.launcher.cli(["telemetry"], p)),
+                           Step(tr("anime_looking_over"), self._look)], on_success=blocked)
 
     def rebuild(self) -> bool:
-        return self.start("Rebuilding Playrax's helper",
-                          [Step("Building Playrax's helper", self.launcher.build_all),
-                           Step("Checking the game over", self._look)])
+        return self.start(tr("anime_rebuilding"),
+                          [Step(tr("anime_building"), self.launcher.build_all),
+                           Step(tr("anime_looking_over"), self._look)])
 
     def newest_wine(self) -> bool:
-        return self.start("Installing the newest Wine build",
-                          [Step("Downloading Wine", self.launcher.use_best_wine)])
+        return self.start(tr("anime_wine_newest"),
+                          [Step(tr("anime_wine_down"), self.launcher.use_best_wine)])
 
     def launch_spec(self):
         return self.launcher.launch_command()
@@ -227,9 +225,9 @@ class AnimeGame(GameController):
     def install_mods(self) -> bool:
         if not self.installed():
             return False                    # it is put in the game's own folder
-        return self.start("Setting up XXMI",
+        return self.start(tr("anime_xxmi"),
                           [Step(f"Installing XXMI and {self.launcher.importer}", self.launcher.install_mods),
-                           Step("Checking the game over", self._look)])
+                           Step(tr("anime_looking_over"), self._look)])
 
     # ── where it all lives in the window ─────────────────────────────────
     def properties_pages(self):
@@ -268,10 +266,10 @@ class SetupPage(QWidget):
         self.detail = card.add(label("", "muted", wrap=True, size=9))
         row = FlowLayout(h_spacing=8, v_spacing=8)
         self.primary = button("", "primary", on_click=self._primary)
-        self.update_btn = button("Check for updates", icon_name="refresh",
+        self.update_btn = button(tr("anime_check"), icon_name="refresh",
                                  on_click=lambda: self._started(ctl.update_now()))
-        self.repair_btn = button("Check and repair", on_click=lambda: self._started(ctl.repair()))
-        self.folder_btn = button("Open folder", icon_name="folder", on_click=ctl.open_folder)
+        self.repair_btn = button(tr("anime_repair"), on_click=lambda: self._started(ctl.repair()))
+        self.folder_btn = button(tr("anime_folder"), icon_name="folder", on_click=ctl.open_folder)
         for widget in (self.primary, self.update_btn, self.repair_btn, self.folder_btn):
             row.addWidget(widget)
         card.body.addLayout(row)
@@ -290,26 +288,23 @@ class SetupPage(QWidget):
         top = QHBoxLayout()
         self.wine_state = label("", size=11)
         top.addWidget(self.wine_state, 1)
-        self.wine_btn = button("Install the newest build", on_click=lambda: self._started(ctl.newest_wine()))
+        self.wine_btn = button(tr("anime_install_newest"), on_click=lambda: self._started(ctl.newest_wine()))
         top.addWidget(self.wine_btn)
         wine.body.addLayout(top)
-        wine.add(label("The build the an-anime-team components list marks as current – the same one the "
-                       "community launchers use.", "muted", wrap=True, size=8.5))
+        wine.add(label(tr("anime_wine_which"), "muted", wrap=True, size=8.5))
 
-        lay.addWidget(section_label("Extras"))
+        lay.addWidget(section_label(tr("anime_extras")))
         extra = Card()
         lay.addWidget(extra)
         more = FlowLayout(h_spacing=8, v_spacing=8)
-        self.telemetry_btn = button("Block the telemetry servers",
+        self.telemetry_btn = button(tr("anime_block_servers"),
                                     on_click=lambda: self._started(ctl.block_telemetry()))
-        self.rebuild_btn = button("Rebuild Playrax's helper", on_click=lambda: self._started(ctl.rebuild()))
-        self.uninstall_btn = button("Uninstall", "danger", icon_name="trash", on_click=self._uninstall)
+        self.rebuild_btn = button(tr("anime_rebuild"), on_click=lambda: self._started(ctl.rebuild()))
+        self.uninstall_btn = button(tr("anime_uninstall"), "danger", icon_name="trash", on_click=self._uninstall)
         for widget in (self.telemetry_btn, self.rebuild_btn, self.uninstall_btn):
             more.addWidget(widget)
         extra.body.addLayout(more)
-        extra.add(label("Blocking telemetry writes the game's telemetry servers into /etc/hosts and asks "
-                        "for your password once. Playrax offers it in place of Play before the game is "
-                        "first started.", "muted", wrap=True, size=8.5))
+        extra.add(label(tr("anime_block_about"), "muted", wrap=True, size=8.5))
         if ctl.api is not None:
             for event in ("job_started", "job_finished", "game_updated"):
                 ctl.api.events.on(event, lambda *_: self.refresh(), until=self)
@@ -325,9 +320,9 @@ class SetupPage(QWidget):
         text = states.STATE_TEXT.get(ctl.state(), "")
         size = status.get("download_size") or 0
         if size:
-            text = f"{text} ({format_size(size)} to download)"
+            text = tr("anime_to_download", text=text, size=format_size(size))
         if installed and ctl.version():
-            text = f"{text} · version {ctl.version()}".strip(" ·")
+            text = tr("anime_version", text=text, version=ctl.version()).strip(" ·")
         self.detail.setText(text or (str(launcher.game_dir) if installed else ctl.install_note))
         self.primary.setText(tr("gameext_play") if installed else tr("gameext_install"))
         self.primary.setEnabled(not busy)
@@ -339,7 +334,7 @@ class SetupPage(QWidget):
             widget.setEnabled(built and not busy)
         self.folder_btn.setVisible(launcher.game_dir.is_dir())
         using = launcher.wine_label()
-        self.wine_state.setText(f"Using {using}" if using else "No Wine build yet")
+        self.wine_state.setText(tr("anime_using", using=using) if using else tr("anime_no_wine"))
 
     def _started(self, ok: bool) -> None:
         """Get out of the way, so the work can be watched where it is shown."""

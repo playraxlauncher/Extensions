@@ -9,7 +9,7 @@ import shutil
 import zipfile
 from pathlib import Path
 
-from playrax.api import read_json, write_json
+from playrax.api import read_json, tr, write_json
 
 from . import net, versions as V
 
@@ -186,7 +186,7 @@ def _ensure_jarmods(merged: dict, root_jar: Path, target: Path, progress: net.Pr
     if target.is_file() and read_json(stamp, {}) == wanted:
         return target
     paths = [XL.fetch_jarmod(mod, progress) for mod in mods]
-    progress.stage("Putting the jar mods in")
+    progress.stage(tr("mc_i_jar"))
     merge_jars(target, root_jar, paths)
     write_json(stamp, wanted)
     return target
@@ -286,14 +286,14 @@ def install_version(version_id: str, progress: net.Progress, *, features: dict |
                     workers: int = 8, verify: bool = False) -> dict:
     """Make sure every file of an installed/vanilla version is present. Returns the merged JSON."""
     V.ensure_dirs()
-    progress.stage("Reading version information")
+    progress.stage(tr("mc_i_reading"))
     merged = V.resolve(version_id)
     ensure_client_jar(merged, progress)
     libs = libraries(merged, features)
     net.download_many(libs.jobs, progress, "Libraries", workers=workers, verify=verify)
     if libs.missing:
-        raise net.DownloadError("Missing libraries (reinstall the mod loader): " + ", ".join(libs.missing[:5]))
-    progress.stage("Native libraries")
+        raise net.DownloadError(tr("mc_i_missing") + ", ".join(libs.missing[:5]))
+    progress.stage(tr("mc_i_native"))
     extract_natives(version_id, libs.natives)
     progress.stage("Asset index")
     _, index = asset_index(merged)

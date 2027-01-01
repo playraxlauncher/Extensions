@@ -22,6 +22,7 @@ from pathlib import Path, PurePosixPath
 
 from . import content as C, net
 from .instances import Instance
+from playrax.api import tr
 
 log = logging.getLogger("playrax.ext.minecraft_java")
 
@@ -326,7 +327,7 @@ def plan(inst: Instance, requests: list[tuple[C.Kind, dict, dict | None]], progr
                 planned[pid].needed_by.append(asking)
             continue
         if progress is not None:
-            progress.set_text(f"Working out what {title} needs")
+            progress.set_text(tr("mc_m_needs", title=title))
         if version is not None and asking and not runs_in(version, kind, inst):
             version = None                          # named for another Minecraft; there may be one for this
         if version is None:
@@ -424,7 +425,7 @@ def _clashing(inst: Instance, planned: dict[str, PlanItem], installed: dict[str,
     out = []
     for pair in pairs:
         names = sorted((infos.get(pid) or {}).get("title") or pid for pid in pair)
-        out.append(f"{names[0]} does not work together with {names[1]}")
+        out.append(tr("mc_m_clash", names=names[0], names2=names[1]))
     return out
 
 
@@ -492,7 +493,7 @@ def execute(inst: Instance, the_plan: Plan, progress: net.Progress, workers: int
     jobs = [_staged(inst, item.file) for item in the_plan.items]
     count = len(jobs)
     net.download_many(jobs, progress, f"Downloading {count} file{'s' if count != 1 else ''}", workers=workers)
-    progress.stage("Putting the files in place", count)
+    progress.stage(tr("mc_m_place"), count)
     if inst.loader[0] == "ornithe":
         want = inst.ornithe_generation
         for item, job in zip(the_plan.items, jobs):
@@ -557,7 +558,7 @@ def install(inst: Instance, kind: C.Kind, version: dict, progress: net.Progress,
 def matching_generation(inst: Instance, paths: list[Path], progress: net.Progress) -> Plan:
     """A plan that swaps mods built for the other Ornithe mappings for ones built for this instance's."""
     result = Plan()
-    progress.stage("Looking the mods up on Modrinth")
+    progress.stage(tr("mc_m_looking"))
     found = identify(paths)
     kind = C.KINDS["mod"]
     infos = projects(list({v.get("project_id", "") for v in found.values()} - {""})) if found else {}
@@ -565,11 +566,11 @@ def matching_generation(inst: Instance, paths: list[Path], progress: net.Progres
         progress.check()
         ver = found.get(path)
         if ver is None:
-            result.problems.append(f"{path.name} is not on Modrinth – replace it by hand")
+            result.problems.append(tr("mc_m_by_hand", name=path.name))
             continue
         pid = ver.get("project_id", "")
         info = infos.get(pid, {"id": pid, "title": path.name})
-        progress.set_text(f"Finding a build of {info.get('title', path.name)} for this instance")
+        progress.set_text(tr("mc_m_build", title=info.get('title', path.name)))
         match = _ornithe_match(inst, compatible_versions(pid, kind, inst), progress)
         if match is None:
             result.problems.append(f"{info.get('title', path.name)} has no build for Ornithe mappings generation "
@@ -696,7 +697,7 @@ def install_mrpack_files(path: Path, inst: Instance, progress: net.Progress, wor
     shutil.rmtree(staging, ignore_errors=True)
     files = {rel: job.sha1 for rel, job in jobs}
     overrides: dict[str, str] = {}
-    progress.stage("Copying the modpack's settings")
+    progress.stage(tr("mc_m_settings"))
     with zipfile.ZipFile(path) as zf:
         for info in zf.infolist():
             name = info.filename

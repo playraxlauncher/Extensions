@@ -1,6 +1,7 @@
 {
-  "_lang_code": "es",
   "_language_name": "Español",
+  "_lang_code": "es",
+  "about.description": "XMPP, también llamado Jabber, para Chats: tus contactos, quién está conectado y salas de cualquier servidor, en la ventana, en el modo consola y sobre un juego. Con una lista de servidores donde crear una cuenta, un buscador de salas públicas, mensajes anteriores, respuestas, reacciones, ediciones y archivos. Los mensajes van cifrados hasta los servidores, pero no de extremo a extremo, y lo que otros cifran con OMEMO no se puede leer aquí.",
   "xmpp_about": "Amigos y salas en cualquier servidor XMPP (Jabber).",
   "xmpp_sign_in": "Iniciar sesión en XMPP",
   "xmpp_sign_in_do": "Iniciar sesión",
