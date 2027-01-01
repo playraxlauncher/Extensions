@@ -19,9 +19,9 @@ program with its own releases, `luanti` for one on Flathub, `arknights_endfield`
 | | |
 |---|---|
 | `extensions/<id>/` | One extension, with everything it needs: code, `locales/`, `assets/` |
-| `tools/` | `check_extensions.py`, `build_index.py`, `check_source.py` |
+| `tools/` | `check_extensions.py`, `build_index.py`, `check_source.py`, `releases.py` |
 | `tests/` | pytest. They need Playrax checked out next to this repository |
-| `index.json`, `dist/` | Generated. Never edit them by hand |
+| `index.json`, `dist/`, `thumbs/`, `downloads.json` | Generated. Never edit them by hand. Every new version also becomes a release on GitHub |
 
 ## Rules
 
@@ -54,4 +54,7 @@ Tests must not need the network, an account or somebody's own files. Stand in fo
 ## Writing
 
 A description says what the extension does, what it needs, and what is odd about it. No slogans. AI may be used, and is named in
-the commit with a `Co-Authored-By` line. The rules for what gets in are in [CONTRIBUTING.md](CONTRIBUTING.md).
+the commit with a `Co-Authored-By` line.
+
+New extensions by other people belong in a repository of their own, which can be listed as a source. Do not open a pull request that
+adds one here unless Swight has agreed to it in an issue. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules.

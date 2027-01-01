@@ -1,31 +1,25 @@
 # Playrax Extensions
 
-The official extension source for [Playrax](https://github.com/playraxlauncher/Playrax).
+The official extensions for [Playrax](https://github.com/playraxlauncher/Playrax), a game launcher for Linux.
 
-Playrax comes without extensions. It reads this source and installs nothing from it until you ask. Each one can be switched off or
-removed at any time.
+You can install them from the store inside Playrax, or [browse them on the website](https://playraxlauncher.github.io/extensions.html).
+Playrax doesn't install any of them by itself.
 
-```
-https://raw.githubusercontent.com/playraxlauncher/Extensions/main/index.json
-```
+Extensions are not sandboxed. They can do anything you can do on your computer, so only install the ones you trust.
 
-That address is the source. What comes from it is marked **Official** in
-Playrax. Anyone can host another one – it is a single JSON file, and the format
-is in [docs/source-format.md](docs/source-format.md). What comes from there is
-marked **Unofficial**, and Playrax warns people before it installs it.
+## Extensions by other people
 
-## Other people's sources
+Anyone can publish extensions from their own repository. It takes one `index.json` file, which makes the repository a *source* that
+Playrax can follow. Sources that follow [the rules](CONTRIBUTING.md) can be listed here, and then show up in Playrax and on the website.
+They are marked **Unofficial**, and Playrax shows a warning before it installs anything from them.
 
-This repository also keeps the list of sources Playrax offers under
-**Extensions → Sources**. To have yours on it,
-[open a request](https://github.com/playraxlauncher/Extensions/issues/new?template=add-a-source.yml).
-[CONTRIBUTING.md](CONTRIBUTING.md) says what an extension has to have – pictures,
-a description, code that can be read – and how a request is looked at.
+- [How to publish a source](docs/source-format.md)
+- [Ask for your source to be listed](https://github.com/playraxlauncher/Extensions/issues/new?template=add-a-source.yml)
 
-A listed source stays unofficial. We read it once, and nobody can promise that it
-is safe.
+The extensions in this repository are maintained by Swight, who decides what is added. New extensions normally belong in a repository of
+their own. [CONTRIBUTING.md](CONTRIBUTING.md) explains why.
 
-## What is here
+## List of extensions
 
 | | Extension | What it is |
 |---|---|---|
@@ -77,7 +71,7 @@ is safe.
 | 📚 | **Storefronts** | What the stores share: signing in, the library, their shops as parts of Playrax's store, downloads, and running Windows games under Proton. |
 | 📚 | **Anime Games** | What the four HoYoverse games share: their launcher helper, set-up page and updates. |
 
-## Writing one
+## Writing an extension
 
 An extension is a folder with a `manifest.json` and some Python:
 
@@ -96,75 +90,45 @@ class Hello(Extension):
 {"id": "hello", "name": "Hello", "version": "1.0.0", "api": 3, "kind": "tool"}
 ```
 
-Drop that folder in `~/.local/share/playrax/extensions/` and turn it on in
-**Settings → Extensions**. Press **Reload** there after every edit; you do not
-need to restart Playrax.
+Put the folder in `~/.local/share/playrax/extensions/` and enable it in **Settings → Extensions**. Press **Reload** there after an edit.
+You don't need to restart Playrax.
 
-Every extension here is in English and Spanish. Playrax shows on each one whether it speaks your language, and
-[anybody can add another](https://playraxlauncher.github.io/docs/translating.html).
+- [Guide](docs/writing-extensions.md)
+- [API reference](docs/api-reference.md)
+- [Manifest](docs/manifest.md)
+- [Example extension](examples/demonstration_extension)
+- [The same documentation on the website](https://playraxlauncher.github.io/docs/)
+- [CLAUDE.md](CLAUDE.md), notes for AI tools
 
-* [docs/writing-extensions.md](docs/writing-extensions.md) – the guide
-* [docs/api-reference.md](docs/api-reference.md) – everything on `api`
-* [docs/manifest.md](docs/manifest.md) – every manifest field
-* [docs/source-format.md](docs/source-format.md) – hosting your own source
-* [playraxlauncher.github.io/docs](https://playraxlauncher.github.io/docs/) – the same, on the web, with the
-  api reference generated from the source
-* [CLAUDE.md](CLAUDE.md) – the same in short, for an AI that helps you
-* [examples/demonstration_extension](examples/demonstration_extension) – a
-  working tour of all of it
+Themes have [their own repository](https://github.com/playraxlauncher/Themes).
 
-An extension is ordinary Python running inside Playrax. It can add games,
-metadata, artwork, runners, themes, buttons, menu entries, tabs on any game,
-pages in Settings, whole screens of its own, keyboard shortcuts and
-`playrax://` links; it can veto a launch or rewrite the command that runs.
-
-It can also replace the launcher's entire layout.
-
-There is no sandbox. An extension can do whatever you can do on your computer, so
-install one only if you trust whoever wrote it.
-
-## Themes
-
-Themes are not extensions, and have a repository and a store of their own:
-[playraxlauncher/Themes](https://github.com/playraxlauncher/Themes). An
-extension follows the chosen theme without doing anything about it. One that
-wants to look like itself says so in its manifest, with
-[`theming`](docs/manifest.md).
-
-## Layout
+## Repository layout
 
 ```
-extensions/<id>/     one extension, everything it needs inside it
-index.json           the source Playrax reads      (generated)
-dist/<id>-<ver>.zip  what Playrax downloads        (generated)
-sources.json         other people's sources, which Playrax offers as unofficial
-tools/               build_index.py, check_extensions.py, check_source.py, and the ones that make the art
-tests/               tests for the extensions here
+extensions/<id>/     one folder per extension
+tests/               tests
+tools/               checks, the index builder and the release script
+sources.json         listed sources by other people
+index.json           what Playrax reads                 (generated)
+dist/, thumbs/       archives and small banners         (generated)
+downloads.json       download counts                    (generated)
 ```
 
-`index.json` and `dist/` are built from `extensions/`:
-
-```bash
-python3 tools/build_index.py
-```
-
-CI runs the same command on every push and commits the result, so a change to
-an extension reaches the store as soon as its version is bumped.
+After every push, a workflow rebuilds the generated files and publishes
+[a release](https://github.com/playraxlauncher/Extensions/releases) for each new version. Download counts are updated once a day from
+those releases.
 
 ## Made with AI
 
-Playrax and the extensions here are made with the help of AI. Today that is Claude, by Anthropic, through Claude Code. Before it, Grok (xAI) and
-DeepSeek were used. They write code, texts and tests; Swight decides what is made and tries it out.
-
-Since 22 December 2026 every commit an AI had a part in says so with a `Co-Authored-By` line. Older ones do not say it, and
-AI was used for many of them as well.
+Playrax and the extensions are made with the help of AI: Claude (Anthropic) today, and Grok (xAI) and DeepSeek before it. They write code,
+texts and tests. Swight decides what gets made and tests it. Since 22 December 2026, commits that AI worked on have a `Co-Authored-By`
+line. Many older ones had AI help too, without the line.
 
 ## Contributing
 
-[CONTRIBUTING.md](CONTRIBUTING.md) has all of it: what an extension needs before it can be in here, how to send one, and how
-to have a source of your own listed. For something broken,
-[open an issue](https://github.com/playraxlauncher/Extensions/issues/new/choose).
+Bug reports, fixes and translations are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Extensions here are GPL-3.0-or-later unless their manifest says otherwise.
-Game artwork and trademarks belong to their publishers; see each extension's
-`assets/CREDITS.md`.
+## Licence
+
+GPL-3.0-or-later, unless an extension's manifest says otherwise. Game artwork and trademarks belong to their owners. See
+`assets/CREDITS.md` in each extension.

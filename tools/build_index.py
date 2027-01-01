@@ -34,10 +34,16 @@ EXTENSIONS = REPO / "extensions"
 DIST = REPO / "dist"
 INDEX = REPO / "index.json"
 SOURCES = REPO / "sources.json"
+THUMBS = REPO / "thumbs"
 
 NAME = "Playrax Extensions"
 DESCRIPTION = "The official source of extensions for Playrax."
 HOMEPAGE = "https://github.com/playraxlauncher/Extensions"
+
+#: Where ``tools/releases.py`` puts the archives, which is what counts the downloads. Empty for a source without releases.
+RELEASES = f"{HOMEPAGE}/releases/download"
+#: How wide the small picture of a banner is.
+THUMB_WIDTH = 720
 
 SKIP_PARTS = {"__pycache__"}
 SKIP_SUFFIXES = (".pyc", ".pyo", ".orig", ".rej")
@@ -106,6 +112,29 @@ def build_zip(folder: Path, version: str, *, check: bool = False) -> tuple[Path,
     return archive, hashlib.sha256(data).hexdigest(), len(data)
 
 
+def thumb_of(folder: Path, banner: str, check: bool) -> str:
+    """A small version of the banner, for lists of many. Named after what is in the banner, so it is only made when that changes."""
+    source = folder / banner
+    if not banner or not source.is_file():
+        return ""
+    name = f"{folder.name}-{hashlib.sha256(source.read_bytes()).hexdigest()[:8]}.jpg"
+    thumb = THUMBS / name
+    stale = [old for old in THUMBS.glob(f"{folder.name}-????????.jpg") if old != thumb]
+    if not thumb.is_file() or stale:
+        if check:
+            raise OutOfDate(f"thumbs/{name} is not there yet, or an old one is")
+        for old in stale:
+            old.unlink()
+    if not thumb.is_file():
+        from PIL import Image
+        THUMBS.mkdir(exist_ok=True)
+        with Image.open(source) as picture:
+            small = picture.convert("RGB")
+            small.thumbnail((THUMB_WIDTH, THUMB_WIDTH))
+            small.save(thumb, quality=84, optimize=True, progressive=True)
+    return f"thumbs/{name}"
+
+
 def summary_of(manifest: dict) -> str:
     """One sentence for the card, from the manifest's description."""
     text = " ".join(str(manifest.get("description") or "").split())
@@ -141,6 +170,7 @@ def entry_for(folder: Path, base: str, check: bool) -> dict:
         "tags": list(manifest.get("tags") or []),
         "icon": art("icon"),
         "banner": art("banner"),
+        "thumb": f"{base}{thumb}" if (thumb := thumb_of(folder, str(manifest.get("banner") or ""), check)) else "",
         "playrax": manifest.get("playrax", ""),
         "requires": [r for r in requires if r],
         # What the thing it installs ends up taking – wildly different from the
@@ -157,6 +187,8 @@ def entry_for(folder: Path, base: str, check: bool) -> dict:
         "translations": {code: {**said, **({"summary": summary_of(said)} if said.get("description") else {})}
                          for code, said in locales.about(folder).items()},
         "download": f"{base}dist/{archive.name}",
+        # The same archive on the releases page. Playrax tries this one first, because GitHub counts it.
+        "release": f"{RELEASES}/{archive.stem}/{archive.name}" if RELEASES else "",
         "sha256": digest,
         "size": size,
     }
@@ -172,7 +204,7 @@ def build(base: str, check: bool = False) -> dict:
         entries.append(entry)
         print(f"  {entry['id']:26} v{entry['version']:9} {entry['kind']:8} "
               f"{entry['size'] / 1024:8.0f} KiB")
-    return {"name": NAME, "description": DESCRIPTION, "homepage": HOMEPAGE,
+    return {"name": NAME, "description": DESCRIPTION, "homepage": HOMEPAGE, "downloads": "downloads.json",
             "extensions": entries, "sources": others()}
 
 

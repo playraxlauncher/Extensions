@@ -50,7 +50,10 @@ does not match.
 `languages` says how much of it is translated, in per cent, and the store shows people whether theirs is among them.
 `translations` is what the store shows in those languages. `tools/build_index.py` fills in both from the extension's `locales/`.
 
-Relative `icon`, `banner`, `screenshots` and `download` paths are resolved
+`thumb` is an optional small version of the banner, about 720 pixels wide. The store and the website use it for their lists, so they don't
+have to load every full banner.
+
+Relative `icon`, `banner`, `thumb`, `screenshots` and `download` paths are resolved
 against the index's own address, so a source can be a folder of files
 next to its index, as this repository is.
 
@@ -65,6 +68,22 @@ ignored.
 archives. An archive whose contents have not changed is left as it is, so its
 checksum does not churn, and `--check` says whether anything is out of date
 without touching a file. Copy it.
+
+## Download counts
+
+Optional. If your archives are attached to releases on GitHub, GitHub counts the downloads, and Playrax and the website can show them
+and sort by them.
+
+- `release` in an entry is the address of the same archive on a releases page. Playrax tries it first and falls back to `download`.
+  Both have to match `sha256`.
+- `"downloads": "downloads.json"` at the top of the index names a file with the totals, next to the index:
+
+  ```json
+  {"counted": "2027-01-01", "items": {"my_game": {"downloads": 128, "updated": "2026-12-30"}}}
+  ```
+
+`tools/releases.py publish` creates a release for every new version, and `tools/releases.py count` writes that file. The workflows in
+`.github/workflows` run both. Updates count as downloads. For unofficial sources, Playrax says that the number comes from the source.
 
 ## Serving it
 
@@ -87,6 +106,11 @@ the store asks again straight away.
   ignored, whatever its version is.
 * Update what came from elsewhere. An installed extension is updated from the
   source it was installed from, or from the official one.
+
+## An Install button on your own page
+
+Link to `playrax://store/extensions/<id>?source=<address of your index.json>`. Playrax opens its store at that extension and asks before it
+installs anything. If the user doesn't follow your source yet, this only works for listed sources: Playrax offers to follow it first.
 
 ## Being offered in every Playrax
 

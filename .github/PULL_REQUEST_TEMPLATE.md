@@ -1,8 +1,10 @@
-What it does, and how you tried it:
+<!-- For a new extension, please open an issue first. New extensions usually live in their own repository: see CONTRIBUTING.md -->
+
+**What does this change, and how did you test it?**
 
 
-- [ ] `version` went up in the manifest of every extension that changed
-- [ ] `python3 tools/check_extensions.py` has nothing to say
-- [ ] `python3 tools/build_index.py` was run and its result is in here
-- [ ] `python3 -m pytest` passes
-- [ ] New pictures are in `assets/CREDITS.md`
+- [ ] I raised `version` in the manifest of every extension I changed
+- [ ] `python3 tools/check_extensions.py` reports no problems
+- [ ] `python3 -m pytest` passes, apart from the test that compares `index.json` with the manifests
+- [ ] New images are credited in `assets/CREDITS.md`
+- [ ] If I used AI, I said so above or in the commit

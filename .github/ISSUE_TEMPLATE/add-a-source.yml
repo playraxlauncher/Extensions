@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Read [what a source has to have](https://github.com/playraxlauncher/Extensions/blob/main/CONTRIBUTING.md#what-is-asked-of-every-extension) first. You can run the same check yourself:
+        Read [the rules for listed sources](https://github.com/playraxlauncher/Extensions/blob/main/CONTRIBUTING.md#rules-for-listed-sources) first. You can run the same check yourself:
 
         `python3 tools/check_source.py https://…/index.json`
 

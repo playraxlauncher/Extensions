@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # what changed since the last release is in the history
 
       - uses: actions/setup-python@v5
         with:
@@ -38,12 +40,19 @@ jobs:
       - name: Commit the result
         if: github.event_name == 'push'
         run: |
-          if [ -z "$(git status --porcelain index.json dist)" ]; then
+          if [ -z "$(git status --porcelain index.json dist thumbs)" ]; then
             echo "Nothing to commit – the index was already up to date."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add index.json dist
+          git add index.json dist thumbs
           git commit -m "Rebuild index.json and the extension archives"
+          git pull --rebase
           git push
+
+      - name: A release for every new version
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/releases.py publish

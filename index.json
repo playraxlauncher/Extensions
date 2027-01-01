@@ -2,6 +2,7 @@
   "name": "Playrax Extensions",
   "description": "The official source of extensions for Playrax.",
   "homepage": "https://github.com/playraxlauncher/Extensions",
+  "downloads": "downloads.json",
   "extensions": [
     {
       "id": "achievements",
@@ -20,6 +21,7 @@
       ],
       "icon": "extensions/achievements/assets/icon.png",
       "banner": "extensions/achievements/assets/banner.png",
+      "thumb": "thumbs/achievements-3c3b6859.jpg",
       "playrax": ">=2.70",
       "languages": {
         "en": 100,
@@ -33,6 +35,7 @@
         }
       },
       "download": "dist/achievements-2.17.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/achievements-2.17.0/achievements-2.17.0.zip",
       "sha256": "6c7b9a6ac4ec6b933cd16741abb2b138e926c9cdaa4dc289a1b71649ece1eee0",
       "size": 145214
     },
@@ -53,6 +56,7 @@
       ],
       "icon": "extensions/amazon_games/assets/icon.png",
       "banner": "extensions/amazon_games/assets/banner.png",
+      "thumb": "thumbs/amazon_games-92fe08fd.jpg",
       "playrax": ">=2.20",
       "requires": [
         "storefronts"
@@ -68,6 +72,7 @@
         }
       },
       "download": "dist/amazon_games-1.2.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/amazon_games-1.2.1/amazon_games-1.2.1.zip",
       "sha256": "b49ac1599f5e63610e22edf47d6093058ada47ef555dd9b50fa5a1991867846c",
       "size": 67422
     },
@@ -88,6 +93,7 @@
       ],
       "icon": "extensions/amazon_music/assets/icon.png",
       "banner": "extensions/amazon_music/assets/banner.png",
+      "thumb": "thumbs/amazon_music-7643f403.jpg",
       "playrax": ">=2.31",
       "requires": [
         "music"
@@ -103,6 +109,7 @@
         }
       },
       "download": "dist/amazon_music-1.0.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/amazon_music-1.0.1/amazon_music-1.0.1.zip",
       "sha256": "ba252065304eb6980704192a8991fcc34c06bd11d62ef3ede588a9d177dbf989",
       "size": 112426
     },
@@ -122,6 +129,7 @@
       ],
       "icon": "extensions/anime_games/assets/icon.png",
       "banner": "extensions/anime_games/assets/banner.png",
+      "thumb": "thumbs/anime_games-40258b91.jpg",
       "playrax": ">=2.70",
       "requires": [
         "migoto_mods"
@@ -137,6 +145,7 @@
         }
       },
       "download": "dist/anime_games-1.1.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/anime_games-1.1.0/anime_games-1.1.0.zip",
       "sha256": "f199b71165b4820c50131d8a62eacc8ac13065e13658d6ed3e5f3d99c572101c",
       "size": 83780
     },
@@ -157,6 +166,7 @@
       ],
       "icon": "extensions/apple_music/assets/icon.png",
       "banner": "extensions/apple_music/assets/banner.png",
+      "thumb": "thumbs/apple_music-a8c09fd7.jpg",
       "playrax": ">=2.31",
       "requires": [
         "music"
@@ -172,6 +182,7 @@
         }
       },
       "download": "dist/apple_music-1.0.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/apple_music-1.0.1/apple_music-1.0.1.zip",
       "sha256": "87f42b0d3f003757fb4ffcc289931676cc3c8c05204fdcde0ec553af7ee10ea5",
       "size": 104166
     },
@@ -193,6 +204,7 @@
       ],
       "icon": "extensions/arknights_endfield/assets/icon.png",
       "banner": "extensions/arknights_endfield/assets/hero.jpg",
+      "thumb": "thumbs/arknights_endfield-b0df4e69.jpg",
       "playrax": ">=2.70",
       "requires": [
         "migoto_mods"
@@ -209,6 +221,7 @@
         }
       },
       "download": "dist/arknights_endfield-4.1.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/arknights_endfield-4.1.0/arknights_endfield-4.1.0.zip",
       "sha256": "8064afe1f8e656d95c4a2c84e80a40aca21dc1a3a7ac35a9bd5dc93e135e25b0",
       "size": 5311869
     },
@@ -229,6 +242,7 @@
       ],
       "icon": "extensions/chats/assets/icon.png",
       "banner": "extensions/chats/assets/banner.png",
+      "thumb": "thumbs/chats-bceb88b4.jpg",
       "playrax": ">=2.51",
       "languages": {
         "en": 100,
@@ -241,6 +255,7 @@
         }
       },
       "download": "dist/chats-1.9.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/chats-1.9.1/chats-1.9.1.zip",
       "sha256": "9cb071729f591596628af5c433ddd3a1502d83cea0738688f8bec002a1fb9797",
       "size": 249361
     },
@@ -261,6 +276,7 @@
       ],
       "icon": "extensions/deezer/assets/icon.png",
       "banner": "extensions/deezer/assets/banner.png",
+      "thumb": "thumbs/deezer-a573dc9d.jpg",
       "playrax": ">=2.31",
       "requires": [
         "music"
@@ -276,6 +292,7 @@
         }
       },
       "download": "dist/deezer-1.0.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/deezer-1.0.1/deezer-1.0.1.zip",
       "sha256": "77f6cee6a0e21ab61036d6dd9b9f3e0c290fa27452c0becdf88a1ba4baa67566",
       "size": 109268
     },
@@ -297,6 +314,7 @@
       ],
       "icon": "extensions/emulation/assets/icon.png",
       "banner": "extensions/emulation/assets/banner.png",
+      "thumb": "thumbs/emulation-bc55b919.jpg",
       "playrax": ">=2.61",
       "languages": {
         "en": 100,
@@ -310,6 +328,7 @@
         }
       },
       "download": "dist/emulation-2.0.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/emulation-2.0.1/emulation-2.0.1.zip",
       "sha256": "b73f8c63a0693b99434a16180ff9d9a054dd637a869a6444911d875267453309",
       "size": 143980
     },
@@ -330,6 +349,7 @@
       ],
       "icon": "extensions/epic_games/assets/icon.png",
       "banner": "extensions/epic_games/assets/banner.png",
+      "thumb": "thumbs/epic_games-a67e9fda.jpg",
       "playrax": ">=2.20",
       "requires": [
         "storefronts"
@@ -345,6 +365,7 @@
         }
       },
       "download": "dist/epic_games-1.7.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/epic_games-1.7.1/epic_games-1.7.1.zip",
       "sha256": "77614091a4678960745c54f1e0316b087abdbfd7cb02bb52cb0ef72971a27a45",
       "size": 87242
     },
@@ -365,6 +386,7 @@
       ],
       "icon": "extensions/free_games/assets/icon.png",
       "banner": "extensions/free_games/assets/banner.png",
+      "thumb": "thumbs/free_games-7f5f627b.jpg",
       "playrax": ">=2.40",
       "languages": {
         "en": 100,
@@ -378,6 +400,7 @@
         }
       },
       "download": "dist/free_games-1.2.2.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/free_games-1.2.2/free_games-1.2.2.zip",
       "sha256": "4316b60ea04f15122000be741b75da0a75e0c7bac16398c24b852d8c806b316f",
       "size": 91200
     },
@@ -398,6 +421,7 @@
       ],
       "icon": "extensions/game_roulette/assets/icon.png",
       "banner": "extensions/game_roulette/assets/banner.png",
+      "thumb": "thumbs/game_roulette-652474aa.jpg",
       "playrax": ">=2.70",
       "languages": {
         "en": 100,
@@ -411,6 +435,7 @@
         }
       },
       "download": "dist/game_roulette-3.4.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/game_roulette-3.4.0/game_roulette-3.4.0.zip",
       "sha256": "9265aba02304e785053c72fd5fb74a37c2d3d361a562ad526fa28b80ec9215f9",
       "size": 85506
     },
@@ -432,6 +457,7 @@
       ],
       "icon": "extensions/genshin_impact/assets/icon.png",
       "banner": "extensions/genshin_impact/assets/hero.jpg",
+      "thumb": "thumbs/genshin_impact-3afc1eb9.jpg",
       "playrax": ">=2.70",
       "requires": [
         "anime_games"
@@ -448,6 +474,7 @@
         }
       },
       "download": "dist/genshin_impact-4.1.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/genshin_impact-4.1.0/genshin_impact-4.1.0.zip",
       "sha256": "90326648d4647288dcfc4cf178adb2f06fa1bb3d8e5bcadc4c7988be7e198f62",
       "size": 1611281
     },
@@ -468,6 +495,7 @@
       ],
       "icon": "extensions/gog/assets/icon.png",
       "banner": "extensions/gog/assets/banner.png",
+      "thumb": "thumbs/gog-a855e1b6.jpg",
       "playrax": ">=2.20",
       "requires": [
         "storefronts"
@@ -483,6 +511,7 @@
         }
       },
       "download": "dist/gog-1.5.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/gog-1.5.1/gog-1.5.1.zip",
       "sha256": "7bbe48e6b22b49fb13515f6fff12d4fb7bd245ad7804d9cd3577a216b09eb27c",
       "size": 84467
     },
@@ -504,6 +533,7 @@
       ],
       "icon": "extensions/honkai_impact_3rd/assets/icon.png",
       "banner": "extensions/honkai_impact_3rd/assets/hero.png",
+      "thumb": "thumbs/honkai_impact_3rd-91c31f09.jpg",
       "playrax": ">=2.70",
       "requires": [
         "anime_games"
@@ -520,6 +550,7 @@
         }
       },
       "download": "dist/honkai_impact_3rd-4.1.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/honkai_impact_3rd-4.1.0/honkai_impact_3rd-4.1.0.zip",
       "sha256": "d4a1bc6903fc68a0668c1ac162c19c868f5affef14c9262322d47bd2fdf8bc42",
       "size": 2309527
     },
@@ -541,6 +572,7 @@
       ],
       "icon": "extensions/honkai_star_rail/assets/icon.png",
       "banner": "extensions/honkai_star_rail/assets/hero.png",
+      "thumb": "thumbs/honkai_star_rail-e8c80f63.jpg",
       "playrax": ">=2.70",
       "requires": [
         "anime_games"
@@ -560,6 +592,7 @@
         }
       },
       "download": "dist/honkai_star_rail-4.1.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/honkai_star_rail-4.1.0/honkai_star_rail-4.1.0.zip",
       "sha256": "69d8f3cad4d36508d959b6a22a94be47e86f099a69127df90fabfea4f5067c42",
       "size": 2972403
     },
@@ -581,6 +614,7 @@
       ],
       "icon": "extensions/howlongtobeat/assets/icon.png",
       "banner": "extensions/howlongtobeat/assets/banner.png",
+      "thumb": "thumbs/howlongtobeat-272be29c.jpg",
       "playrax": ">=2.70",
       "languages": {
         "en": 100,
@@ -593,6 +627,7 @@
         }
       },
       "download": "dist/howlongtobeat-1.6.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/howlongtobeat-1.6.0/howlongtobeat-1.6.0.zip",
       "sha256": "e887fdb8214100511b5ab9fcd131e0e29c4f687a4acebad06d0930506ab11942",
       "size": 102464
     },
@@ -613,6 +648,7 @@
       ],
       "icon": "extensions/humble_bundle/assets/icon.png",
       "banner": "extensions/humble_bundle/assets/banner.png",
+      "thumb": "thumbs/humble_bundle-ef5aebed.jpg",
       "playrax": ">=2.14.1",
       "requires": [
         "storefronts"
@@ -628,6 +664,7 @@
         }
       },
       "download": "dist/humble_bundle-1.1.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/humble_bundle-1.1.1/humble_bundle-1.1.1.zip",
       "sha256": "16e0f36fb08d181d760364c6a61eaf8fa66ee370295eb48e0f0b243506c4d9dd",
       "size": 73574
     },
@@ -649,6 +686,7 @@
       ],
       "icon": "extensions/hytale/assets/icon.png",
       "banner": "extensions/hytale/assets/hero.jpg",
+      "thumb": "thumbs/hytale-0c722254.jpg",
       "playrax": ">=2.70",
       "install_size": "4 GB",
       "languages": {
@@ -662,6 +700,7 @@
         }
       },
       "download": "dist/hytale-1.2.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/hytale-1.2.0/hytale-1.2.0.zip",
       "sha256": "3b794ed666c97373c129e0e6211052c65580fc93044040f242e7f099212c566d",
       "size": 1553743
     },
@@ -682,6 +721,7 @@
       ],
       "icon": "extensions/irc/assets/icon.png",
       "banner": "extensions/irc/assets/banner.png",
+      "thumb": "thumbs/irc-726d2184.jpg",
       "playrax": ">=2.35",
       "requires": [
         "chats"
@@ -697,6 +737,7 @@
         }
       },
       "download": "dist/irc-1.2.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/irc-1.2.1/irc-1.2.1.zip",
       "sha256": "06f389f805ce0b19ebd07daca61db38765d6d62f1c14d2b76d10cbd1bedd97a4",
       "size": 102842
     },
@@ -717,6 +758,7 @@
       ],
       "icon": "extensions/itchio/assets/icon.png",
       "banner": "extensions/itchio/assets/banner.png",
+      "thumb": "thumbs/itchio-41ef4e2c.jpg",
       "playrax": ">=2.64",
       "requires": [
         "storefronts"
@@ -732,6 +774,7 @@
         }
       },
       "download": "dist/itchio-1.5.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/itchio-1.5.1/itchio-1.5.1.zip",
       "sha256": "6e9a9cf4dd9255578a983453043133e5ef8392ba4090ffbe2b3037c73a6d10ab",
       "size": 70285
     },
@@ -752,6 +795,7 @@
       ],
       "icon": "extensions/jellyfin/assets/icon.png",
       "banner": "extensions/jellyfin/assets/banner.png",
+      "thumb": "thumbs/jellyfin-2a2232ea.jpg",
       "playrax": ">=2.36",
       "requires": [
         "music"
@@ -767,6 +811,7 @@
         }
       },
       "download": "dist/jellyfin-1.3.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/jellyfin-1.3.1/jellyfin-1.3.1.zip",
       "sha256": "37ecfd96ce1ecb4dd95f1fd9db468dd71dc877311f1611f41d0098f7f2ce3eaa",
       "size": 120344
     },
@@ -787,6 +832,7 @@
       ],
       "icon": "extensions/listen_moe/assets/icon.png",
       "banner": "extensions/listen_moe/assets/banner.png",
+      "thumb": "thumbs/listen_moe-19413fa9.jpg",
       "playrax": ">=2.36",
       "requires": [
         "music"
@@ -802,6 +848,7 @@
         }
       },
       "download": "dist/listen_moe-1.2.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/listen_moe-1.2.1/listen_moe-1.2.1.zip",
       "sha256": "f5d2f0f1796272390a2e942a507002cf8555c7d05c9b5040b4e6c280762c9ed0",
       "size": 201523
     },
@@ -824,6 +871,7 @@
       ],
       "icon": "extensions/luanti/assets/icon.png",
       "banner": "extensions/luanti/assets/hero.jpg",
+      "thumb": "thumbs/luanti-17b18680.jpg",
       "playrax": ">=2.70",
       "install_size": "30 MB",
       "languages": {
@@ -837,6 +885,7 @@
         }
       },
       "download": "dist/luanti-1.4.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/luanti-1.4.0/luanti-1.4.0.zip",
       "sha256": "ef3995190447473cf6c703dc03cbfc690aeadc1db556cd61aece4e93133da77d",
       "size": 784841
     },
@@ -857,6 +906,7 @@
       ],
       "icon": "extensions/matrix/assets/icon.png",
       "banner": "extensions/matrix/assets/banner.png",
+      "thumb": "thumbs/matrix-c2c06f40.jpg",
       "playrax": ">=2.51",
       "requires": [
         "chats"
@@ -873,6 +923,7 @@
         }
       },
       "download": "dist/matrix-1.3.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/matrix-1.3.1/matrix-1.3.1.zip",
       "sha256": "4b12af156b3804e6fddac06b976632a183db04d087f610be393fc99f4ca6078e",
       "size": 137051
     },
@@ -893,6 +944,7 @@
       ],
       "icon": "extensions/migoto_mods/assets/icon.png",
       "banner": "extensions/migoto_mods/assets/banner.png",
+      "thumb": "thumbs/migoto_mods-1af2a00e.jpg",
       "playrax": ">=2.8",
       "languages": {
         "en": 100,
@@ -906,6 +958,7 @@
         }
       },
       "download": "dist/migoto_mods-3.6.2.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/migoto_mods-3.6.2/migoto_mods-3.6.2.zip",
       "sha256": "96286f248277e71fb72731c4523344b8fe6313ac18d91b24f232fb7be4cf46ac",
       "size": 121870
     },
@@ -928,6 +981,7 @@
       ],
       "icon": "extensions/mindustry/assets/icon.png",
       "banner": "extensions/mindustry/assets/hero.jpg",
+      "thumb": "thumbs/mindustry-3796570d.jpg",
       "playrax": ">=2.70",
       "install_size": "90 MB",
       "languages": {
@@ -941,6 +995,7 @@
         }
       },
       "download": "dist/mindustry-1.3.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/mindustry-1.3.0/mindustry-1.3.0.zip",
       "sha256": "739d6a3241f999ff41abc29938ea7741bc06e336882a8fefc6727584f6689717",
       "size": 530258
     },
@@ -962,6 +1017,7 @@
       ],
       "icon": "extensions/minecraft_bedrock/assets/icon.png",
       "banner": "extensions/minecraft_bedrock/assets/hero.png",
+      "thumb": "thumbs/minecraft_bedrock-2c23a0cc.jpg",
       "playrax": ">=2.70",
       "languages": {
         "en": 100,
@@ -974,6 +1030,7 @@
         }
       },
       "download": "dist/minecraft_bedrock-3.8.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/minecraft_bedrock-3.8.0/minecraft_bedrock-3.8.0.zip",
       "sha256": "b0130763594eb281a08f410c9fde0f8bd18179190761bff107782a2335d62c42",
       "size": 2468704
     },
@@ -995,6 +1052,7 @@
       ],
       "icon": "extensions/minecraft_java/assets/icon.png",
       "banner": "extensions/minecraft_java/assets/hero.png",
+      "thumb": "thumbs/minecraft_java-1f71974d.jpg",
       "playrax": ">=2.70",
       "languages": {
         "en": 100,
@@ -1007,6 +1065,7 @@
         }
       },
       "download": "dist/minecraft_java-3.14.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/minecraft_java-3.14.0/minecraft_java-3.14.0.zip",
       "sha256": "4e7d5a9596782adea2aa270e66a4828d578173f5c8f856968ea12d22835f6c7a",
       "size": 2649801
     },
@@ -1027,6 +1086,7 @@
       ],
       "icon": "extensions/music/assets/icon.png",
       "banner": "extensions/music/assets/banner.png",
+      "thumb": "thumbs/music-8a10a799.jpg",
       "playrax": ">=2.63",
       "languages": {
         "en": 100,
@@ -1040,6 +1100,7 @@
         }
       },
       "download": "dist/music-3.13.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/music-3.13.1/music-3.13.1.zip",
       "sha256": "ae2de49c91c0b7b1dbea3decde2182923cfd0434de3bff4da19cbe741e4d7dd5",
       "size": 219593
     },
@@ -1060,6 +1121,7 @@
       ],
       "icon": "extensions/navidrome/assets/icon.png",
       "banner": "extensions/navidrome/assets/banner.png",
+      "thumb": "thumbs/navidrome-2f6679f4.jpg",
       "playrax": ">=2.36",
       "requires": [
         "music"
@@ -1075,6 +1137,7 @@
         }
       },
       "download": "dist/navidrome-1.3.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/navidrome-1.3.1/navidrome-1.3.1.zip",
       "sha256": "f60572ec9d98911e4af6dabe1c5e23419f3c43354a0202e3492192f50812bee1",
       "size": 116543
     },
@@ -1096,6 +1159,7 @@
       ],
       "icon": "extensions/neverness_to_everness/assets/icon.png",
       "banner": "extensions/neverness_to_everness/assets/hero.png",
+      "thumb": "thumbs/neverness_to_everness-e642e296.jpg",
       "playrax": ">=2.70",
       "install_size": "95 GB",
       "status": "partial",
@@ -1112,6 +1176,7 @@
         }
       },
       "download": "dist/neverness_to_everness-5.1.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/neverness_to_everness-5.1.0/neverness_to_everness-5.1.0.zip",
       "sha256": "cfea7ff5465270c061e2e9fcb8bc9df1220d7f19ce2ae82a82ed672193267857",
       "size": 5299976
     },
@@ -1133,6 +1198,7 @@
       ],
       "icon": "extensions/osu/assets/icon.png",
       "banner": "extensions/osu/assets/hero.jpg",
+      "thumb": "thumbs/osu-04a2e920.jpg",
       "playrax": ">=2.70",
       "install_size": "320 MB",
       "languages": {
@@ -1146,6 +1212,7 @@
         }
       },
       "download": "dist/osu-1.1.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/osu-1.1.0/osu-1.1.0.zip",
       "sha256": "ff47923ec36f33857b415d45a044bbc39e0002e25e8daee9e1528ab12c1310c5",
       "size": 734049
     },
@@ -1167,6 +1234,7 @@
       ],
       "icon": "extensions/protondb/assets/icon.png",
       "banner": "extensions/protondb/assets/banner.png",
+      "thumb": "thumbs/protondb-54ac1a37.jpg",
       "playrax": ">=2.36",
       "languages": {
         "en": 100,
@@ -1179,6 +1247,7 @@
         }
       },
       "download": "dist/protondb-1.2.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/protondb-1.2.1/protondb-1.2.1.zip",
       "sha256": "1685bf21adba0762d3ffd8ada49201cab8dc7cc29f877b87a4479ef9e93fbbb6",
       "size": 109532
     },
@@ -1200,6 +1269,7 @@
       ],
       "icon": "extensions/recomp/assets/icon.png",
       "banner": "extensions/recomp/assets/banner.png",
+      "thumb": "thumbs/recomp-df87db18.jpg",
       "playrax": ">=2.64",
       "languages": {
         "en": 100,
@@ -1212,6 +1282,7 @@
         }
       },
       "download": "dist/recomp-3.2.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/recomp-3.2.1/recomp-3.2.1.zip",
       "sha256": "e111b8fb6ad8a22140601c43a20fa27f25629273e2074cc8b0ff86c65f70b2bf",
       "size": 105141
     },
@@ -1233,6 +1304,7 @@
       ],
       "icon": "extensions/roblox_sober/assets/icon.png",
       "banner": "extensions/roblox_sober/assets/hero.png",
+      "thumb": "thumbs/roblox_sober-3c6016e1.jpg",
       "playrax": ">=2.70",
       "install_size": "1.5 GB",
       "languages": {
@@ -1246,6 +1318,7 @@
         }
       },
       "download": "dist/roblox_sober-3.2.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/roblox_sober-3.2.0/roblox_sober-3.2.0.zip",
       "sha256": "eca49c69b4b722eea45718ba4d906d32f70c8f13fc4aa3b4c4667b71b93c7d46",
       "size": 2887046
     },
@@ -1266,6 +1339,7 @@
       ],
       "icon": "extensions/soundcloud/assets/icon.png",
       "banner": "extensions/soundcloud/assets/banner.png",
+      "thumb": "thumbs/soundcloud-4fe308be.jpg",
       "playrax": ">=2.31",
       "requires": [
         "music"
@@ -1281,6 +1355,7 @@
         }
       },
       "download": "dist/soundcloud-1.0.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/soundcloud-1.0.1/soundcloud-1.0.1.zip",
       "sha256": "983783a710713ae3200052a3dd80fd6645f27d33677e8637d4543a2b469a2ba7",
       "size": 101102
     },
@@ -1301,6 +1376,7 @@
       ],
       "icon": "extensions/spotify/assets/icon.png",
       "banner": "extensions/spotify/assets/banner.png",
+      "thumb": "thumbs/spotify-fb177b98.jpg",
       "playrax": ">=2.36",
       "requires": [
         "music"
@@ -1316,6 +1392,7 @@
         }
       },
       "download": "dist/spotify-2.3.2.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/spotify-2.3.2/spotify-2.3.2.zip",
       "sha256": "9acfecb3eec13cff3310ab0798f37e824ea656105d98744457462f65e05e268a",
       "size": 117866
     },
@@ -1336,6 +1413,7 @@
       ],
       "icon": "extensions/steam_library/assets/icon.png",
       "banner": "extensions/steam_library/assets/banner.png",
+      "thumb": "thumbs/steam_library-0a4e6a3a.jpg",
       "playrax": ">=2.64",
       "requires": [
         "storefronts"
@@ -1352,6 +1430,7 @@
         }
       },
       "download": "dist/steam_library-1.5.2.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/steam_library-1.5.2/steam_library-1.5.2.zip",
       "sha256": "1c8dba5a379f03f8cc416d7879b3f11a78e3ba075c2d788552e47d29862e9dd0",
       "size": 96711
     },
@@ -1372,6 +1451,7 @@
       ],
       "icon": "extensions/storefronts/assets/icon.png",
       "banner": "extensions/storefronts/assets/banner.png",
+      "thumb": "thumbs/storefronts-8229ea82.jpg",
       "playrax": ">=2.65",
       "languages": {
         "en": 100,
@@ -1385,6 +1465,7 @@
         }
       },
       "download": "dist/storefronts-1.12.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/storefronts-1.12.1/storefronts-1.12.1.zip",
       "sha256": "6da661c375e59eecbaf99eebde1a73b98b9a7cd0d81b43f42b748215ad8cef98",
       "size": 132237
     },
@@ -1405,6 +1486,7 @@
       ],
       "icon": "extensions/tidal/assets/icon.png",
       "banner": "extensions/tidal/assets/banner.png",
+      "thumb": "thumbs/tidal-7321bf71.jpg",
       "playrax": ">=2.31",
       "requires": [
         "music"
@@ -1420,6 +1502,7 @@
         }
       },
       "download": "dist/tidal-1.0.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/tidal-1.0.1/tidal-1.0.1.zip",
       "sha256": "16845db793e3a406b2adf881f3269d9a2c57837912be98b1822db057922906b9",
       "size": 118331
     },
@@ -1441,6 +1524,7 @@
       ],
       "icon": "extensions/vintage_story/assets/icon.png",
       "banner": "extensions/vintage_story/assets/hero.png",
+      "thumb": "thumbs/vintage_story-2a9533af.jpg",
       "playrax": ">=2.70",
       "languages": {
         "en": 100,
@@ -1453,6 +1537,7 @@
         }
       },
       "download": "dist/vintage_story-3.6.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/vintage_story-3.6.0/vintage_story-3.6.0.zip",
       "sha256": "c78e30ebb235ef99715b4934ee682711d68ced06f6a7f56e8e5eee2e1d9bc44b",
       "size": 1945919
     },
@@ -1473,6 +1558,7 @@
       ],
       "icon": "extensions/wishlist/assets/icon.png",
       "banner": "extensions/wishlist/assets/banner.png",
+      "thumb": "thumbs/wishlist-b1ada2de.jpg",
       "playrax": ">=2.51",
       "languages": {
         "en": 100,
@@ -1486,6 +1572,7 @@
         }
       },
       "download": "dist/wishlist-2.2.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/wishlist-2.2.1/wishlist-2.2.1.zip",
       "sha256": "32f1d155d4bf32f9b2d70b8b60b30474c571773f6d3def9005a4fab9a5a27f17",
       "size": 116864
     },
@@ -1506,6 +1593,7 @@
       ],
       "icon": "extensions/xmpp/assets/icon.png",
       "banner": "extensions/xmpp/assets/banner.png",
+      "thumb": "thumbs/xmpp-b2220f94.jpg",
       "playrax": ">=2.35",
       "requires": [
         "chats"
@@ -1521,6 +1609,7 @@
         }
       },
       "download": "dist/xmpp-1.2.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/xmpp-1.2.1/xmpp-1.2.1.zip",
       "sha256": "eec8f02edce43a33e83bf817cb1e3829b46fd16168e62efb928d0e123c49d8ee",
       "size": 102679
     },
@@ -1542,6 +1631,7 @@
       ],
       "icon": "extensions/yandere_simulator/assets/icon.png",
       "banner": "extensions/yandere_simulator/assets/hero.png",
+      "thumb": "thumbs/yandere_simulator-3790beb2.jpg",
       "playrax": ">=2.70",
       "install_size": "6 GB",
       "languages": {
@@ -1555,6 +1645,7 @@
         }
       },
       "download": "dist/yandere_simulator-2.3.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/yandere_simulator-2.3.0/yandere_simulator-2.3.0.zip",
       "sha256": "f6477781b38815c9b6cac88c56660a600bbb500acdf26c4a3c559c3787926ce7",
       "size": 4787827
     },
@@ -1575,6 +1666,7 @@
       ],
       "icon": "extensions/youtube_music/assets/icon.png",
       "banner": "extensions/youtube_music/assets/banner.png",
+      "thumb": "thumbs/youtube_music-625fd342.jpg",
       "playrax": ">=2.31",
       "requires": [
         "music"
@@ -1590,6 +1682,7 @@
         }
       },
       "download": "dist/youtube_music-1.0.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/youtube_music-1.0.1/youtube_music-1.0.1.zip",
       "sha256": "2c47b4c1b56052de2aa1cf4e75564a463cfae0ec187fdf5d0ae56d81340046ba",
       "size": 99857
     },
@@ -1611,6 +1704,7 @@
       ],
       "icon": "extensions/zenless_zone_zero/assets/icon.png",
       "banner": "extensions/zenless_zone_zero/assets/hero.png",
+      "thumb": "thumbs/zenless_zone_zero-2584e084.jpg",
       "playrax": ">=2.70",
       "requires": [
         "anime_games"
@@ -1627,6 +1721,7 @@
         }
       },
       "download": "dist/zenless_zone_zero-4.1.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/zenless_zone_zero-4.1.0/zenless_zone_zero-4.1.0.zip",
       "sha256": "3bc0c2aae8ace3e3f8a6e75c66d5913d89a4eb52b5a99f45aa5918cf1984bdd5",
       "size": 2893588
     }
