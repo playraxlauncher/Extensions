@@ -111,8 +111,8 @@ def games(self):
     }]
 ```
 
-A game that has to be fetched, updated or agreed to before it starts says so,
-and Playrax puts the right button where Play would be:
+If a game has to be installed or updated first, or needs the user to accept something, add these. Playrax then shows the right button
+instead of Play:
 
 ```python
         "state":   lambda game: "missing" if not installed() else "ready",
@@ -124,23 +124,14 @@ and Playrax puts the right button where Play would be:
         "actions":    [("Open the folder", lambda game: self.open_folder())],
 ```
 
-For a game you install and launch, [`GameController`](#a-whole-game-in-one-class)
-does all of this for you.
+[`GameController`](#a-whole-game-in-one-class) does all of this for games that your extension installs.
 
-**Say how big it is.** A game extension is a few hundred kilobytes that
-fetches tens of gigabytes, so `"install_size"` in the manifest (or on the
-controller) is the number people actually need. Write it the way you would
-say it – `"45 GB"` – and the store and the game's page both show it before
-anything is downloaded.
+More options:
 
-**Name your own buttons.** "Install" is wrong for a first step that fetches a
-runtime and then wants an account, so `"install_label"` and `"update_label"`
-replace it on the big button and in the menu. Long labels shrink to fit; they
-never draw past the edge.
-
-**And say how big your page is.** A Properties page with a lot in it sets
-`preferred_size = (width, height)` and the window opens at that, clamped to
-the screen, instead of at the size that suits Playrax's own pages.
+- `"install_size"`, in the manifest or on the controller, is the disk space the installed game needs, for example `"45 GB"`. The store and the
+  game's page show it before the download.
+- `"install_label"` and `"update_label"` replace the text of the buttons.
+- `preferred_size = (width, height)` on a properties page sets the size of the window.
 
 ### Buttons, menus, tabs, pages, screens
 
@@ -463,10 +454,8 @@ self.api.protocol.handle("mystore", self.open_link)     # playrax://mystore/…
 
 ## A whole game in one class
 
-Most game extensions are one game: some art, whether it is installed, the
-steps that install it, and how it starts. `GameController` turns that into
-Playrax's library entry, its Play/Install/Update button, its background
-download and its Properties page.
+`GameController` is a base class for a game. You provide the artwork, a check whether the game is installed, the installation steps and the
+launch command. It creates the library entry, the button, the background download and the properties page.
 
 ```python
 from playrax.api import Extension
@@ -501,25 +490,19 @@ class MyGameExtension(Extension):
         MyGame(folder=self.dir).setup(self.api)
 ```
 
-`ask` asks its questions *before* the work starts, so nothing blocks half way
-through a download. `FlatpakGameController` covers a game from Flathub and
-`WindowsInstallerGameController` a Windows game with its own installer under
-Proton – both need only a few lines.
+`ask` shows its questions before the installation starts, so the download is not interrupted. There are also controllers for common cases:
+`FlatpakGameController` for games on Flathub, and `WindowsInstallerGameController` for Windows games with their own installer.
 
-Two pages come with it in Properties: **Setup**, and **Launch** with what every
-other game has – GameMode, MangoHud, Gamescope, arguments, variables. Set
-`launch_options = False` if they would mean nothing to your game.
+The properties get two pages: **Setup** and **Launch**, which has the usual options such as GameMode, MangoHud, Gamescope, arguments and
+environment variables. Set `launch_options = False` to hide the second one.
 
-`update_waiting` is asked off the interface thread and its answer is
-remembered, so it is where to ask the game's servers. Answer whether there *is*
-something newer, not whether it is time to look.
+`update_waiting` runs in the background, and its result is cached. Use it to ask the game's servers, and return whether a newer version is
+available.
 
 ## Browsing for mods
 
-A game whose mods live on a website gets Playrax's own browser for them: a
-search, a list, a page about each with its pictures, a queue for what somebody
-wants, and a look at what it all comes to before anything is installed. You say
-where the mods come from and what installing one means.
+Playrax has a built-in mod browser with search, detail pages, a queue and a summary before the installation. You provide the source and the
+code that installs a mod.
 
 ```python
 from playrax.api.browser import BrowserDialog, Catalogue, Entry, Found, Page, Release
@@ -546,11 +529,9 @@ class Mods(Catalogue):
 BrowserDialog("Mods", Mods(), self.api.window).exec()
 ```
 
-Where mods need each other, write `plan` too. It is given the whole queue at
-once and answers with a `Plan`: an `Item` for each thing to install, with
-`needed_by` for the ones that come along, and `problems` for what will not
-work. A catalogue that would rather have everything fetched before it changes
-anything writes `install_all` instead of `install`:
+If mods depend on each other, add `plan`. It receives the whole queue and returns a `Plan` with an `Item` for each mod. Set `needed_by` for
+dependencies, and list conflicts in `problems`. If you want to download everything before you change any files, use `install_all` instead of
+`install`:
 
 ```python
     def plan(self, chosen, progress):
@@ -561,17 +542,14 @@ anything writes `install_all` instead of `install`:
         return plan
 ```
 
-`search`, `open`, `installed`, `plan`, `install`, `install_all` and `remove` are
-called on a worker thread, so they can take their time and must not touch a widget. `filters` and
-`sorts` add the menus beside the search box. A `Browser(catalogue, pick=True)`
-is the same thing as a widget that only chooses. The Minecraft and Vintage
-Story extensions are the two to read.
+`search`, `open`, `installed`, `plan`, `install`, `install_all` and `remove` run in the background and must not use widgets. `filters` and `sorts`
+add menus next to the search box. `Browser(catalogue, pick=True)` is a widget that only lets the user choose something. The Minecraft and
+Vintage Story extensions are good examples.
 
 ## Instances
 
-A game that is really several – instances, profiles, servers – gets tiles in
-sections the player makes and drags about. Say what the tiles are and where
-the order is kept:
+If a game has several instances, profiles or servers, you can show them as cards. Users can sort them into their own sections. Define the
+cards and where the order is stored:
 
 ```python
 from playrax.api.board import Board, Card, Sections
@@ -583,12 +561,10 @@ board = Board(self.order, lambda: [Card(i.id, i.name, i.version) for i in self.i
 board.play_clicked.connect(self.play)
 ```
 
-Console mode reads the board and shows it as a list. When the board is the
-game's `default_tab`, pressing the game there asks what to play first. What it
-does then is what `activated` and `menu_requested` are connected to.
+Console mode shows the same cards as a list. If the board is the game's `default_tab`, selecting the game there asks which instance to start.
+Console mode uses your `activated` and `menu_requested` handlers.
 
-Call `board.refresh()` when something has changed. A tile nobody has put
-anywhere is loose, and there is a section for those only while there are any.
+Call `board.refresh()` when something changes. New cards appear in a section of their own until the user moves them.
 
 ## Sharing code between extensions
 

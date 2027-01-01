@@ -307,7 +307,7 @@ Generated from Playrax's source by `tools/build_api.py` of the website. What is 
 
 ## `playrax.api`
 
-What nearly every extension begins with.
+The basics. Nearly every extension starts with this.
 
 | Name | What it is |
 |---|---|
@@ -357,7 +357,7 @@ What nearly every extension begins with.
 
 ## `playrax.api.types`
 
-The shapes of what is handed to Playrax: a console page, a store section, a search result.
+Data types you pass to Playrax, such as console pages, store sections and search results.
 
 | Name | What it is |
 |---|---|
@@ -401,7 +401,7 @@ The shapes of what is handed to Playrax: a console page, a store section, a sear
 
 ## `playrax.api.ui`
 
-Playrax's own widgets. They follow the theme, and work in console mode too.
+Playrax's widgets. They follow the theme and also work in console mode.
 
 | Name | What it is |
 |---|---|
@@ -452,7 +452,7 @@ Playrax's own widgets. They follow the theme, and work in console mode too.
 
 ## `playrax.api.game`
 
-A whole game on one class: installing, updating, repairing, its page and its buttons.
+Base classes for games: install, update, repair, page and buttons.
 
 | Name | What it is |
 |---|---|
@@ -469,7 +469,7 @@ A whole game on one class: installing, updating, repairing, its page and its but
 
 ## `playrax.api.run`
 
-Downloads, archives, steps, runners, Windows prefixes and Flatpak.
+Downloads, archives, steps, runners, Wine prefixes and Flatpak.
 
 | Name | What it is |
 |---|---|
@@ -538,7 +538,7 @@ Downloads, archives, steps, runners, Windows prefixes and Flatpak.
 
 ## `playrax.api.browser`
 
-A window to search and install mods or the like in. You say where they come from.
+A browser for mods and other content. You provide the source.
 
 | Name | What it is |
 |---|---|
@@ -560,7 +560,7 @@ A window to search and install mods or the like in. You say where they come from
 
 ## `playrax.api.stats`
 
-The blocks a page of the statistics is made of.
+Building blocks for statistics pages.
 
 | Name | What it is |
 |---|---|
@@ -589,7 +589,7 @@ The blocks a page of the statistics is made of.
 
 ## `playrax.api.theme`
 
-The colours, sizes and fonts of the theme, for widgets you draw yourself.
+Colours, sizes and fonts of the current theme, for widgets that draw themselves.
 
 | Name | What it is |
 |---|---|
@@ -611,7 +611,7 @@ The colours, sizes and fonts of the theme, for widgets you draw yourself.
 
 ## `playrax.api.icons`
 
-Playrax's icons, in any colour.
+Playrax's icons in any colour.
 
 | Name | What it is |
 |---|---|
@@ -625,7 +625,7 @@ Playrax's icons, in any colour.
 
 ## `playrax.api.layout`
 
-The pieces of the library and the window, for a layout of your own.
+Building blocks for custom layouts.
 
 | Name | What it is |
 |---|---|
@@ -672,7 +672,7 @@ The pieces of the library and the window, for a layout of your own.
 
 ## `playrax.api.board`
 
-The library as a board of cards in sections.
+A board of cards in sections, for example for game instances.
 
 | Name | What it is |
 |---|---|
@@ -684,7 +684,7 @@ The library as a board of cards in sections.
 
 ## `playrax.api.layer`
 
-A surface over everything else on the screen, where the desktop allows it.
+A surface above all other windows, if the desktop supports it.
 
 | Name | What it is |
 |---|---|
@@ -694,7 +694,7 @@ A surface over everything else on the screen, where the desktop allows it.
 
 ## `playrax.api.clock`
 
-Times of day and dates as the person writes them.
+Formats times and dates the way the user has chosen.
 
 | Name | What it is |
 |---|---|
@@ -704,7 +704,7 @@ Times of day and dates as the person writes them.
 
 ## `playrax.api.anticheat`
 
-What is known about anti-cheat in a game, and whether it lets Linux in.
+Information about a game's anti-cheat and whether it supports Linux.
 
 | Name | What it is |
 |---|---|
