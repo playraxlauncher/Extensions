@@ -209,5 +209,7 @@
   "recomp_left_over": "Está tardando más de lo previsto, sigue en marcha",
   "recomp_preparing": "Preparando RecompLauncher",
   "recomp_setup_last": "Compilando la última parte, la más grande…",
-  "recomp_setup_wait": "RecompLauncher todavía se está preparando. {what}"
+  "recomp_setup_wait": "RecompLauncher todavía se está preparando. {what}",
+  "recomp_finish_update": "Terminar actualización",
+  "recomp_finishing": "Terminando la actualización de {name}"
 }

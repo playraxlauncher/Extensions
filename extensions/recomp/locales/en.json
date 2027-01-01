@@ -209,5 +209,7 @@
   "recomp_left_over": "Taking longer than expected, still working",
   "recomp_preparing": "Setting up RecompLauncher",
   "recomp_setup_last": "Building the last and largest part…",
-  "recomp_setup_wait": "RecompLauncher is still being set up. {what}"
+  "recomp_setup_wait": "RecompLauncher is still being set up. {what}",
+  "recomp_finish_update": "Finish update",
+  "recomp_finishing": "Finishing {name}'s update"
 }

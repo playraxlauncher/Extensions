@@ -666,17 +666,24 @@ def manifest_url_from_installer(progress: Progress, ed: Edition | None = None) -
     try:
         setup = work / "setup.exe"
         progress.text(f"Fetching the {ed.name} installer to read its settings")
-        with http.get(ed.installer_url, stream=True, headers=ed.installer_headers,
-                      timeout=(15, STALL_TIMEOUT)) as r:
-            r.raise_for_status()
-            total = int(r.headers.get("Content-Length") or 0)
-            done = 0
-            with open(setup, "wb") as f:
-                for chunk in r.iter_content(1 << 18):
-                    progress.check()
-                    f.write(chunk)
-                    done += len(chunk)
-                    progress.text(f"Reading the {ed.name} installer", done, total)
+        whole = False
+        while not whole:
+            progress.check()                       # waits here while paused
+            with http.get(ed.installer_url, stream=True, headers=ed.installer_headers,
+                          timeout=(15, STALL_TIMEOUT)) as r:
+                r.raise_for_status()
+                total = int(r.headers.get("Content-Length") or 0)
+                done = 0
+                with open(setup, "wb") as f:
+                    for chunk in r.iter_content(1 << 18):
+                        if progress.paused:
+                            break                  # a server drops a line held open: it is asked for again
+                        progress.check()
+                        f.write(chunk)
+                        done += len(chunk)
+                        progress.text(f"Reading the {ed.name} installer", done, total)
+                    else:
+                        whole = True
         progress.text("Unpacking the installer")
         gamekit.run([sz, "x", "-y", f"-o{work}", str(setup)], progress)
         inner = next(work.rglob("*.7z"), None)

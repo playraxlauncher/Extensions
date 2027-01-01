@@ -151,10 +151,17 @@ def work(cmd: list[str], progress: Progress, *, env: dict | None = None, on_line
             errors.append(said)
         return on_line(line) if on_line is not None else None
 
-    try:
-        run(cmd, progress, cwd=cwd, env=clean_environment(env), on_line=heard, text=text or _named(cmd))
-    except StepError:
-        raise StepError(errors[-1] if errors else f"{_named(cmd)} stopped before it was done.") from None
+    while True:
+        held = progress.held
+        try:
+            run(cmd, progress, cwd=cwd, env=clean_environment(env), on_line=heard, text=text or _named(cmd))
+            return
+        except StepError:
+            # Held still for a while, its connections are often gone by the time it goes on. What it has fetched
+            # is kept, so it is started again rather than the pause being the end of the download.
+            if progress.held <= held:
+                raise StepError(errors[-1] if errors else f"{_named(cmd)} stopped before it was done.") from None
+            errors.clear()
 
 
 class DownloadLog:

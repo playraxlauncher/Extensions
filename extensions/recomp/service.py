@@ -237,11 +237,11 @@ class Service:
                     if str(exc) == "Cancelled":
                         raise Cancelled() from exc
                     raise StepError(str(exc)) from exc
-                while news:
-                    name, payload = news.pop(0)
-                    if hears is not None:
-                        hears(name, payload, progress)
                 try:
+                    while news:
+                        name, payload = news.pop(0)
+                        if hears is not None:
+                            hears(name, payload, progress)
                     progress.check()
                 except Cancelled:
                     if cancel:

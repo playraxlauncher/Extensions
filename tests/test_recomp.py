@@ -12,6 +12,7 @@ import importlib
 import json
 import re
 import sys
+import threading
 import zipfile
 from pathlib import Path
 
@@ -186,7 +187,7 @@ for line in sys.stdin:
         say({{"e": "install", "p": {{"id": args["id"], "phase": "download", "done": 1, "total": 2}}}})
         if args["id"] == "broken":
             say({{"e": "install", "p": {{"id": args["id"], "phase": "error", "msg": "no space left"}}}})
-        else:
+        elif args["id"] != "slow":
             say({{"e": "install", "p": {{"id": args["id"], "phase": "done"}}}})
     else:
         say({{"id": n, "ok": True, "v": []}})
@@ -238,6 +239,42 @@ def test_an_install_is_waited_for_and_shown(service, part):
     assert seen[-1][1:] == (1, 2)
     with pytest.raises(StepError, match="no space left"):
         part("work").install(service, "broken", Progress())
+
+
+@pytest.mark.parametrize("quitting, told", [(True, "pause"), (False, "cancel")])
+def test_closing_playrax_keeps_what_was_downloaded_and_stop_does_not(service, part, monkeypatch, quitting, told):
+    asked, progress = [], Progress()
+    real = service.call
+
+    def call(cmd, args=None, **kwargs):
+        asked.append(cmd)
+        return real(cmd, args, **kwargs)
+    monkeypatch.setattr(service, "call", call)
+
+    def stop():
+        if quitting:
+            progress.quitting.set()
+        progress.cancel.set()
+    threading.Timer(0.5, stop).start()
+    with pytest.raises(Cancelled):
+        part("work").install(service, "slow", progress)
+    assert told in asked and {"pause": "cancel", "cancel": "pause"}[told] not in asked
+
+
+def test_a_paused_download_is_paused_where_it_is_done(service, part, monkeypatch):
+    asked, progress = [], Progress()
+    real = service.call
+
+    def call(cmd, args=None, **kwargs):
+        asked.append(cmd)
+        return real(cmd, args, **kwargs)
+    monkeypatch.setattr(service, "call", call)
+    progress.pause.set()                                   # before the first thing it reports
+    threading.Timer(0.8, progress.pause.clear).start()
+    threading.Timer(1.6, progress.cancel.set).start()
+    with pytest.raises(Cancelled):
+        part("work").install(service, "slow", progress)
+    assert asked[:4] == ["install", "pause", "install_jobs", "install"]
 
 
 @pytest.mark.parametrize("answer, system", [(0, "linux"), (1, "windows"), (None, None)])

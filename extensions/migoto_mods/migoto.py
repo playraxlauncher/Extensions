@@ -558,19 +558,24 @@ class ModLoader:
 
     @staticmethod
     def _download(url: str, progress: Progress, text: str) -> bytes:
-        buf = BytesIO()
-        with requests.get(url, headers={"User-Agent": "Playrax"}, stream=True, timeout=(15, 180)) as r:
-            r.raise_for_status()
-            total = int(r.headers.get("Content-Length") or 0)
-            done = 0
-            for chunk in r.iter_content(1 << 18):
-                progress.check()
-                if not chunk:
-                    continue
-                buf.write(chunk)
-                done += len(chunk)
-                progress.text(text, done, total)
-        return buf.getvalue()
+        while True:
+            progress.check()                       # waits here while paused
+            buf = BytesIO()
+            with requests.get(url, headers={"User-Agent": "Playrax"}, stream=True, timeout=(15, 180)) as r:
+                r.raise_for_status()
+                total = int(r.headers.get("Content-Length") or 0)
+                done = 0
+                for chunk in r.iter_content(1 << 18):
+                    if progress.paused:
+                        break                      # a server drops a line held open: it is asked for again
+                    progress.check()
+                    if not chunk:
+                        continue
+                    buf.write(chunk)
+                    done += len(chunk)
+                    progress.text(text, done, total)
+                else:
+                    return buf.getvalue()
 
     def update_available(self, *, max_age: float = _CHECK_INTERVAL) -> bool:
         """Whether anything has a newer build; the answer is kept between checks."""

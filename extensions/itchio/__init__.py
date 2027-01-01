@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import re
 import secrets
 import shutil
@@ -265,13 +266,59 @@ class Itch(stores.Store):
                 raise StepError(self.tr("itch_nothing", platform=choice.platform))
             order = {"game": about, "upload": upload, "reason": "install",
                      "installLocationId": self._location(butler, Path(choice.folder))}
-        queued = butler.call("Install.Queue", **order, timeout=300)
-        self._perform(butler, queued, game.title, int(((queued.get("upload") or {}).get("size")) or 0), progress)
+        # The same download as one that closing Playrax cut off goes on in the folder that one was filling.
+        mark = ":".join([order["reason"], str((order.get("upload") or {}).get("id") or ""), str((order.get("build") or {}).get("id") or "")])
+        queued = self._cut_off(game.id).get(mark)
+        resumed = bool(queued) and Path(str(queued.get("stagingFolder"))).is_dir()
+        while True:
+            if not resumed:
+                queued = butler.call("Install.Queue", **order, timeout=300)
+                self._note_cut_off(game.id, mark, queued)
+            try:
+                self._perform(butler, queued, game.title, int(((queued.get("upload") or {}).get("size")) or 0), progress)
+                break
+            except Cancelled:
+                if not progress.leaving:
+                    self._note_cut_off(game.id, mark, None)
+                raise
+            except StepError:
+                self._note_cut_off(game.id, mark, None)
+                if not resumed:
+                    raise
+                resumed = False                        # what was left could not be gone on with: from the start
+        self._note_cut_off(game.id, mark, None)
         cave = butler.call("Fetch.Cave", caveId=queued["caveId"]).get("cave") or {}
         return self._as_record(cave, choice.platform)
 
+    def _cut_off(self, game_id: str) -> dict:
+        """The download of this game that has not finished: ``{which one: what butler was asked to do}``."""
+        try:
+            said = json.loads(self.api.storage.path("butler", "unfinished.json").read_text(encoding="utf-8"))
+            return said.get(str(game_id)) or {}
+        except (OSError, ValueError, AttributeError):
+            return {}
+
+    def _note_cut_off(self, game_id: str, mark: str, queued: dict | None) -> None:
+        path = self.api.storage.path("butler", "unfinished.json")
+        try:
+            said = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            said = {}
+        if queued:
+            kept = {k: queued.get(k) for k in ("id", "stagingFolder", "caveId", "upload")}
+            said[str(game_id)] = {mark: kept}
+        elif said.pop(str(game_id), None) is None:
+            return
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(said), encoding="utf-8")
+        except OSError as exc:
+            self.log.warning("the unfinished download could not be noted: %s", exc)
+
     def _perform(self, butler: Butler, queued: dict, title: str, size: int, progress: Progress) -> None:
         def heard(found: dict) -> None:
+            if progress.paused:
+                return                          # reporting waits while paused, and this is the thread butler is heard on
             said = [title]
             if found.get("bps"):
                 said.append(f"{float(found['bps']) / 1024 ** 2:.1f} MB/s")
@@ -285,9 +332,32 @@ class Itch(stores.Store):
                 pass                                          # whoever waits for the answer sees to that
 
         deaf = [butler.listen("Progress", heard),
-                butler.listen("Log", lambda m: progress.line(str(m.get("message") or "")) if m.get("level") != "debug" and not progress.cancel.is_set() else None)]
+                butler.listen("Log", lambda m: progress.line(str(m.get("message") or ""))
+                              if m.get("level") != "debug" and not progress.cancel.is_set() and not progress.paused else None)]
         try:
-            butler.call("Install.Perform", id=queued["id"], stagingFolder=queued["stagingFolder"], progress=progress)
+            while True:
+                held, over = threading.Event(), threading.Event()
+
+                def watch() -> None:
+                    # butler downloads by itself, whether this job waits or not: a pause has to tell it to stop.
+                    while not over.wait(0.3):
+                        if progress.paused and not progress.cancel.is_set():
+                            held.set()
+                            butler.call("Install.Cancel", id=queued["id"], timeout=30)
+                            return
+
+                watcher = threading.Thread(target=watch, name="itch-pause", daemon=True)
+                watcher.start()
+                try:
+                    butler.call("Install.Perform", id=queued["id"], stagingFolder=queued["stagingFolder"], progress=progress)
+                    return
+                except Cancelled:
+                    if progress.cancel.is_set() or not held.is_set():
+                        raise
+                finally:
+                    over.set()
+                    watcher.join(35)
+                progress.check()                       # waits here while paused, then goes on from what it has
         except Cancelled:
             butler.call("Install.Cancel", id=queued["id"], timeout=30)
             raise

@@ -8,11 +8,14 @@ what a game needs; it is all in the answer to ``game_setup``.
 from __future__ import annotations
 
 import time
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from playrax.api import tr
 from playrax.api.run import Cancelled, Progress, StepError, format_size
+
+from .catalogue import PART
 
 #: The parts of a setup step, as their code names them, in order.
 STEPS = ("queued", "read", "verify", "extras", "setup")
@@ -174,7 +177,11 @@ def run(service, game_id: str, progress: Progress, said: Setup | None = None) ->
                 service.call("setup_inputs_run", {"id": game_id, "copy": copy or None})
             else:
                 service.call("setup_copy", {"id": game_id, "path": copy})
-            _wait(service, engine, news, game_id, progress)
+            # Their build runs on whatever Playrax's job does: a pause has to stop it where it is. Only what
+            # works in this game's folder, so that another game being played through the engine is left alone.
+            folder = str(service.records.entry(game_id.split(PART)[0]).get("path") or "")
+            with progress.holding(engine.process.pid, under=folder) if folder else nullcontext():
+                _wait(service, engine, news, game_id, progress)
         finally:
             try:
                 service.call("setup_end", {"id": game_id})
@@ -183,6 +190,14 @@ def run(service, game_id: str, progress: Progress, said: Setup | None = None) ->
 
 
 def _wait(service, engine, news: list, game_id: str, progress: Progress) -> None:
+    try:
+        _follow_setup(service, engine, news, game_id, progress)
+    except Cancelled:
+        service.call("setup_cancel", {"id": game_id})
+        raise
+
+
+def _follow_setup(service, engine, news: list, game_id: str, progress: Progress) -> None:
     quiet = time.monotonic()
     while True:
         while news:
@@ -200,11 +215,7 @@ def _wait(service, engine, news: list, game_id: str, progress: Progress) -> None
             progress.text(step_words(step), done, total or 100)
             if event.get("text"):
                 progress.line(str(event["text"]))
-        try:
-            progress.check()
-        except Cancelled:
-            service.call("setup_cancel", {"id": game_id})
-            raise
+        progress.check()
         if not engine.alive():
             raise StepError(tr("recomp_engine_stopped"))
         # A run that has ended says so. One that is over without a word, and gone from their

@@ -574,4 +574,5 @@ class SteamLibrary(stores.Store):
             self.ensure_tools(progress)
             self.change_steam(progress, appid, game.name, verb, appid, *more, *flags)
         return self.api.jobs.start(game, self.tr(title, name=game.name), [Step(self.tr(title, name=game.name), work)],
-                                   on_success=self.api.library.refresh, queue="downloads")
+                                   on_success=self.api.library.refresh, queue="downloads",
+                                   pausable=False)                      # Steam does the work, and takes no word to hold it

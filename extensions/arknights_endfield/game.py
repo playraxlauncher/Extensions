@@ -249,8 +249,11 @@ def download_pack(pack: dict, dest: Path, progress: Progress, tally: Tally) -> P
     and one that dies two gigabytes in.
     """
     name = Path(urlparse(pack["url"]).path).name
-    for attempt in range(1, MAX_ATTEMPTS + 1):
+    attempt = 0
+    while attempt < MAX_ATTEMPTS:
+        attempt += 1
         progress.check()
+        held = progress.held
         try:
             return _attempt_pack(pack, dest, progress, tally)
         except Cancelled:
@@ -258,6 +261,9 @@ def download_pack(pack: dict, dest: Path, progress: Progress, tally: Tally) -> P
         except StepError:
             raise                                  # a checksum failure is not transient
         except _BROKEN as exc:
+            if progress.held > held:               # paused meanwhile: the line was dropped for being held open
+                attempt -= 1
+                continue
             if attempt >= MAX_ATTEMPTS:
                 raise StepError(
                     f"{name} could not be downloaded after {MAX_ATTEMPTS} attempts: {exc}. "

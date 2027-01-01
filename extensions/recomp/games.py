@@ -151,7 +151,23 @@ class RecompGame(GameController):
     def gate(self):
         if not self.installed() or not self.shelf.needs_setup(self.game_id):
             return None
+        if (self.shelf.kept("status").get(self.game_id) or {}).get("reason") == "rebuild":
+            # Set up once already: an update is waiting to be built, and nothing has to be chosen again.
+            return self.api.tr("recomp_finish_update"), lambda game: self.finish_update()
         return self.api.tr("recomp_set_up"), lambda game: self.shelf.open_setup(self)
+
+    def finish_update(self) -> None:
+        """Build an updated game from the files chosen before. Their own build does only what is not done yet."""
+        def build(progress):
+            said = self.shelf.ask_status(self.game_id)
+            if not said.ready and said.can_run:
+                setup.run(self.shelf.service, self.game_id, progress, said)
+                said = self.shelf.ask_status(self.game_id)
+            if not said.ready and not said.can_run:            # a file has gone since: its page asks for it
+                self.shelf.service.on_gui(lambda: self.shelf.open_setup(self))
+
+        title = self.api.tr("recomp_finishing", name=self.spec.name)
+        self.start(title, [Step(title, build)])
 
     # ── getting it ──
     def install_steps(self, ask):

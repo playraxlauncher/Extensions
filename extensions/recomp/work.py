@@ -43,35 +43,37 @@ def install(service, game_id: str, progress: Progress, *, folder: str | None = N
         service.call("install", asked)
         quiet = time.monotonic()
         while True:
-            while news:
-                name, event = news.pop(0)
-                if name != "install":
-                    continue
-                quiet = time.monotonic()
-                phase = str(event.get("phase") or "")
-                if phase == "done":
-                    return
-                if phase == "error" and str(event.get("msg") or "").startswith("PICK_BUILD|"):
-                    release = str(event["msg"]).split("|")[1]          # the files it named are that release's
-                    asked.update(tag=release or asked["tag"], system=which_build(service, game_id, progress))
-                    news.clear()                           # before asking again: the answer may come at once
-                    service.call("install", asked)
-                    quiet = time.monotonic()
-                    break
-                if phase == "error":
-                    raise StepError(str(event.get("msg") or tr("recomp_install_failed")))
-                if phase == "cancelled":
-                    raise Cancelled()
-                done, total = int(event.get("done") or 0), int(event.get("total") or 0)
-                progress.text(tr({"verify": "recomp_checking", "unpack": "recomp_unpacking"}.get(phase, "recomp_downloading")), done, total)
             try:
+                # Before anything is reported: a report waits while paused, and their download would go on behind it.
                 if progress.paused:
                     _pause(service, news, game_id, progress)
+                    progress.check()                       # stopped while paused: not started again
                     service.call("install", asked)         # goes on from what it has
                     quiet = time.monotonic()
                 progress.check()
+                while news and not progress.paused:
+                    name, event = news.pop(0)
+                    if name != "install":
+                        continue
+                    quiet = time.monotonic()
+                    phase = str(event.get("phase") or "")
+                    if phase == "done":
+                        return
+                    if phase == "error" and str(event.get("msg") or "").startswith("PICK_BUILD|"):
+                        release = str(event["msg"]).split("|")[1]          # the files it named are that release's
+                        asked.update(tag=release or asked["tag"], system=which_build(service, game_id, progress))
+                        news.clear()                           # before asking again: the answer may come at once
+                        service.call("install", asked)
+                        break
+                    if phase == "error":
+                        raise StepError(str(event.get("msg") or tr("recomp_install_failed")))
+                    if phase == "cancelled":
+                        raise Cancelled()
+                    done, total = int(event.get("done") or 0), int(event.get("total") or 0)
+                    progress.text(tr({"verify": "recomp_checking", "unpack": "recomp_unpacking"}.get(phase, "recomp_downloading")), done, total)
             except Cancelled:
-                service.call("cancel", {"id": game_id})
+                # "cancel" throws away what has come down. Playrax closing is not that: it goes on next time.
+                service.call("pause" if progress.leaving else "cancel", {"id": game_id})
                 raise
             if not engine.alive():
                 raise StepError(tr("recomp_engine_stopped"))
