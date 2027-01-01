@@ -246,6 +246,20 @@ def test_all_public_rooms_are_searched(client):
     assert got == [[{"address": "linux@muc.a.org", "name": "Linux", "people": 42, "topic": "Help"}]]
 
 
+def test_each_room_is_asked_how_many_are_in_it(client):
+    got = []
+    finish = client.look_round([("a@muc.a.org", "A"), ("b@muc.a.org", ""), ("c@muc.a.org", "C")], got.append, at_once=1)
+    _answer(client, "<query xmlns='http://jabber.org/protocol/disco#info'><feature var='muc_persistent'/><x xmlns='jabber:x:data' type='result'>"
+                    "<field var='muc#roominfo_occupants'><value>7</value></field></x></query>", "a@muc.a.org")
+    _answer(client, "<error type='cancel'/>", "b@muc.a.org", "error")
+    assert not got                                          # one has not answered yet
+    finish()
+    finish()
+    assert len(got) == 1
+    assert [(r["address"], r["people"]) for r in got[0]] == [("a@muc.a.org", 7), ("b@muc.a.org", None), ("c@muc.a.org", None)]
+    assert got[0][0]["kinds"] == {"muc_persistent"}
+
+
 # ── making an account ────────────────────────────────────────────────────────
 def test_what_a_server_asks_for_is_read_and_answered(xmpp, stream):
     signup = importlib.import_module("playrax_ext_xmpp.signup")

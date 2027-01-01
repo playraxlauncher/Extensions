@@ -403,10 +403,10 @@ def test_checking_by_hand_does_not_fall_over_when_all_is_current(manager, nte, m
     said = []
     monkeypatch.setattr(nte, "launcher_update_waiting", lambda force: False)
     monkeypatch.setattr(nte, "proton_update_waiting", lambda force: False)
-    monkeypatch.setattr(game.api.jobs, "run_async", lambda fn, on_done: on_done(fn()))
+    monkeypatch.setattr(game.api.jobs, "run_async", lambda fn, on_done, on_error=None: on_done(fn()))
     monkeypatch.setattr(game.api.ui, "toast", lambda text, kind="info": said.append(text))
     game._check_now()
-    assert "both current" in said[0]
+    assert "Checking" in said[0] and "both current" in said[-1]
 
 
 # ── the prefix setting that lets the login form take typing ──────────────────

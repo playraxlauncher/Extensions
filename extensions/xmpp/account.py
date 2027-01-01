@@ -432,14 +432,14 @@ class Xmpp(chats.Account):
         if self.client is None or not self.on:
             return []
         mine = [(self.client.rooms_at, tr("xmpp_place_mine", server=self.client.rooms_at))] if self.client.rooms_at else []
-        return [*mine, (SEARCH_AT, tr("xmpp_place_all"))]
+        return [(SEARCH_AT, tr("xmpp_place_all")), *mine]             # the one with people in it first
 
     def is_address(self, words: str) -> bool:
         return "@" in words
 
     def do_directory(self, about: dict, done, _failed) -> None:
         words = (about.get("words") or "").strip()
-        server = about.get("server") or (self.client.rooms_at if self.client is not None else "") or SEARCH_AT
+        server = about.get("server") or SEARCH_AT
         first = words.split(" ")[0]
         if "." in first and "@" not in first:               # another server, named first
             server, words = first.lower(), words[len(first):].strip()
@@ -451,6 +451,18 @@ class Xmpp(chats.Account):
         seek, self._seek = self._seek, {}
         for server, (words, waiting) in seek.items():
             self._look_at(server, words, waiting)
+
+    def _found_room(self, address: str, name: str, people: int | None, marks: list, topic: str) -> dict:
+        return {"id": address, "name": name or address.split("@")[0], "people": people or 0, "topic": "  ·  ".join(filter(None, [*marks, topic])), "there": address in self.chats}
+
+    @staticmethod
+    def _kinds(room: dict) -> list:
+        """What is worth knowing of a room before going in."""
+        kinds = room["kinds"]
+        said = [tr("xmpp_room_empty") if room["people"] == 0 else ""]
+        said += [tr(key) for feature, key in (("muc_temporary", "xmpp_room_temporary"), ("muc_persistent", "xmpp_room_permanent"),
+                                             ("muc_membersonly", "xmpp_room_members"), ("muc_passwordprotected", "xmpp_room_password")) if feature in kinds]
+        return [s for s in said if s]
 
     def _look_at(self, server: str, words: str, waiting: list) -> None:
         def answer(said: dict) -> None:
@@ -464,11 +476,17 @@ class Xmpp(chats.Account):
         def show(found: list) -> None:
             self._listed[key] = (time.monotonic(), found)
             if everywhere:
-                some = [{"id": r["address"], "name": r["name"] or r["address"].split("@")[0], "people": r["people"], "topic": r["topic"]} for r in found]
+                some = [self._found_room(r["address"], r["name"], r["people"], [r["address"].split("@")[-1]], r["topic"]) for r in found]
             else:
                 wanted = words.casefold().split()
-                some = sorted(({"id": jid, "name": name or jid.split("@")[0], "people": 0, "topic": jid} for jid, name in found if all(w in f"{jid} {name}".casefold() for w in wanted)), key=lambda r: r["name"].casefold())
-            answer({"rooms": [{**r, "there": r["id"] in self.chats} for r in some[:200]], "next": ""})
+                there = [r for r in found if all(w in f"{r['address']} {r['name']} {r['topic']}".casefold() for w in wanted)]
+                there.sort(key=lambda r: (-(r["people"] or 0), (r["name"] or r["address"]).casefold()))
+                some = [self._found_room(r["address"], r["name"], r["people"], self._kinds(r), r["topic"]) for r in there]
+            answer({"rooms": some[:200], "next": ""})
+
+        def ask_each(rooms: list) -> None:
+            finish = self.client.look_round(rooms, show)
+            QTimer.singleShot(8000, self, finish)             # a room that never answers does not hold up the rest
 
         def failed(why: str) -> None:
             answer({"rooms": [], "next": "", "note": tr("xmpp_search_failed", why=why or "?")})
@@ -478,7 +496,7 @@ class Xmpp(chats.Account):
         if everywhere:
             self.client.search(words, show, failed)
         else:
-            self.client.browse(server, show, failed)
+            self.client.browse(server, ask_each, failed)
 
     def change_password(self, password: str, done, failed) -> None:
         if self.client is None or not self.client.ready:

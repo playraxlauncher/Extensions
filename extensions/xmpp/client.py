@@ -243,6 +243,46 @@ class Client:
                 among([jid for jid, _name in found if jid][:12])
         items(at, first)
 
+    def look_round(self, rooms: list[tuple[str, str]], done: Callable[[list], None], most: int = 300, at_once: int = 25) -> Callable[[], None]:
+        """Ask each room about itself: how many are in it and what kind it is (XEP-0045, 6.4).
+
+        ``done`` gets a dict for each room once all have answered. What is given back ends the waiting
+        sooner, for a room that never answers: those that have not are then said with no count.
+        """
+        found = [{"address": jid, "name": name, "people": None, "kinds": set(), "topic": ""} for jid, name in rooms]
+        waiting = list(found[:most])
+        left, over = [len(waiting)], []
+
+        def finish() -> None:
+            if not over:
+                over.append(True)
+                done(found)
+
+        def next_one() -> None:
+            if over or not waiting:
+                return
+            room = waiting.pop(0)
+
+            def got(info: Element | None = None) -> None:
+                if info is not None:
+                    room["kinds"] = {str(f.get("var")) for f in info.iter(f"{{{DISCO_INFO}}}feature") if str(f.get("var")).startswith("muc_")}
+                    said = {f.get("var"): f.findtext(f"{{{FORM}}}value") or "" for f in info.iter(f"{{{FORM}}}field")}
+                    n = said.get("muc#roominfo_occupants", "")
+                    room["people"] = int(n) if n.isdigit() else None
+                    room["topic"] = said.get("muc#roominfo_description") or said.get("muc#roominfo_subject") or ""
+                    room["name"] = room["name"] or said.get("muc#roomconfig_roomname", "")
+                left[0] -= 1
+                if left[0]:
+                    next_one()
+                else:
+                    finish()
+            self.ask(el("query", DISCO_INFO), to=room["address"], done=got, failed=lambda _why: got())
+        if not waiting:
+            finish()
+        for _ in range(min(at_once, len(waiting))):
+            next_one()
+        return finish
+
     def search(self, words: str, done: Callable[[list], None], failed: Callable[[str], None]) -> None:
         """Ask search.jabber.network for public rooms on any server (XEP-0433): ``done`` gets a dict for each."""
         def field(var: str, value: str, **more) -> Element:

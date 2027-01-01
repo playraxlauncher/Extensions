@@ -25,7 +25,7 @@ from PySide6.QtGui import QKeySequence, QPainter, QShortcut, QWheelEvent
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QLineEdit, QStackedWidget, QVBoxLayout, QWidget
 
 from playrax.api import Extension, theme, tr
-from playrax.api.ui import ElidedLabel, IconButton, Spinner, button, icon, label, make_menu, popup_below
+from playrax.api.ui import ElidedLabel, IconButton, Spinner, Veil, button, icon, label, make_menu, popup_below
 
 from .guide import Guide, NotSignedIn
 from .signin import web_available
@@ -357,7 +357,10 @@ class Place(QStackedWidget):
         view.setZoomFactor(self._zoom * self.larger)
         view.urlChanged.connect(lambda url, v=view: self._now_at(v, url))
         view.titleChanged.connect(lambda _title: self.moved.emit())
-        view.loadProgress.connect(lambda part, v=view: self._progress(v, part / 100))
+        veil = Veil(view)                                   # until there is most of a page to look at
+        veil.wait()
+        view.loadProgress.connect(lambda part, v=view: (self._progress(v, part / 100), part >= 70 and veil.over()))
+        view.loadFinished.connect(lambda _ok: veil.over())
         page.loadingChanged.connect(lambda info, v=view: self._loading(v, info))
         page.renderProcessTerminated.connect(lambda *_: self._fail(tr("shop_crashed", store=self.store.store_name)))
         page.windowCloseRequested.connect(lambda v=view: self._close(v))

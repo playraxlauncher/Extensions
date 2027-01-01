@@ -764,7 +764,7 @@
     {
       "id": "neverness_to_everness",
       "name": "Neverness to Everness",
-      "version": "5.0.3",
+      "version": "5.0.4",
       "kind": "game",
       "summary": "Urban open-world RPG.",
       "description": "Urban open-world RPG. Playrax builds the game's own launcher from the manifest it updates itself from, so there is no Windows installer to run; the launcher then downloads the game.",
@@ -783,9 +783,9 @@
       "install_size": "95 GB",
       "status": "partial",
       "status_note": "Playrax keeps both the launcher and dwProton current – stock Proton does not run this game. Playing needs an account for the edition you pick.",
-      "download": "dist/neverness_to_everness-5.0.3.zip",
-      "sha256": "6dd721c071791de7a6f9ef76670d9d9359440cd98855102218f270c77f05bed0",
-      "size": 5297317
+      "download": "dist/neverness_to_everness-5.0.4.zip",
+      "sha256": "00926b5c2cc4063599f1909095c9195612b0d8ca07f2a501ed97282984e37935",
+      "size": 5297386
     },
     {
       "id": "osu",
@@ -959,7 +959,7 @@
     {
       "id": "storefronts",
       "name": "Storefronts",
-      "version": "1.10.1",
+      "version": "1.11.0",
       "kind": "library",
       "summary": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton.",
       "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. Also their shops, as parts of Playrax's store. The stores that need it bring it along.",
@@ -973,10 +973,10 @@
       ],
       "icon": "extensions/storefronts/assets/icon.png",
       "banner": "extensions/storefronts/assets/banner.png",
-      "playrax": ">=2.51",
-      "download": "dist/storefronts-1.10.1.zip",
-      "sha256": "0bf5b17c415fc27b3410eb02587f57ecb43935d5926b644d70ad2006fd96392f",
-      "size": 131842
+      "playrax": ">=2.65",
+      "download": "dist/storefronts-1.11.0.zip",
+      "sha256": "466bb57396d9177519a14892f6293222d01c26dd9dfb5295746aeb988b398429",
+      "size": 131916
     },
     {
       "id": "tidal",
@@ -1006,7 +1006,7 @@
     {
       "id": "vintage_story",
       "name": "Vintage Story",
-      "version": "3.5.0",
+      "version": "3.5.1",
       "kind": "game",
       "summary": "Vintage Story with shared game versions, isolated instances (worlds, mods, settings), automatic .NET and the official mod database.",
       "description": "Vintage Story with shared game versions, isolated instances (worlds, mods, settings), automatic .NET and the official mod database.",
@@ -1022,9 +1022,9 @@
       "icon": "extensions/vintage_story/assets/icon.png",
       "banner": "extensions/vintage_story/assets/hero.png",
       "playrax": ">=2.7",
-      "download": "dist/vintage_story-3.5.0.zip",
-      "sha256": "5438a2d4483f5b40467bb5752568c44d2bf456263315dc39fed236ffafdd602f",
-      "size": 1941092
+      "download": "dist/vintage_story-3.5.1.zip",
+      "sha256": "cfc4f6a3b8b5fee2985f322f4fb3c40920da1e1f2f70c39efc3f41a7bea4b40a",
+      "size": 1941168
     },
     {
       "id": "wishlist",
@@ -1051,7 +1051,7 @@
     {
       "id": "xmpp",
       "name": "XMPP",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "kind": "tool",
       "summary": "XMPP, also called Jabber, for Chats: your contacts, who is there, and rooms on any server, in the window, in console mode and over a game.",
       "description": "XMPP, also called Jabber, for Chats: your contacts, who is there, and rooms on any server, in the window, in console mode and over a game. With a list of servers to make an account on, a search for public rooms, earlier messages, replies, reactions, edits and files. Messages are encrypted on the way to the servers but not from end to end, and what others encrypt with OMEMO cannot be read here.",
@@ -1069,9 +1069,9 @@
       "requires": [
         "chats"
       ],
-      "download": "dist/xmpp-1.1.0.zip",
-      "sha256": "11ef68d7c427cd2c8d7fee0f0dc4a10267d86c89193369776a892f156fedf1ec",
-      "size": 101418
+      "download": "dist/xmpp-1.2.0.zip",
+      "sha256": "b09d13016a3158d12f6dc60e6b1b7afe3dad2f3901236acd04f2b9511caa88f5",
+      "size": 102394
     },
     {
       "id": "yandere_simulator",

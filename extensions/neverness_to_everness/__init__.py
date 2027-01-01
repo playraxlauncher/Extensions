@@ -131,7 +131,9 @@ class Game(GameController):
             self.api.ui.toast(f"The {G.edition_name()} launcher {G.installed_version()} and "
                               f"{G.installed_proton_tag()} are both current.", "success")
 
-        self.api.jobs.run_async(look, on_done=answer)
+        self.api.ui.toast("Checking for updates…")                  # two servers can take a while
+        self.api.jobs.run_async(look, on_done=answer,
+                                on_error=lambda exc: self.api.ui.toast(f"Could not check for updates: {exc}", "error"))
 
     # ── playing, and stopping ──
     def launch_spec(self):

@@ -572,8 +572,15 @@ class SettingsPage(QWidget):
 
     def _tidy(self) -> None:
         spare = self._spare()
-        run_async(lambda: sum(dir_size(p) if p.is_dir() else p.stat().st_size for p in spare),
-                  until=self, on_done=lambda size: self._tidy_these(spare, size))
+        words = self.tidy.text()
+        self.tidy.setEnabled(False)                          # measuring a few versions of a game takes a moment
+        self.tidy.setText(T("vs_tidy_measuring", "Measuring…"))
+
+        def measured(size: int) -> None:
+            self.tidy.setText(words)
+            self.tidy.setEnabled(True)
+            self._tidy_these(spare, size)
+        run_async(lambda: sum(dir_size(p) if p.is_dir() else p.stat().st_size for p in spare), until=self, on_done=measured)
 
     def _tidy_these(self, spare: list[Path], size: int) -> None:
         if not confirm(self, T("vs_tidy_title", "Free up {size}?", size=format_size(size)),

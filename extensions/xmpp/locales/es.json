@@ -25,7 +25,7 @@
   "xmpp_wrong_certificate": "El certificado del servidor no es válido, así que no se envió ninguna contraseña.",
   "xmpp_wrong_open": "El servidor no tiene cifrado, así que no se envió ninguna contraseña.",
   "xmpp_wrong_nonsense": "El servidor no respondió como un servidor XMPP.",
-  "xmpp_room_members": "{name} es solo para sus miembros.",
+  "xmpp_room_members": "solo miembros",
   "xmpp_room_locked": "{name} necesita una contraseña.",
   "xmpp_room_banned": "Estás vetado en {name}.",
   "xmpp_room_nick": "Alguien ya tiene tu nombre en {name}.",
@@ -63,5 +63,9 @@
   "xmpp_change_password": "Cambiar contraseña",
   "xmpp_password_short": "Usa al menos 8 caracteres.",
   "xmpp_password_changed": "Contraseña cambiada.",
-  "xmpp_password_failed": "No se cambió: {why}"
+  "xmpp_password_failed": "No se cambió: {why}",
+  "xmpp_room_empty": "ahora no hay nadie",
+  "xmpp_room_temporary": "temporal",
+  "xmpp_room_permanent": "permanente",
+  "xmpp_room_password": "pide contraseña"
 }
