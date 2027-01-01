@@ -84,7 +84,7 @@ class Hub(QObject):
     def refresh(self) -> None:
         """Ask every service for all of its chats again, because something seems to be missing."""
         for account in self.accounts:
-            if account.how != "none":
+            if not account.nobody:
                 account.refresh()
 
     # ── the chats ──
@@ -99,7 +99,7 @@ class Hub(QObject):
     @property
     def services(self) -> list[Account]:
         """Those somebody has an account at, whether it stands just now or not. With more than one the page keeps them apart."""
-        return [a for a in self.accounts if a.how != "none"]
+        return [a for a in self.accounts if not a.nobody]
 
     def spaces(self, account: Account | None = None) -> list[Chat]:
         return sorted((c for a in self.accounts if a.on and account in (None, a) for c in a.chats.values() if c.kind == "space" and c.there == "join"), key=lambda c: c.name.casefold())

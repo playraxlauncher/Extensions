@@ -304,6 +304,16 @@ class Account(QObject):
     def on(self) -> bool:
         return self.how in ("on", "offline")
 
+    @property
+    def entering(self) -> bool:
+        """Whether somebody is signing in just now, and was nobody here before. A service says so while it is "getting" or "starting" for that."""
+        return False
+
+    @property
+    def nobody(self) -> bool:
+        """Whether nobody is signed in here. Whoever is only on their way in has no chats yet, and is not to see a page without any."""
+        return self.how == "none" or self.entering
+
     def do(self, what: str, about: dict | None = None, done: Callable[[Any], None] | None = None, failed: Callable[[Exception], None] | None = None) -> None:
         """Do one of the things in :attr:`can`. Somebody who does not listen for what went wrong hears it all the same."""
         run = getattr(self, f"do_{what}", None)

@@ -342,3 +342,20 @@ def test_a_whole_address_goes_into_both_boxes(account, monkeypatch):
     assert (page.user.text(), page.server.text()) == ("ann", "example.org")
     page.deleteLater()
 
+
+def test_the_sign_in_stays_while_what_it_needs_is_fetched(account, manager, monkeypatch):
+    """The first time, the page was made anew in the middle of it: whoever had pressed "Next" was back where they had begun."""
+    import importlib
+    chats, signin = importlib.import_module("playrax_ext_chats"), importlib.import_module("playrax_ext_matrix.signin")
+    monkeypatch.setattr(signin, "browser", lambda: True)
+    monkeypatch.setattr(account, "how", "none")
+    page = chats.Accounts(manager.extensions["chats"].instance)
+    page._to(account.id)
+    form = page.findChild(signin.SignIn)
+    form.user.setText("ann")
+    for how in ("getting", "none"):
+        monkeypatch.setattr(account, "how", how)
+        page.refresh()
+        assert page.rows.itemAt(1).widget() is form and form.user.text() == "ann", how
+    page.deleteLater()
+

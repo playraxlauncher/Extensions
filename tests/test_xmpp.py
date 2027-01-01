@@ -333,3 +333,15 @@ def test_an_account_is_made_over_an_encrypted_connection(xmpp, stream, tmp_path)
     finally:
         one.close()
         server.close()
+
+
+def test_whoever_is_only_on_their_way_in_has_no_account_yet(xmpp, manager, monkeypatch):
+    """While the password was being checked the page went over to the chats, as if it had worked, and came back."""
+    account = next(a for a in manager.extensions["chats"].instance.hub.accounts if a.id == "xmpp")
+    hub = manager.extensions["chats"].instance.hub
+    monkeypatch.setattr(account, "how", "starting")
+    monkeypatch.setattr(type(account), "kept", property(lambda _s: {}))
+    assert account.nobody and account not in hub.services
+    monkeypatch.setattr(type(account), "kept", property(lambda _s: {"address": "ann@example.org"}))
+    assert not account.nobody and account in hub.services, "somebody who is signed in is there from the beginning"
+

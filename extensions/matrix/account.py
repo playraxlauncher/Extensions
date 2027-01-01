@@ -80,6 +80,10 @@ class Matrix(chats.Account):
         self.is_("starting")
         self.have(lambda: self._begin(session), lambda _w: self.is_("broken"))
 
+    @property
+    def entering(self) -> bool:
+        return self.how in ("getting", "starting") and self.engine.session is None
+
     def have(self, then, failed) -> None:
         """What Matrix is made of, fetched if it is not there yet."""
         if self.parts.there:

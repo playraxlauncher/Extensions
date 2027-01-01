@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import shiboken6
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from playrax.api import icons, theme, tr
@@ -14,6 +14,8 @@ SIGNS = {"there": ("check", "success"), "comes": ("download", "accent"), "missin
 
 class Needs(QWidget):
     """A line for each thing the program's way takes, with whether it is there."""
+
+    came = Signal()
 
     def __init__(self, extension, parent=None):
         super().__init__(parent)
@@ -50,7 +52,7 @@ class Needs(QWidget):
             words.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)            # there may be a command in it
             row.addWidget(words, 1)
             self.lay.addWidget(line)
-        self.ext.source.stocked.emit() if self.ext.source is not None else None
+        self.came.emit()
 
     @property
     def ready(self) -> bool:
@@ -94,7 +96,8 @@ class Choose(PlayraxDialog):
         self._again.setInterval(2500)
         self._again.timeout.connect(self._look)
         self._again.start()
-        self._look()
+        self.needs.came.connect(self._told)
+        self._told()
 
     @staticmethod
     def _card(title: str, good: str, less: str) -> Card:
@@ -106,6 +109,8 @@ class Choose(PlayraxDialog):
 
     def _look(self) -> None:
         self.needs.look()
+
+    def _told(self) -> None:
         self.connect_.setEnabled(self.needs.ready)
         self.get.setVisible(self.needs.all is not None and self.needs.all[0].how == "missing")
 

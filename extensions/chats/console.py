@@ -54,7 +54,7 @@ class Pages:
         """Nobody is signed in yet."""
         rows: list = []
         for account in self.hub.accounts:
-            if account.how == "none":
+            if account.nobody:
                 rows.append(ConsoleRow(tr("chats_sign_in_to", name=account.name), hint=account.about, icon=self.ext.api.ui.mark(account.letter, account.colour), page=lambda a=account: ConsolePage(a.name, rows=a.front_rows())))
             else:
                 rows.append(waits(f"{account.name}: {tr(f'chats_how_{account.how}')}"))
@@ -109,7 +109,7 @@ class Pages:
         if self.hub.on:
             out.append(ConsoleRow(tr("chats_refresh"), icon="refresh", id="refresh", run=self._renew))
         for a in self.hub.accounts:
-            if a.how == "none":
+            if a.nobody:
                 out.append(ConsoleRow(tr("chats_sign_in_to", name=a.name), icon=self.ext.api.ui.mark(a.letter, a.colour), id=f"{a.id} in", page=lambda a=a: ConsolePage(a.name, note=a.about, rows=a.front_rows())))
         return [*out, *(ConsoleRow(tr("chats_add_service", name=s.name), hint=s.about, icon=self.ext.api.ui.mark(s.letter, s.colour), id=f"add {s.ext_id}", run=lambda s=s: self.ext.fetch(s)) for s in self.ext.offers())]
 

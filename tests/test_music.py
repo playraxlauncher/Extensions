@@ -2134,6 +2134,36 @@ def test_a_station_shows_its_time_also_without_an_end(hub, music, qapp):
     bar.deleteLater()
 
 
+def test_the_choice_can_be_made_as_soon_as_it_is_known_what_is_there(spotify, qapp, monkeypatch):
+    from playrax_ext_spotify import choose, setup
+    here = []
+    monkeypatch.setattr(type(spotify.setup), "needs", lambda _s: [setup.Need("there" if here else "missing", "The program")])
+    one = choose.Choose(spotify)
+    assert until(qapp, lambda: one.needs.all is not None) and not one.connect_.isEnabled() and not one.get.isHidden()
+    here.append(1)                                       # it was installed while this was open
+    one._look()
+    assert until(qapp, lambda: one.connect_.isEnabled(), 1.0) and one.get.isHidden()
+    one.reject()
+    one.deleteLater()
+
+
+def test_a_song_listen_moe_has_no_length_of_gets_one_from_elsewhere(hub, monkeypatch):
+    source = hub.source("listen_moe")
+    on = {"song": "77", "title": "It is so fine", "names": ["Somebody"], "lasts": 0.0, "began": time.time() - 30, "cover": "", "by": "Somebody", "album": "", "roman": ""}
+    monkeypatch.setattr(source.lines["jpop"], "on", on)
+    monkeypatch.setattr(source.lines["jpop"], "songs", [on])
+    monkeypatch.setattr(source, "_found", {})
+    asked = []
+    monkeypatch.setattr(source.own.jobs, "run_async", lambda fn, *a, on_done=None, **_k: asked.append(a) or on_done(("https://x/c.jpg", 241.0)))
+    station = next(s for s in source.stations() if s.id == "jpop")
+    source.live(station)
+    now = source.live(station)
+    assert now.data["lasts"] == 241.0 and now.data["began"] == on["began"] and now.cover == "https://x/c.jpg" and len(asked) == 1, "asked for once"
+    monkeypatch.setattr(source, "_found", {})
+    monkeypatch.setattr(source.own.config, "get", lambda key, default=None: False if key == "covers" else default)
+    assert source.live(station).data["lasts"] == 0.0 and len(asked) == 1, "and not at all by somebody who wants nothing asked elsewhere"
+
+
 # ── music trackers ───────────────────────────────────────────────────────────
 class Answers:
     """What a tracker would answer, and what it was asked."""

@@ -320,7 +320,9 @@ class Accounts(QWidget):
 
     def refresh(self) -> None:
         ext = self.ext
-        now = (tuple((a.id, a.how, a.me.id) for a in ext.hub.accounts), tuple(s.ext_id for s in ext.offers()), self._open)
+        # Whoever is on their way in keeps the page they are on, with what they typed.
+        how = {a.id: "none" if a.nobody else a.how for a in ext.hub.accounts}
+        now = (tuple((a.id, how[a.id], a.me.id) for a in ext.hub.accounts), tuple(s.ext_id for s in ext.offers()), self._open)
         if now == self._now:
             return
         self._now = now
@@ -329,7 +331,7 @@ class Accounts(QWidget):
             if one is not None:
                 discard(one)
         account = ext.hub.account(self._open) if self._open else None
-        if account is not None and account.how == "none" and (front := account.front(self)) is not None:
+        if account is not None and how[account.id] == "none" and (front := account.front(self)) is not None:
             self.rows.addWidget(button(tr("chats_back"), "ghost", compact=True, icon_name="chevron_left", on_click=lambda: self._to(None)), 0, Qt.AlignmentFlag.AlignLeft)
             self.rows.addWidget(front, 1)
             return

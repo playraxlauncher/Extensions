@@ -90,6 +90,10 @@ class Xmpp(chats.Account):
         if self.kept:
             self._connect(self.kept)
 
+    @property
+    def entering(self) -> bool:
+        return self.how == "starting" and not self.kept
+
     def enter(self, address: str, password: str, host: str = "") -> None:
         """Sign in. It is kept once the server has let them in."""
         address = bare(address.strip().removeprefix("xmpp:"))

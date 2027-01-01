@@ -650,7 +650,7 @@ class ChatsPage(QWidget):
             self._fronts = ()
             self.stack.setCurrentIndex(1 if self.view is not None else 2)
             return
-        now = (tuple((a.id, a.how) for a in self.hub.accounts), tuple(s.ext_id for s in self.ext.offers()))
+        now = (tuple((a.id, "none" if a.nobody else a.how) for a in self.hub.accounts), tuple(s.ext_id for s in self.ext.offers()))
         self.stack.setCurrentIndex(0)
         if now == self._fronts:
             return

@@ -228,7 +228,7 @@
     {
       "id": "chats",
       "name": "Chats",
-      "version": "1.10.0",
+      "version": "1.10.1",
       "kind": "tool",
       "summary": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call.",
       "description": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call. Matrix, XMPP and IRC are extensions of their own that you add from in here.",
@@ -254,10 +254,10 @@
           "summary": "Todos tus chats en un sitio: en la ventana, en el modo consola y sobre un juego, con un aviso cuando alguien escribe y una vista de quién habla en una llamada."
         }
       },
-      "download": "dist/chats-1.10.0.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/chats-1.10.0/chats-1.10.0.zip",
-      "sha256": "81a5b12fb49e8f2779597559e93f163a6f8204c7dd1ac01aeb62ded9a5dd1f2f",
-      "size": 252852
+      "download": "dist/chats-1.10.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/chats-1.10.1/chats-1.10.1.zip",
+      "sha256": "aae3a7016616c55b8fc98e4c8353ba22c8428f5bfd09085b58b36f2c788514b3",
+      "size": 253065
     },
     {
       "id": "deezer",
@@ -892,7 +892,7 @@
     {
       "id": "matrix",
       "name": "Matrix",
-      "version": "1.4.0",
+      "version": "1.4.1",
       "kind": "tool",
       "summary": "Matrix in Playrax: chats, rooms and spaces on any server, encrypted from end to end, in the window, in console mode and over a game.",
       "description": "Matrix in Playrax: chats, rooms and spaces on any server, encrypted from end to end, in the window, in console mode and over a game. With voice and video calls through Element Call, which are encrypted as well, sharing your screen, threads, polls, voice messages and comparing keys. It fetches about 16 MB from npm once: the Matrix foundation's own library and Element Call. Playrax is not made by the Matrix foundation or by Element.",
@@ -922,10 +922,10 @@
           "summary": "Matrix en Playrax: chats, salas y espacios de cualquier servidor, cifrados de extremo a extremo, en la ventana, en el modo consola y sobre un juego."
         }
       },
-      "download": "dist/matrix-1.4.0.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/matrix-1.4.0/matrix-1.4.0.zip",
-      "sha256": "f8dcc847ad73073770716b8e342428ba58073dd902713c36b5b8b59f2e0a4043",
-      "size": 137597
+      "download": "dist/matrix-1.4.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/matrix-1.4.1/matrix-1.4.1.zip",
+      "sha256": "fe98e8e39ca23598a7a755eb1601b5d308ca5b267342e921c7827187712d42b7",
+      "size": 137628
     },
     {
       "id": "migoto_mods",
@@ -1362,7 +1362,7 @@
     {
       "id": "spotify",
       "name": "Spotify",
-      "version": "2.4.0",
+      "version": "2.4.1",
       "kind": "tool",
       "summary": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game.",
       "description": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game. It plays in Playrax itself, through Spotify's own web player, and needs no other program. Best with Premium, and it works with a free account. If you would rather, it goes through the Spotify that is installed.",
@@ -1391,10 +1391,10 @@
           "summary": "Tu Spotify en Playrax: listas, búsqueda, favoritos y lo que suena, en la ventana, en el modo consola y sobre un juego."
         }
       },
-      "download": "dist/spotify-2.4.0.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/spotify-2.4.0/spotify-2.4.0.zip",
-      "sha256": "f38e22d8752b0d19dc915c474ae8ae572d15ca741fe3b68080a6b12ec9c13c2a",
-      "size": 122245
+      "download": "dist/spotify-2.4.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/spotify-2.4.1/spotify-2.4.1.zip",
+      "sha256": "6613acd39458102190b286b06b31a802e143d2cddc9cbb5f70550f6d46741831",
+      "size": 122257
     },
     {
       "id": "steam_library",
@@ -1579,7 +1579,7 @@
     {
       "id": "xmpp",
       "name": "XMPP",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "kind": "tool",
       "summary": "XMPP, also called Jabber, for Chats: your contacts, who is there, and rooms on any server, in the window, in console mode and over a game.",
       "description": "XMPP, also called Jabber, for Chats: your contacts, who is there, and rooms on any server, in the window, in console mode and over a game. With a list of servers to make an account on, a search for public rooms, earlier messages, replies, reactions, edits and files. Messages are encrypted on the way to the servers but not from end to end, and what others encrypt with OMEMO cannot be read here.",
@@ -1608,10 +1608,10 @@
           "summary": "XMPP, también llamado Jabber, para Chats: tus contactos, quién está conectado y salas de cualquier servidor, en la ventana, en el modo consola y sobre un juego."
         }
       },
-      "download": "dist/xmpp-1.3.0.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/xmpp-1.3.0/xmpp-1.3.0.zip",
-      "sha256": "aadb01f6dd5b2560fb9db0926ada49c34ff22ed9d9ba23ded3a57253c0dd8444",
-      "size": 102593
+      "download": "dist/xmpp-1.3.1.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/xmpp-1.3.1/xmpp-1.3.1.zip",
+      "sha256": "a19ce90a8022461626dcc69754d540f21319d36550acea3909da7c8bff4108ce",
+      "size": 102617
     },
     {
       "id": "yandere_simulator",
