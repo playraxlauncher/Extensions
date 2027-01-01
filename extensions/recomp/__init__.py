@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import shutil
 import time
+from inspect import signature
 
 from PySide6.QtCore import QTimer
 
@@ -107,6 +108,8 @@ class RecompLauncher(Extension):
             self.shelf.stopped(game)
 
     def _job_finished(self, *_) -> None:
+        if self.api.jobs.state(ENGINE_JOB) is None:
+            self.api.ui.withdraw("building")
         QTimer.singleShot(0, self.shelf.sync)
 
     # ── the engine, the first time ──
@@ -140,13 +143,19 @@ class RecompLauncher(Extension):
                 service.lacking = lacking
                 return
             title = self.tr("recomp_preparing")
-            self.api.jobs.start_task(ENGINE_JOB, title, [Step(title, build)], on_success=self._engine_there, on_error=failed)
+            if self._job(title, build, self._engine_there, failed):
+                # Nobody has asked for this by itself, and a computer that is suddenly busy looks as if something was wrong with it.
+                self.api.ui.notice("building", self.tr("recomp_notice"), self.tr("recomp_why_busy"), standing=True)
 
         def no_answer(exc):
             self._asking = False
             failed(exc)
 
         self.api.jobs.run_async(missing, on_done=answered, on_error=no_answer)
+
+    def _job(self, title: str, build, good, bad) -> bool:
+        more = {"about": self.tr("recomp_why_busy")} if "about" in signature(self.api.jobs.start_task).parameters else {}          # from Playrax 2.76
+        return self.api.jobs.start_task(ENGINE_JOB, title, [Step(title, build)], on_success=good, on_error=bad, **more)
 
     def _engine_there(self) -> None:
         self.api.ui.toast(self.tr("recomp_setup_done"), "success", 7000)
@@ -199,8 +208,7 @@ class RecompLauncher(Extension):
                 self.service.build(progress, release)
 
             title = self.tr("recomp_building", version=release["version"])
-            if not self.api.jobs.start_task(ENGINE_JOB, title, [Step(title, build)], on_success=lambda: self._after_maintaining(installed),
-                                            on_error=lambda exc: self.log.warning("recomp: %s", exc)):
+            if not self._job(title, build, lambda: self._after_maintaining(installed), lambda exc: self.log.warning("recomp: %s", exc)):
                 self._after_maintaining(installed)
             self._maintaining = False
 

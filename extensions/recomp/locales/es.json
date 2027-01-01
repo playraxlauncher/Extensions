@@ -196,7 +196,7 @@
   "recomp_copy_kept": "Tu copia del juego estaba en su carpeta y se guardó en {path}.",
   "recomp_saves_kept": "Se guardó una copia de las partidas. Recupérala en Partidas y mods al reinstalar.",
   "recomp_setup_title": "Preparando RecompLauncher",
-  "recomp_setup_why": "Playrax está compilando el código de RecompLauncher para este equipo. Se hace una sola vez y puedes seguir usando Playrax mientras tanto. La tienda se abrirá aquí cuando esté listo.",
+  "recomp_setup_why": "Playrax está compilando el código de RecompLauncher para este equipo. Se hace una vez, tarda unos minutos y usa mucho el procesador, así que el equipo puede ir más lento mientras tanto. Puedes seguir usando Playrax. La tienda se abre aquí cuando esté lista.",
   "recomp_setup_starting": "Empezando…",
   "recomp_setup_getting": "Descargando su código…",
   "recomp_setup_compiling": "Compilando: parte {done} de {total}",
@@ -212,5 +212,12 @@
   "recomp_setup_last": "Compilando la última parte, la más grande…",
   "recomp_setup_wait": "RecompLauncher todavía se está preparando. {what}",
   "recomp_finish_update": "Terminar actualización",
-  "recomp_finishing": "Terminando la actualización de {name}"
+  "recomp_finishing": "Terminando la actualización de {name}",
+  "recomp_notice": "Se está compilando RecompLauncher",
+  "recomp_why_busy": "Playrax convierte el código fuente de RecompLauncher en un programa para este equipo, una sola vez. Tarda unos minutos y usa mucho el procesador, así que el equipo puede ir más lento y hacer más ruido hasta que termine. Puedes pausarlo.",
+  "recomp_mark_own": "Playrax tiene la suya",
+  "recomp_own_text": "Playrax tiene una extensión propia para {name}. Instala y actualiza el juego y sabe más de él, así que no necesitas esta.",
+  "recomp_own_get": "Obtener la extensión de Playrax",
+  "recomp_is_installed": "Instalado en este equipo",
+  "recomp_own_there": "Playrax tiene una extensión propia para {name}, y ya la tienes. Instala y actualiza el juego, así que no necesitas esta."
 }

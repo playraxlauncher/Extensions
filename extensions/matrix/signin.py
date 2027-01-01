@@ -15,11 +15,11 @@ from urllib.parse import parse_qs, urlsplit
 
 import shiboken6
 from PySide6.QtCore import QObject, Qt, QUrl, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QLineEdit
 
 from playrax.api import require, tr
 from playrax.api.types import ConsoleRow
-from playrax.api.ui import PlayraxDialog, Spinner, button, discard, field, label
+from playrax.api.ui import PlayraxDialog, button
 
 from .engine import browser
 
@@ -64,6 +64,12 @@ class Back(QObject):
             threading.Thread(target=lambda: (http.shutdown(), http.server_close()), daemon=True).start()
 
 
+def apart(address: str) -> tuple[str, str] | None:
+    """``@you:server`` as the two of them, or ``None`` for anything else."""
+    name, colon, server = address.strip().lstrip("@").partition(":")
+    return (name, server) if name and colon and "." in server and not server.startswith("//") else None
+
+
 class Way(QObject):
     """One sign-in, whoever shows it. ``changed`` whenever ``step`` or ``wrong`` is another."""
 
@@ -74,7 +80,7 @@ class Way(QObject):
         self.account = account
         self.step, self.wrong = "server", ""             # "server", "looks", "enter", "waits", "web"
         self.found: dict = {}
-        self.user = ""
+        self.user, self.server = "", SERVER
         self.back: Back | None = None
 
     def to(self, step: str, wrong="") -> None:
@@ -82,9 +88,13 @@ class Way(QObject):
             self.step, self.wrong = step, chats.explain(wrong) if isinstance(wrong, Exception) else wrong
             self.changed.emit()
 
-    def look(self, server: str) -> None:
-        server = server.strip() or SERVER
-        self.user = server if server.startswith("@") else ""
+    def look(self, server: str, user: str = "") -> None:
+        """Ask ``server`` how it signs people in. Nobody is signed in by that, and nothing but the question is sent."""
+        whole = apart(server) if server.strip().startswith("@") else apart(user)
+        if whole is not None:                            # somebody has written all of their address into one of the two
+            user, server = whole
+        self.user, self.server = user.strip().lstrip("@"), server.strip() or SERVER
+        server = self.server
         self.to("looks")
 
         def found(about: dict) -> None:
@@ -141,82 +151,87 @@ class Web(PlayraxDialog):
         super().done(how)
 
 
-class SignIn(QWidget):
-    """The way in, as what is in the middle of the page."""
+class SignIn(chats.Door):
+    """The way in, as what is in the middle of the page: who and where first, and then what that server wants."""
 
     def __init__(self, account, parent=None):
-        super().__init__(parent)
-        self.account, self.way = account, Way(account, self)
-        lay = QVBoxLayout(self)
-        lay.addStretch(2)
-        self.box = QWidget()
-        self.box.setMaximumWidth(460)
-        self.box.setMinimumWidth(320)
-        self.rows = QVBoxLayout(self.box)
-        self.rows.setSpacing(10)
-        across = QHBoxLayout()
-        across.addStretch(1)
-        across.addWidget(self.box, 4)
-        across.addStretch(1)
-        lay.addLayout(across)
-        lay.addStretch(3)
+        super().__init__(account, parent)
+        self.way = Way(account, self)
         self.way.changed.connect(self.refresh)
         account.changed.connect(self._goes)
         self.refresh()
 
     def _goes(self) -> None:
         if self.way.step == "looks" and hasattr(self, "words"):
-            self.words.setText(tr("matrix_getting", percent=round(self.account.share * 100)) if self.account.how == "getting" else tr("matrix_looks"))
+            self.words.setText(self._looking())
+
+    def _looking(self) -> str:
+        return tr("matrix_getting", percent=round(self.account.share * 100)) if self.account.how == "getting" else tr("matrix_asks", server=self.way.server)
 
     def refresh(self) -> None:
-        while self.rows.count():
-            one = self.rows.takeAt(0).widget()
-            if one is not None:
-                discard(one)
-        way, add = self.way, self.rows.addWidget
-        add(label(tr("matrix_sign_in"), size=20, bold=True))
+        self.clear()
+        way = self.way
         if not browser():
-            add(label(tr("matrix_no_browser"), "muted", wrap=True))
+            self.head(tr("matrix_sign_in"), tr("matrix_no_browser"))
             return
         if way.step in ("looks", "waits", "web"):
-            self.words = label(tr({"looks": "matrix_looks", "waits": "matrix_waits", "web": "matrix_web_waits"}[way.step]), "muted", wrap=True)
-            add(self.words)
-            add(Spinner(22), 0, Qt.AlignmentFlag.AlignLeft)
+            self.head(tr("matrix_sign_in"))
+            self.words = self.wait(self._looking() if way.step == "looks" else tr({"waits": "matrix_waits", "web": "matrix_web_waits"}[way.step]))
             if way.step == "web":
-                add(button(tr("matrix_cancel"), "ghost", on_click=lambda: (way.stop(), way.to("enter"))), 0, Qt.AlignmentFlag.AlignLeft)
-            return
-        if self.account.why == "out" and way.step == "server":
-            add(label(tr("matrix_was_out"), "muted", wrap=True))
-        if way.step == "server":
-            add(label(tr("matrix_about_long"), "muted", wrap=True))
-            self.server = QLineEdit(way.found.get("name", ""))
-            self.server.setPlaceholderText(SERVER)
-            add(field(tr("matrix_server"), self.server, tr("matrix_server_hint")))
-            self.server.returnPressed.connect(lambda: way.look(self.server.text()))
-            go = button(tr("matrix_next"), "primary", on_click=lambda: way.look(self.server.text()))
+                self.foot((tr("matrix_cancel"), lambda: (way.stop(), way.to("enter"))))
+        elif way.step == "server":
+            self._who()
         else:
-            add(label(way.found["name"], "muted"))
-            if way.found["password"]:
-                user, password = QLineEdit(way.user), QLineEdit()
-                password.setEchoMode(QLineEdit.EchoMode.Password)
-                add(field(tr("matrix_user"), user))
-                add(field(tr("matrix_password"), password))
-                run = lambda: way.enter(user.text(), password.text())      # noqa: E731
-                password.returnPressed.connect(run)
-                user.returnPressed.connect(password.setFocus)
-                go = button(tr("matrix_sign_in"), "primary", on_click=run)
-            else:
-                add(label(tr("matrix_web_hint"), "muted", wrap=True))
-                go = button(tr("matrix_web"), "primary", on_click=lambda: way.web(self._open))
-        if way.wrong:
-            add(label(way.wrong, "error", wrap=True))
-        add(go, 0, Qt.AlignmentFlag.AlignLeft)
-        if way.step == "enter":
-            if way.found["web"] and way.found["password"]:
-                add(button(tr("matrix_web"), on_click=lambda: way.web(self._open)), 0, Qt.AlignmentFlag.AlignLeft)
-            if way.found.get("makes"):
-                add(button(tr("matrix_make"), "ghost", on_click=lambda: way.web(self._open, make=True)), 0, Qt.AlignmentFlag.AlignLeft)
-            add(button(tr("matrix_other_server"), "ghost", on_click=lambda: way.to("server")), 0, Qt.AlignmentFlag.AlignLeft)
+            self._what()
+
+    def _who(self) -> None:
+        way = self.way
+        self.head(tr("matrix_sign_in"), tr("matrix_was_out") if self.account.why == "out" else tr("matrix_about_long"))
+        self.user, self.server = QLineEdit(way.user), QLineEdit(way.server)
+        self.user.setPlaceholderText(tr("matrix_user_example"))
+        self.server.setPlaceholderText(SERVER)
+        self.user.editingFinished.connect(self._split)
+        self.field(tr("matrix_user"), self.user)
+        self.field(tr("matrix_server"), self.server, tr("matrix_server_usual"))
+        self.wrong(way.wrong)
+        self.go(tr("matrix_next"), lambda: way.look(self.server.text(), self.user.text()))
+        self.foot((tr("matrix_make"), lambda: self._make_one()))
+        self.focus()
+
+    def _split(self) -> None:
+        """Somebody has pasted all of ``@you:server``."""
+        whole = apart(self.user.text())
+        if whole is not None:
+            self.user.setText(whole[0])
+            self.server.setText(whole[1])
+
+    def _make_one(self) -> None:
+        self.way.look(self.server.text())                # what comes next has the button for it, where that server lets people in
+
+    def _what(self) -> None:
+        way, found = self.way, self.way.found
+        where = found["name"]
+        if found["password"]:
+            self.head(tr("matrix_hello", name=way.user) if way.user else tr("matrix_sign_in"), tr("matrix_on", server=where))
+            self.password = QLineEdit()
+            if not way.user:
+                self.user = QLineEdit()
+                self.field(tr("matrix_user"), self.user)
+            self.field(tr("matrix_password"), self.password, secret=True)
+            self.wrong(way.wrong)
+            self.go(tr("matrix_sign_in_do"), lambda: way.enter(way.user or self.user.text(), self.password.text()))
+            if found["web"]:
+                self.way_(tr("matrix_web"), lambda: way.web(self._open), "globe")
+        else:
+            self.head(tr("matrix_sign_in"), tr("matrix_web_on", server=where))
+            self.wrong(way.wrong)
+            self.go(tr("matrix_web_go", server=where), lambda: way.web(self._open), "external")
+        self.foot((tr("matrix_other_server"), lambda: way.to("server")), *([(tr("matrix_make"), lambda: way.web(self._open, make=True))] if found.get("makes") else []))
+        self.focus()
+
+    def way_(self, words: str, run, icon: str) -> None:
+        """``way`` is the sign-in here, so the card's own goes by another name."""
+        chats.Door.way(self, words, run, icon)
 
     def _open(self, url: str) -> None:
         Web(self.way, url, self.window()).open()
@@ -235,10 +250,20 @@ def rows(account) -> list[ConsoleRow]:
         return [ConsoleRow(tr("matrix_no_browser"), dim=True, lines=5)]
     out = [ConsoleRow(way.wrong, icon="warning", dim=True, lines=3)] if way.wrong else []
     if way.step in ("looks", "waits", "web"):
-        words = tr("matrix_getting", percent=round(account.share * 100)) if account.how == "getting" else tr({"looks": "matrix_looks", "waits": "matrix_waits", "web": "matrix_web_waits"}[way.step])
+        words = tr("matrix_getting", percent=round(account.share * 100)) if account.how == "getting" else tr({"looks": "matrix_asks", "waits": "matrix_waits", "web": "matrix_web_waits"}[way.step], server=way.server)
         return [ConsoleRow(words, dim=True, icon="clock"), *([ConsoleRow(tr("matrix_cancel"), run=lambda: (way.stop(), way.to("enter")), icon="close")] if way.step == "web" else [])]
     if way.step == "server":
-        return [*out, ConsoleRow(tr("matrix_server"), hint=tr("matrix_server_hint"), value=SERVER, icon="globe", write=way.look), ConsoleRow(tr("matrix_use", name=SERVER), run=lambda: way.look(SERVER), icon="chevron_right")]
+        def typed(what: str):
+            def write(words: str) -> None:
+                whole = apart(words)
+                if whole is not None:
+                    way.user, way.server = whole
+                elif words.strip():
+                    setattr(way, what, words.strip().lstrip("@"))
+                way.changed.emit()
+            return write
+        out += [ConsoleRow(tr("matrix_user"), value=way.user, text=way.user, icon="user", write=typed("user")), ConsoleRow(tr("matrix_server"), hint=tr("matrix_server_usual"), value=way.server, text=way.server, icon="globe", write=typed("server"))]
+        return [*out, ConsoleRow(tr("matrix_next"), icon="chevron_right", run=lambda: way.look(way.server, way.user))] if way.user else out
     name = getattr(way, "name", way.user)
 
     def named(words: str) -> None:
@@ -256,4 +281,4 @@ def rows(account) -> list[ConsoleRow]:
     return [*out, ConsoleRow(tr("matrix_other_server"), run=lambda: way.to("server"), icon="chevron_left")]
 
 
-__all__ = ["Back", "SignIn", "Way", "Web", "rows"]
+__all__ = ["Back", "SignIn", "Way", "Web", "apart", "rows"]

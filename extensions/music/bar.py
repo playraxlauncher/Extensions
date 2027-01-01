@@ -234,10 +234,14 @@ class Bar(QWidget):
 
     def _tick(self) -> None:
         now = self.hub.now
-        long = now.length > 0
+        long, endless = now.length > 0, now.endless
         for part in (self.line, self.gone, self.left):
-            part.setVisible(long)
-        if long and not self.line.dragging:
+            part.setVisible(long or endless)
+        if endless:
+            self.line.put(0.0, False, endless=True)
+            self.gone.setText(clock(now.position))
+            self.left.setText(tr("music_live"))
+        elif long and not self.line.dragging:
             self.line.put(now.share, now.seeks)
             self.gone.setText(clock(now.position))
             self.left.setText(clock(now.length))

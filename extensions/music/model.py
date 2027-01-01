@@ -83,6 +83,11 @@ class Now:
     def share(self) -> float:
         return self.position / self.length if self.length > 0 else -1.0
 
+    @property
+    def endless(self) -> bool:
+        """A station that does not say how long its song is, or that has none: the time can be shown, and no end."""
+        return self.track is not None and self.track.kind == "station" and self.length <= 0
+
     def but(self, **changes) -> "Now":
         """The same with something else in it, and the clock set to now."""
         return replace(self, **{"at": self.position, "since": time.monotonic(), **changes})

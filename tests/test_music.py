@@ -671,7 +671,7 @@ def player(hub, manager, monkeypatch):
 
 def test_spotify_plays_in_playrax_itself_and_needs_no_program(qapp, hub, player, music):
     source, heard, say = player.source, player.heard, player.say
-    assert isinstance(source, music.Web) and not source.ready and source.ways()[0][0] == "Sign in" and "Premium" in source.about, "there is nothing to be had without an account"
+    assert isinstance(source, music.Web) and not source.ready and source.ways()[0][0] == "Set up…" and "Premium" in source.about, "there is nothing to be had without an account"
     source._there.set()
     say({"who": "Me"})
     say({"plan": "premium"})
@@ -689,6 +689,60 @@ def test_spotify_plays_in_playrax_itself_and_needs_no_program(qapp, hub, player,
     assert hub.now.playing and not hub.now.loading and source.liked(song) and source.can_like(song)
     source.like(song, False)
     assert heard[-1]["with"] == {"uri": "spotify:track:1", "on": False}
+
+
+def test_every_kind_of_spotify_is_found(tmp_path, monkeypatch, spotify):
+    """A snap was not seen at all, or taken for a program whose files can be changed."""
+    from playrax_ext_spotify import setup
+    home, snaps = tmp_path / "home", tmp_path / "snap"
+    bins = tmp_path / "bin"
+    bins.mkdir()
+    monkeypatch.setattr(setup.Path, "home", classmethod(lambda _c: home))
+    monkeypatch.setattr(setup, "SNAPS", (snaps,))
+    monkeypatch.setattr(setup, "_flatpak_folder", lambda: None)
+    monkeypatch.setattr(setup.shutil, "which", lambda name: str(bins / name) if (bins / name).exists() else str(snaps / "bin" / name) if (snaps / "bin" / name).exists() else None)
+    assert setup.every_spotify() == [] and spotify.setup.needs()[0].how == "missing"
+    (snaps / "spotify/current").mkdir(parents=True)
+    (snaps / "bin").mkdir()
+    (snaps / "bin/spotify").write_text("")
+    only = setup.find_spotify()
+    assert only.kind == "snap" and only.fixed and only.cmd == (str(snaps / "bin/spotify"),)
+    assert [n.how for n in spotify.setup.needs()][0] == "missing" and "Snap" in spotify.setup.needs()[0].words
+    flat = tmp_path / "flat"
+    (flat / "Apps").mkdir(parents=True)
+    monkeypatch.setattr(setup, "_flatpak_folder", lambda: flat)
+    (bins / "flatpak").write_text("")
+    assert [p.kind for p in setup.every_spotify()] == ["flatpak", "snap"], "the one that can be changed is the one that is taken"
+    assert setup.find_spotify().folder == flat
+    (bins / "spotify-launcher").write_text("")
+    assert setup.find_spotify().kind == "launcher"
+
+
+def test_what_the_program_needs_is_said_with_what_is_there(tmp_path, monkeypatch, spotify):
+    from playrax_ext_spotify import setup
+    folder = tmp_path / "spotify"
+    (folder / "Apps").mkdir(parents=True)
+    monkeypatch.setattr(setup, "every_spotify", lambda: [setup.Program(("spotify",), folder, "flatpak")])
+    it = spotify.setup
+    monkeypatch.setattr(type(it), "folder", lambda _s: folder)
+    monkeypatch.setattr(type(it), "prefs", staticmethod(lambda: None))
+    monkeypatch.setattr(type(it), "spicetify", lambda _s: "")
+    monkeypatch.setattr(type(it), "loaded", lambda _s: False)
+    assert [n.how for n in it.needs()] == ["there", "missing", "comes", "comes"] and "Flatpak" in it.needs()[0].words
+    monkeypatch.setattr(type(it), "prefs", staticmethod(lambda: tmp_path))
+    monkeypatch.setattr(type(it), "spicetify", lambda _s: "/usr/bin/spicetify")
+    conf = tmp_path / "conf"
+    conf.mkdir()
+    (conf / "config-xpui.ini").write_text("[Setting]\ncurrent_theme = Dribbblish\n[AdditionalOptions]\nextensions = shuffle+.js|playrax.js|lyrics.js\n")
+    monkeypatch.setattr(type(it), "config_folder", staticmethod(lambda: conf))
+    assert it.extras() == (["shuffle+", "lyrics"], "Dribbblish"), "its own is not somebody's"
+    said = it.needs()
+    assert [n.how for n in said] == ["there", "there", "there", "comes"] and "shuffle+" in said[2].words and "Dribbblish" in said[2].words
+    (folder / "Apps").chmod(0o555)
+    try:
+        assert any("sudo chmod" in n.words and n.how == "missing" for n in it.needs())
+    finally:
+        (folder / "Apps").chmod(0o755)
 
 
 def test_both_ways_know_the_same_things_of_spotify(player, spotify):
@@ -1719,8 +1773,8 @@ def test_a_cover_from_elsewhere(moe, monkeypatch):
     module = sys.modules["playrax_ext_listen_moe"]
     some = [{"trackName": "Another", "artistName": "Koeda", "artworkUrl100": "https://x/no/100x100bb.jpg"}, {"trackName": "Happy☆Day (TV Size)", "artistName": "KOEDA feat. X", "artworkUrl100": "https://x/yes/100x100bb.jpg"}]
     monkeypatch.setattr(module.requests, "get", lambda *a, **k: type("A", (), {"raise_for_status": lambda _s: None, "json": lambda _s: {"results": some}})())
-    assert module.look_for_cover("Happy ☆ Day", "", ["Koeda"]) == "https://x/yes/600x600bb.jpg"
-    assert not module.look_for_cover("Happy ☆ Day", "", ["Somebody"]) and not module.look_for_cover("Other", "", ["Koeda"])
+    assert module.look_up("Happy ☆ Day", "", ["Koeda"])[0] == "https://x/yes/600x600bb.jpg"
+    assert not any(module.look_up("Happy ☆ Day", "", ["Somebody"])) and not any(module.look_up("Other", "", ["Koeda"]))
 
 
 def test_a_line_that_was_cut_is_picked_up_again(moe):
@@ -2045,6 +2099,39 @@ def test_covers_come_again_after_the_cache_was_emptied(hub, tmp_path):
     shutil.rmtree(covers.folder)
     covers.emptied()
     assert not covers._files and covers._fetch("drawn:One", covers.folder / "a.jpg") and (covers.folder / "a.jpg").is_file()
+
+
+def test_services_with_an_account_can_be_signed_in_to_in_the_first_start(hub, manager, music):
+    """Only shops asked there. Somebody who chose a service was left to find out where one signs in to it."""
+    some = {e.id: e.value for e in manager.registry.get("sign_ins") if e.id.startswith("music.")}
+    with_one = {s.id for s in hub.sources() if s.accounts}
+    assert {"spotify", "listen_moe"} <= with_one and {f"music.{i}" for i in with_one} == set(some)
+    assert all(one.who() == hub.source(one.id.split(".")[1]).who_is and one.text for one in some.values())
+    assert not any(hub.source(i) is not None and hub.source(i).accounts for i in ("radio", "local"))
+    source = hub.source("listen_moe")
+    hub.remove("listen_moe")
+    assert "music.listen_moe" not in {e.id for e in manager.registry.get("sign_ins")}, "it goes with the service"
+    hub.add(source)
+    assert "music.listen_moe" in {e.id for e in manager.registry.get("sign_ins")}
+
+
+def test_a_station_shows_its_time_also_without_an_end(hub, music, qapp):
+    """LISTEN.moe does not know how long one in thirteen of its songs is, and the whole bar was gone with that."""
+    from playrax_ext_music.bar import Bar
+    from playrax_ext_music.model import Now, Thing
+    bar = Bar(hub, music._running.pictures, lambda *_a: None)
+    bar.resize(1000, 74)
+    source = hub.source("listen_moe")
+    hub.current = source
+    station = Thing("jpop", "station", "Song", source="listen_moe")
+    for length, last in ((0.0, "Live"), (236.0, "3:56")):
+        source.now = Now(station, True, 61.0, length=length)
+        bar.refresh()
+        assert not bar.line.isHidden() and bar.gone.text() == "1:01" and bar.left.text() == last and bar.line.endless is (not length)
+    source.now = Now(Thing("x", "track", "Song", source="listen_moe"), True, 61.0)
+    bar.refresh()
+    assert bar.line.isHidden(), "a song that has not said how long it is will in a moment"
+    bar.deleteLater()
 
 
 # ── music trackers ───────────────────────────────────────────────────────────

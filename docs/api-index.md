@@ -61,6 +61,7 @@ Generated from Playrax's source by `tools/build_api.py` of the website. What is 
 | `game_page(title, factory=None, *, predicate=None, icon='', id='', order=0)` | A page in a game's Properties window. |
 | `settings_page(title, factory=None, *, icon='puzzle', id='', order=0)` | A page in Settings, under the Extensions heading. |
 | `sign_in(id, name='', who=None, run=None, *, icon='user', text='', website=None, website_waits=None)` | Say how somebody signs in here. The first start of Playrax offers it: see `SignIn`. |
+| `sign_in_over(entry)` | Take back what `sign_in` returned: there is nothing to sign in to any more, and the extension goes on. |
 | `store_section(title, factory=None, *, icon='bag', id='', order=0, catalogue=None, web=False, hosts=())` | A shop in Playrax's store, beside Extensions and Themes. |
 | `home_card(make, *, id='', order=0)` | A card on the menu the home button of a controller brings up, over a game and in console mode. |
 | `quick_switch(title, get=None, set=None, *, id='', hint='', icon='puzzle', order=0)` | A switch under Overlays in the home menu, for something of yours that lies over a game. |
@@ -124,7 +125,7 @@ Generated from Playrax's source by `tools/build_api.py` of the website. What is 
 | Call | What it does |
 |---|---|
 | `start(game, title, steps, *, on_success=None, on_error=None, queue='', pausable=True)` | Run `steps` in the background, with the progress on `game`'s page. |
-| `start_task(key, title, steps, *, on_success=None, on_error=None, queue='', pausable=True)` | The same, for work that is not about a game (`key` is any name). |
+| `start_task(key, title, steps, *, on_success=None, on_error=None, queue='', pausable=True, about='')` | The same, for work that is not about a game (`key` is any name). |
 | `state(game)` | The running job for `game`, or `None`. |
 | `running(game)` | Whether there is work going on for a game. |
 | `cancel(game)` | Call the work for a game off. It stops at the next thing it reports. |

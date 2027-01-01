@@ -113,8 +113,8 @@ class Console:
         if track is None:
             return []
         long = now.length > 0
-        out: list = [ConsolePlayer(tr("music_advert") if now.advert else track.title, track.line, picture=hub.covers.of(track), icon=SIGNS.get(track.kind, "music"), id="player", share=now.share if long else -1.0,
-                                   ends=(clock(now.position), clock(now.length)), small="  ·  ".join(filter(None, [hub.current.name, now.of if now.of and now.of != track.album else ""])), under=now.asks or track.album,
+        out: list = [ConsolePlayer(tr("music_advert") if now.advert else track.title, track.line, picture=hub.covers.of(track), icon=SIGNS.get(track.kind, "music"), id="player", share=now.share if long else 1.0 if now.endless else -1.0,
+                                   ends=(clock(now.position), tr("music_live") if now.endless else clock(now.length)), small="  ·  ".join(filter(None, [hub.current.name, now.of if now.of and now.of != track.album else ""])), under=now.asks or track.album,
                                    turn=(lambda way: hub.seek(hub.now.position + way * STEP)) if long and now.seeks else None, controls=self.controls(),
                                    **slides((lambda share: hub.seek(share * hub.now.length)) if long and now.seeks else None))]
         if now.volume is not None:

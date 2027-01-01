@@ -24,6 +24,7 @@ class Hub(QObject):
         super().__init__(parent)
         self.api = api
         self.accounts: list[Account] = []
+        self._doors: dict = {}                           # what was said of those that one signs in to
         self.pictures = Pictures(api, self)
         self.pictures.came.connect(self.came)
         self.ringing: list[Ring] = []
@@ -47,13 +48,23 @@ class Hub(QObject):
         account.changed.connect(self._rung_out)
         account.called.connect(self._called)
         account.trouble.connect(self.said)
+        if hasattr(self.api.ui, "sign_in"):                      # the first start of Playrax goes through these
+            self._doors[account.id] = self.api.ui.sign_in(f"chats.{account.id}", account.name, lambda: (account.me.name or account.me.id or account.name) if account.on else "",
+                                                          lambda: self._enter(account), icon=self.api.ui.mark(account.letter, account.colour), text=account.about)
         self.accounts_changed.emit()
         self._soon.start()
         account.start()
 
+    def _enter(self, account: Account) -> None:
+        from .enter import Enter
+        Enter(account, self.api.window).exec()
+
     def remove(self, account: Account) -> None:
         if account in self.accounts:
             self.accounts.remove(account)
+            door = self._doors.pop(account.id, None)
+            if door is not None and hasattr(self.api.ui, "sign_in_over"):
+                self.api.ui.sign_in_over(door)
             self.ringing = [r for r in self.ringing if r.account is not account]
             account.close()
             self.accounts_changed.emit()

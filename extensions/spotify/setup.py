@@ -35,6 +35,24 @@ class Program:
 
     cmd: tuple[str, ...]
     folder: Path | None
+    #: "system", "launcher", "flatpak", "snap" or "nix". The files of the last two cannot be changed by anybody, and so nothing can be added to them.
+    kind: str = "system"
+
+    @property
+    def fixed(self) -> bool:
+        return self.kind in ("snap", "nix")
+
+    @property
+    def called(self) -> str:
+        return {"launcher": "Spotify Launcher", "flatpak": "Flatpak", "snap": "Snap", "nix": "NixOS"}.get(self.kind, "")
+
+
+@dataclass(frozen=True)
+class Need:
+    """One thing the connection to the program takes: ``how`` it stands is "there", "comes" (by itself) or "missing"."""
+
+    how: str
+    words: str
 
 
 def _flatpak_folder() -> Path | None:
@@ -45,16 +63,32 @@ def _flatpak_folder() -> Path | None:
     return None
 
 
-def find_spotify() -> Program | None:
+#: Where snaps are, and what is started for one of them.
+SNAPS = (Path("/snap"), Path("/var/lib/snapd/snap"))
+
+
+def every_spotify() -> list[Program]:
+    """All the ways it is installed here, the ones that can be changed first. Some people have two and do not know it."""
+    out = []
     own = Path.home() / ".local/share/spotify-launcher/install/usr/share/spotify"
     if shutil.which("spotify-launcher"):
-        return Program(("spotify-launcher",), own if own.is_dir() else None)
+        out.append(Program(("spotify-launcher",), own if own.is_dir() else None, "launcher"))
     found = shutil.which("spotify")
-    if found:
-        beside = Path(os.path.realpath(found)).parent
-        return Program((found,), next((f for f in (beside, Path("/opt/spotify"), Path("/usr/share/spotify"), Path("/usr/lib/spotify")) if (f / "Apps").is_dir()), None))
+    if found and not any(Path(found).is_relative_to(snaps) for snaps in SNAPS):
+        real = Path(os.path.realpath(found))
+        folder = next((f for f in (real.parent, real.parent.parent / "share/spotify", Path("/opt/spotify"), Path("/usr/share/spotify"), Path("/usr/lib/spotify")) if (f / "Apps").is_dir()), None)
+        out.append(Program((found,), folder, "nix" if real.is_relative_to("/nix/store") else "system"))
     folder = _flatpak_folder()
-    return Program(("flatpak", "run", FLATPAK), folder) if folder is not None and shutil.which("flatpak") else None
+    if folder is not None and shutil.which("flatpak"):
+        out.append(Program(("flatpak", "run", FLATPAK), folder, "flatpak"))
+    snap = next((s for s in SNAPS if (s / "spotify/current").exists()), None)
+    if snap is not None:
+        out.append(Program((str(snap / "bin/spotify"),), None, "snap"))
+    return sorted(out, key=lambda one: one.fixed)
+
+
+def find_spotify() -> Program | None:
+    return next(iter(every_spotify()), None)
 
 
 def running() -> dict[int, str]:
@@ -101,6 +135,11 @@ def end(pids, patience: float = 3.0) -> None:
             return
 
 
+def unlocks(folder: Path) -> str:
+    """What makes Spotify's files something that can be changed, for a terminal."""
+    return f"sudo chmod a+wr '{folder}' && sudo chmod a+wr '{folder}/Apps' -R"
+
+
 class Setup:
     def __init__(self, api):
         self.api = api
@@ -141,6 +180,42 @@ class Setup:
             return Path(told)
         program = find_spotify()
         return program.folder if program is not None else None
+
+    def extras(self) -> tuple[list[str], str]:
+        """The add-ons and the theme somebody has in Spotify already. They go on being there."""
+        config = self._config()
+        some = [e.strip() for e in config.get("AdditionalOptions", "extensions", fallback="").split("|")]
+        theme = config.get("Setting", "current_theme", fallback="").strip()
+        return [e.rsplit(".", 1)[0] for e in some if e and e != SCRIPT], "" if theme in ("SpicetifyDefault", "") else theme
+
+    @staticmethod
+    def prefs() -> Path | None:
+        """Spotify writes this once it was started. What is in it is nobody's business, and is not read."""
+        return next((p for p in (Path.home() / ".config/spotify/prefs", Path.home() / f".var/app/{FLATPAK}/config/spotify/prefs") if p.is_file()), None)
+
+    def needs(self) -> list[Need]:
+        """What the connection takes, and how each of it stands here. It is on the disk, so not for the interface's thread."""
+        programs = every_spotify()
+        program = programs[0] if programs else None
+        if program is None:
+            out = [Need("missing", tr("spotify_need_program"))]
+        elif program.fixed:
+            out = [Need("missing", tr(f"spotify_need_{program.kind}"))]
+        else:
+            out = [Need("there", tr("spotify_has_program_as", how=program.called) if program.called else tr("spotify_has_program"))]
+        if program is not None and not program.fixed:
+            folder = self.folder()
+            out.append(Need("there", tr("spotify_has_started")) if self.prefs() is not None and folder is not None else Need("missing", tr("spotify_once_first")))
+            if folder is not None and not os.access(folder / "Apps", os.W_OK):
+                out.append(Need("missing", tr("spotify_not_writable", command=unlocks(folder))))
+        if self.spicetify():
+            some, theme = self.extras()
+            words = tr("spotify_has_spicetify_with", names=", ".join([*some[:4], *([f"+{len(some) - 4}"] if len(some) > 4 else []), *([theme] if theme else [])])) if some or theme else tr("spotify_has_spicetify")
+            out.append(Need("there", words))
+        else:
+            out.append(Need("comes", tr("spotify_gets_spicetify")))
+        out.append(Need("there" if self.loaded() else "comes", tr("spotify_has_addon" if self.loaded() else "spotify_gets_addon")))
+        return out
 
     def script(self) -> str:
         words = (Path(__file__).parent / SCRIPT).read_text(encoding="utf-8")
@@ -191,11 +266,11 @@ class Setup:
     def put_in(self, progress: Progress) -> None:
         """Have Spicetify load the add-on into Spotify. Spotify is not started by this, nor is it stopped."""
         progress.text(tr("spotify_step_put"))
-        folder = self.folder()
+        folder, program = self.folder(), find_spotify()
         if folder is None:
-            raise StepError(tr("spotify_once_first"))
+            raise StepError(tr(f"spotify_need_{program.kind}" if program is not None and program.fixed else "spotify_once_first"))
         if not os.access(folder / "Apps", os.W_OK):
-            raise StepError(tr("spotify_not_writable", command=f"sudo chmod a+wr '{folder}' && sudo chmod a+wr '{folder}/Apps' -R"))
+            raise StepError(tr("spotify_not_writable", command=unlocks(folder)))
         config = self._config()
         if not config.has_section("Setting"):
             self._run(progress, "config")                    # its settings are written the first time it is asked for them
@@ -203,7 +278,7 @@ class Setup:
         if not config.get("Setting", "spotify_path", fallback="").strip():
             self._run(progress, "config", "spotify_path", str(folder))
         if not config.get("Setting", "prefs_path", fallback="").strip():
-            prefs = next((p for p in (Path.home() / ".config/spotify/prefs", Path.home() / f".var/app/{FLATPAK}/config/spotify/prefs") if p.is_file()), None)
+            prefs = self.prefs()
             if prefs is None:
                 raise StepError(tr("spotify_once_first"))
             self._run(progress, "config", "prefs_path", str(prefs))
@@ -238,4 +313,4 @@ class Setup:
         self.api.storage.save("connection.json", {"mine": self.mine, "theirs": self.theirs})
 
 
-__all__ = ["Program", "SCRIPT", "Setup", "end", "find_spotify", "launching", "running"]
+__all__ = ["Need", "Program", "SCRIPT", "Setup", "end", "every_spotify", "find_spotify", "launching", "running"]

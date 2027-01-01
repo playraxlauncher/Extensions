@@ -145,9 +145,10 @@ class Engine(QObject):
             was = self.source.now
             at = was.position if was.track is not None and was.track.id == track.id and not self._new and was.length <= 0 else 0.0
             track, length = self.source.live(track), 0.0
-            if track.data.get("began") and track.data.get("lasts"):
-                length = float(track.data["lasts"])
-                at = max(0.0, min(length, time.time() - self.late - float(track.data["began"])))
+            if track.data.get("began"):
+                length = float(track.data.get("lasts") or 0)
+                at = max(0.0, time.time() - self.late - float(track.data["began"]))
+                at = min(at, length) if length else at
         self.source.now = Now(track, self._playing and track is not None, at, length=length, shuffle=None if station else self.shuffle,
                               repeat=None if station else self.repeat, volume=self.volume, liked=self.source.liked(track) if track is not None and self.source.can_like(track) else None, of=self.of,
                               seeks=not station, skips=self._after() is not None, returns=track is not None, loading=self._playing and self._loads())

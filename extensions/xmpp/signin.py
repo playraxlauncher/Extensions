@@ -5,65 +5,59 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
-from playrax.api import tr
+from playrax.api import require, tr
 from playrax.api.types import ConsolePage, ConsoleRow
-from playrax.api.ui import Card, FormRow, ScrollArea, Spinner, button, confirm, discard, field, label
+from playrax.api.ui import Card, FormRow, ScrollArea, button, confirm, discard, label
+
+chats = require("chats")
 
 
 class SignIn(QWidget):
     def __init__(self, account, parent=None):
         super().__init__(parent)
-        self.account, self.up = account, None
-        across = QHBoxLayout(self)
-        across.addStretch(1)
-        self.column = QVBoxLayout()
-        across.addLayout(self.column, 4)
-        across.addStretch(1)
-        self.entry = QWidget()
-        self.column.addWidget(self.entry)
-        lay = QVBoxLayout(self.entry)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(10)
-        lay.addStretch(2)
-        lay.addWidget(label(tr("xmpp_sign_in"), size=20, bold=True))
-        lay.addWidget(label(tr("xmpp_text"), "muted", wrap=True))
+        self.account, self.up, self._more, self._now = account, None, False, None
+        self.column = QVBoxLayout(self)
+        self.column.setContentsMargins(0, 0, 0, 0)
+        self.door = chats.Door(account, self)
+        self.column.addWidget(self.door)
         self.address, self.password, self.host = QLineEdit(), QLineEdit(), QLineEdit()
-        self.address.setPlaceholderText("you@example.org")
-        self.password.setEchoMode(QLineEdit.EchoMode.Password)
-        self.host.setPlaceholderText(tr("xmpp_host_usual"))
-        lay.addWidget(field(tr("xmpp_address"), self.address))
-        lay.addWidget(field(tr("xmpp_password"), self.password))
-        self.host_row = field(tr("xmpp_host"), self.host)
-        self.host_row.hide()
-        lay.addWidget(self.host_row)
-        self.wrong = label("", "error", wrap=True)
-        lay.addWidget(self.wrong)
-        row = QHBoxLayout()
-        self.go = button(tr("xmpp_sign_in_do"), "primary", on_click=self._go)
-        row.addWidget(self.go)
-        row.addWidget(button(tr("xmpp_more"), "ghost", on_click=lambda: self.host_row.setVisible(self.host_row.isHidden())))
-        self.busy = Spinner(18)
-        row.addWidget(self.busy)
-        row.addStretch()
-        lay.addLayout(row)
-        lay.addSpacing(8)
-        lay.addWidget(button(tr("xmpp_no_account"), "ghost", on_click=self._sign_up), 0, Qt.AlignmentFlag.AlignLeft)
-        lay.addStretch(3)
-        for one in (self.address, self.password, self.host):
-            one.returnPressed.connect(self._go)
         account.changed.connect(self.refresh)
         self.refresh()
 
     def refresh(self) -> None:
         busy = self.account.how == "starting"
-        self.busy.setVisible(busy)
-        self.go.setEnabled(not busy)
-        self.wrong.setText(self.account.wrong)
-        self.wrong.setVisible(bool(self.account.wrong) and not busy)
+        now = (busy, self.account.wrong, self._more)
+        if now == self._now:
+            return
+        self._now = now
+        address, password, host = self.address.text(), self.password.text(), self.host.text()
+        door = self.door
+        door.clear()
+        if busy:
+            door.head(tr("xmpp_sign_in"))
+            door.wait(tr("chats_how_starting"))
+            self.address, self.password, self.host = QLineEdit(address), QLineEdit(password), QLineEdit(host)
+            return
+        door.head(tr("xmpp_sign_in"), tr("xmpp_text"))
+        self.address, self.password, self.host = QLineEdit(address), QLineEdit(password), QLineEdit(host)
+        self.address.setPlaceholderText("you@example.org")
+        self.host.setPlaceholderText(tr("xmpp_host_usual"))
+        door.field(tr("xmpp_address"), self.address)
+        door.field(tr("xmpp_password"), self.password, secret=True)
+        if self._more or host:
+            door.field(tr("xmpp_host"), self.host, needed=False)
+        door.wrong(self.account.wrong)
+        door.go(tr("xmpp_sign_in_do"), self._go)
+        door.foot((tr("xmpp_no_account"), self._sign_up), *([] if self._more else [(tr("xmpp_more"), self._show_more)]))
+        door.focus()
+
+    def _show_more(self) -> None:
+        self._more = True
+        self.refresh()
 
     def _sign_up(self) -> None:
         from .signup import SignUp
-        self.entry.hide()
+        self.door.hide()
         self.up = SignUp(self.account, self._made, self._back)
         self.column.addWidget(self.up)
 
@@ -72,7 +66,7 @@ class SignIn(QWidget):
         if self.up is not None:
             discard(self.up)
             self.up = None
-        self.entry.show()
+        self.door.show()
         if server:
             self.address.setText(f"@{server}")
             self.address.setCursorPosition(0)
@@ -85,7 +79,7 @@ class SignIn(QWidget):
         self._go()
 
     def _go(self) -> None:
-        if self.go.isEnabled():
+        if self.account.how != "starting" and self.address.text().strip() and self.password.text():
             self.account.enter(self.address.text(), self.password.text(), self.host.text())
 
 

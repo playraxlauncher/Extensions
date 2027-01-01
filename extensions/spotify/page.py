@@ -8,6 +8,8 @@ from PySide6.QtWidgets import QVBoxLayout, QWidget
 from playrax.api import tr
 from playrax.api.ui import Card, FlowLayout, Segmented, ToggleRow, button, discard, label
 
+from .choose import Needs
+
 
 class SpotifySettings(QWidget):
     def __init__(self, extension, parent=None):
@@ -63,6 +65,8 @@ class Program(QWidget):
         self.card.add(self.state)
         self.about = label("", "muted", wrap=True, size=9.5)
         self.card.add(self.about)
+        self.needs = Needs(extension)
+        self.card.add(self.needs)
         self.row = FlowLayout(h_spacing=8, v_spacing=8)
         self.card.body.addLayout(self.row)
         lay.addWidget(self.card)
@@ -89,6 +93,8 @@ class Program(QWidget):
         if now == self._was:
             return
         self._was = now
+        self.needs.setVisible(not source.ready)
+        self.needs.look()
         self.state.setText(tr("spotify_connected" if source.ready else "spotify_not_connected"))
         self.about.setText(tr("spotify_connected_text") if source.ready else source.waiting)
         self.row.clear()

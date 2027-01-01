@@ -7,17 +7,21 @@ settings (Proton, and hiding AI-assisted projects) are followed.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPainterPath
-from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QListView, QProgressBar, QStackedWidget, QStyle, QStyledItemDelegate,
+from PySide6.QtCore import QAbstractListModel, QModelIndex, QPointF, QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPainterPath
+from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QListView, QProgressBar, QStackedWidget, QStyle, QStyledItemDelegate,
                                QVBoxLayout, QWidget)
 
-from playrax.api import tr
+from playrax.api import icons, tr
 from playrax.api.types import Offer, Shelf, Waiting
-from playrax.api.ui import (Chip, EmptyState, FlowLayout, ScrollArea, SearchField, button, font, label,
+from playrax.api.ui import (Card, Chip, EmptyState, FlowLayout, ScrollArea, SearchField, button, font, label,
                             picture, section_label, theme)
 
 from .catalogue import Entry, ordered, search, shown
+
+#: Games made for the PC that an extension of Playrax looks after, by what they are called in the list: the extension. Those install and
+#: update the game, and know its worlds, servers and mods, so nobody needs the one from here as well.
+OWN = {"luanti": "luanti", "minetest": "luanti", "mindustry": "mindustry", "vintage story": "vintage_story", "osu!": "osu", "hytale": "hytale", "yandere simulator": "yandere_simulator"}
 
 #: How many are on a shelf that is a chart; the shelves per console have every game.
 TOP = 40
@@ -49,6 +53,25 @@ class Store:
             return None
         return self.api.games.find(item.id)
 
+    def own(self, entry: Entry) -> str:
+        """The extension of Playrax that has this very game, or ``""``."""
+        return OWN.get((entry.game or entry.name).strip().casefold(), "") if entry.origin in ("", "pc") else ""
+
+    def own_text(self, entry: Entry) -> str:
+        own = self.own(entry)
+        return tr("recomp_own_there" if self.api.extensions.installed(own) else "recomp_own_text", name=entry.game or entry.name) if own else ""
+
+    def mark(self, entry: Entry) -> tuple[str, str]:
+        """What is to be seen on its cover: words, and the colour they are on. Nothing for one that is only to be had."""
+        state = self.state(entry)
+        if state == "installed":
+            return tr("recomp_installed"), "success"
+        if state == "installing":
+            return tr("recomp_installing_word"), "accent"
+        if self.own(entry):
+            return tr("recomp_mark_own"), "text_muted"
+        return (tr("recomp_coming_soon"), "text_muted") if state == "soon" else ("", "")
+
     def state(self, entry: Entry) -> str:
         """``installed`` | ``installing`` | ``soon`` | ``unavailable`` | ``get``"""
         if self.shelf.installing(entry.id):
@@ -75,7 +98,10 @@ class Store:
     def acts(self, entry: Entry) -> list[tuple[str, str, object]]:
         """``(words, icon, what it does)``, the first the most likely."""
         out = []
-        state = self.state(entry)
+        state, own = self.state(entry), self.own(entry)
+        if own and state != "installed":                  # the one from here stays to be had, for whoever wants just that
+            if not self.api.extensions.installed(own):
+                out.append((tr("recomp_own_get"), "puzzle", lambda: (self.api.extensions.fetch(own), self.shelf.changed())))
         if state == "get":
             out.append((tr("recomp_install"), "download", lambda: self.shelf.install(entry.id)))
         elif state == "installed":
@@ -96,7 +122,7 @@ class Catalogue:
 
     def offer(self, entry: Entry) -> Offer:
         state = "installed" if self.store.shelf.records.there(entry.id) else ""
-        note = tr("recomp_coming_soon") if entry.soon else tr("recomp_installed") if state else entry.console
+        note = self.store.mark(entry)[0] or entry.console
         return Offer(entry.id, entry.game or entry.name, address=self.store.project(entry), picture=entry.hero or entry.grid or entry.cover,
                      cover=entry.cover, note=note, about=entry.blurb, data={"wide": entry.hero, "id": entry.id})
 
@@ -140,7 +166,7 @@ class Catalogue:
         if entry is None:
             return offer
         full = self.offer(entry)
-        full.about = "\n\n".join(t for t in (entry.blurb, entry.about) if t)
+        full.about = "\n\n".join(t for t in (self.store.own_text(entry), entry.blurb, entry.about) if t)
         full.facts, full.shots = self.store.facts(entry), list(entry.shots)
         return full
 
@@ -219,19 +245,40 @@ class Cover(QStyledItemDelegate):
             pen.setWidthF(2.0)
             painter.setPen(pen)
             painter.drawPath(clip)
-        state = self.page.store.state(entry)
-        under = tr("recomp_installed") if state == "installed" else tr("recomp_installing_word") if state == "installing" \
-            else tr("recomp_coming_soon") if state == "soon" else entry.console
+        marked, colour = self.page.store.mark(entry)
+        if marked:
+            self._badge(painter, box, marked, colour, colours)
+        under = entry.console
         words = QRectF(box.x(), box.bottom() + 6, self.WIDE, 18)
         painter.setPen(QColor(colours.text))
         painter.setFont(font(9.5))
         painter.drawText(words, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                          painter.fontMetrics().elidedText(entry.game or entry.name, Qt.TextElideMode.ElideRight, int(self.WIDE)))
-        painter.setPen(QColor(colours.accent if state in ("installed", "installing") else colours.text_muted))
+        painter.setPen(QColor(colours.text_muted))
         painter.setFont(font(8.5))
         painter.drawText(words.translated(0, 18), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                          painter.fontMetrics().elidedText(under, Qt.TextElideMode.ElideRight, int(self.WIDE)))
         painter.restore()
+
+
+    def _badge(self, p: QPainter, box: QRectF, words: str, colour: str, colours) -> None:
+        """On the cover itself, where it is seen while somebody runs through hundreds of them."""
+        p.save()
+        p.setFont(font(8.2, QFont.Weight.DemiBold))
+        sign = {"success": "check", "accent": "download"}.get(colour, "")
+        metrics = p.fontMetrics()
+        words = metrics.elidedText(words, Qt.TextElideMode.ElideRight, round(box.width() - 44))
+        wide = metrics.horizontalAdvance(words) + (36 if sign else 20)
+        tag = QRectF(box.left() + 8, box.top() + 8, wide, 22)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(14, 14, 18, 225))                # dark whatever the theme: a cover has any colour
+        p.drawRoundedRect(tag, 11, 11)
+        ink = QColor("#f4f3f8") if colour == "text_muted" else QColor("#7be0a8") if colour == "success" else QColor("#b9b3ff")
+        if sign:
+            p.drawPixmap(QPointF(tag.left() + 9, tag.top() + 5), icons.pixmap(sign, 12, ink))
+        p.setPen(ink)
+        p.drawText(tag.adjusted(25 if sign else 10, 0, -8, 0), Qt.AlignmentFlag.AlignVCenter, words)
+        p.restore()
 
 
 class Picture(QWidget):
@@ -558,7 +605,20 @@ class StorePage(QWidget):
         lay.addWidget(label(entry.game or entry.name, "title", wrap=True, size=18))
         if entry.game and entry.name != entry.game:
             lay.addWidget(label(entry.name, "muted", wrap=True))
-        state = self.store.state(entry)
+        state, own = self.store.state(entry), self.store.own(entry)
+        if state == "installed":
+            line = QHBoxLayout()
+            line.setSpacing(8)
+            sign = QLabel()
+            sign.setPixmap(icons.pixmap("check", 18, QColor(theme().success)))
+            line.addWidget(sign)
+            line.addWidget(label(tr("recomp_is_installed"), "success", bold=True), 1)
+            lay.addLayout(line)
+        if own:
+            card = Card()
+            card.add(label(tr("recomp_mark_own"), bold=True))
+            card.add(label(self.store.own_text(entry), "muted", wrap=True))
+            lay.addWidget(card)
         row = FlowLayout(h_spacing=8, v_spacing=8)
         if state == "installed":
             games = [i for i in self.store.shelf.wanted.values() if i.recomp == entry.id]
@@ -570,7 +630,7 @@ class StorePage(QWidget):
             busy.setEnabled(False)
             row.addWidget(busy)
         for n, (words, icon, run) in enumerate(self.store.acts(entry)):
-            row.addWidget(button(words, "primary" if n == 0 and state == "get" else None, icon_name=icon, on_click=lambda _=False, run=run: run()))
+            row.addWidget(button(words, "primary" if n == 0 and (state == "get" or own and state != "installed") else None, icon_name=icon, on_click=lambda _=False, run=run: run()))
         lay.addLayout(row)
         if state == "soon":
             lay.addWidget(label(tr("recomp_coming_soon"), "muted"))

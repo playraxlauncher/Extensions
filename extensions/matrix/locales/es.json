@@ -7,10 +7,7 @@
   "matrix_links": "Enlaces de Matrix",
   "matrix_sign_in": "Iniciar sesión en Matrix",
   "matrix_server": "Servidor",
-  "matrix_server_hint": "La parte después de los dos puntos de tu dirección: @tu:servidor",
-  "matrix_use": "Usar {name}",
-  "matrix_next": "Siguiente",
-  "matrix_looks": "Buscando el servidor…",
+  "matrix_next": "Continuar",
   "matrix_getting": "Descargando lo que Matrix necesita, una sola vez. {percent} %",
   "matrix_waits": "Iniciando sesión…",
   "matrix_web": "Iniciar sesión en la página del servidor",
@@ -135,5 +132,13 @@
   "matrix_hand": "Reacciones y levantar la mano",
   "matrix_call_settings": "Micrófono, cámara y más",
   "matrix_call_full": "Pantalla completa",
-  "matrix_call_full_off": "Salir de pantalla completa"
+  "matrix_call_full_off": "Salir de pantalla completa",
+  "matrix_user_example": "tu nombre",
+  "matrix_server_usual": "matrix.org es el más grande. Cámbialo si tu cuenta está en otro.",
+  "matrix_asks": "Preguntando a {server} cómo se inicia sesión…",
+  "matrix_hello": "Hola, {name}",
+  "matrix_on": "Tu cuenta en {server}",
+  "matrix_sign_in_do": "Iniciar sesión",
+  "matrix_web_on": "{server} inicia la sesión en una página propia.",
+  "matrix_web_go": "Iniciar sesión en {server}"
 }

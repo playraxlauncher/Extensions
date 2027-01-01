@@ -186,6 +186,15 @@ class Web(Source):
             return tr("music_signed_in", user=self.who) if self.who != self.name else tr("music_service_on"), True
         return (tr("music_signed_out"), False) if self.needs != "none" else (tr("music_no_account_needed"), True)
 
+    accounts = True
+
+    @property
+    def who_is(self) -> str:
+        return self.who
+
+    def come_in(self) -> None:
+        self.show()
+
     def ways(self):
         return [(tr("music_open_page", name=self.name), "external", self.show)] if self.signed_in else [(tr("music_sign_in"), "user", self.show)]
 

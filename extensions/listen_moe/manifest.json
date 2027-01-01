@@ -1,7 +1,7 @@
 {
   "id": "listen_moe",
   "name": "LISTEN.moe",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "api": 3,
   "kind": "tool",
   "entry": "__init__.py:ListenMoeExtension",
@@ -31,7 +31,7 @@
   "requires": [
     {
       "id": "music",
-      "version": ">=3.5"
+      "version": ">=3.16"
     }
   ],
   "capabilities": [

@@ -405,5 +405,6 @@
   "chats_set_group": "With several services, list chats",
   "chats_set_group_hint": "Only for All chats. A service chosen at the side always shows its own.",
   "chats_set_group_": "By service",
-  "chats_set_group_kind": "People and rooms together"
+  "chats_set_group_kind": "People and rooms together",
+  "chats_door_or": "or"
 }

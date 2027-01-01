@@ -330,5 +330,6 @@
   "music_over_status_game": "On. It shows while a game runs.",
   "music_over_status_paused": "On. Hidden while the music is paused.",
   "music_over_status_songs": "On. It shows for {n} s when the song changes.",
-  "music_over_status_on": "On. Shown over the game."
+  "music_over_status_on": "On. Shown over the game.",
+  "music_live": "Live"
 }

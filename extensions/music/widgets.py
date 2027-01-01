@@ -9,7 +9,7 @@ from collections.abc import Callable
 
 import shiboken6
 from PySide6.QtCore import QObject, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QAbstractButton, QSizePolicy, QToolTip, QWidget
 
 from playrax.api import icons, theme, tr
@@ -773,6 +773,7 @@ class Line(QWidget):
         super().__init__(parent)
         self.share, self._dragged, self._says = 0.0, None, says
         self.live = True
+        self.endless = False                                     # it goes on, and nobody knows until when
         self.setFixedHeight(18)
         self.setMinimumWidth(60)
         self.setMouseTracking(True)
@@ -783,9 +784,10 @@ class Line(QWidget):
     def dragging(self) -> bool:
         return self._dragged is not None
 
-    def put(self, share: float, live: bool = True) -> None:
-        if (share, live) != (self.share, self.live):
-            self.share, self.live = share, live
+    def put(self, share: float, live: bool = True, *, endless: bool = False) -> None:
+        if (share, live, endless) != (self.share, self.live, self.endless):
+            self.share, self.live, self.endless = share, live, endless
+            self.setCursor(Qt.CursorShape.PointingHandCursor if live else Qt.CursorShape.ArrowCursor)
             self.update()
 
     def _at(self, x: float) -> float:
@@ -828,6 +830,13 @@ class Line(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(t.c("text", 0.16))
         p.drawRoundedRect(bar, 2, 2)
+        if self.endless:                                         # all of it, and fading towards an end that is not known
+            light = QLinearGradient(bar.topLeft(), bar.topRight())
+            light.setColorAt(0.0, t.c("accent", 0.75))
+            light.setColorAt(1.0, t.c("accent", 0.0))
+            p.setBrush(light)
+            p.drawRoundedRect(bar, 2, 2)
+            return
         p.setBrush(t.c("accent") if lit else t.c("text", 0.75 if self.live else 0.3))
         p.drawRoundedRect(QRectF(bar.left(), bar.top(), max(4.0, bar.width() * share), 4), 2, 2)
         if lit:

@@ -7,10 +7,7 @@
   "matrix_links": "Matrix links",
   "matrix_sign_in": "Sign in to Matrix",
   "matrix_server": "Server",
-  "matrix_server_hint": "The part after the colon in your address: @you:server",
-  "matrix_use": "Use {name}",
-  "matrix_next": "Next",
-  "matrix_looks": "Looking for the server…",
+  "matrix_next": "Continue",
   "matrix_getting": "Getting what Matrix needs, once. {percent} %",
   "matrix_waits": "Signing in…",
   "matrix_web": "Sign in on the server's page",
@@ -135,5 +132,13 @@
   "matrix_hand": "Reactions and raising a hand",
   "matrix_call_settings": "Microphone, camera and more",
   "matrix_call_full": "Full screen",
-  "matrix_call_full_off": "Leave full screen"
+  "matrix_call_full_off": "Leave full screen",
+  "matrix_user_example": "you",
+  "matrix_server_usual": "matrix.org is the largest one. Change it if your account is on another.",
+  "matrix_asks": "Asking {server} how it signs people in…",
+  "matrix_hello": "Hello, {name}",
+  "matrix_on": "Your account on {server}",
+  "matrix_sign_in_do": "Sign in",
+  "matrix_web_on": "{server} signs people in on a page of its own.",
+  "matrix_web_go": "Sign in at {server}"
 }

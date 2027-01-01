@@ -297,3 +297,48 @@ def test_a_face_arrives_although_the_cache_was_emptied(manager, qapp, monkeypatc
     account._none.add("fzz")
     manager.events.emit("cache_cleared")
     assert not account._there.get(name) and "fzz" not in account._none
+
+
+# ── signing in ───────────────────────────────────────────────────────────────
+def test_nothing_is_tried_before_both_boxes_are_filled(account, qapp, monkeypatch):
+    """"Next" went on with nothing typed in, and looked as if somebody was being signed in."""
+    import importlib
+    signin = importlib.import_module("playrax_ext_matrix.signin")
+    monkeypatch.setattr(signin, "browser", lambda: True)
+    asked = []
+    monkeypatch.setattr(account, "have", lambda good, _bad: good())
+    monkeypatch.setattr(account, "ask", lambda what, about=None, *_a: asked.append((what, about)))
+    page = signin.SignIn(account)
+    assert page.server.text() == "matrix.org" and not page.user.text() and not page._go.isEnabled()
+    page._go.click()
+    page.user.returnPressed.emit()
+    page.server.returnPressed.emit()
+    assert not asked and page.way.step == "server"
+    page.user.setText("ann")
+    assert page._go.isEnabled()
+    page.server.clear()
+    assert not page._go.isEnabled()
+    page.server.setText("example.org")
+    page._go.click()
+    assert asked == [("look", {"server": "example.org"})] and page.way.step == "looks", "the server is asked how it does it, and nobody is signed in by that"
+    page.way.found = {"name": "example.org", "at": "x", "password": True, "web": False, "makes": False}
+    page.way.to("enter")
+    assert not page._go.isEnabled()
+    page.password.setText("secret")
+    page._go.click()
+    assert asked[-1][0] == "enter" and asked[-1][1]["user"] == "ann" and asked[-1][1]["password"] == "secret"
+    page.deleteLater()
+
+
+def test_a_whole_address_goes_into_both_boxes(account, monkeypatch):
+    import importlib
+    signin = importlib.import_module("playrax_ext_matrix.signin")
+    assert signin.apart("@ann:example.org") == ("ann", "example.org") and signin.apart("ann:example.org:8448") == ("ann", "example.org:8448")
+    assert signin.apart("ann") is None and signin.apart("https://example.org") is None and signin.apart("@ann") is None
+    monkeypatch.setattr(signin, "browser", lambda: True)
+    page = signin.SignIn(account)
+    page.user.setText("@ann:example.org")
+    page.user.editingFinished.emit()
+    assert (page.user.text(), page.server.text()) == ("ann", "example.org")
+    page.deleteLater()
+

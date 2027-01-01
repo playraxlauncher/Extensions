@@ -84,18 +84,19 @@ def plain(words: str) -> str:
     return re.sub(r"[^\w]", "", re.sub(r"[(\[~].*?[)\]~]", "", unicodedata.normalize("NFKC", words or "").casefold()))
 
 
-def look_for_cover(title: str, roman: str, names: list[str]) -> str:
-    """The address of a song's cover in Apple's catalogue, or nothing. On a worker. It has to be that song by that artist: a wrong cover is worse than none."""
+def look_up(title: str, roman: str, names: list[str]) -> tuple[str, float]:
+    """The address of a song's cover in Apple's catalogue, and how long the song is, or nothing. On a worker.
+    It has to be that song by that artist: a wrong cover is worse than none."""
     if not title or not names:
-        return ""
+        return "", 0.0
     answer = requests.get(CATALOGUE, params={"term": f"{names[0]} {title}", "country": "JP", "media": "music", "entity": "song", "limit": 8}, headers={"User-Agent": "Playrax"}, timeout=12)
     answer.raise_for_status()
     titles, by = {plain(title), plain(roman)} - {""}, [n for n in map(plain, names) if n]
     for one in answer.json().get("results") or []:
         who = plain(str(one.get("artistName")))
         if plain(str(one.get("trackName"))) in titles and who and any(n in who or who in n for n in by) and one.get("artworkUrl100"):
-            return str(one["artworkUrl100"]).replace("100x100", "600x600")
-    return ""
+            return str(one["artworkUrl100"]).replace("100x100", "600x600"), round(float(one.get("trackTimeMillis") or 0) / 1000)
+    return "", 0.0
 
 
 class Gateway(QObject):
@@ -202,7 +203,7 @@ class ListenMoe(music.Streamed):
         self._later = QTimer(self)                       # the next song is announced before it is heard
         self._later.setSingleShot(True)
         self._later.timeout.connect(lambda: self._other_song(""))
-        self._found: dict[str, str] = {}                 # covers from elsewhere, by song; nothing where there is none
+        self._found: dict[str, tuple[str, float]] = {}   # covers and lengths from elsewhere, by song; nothing where there is none
         self.changed.connect(self._follow)
         self.account = Account(api)
         self._hearts: dict[str, dict[str, dict]] = {}           # by station, the songs with a heart
@@ -221,8 +222,18 @@ class ListenMoe(music.Streamed):
         return on["roman"] if on.get("roman") and self.own.config.get("roman") else on.get("title", "")
 
     # ── an account ──
+    accounts = True
+
+    @property
+    def door(self) -> str:
+        return tr("listen_moe_door")
+
+    @property
+    def who_is(self) -> str:
+        return self.account.name if self.account else ""
+
     def ways(self) -> list:
-        return [] if self.account else [(tr("music_sign_in"), "user", lambda: self.own.ui.open_settings(f"ext:{self.own.id}:{self.id}"))]
+        return [] if self.account else [(tr("music_sign_in"), "user", getattr(self, "come_in", None) or (lambda: self.own.ui.open_settings(f"ext:{self.own.id}:{self.id}")))]
 
     def enter(self, user: str, password: str, done, *, waits: str = "", code: str = "") -> None:
         """Sign in. ``done`` is told ``("in")``, ``("code", what it is to be sent with)`` or ``("wrong", why)``."""
@@ -326,19 +337,26 @@ class ListenMoe(music.Streamed):
 
     def _cover_of(self, on: dict) -> str:
         """LISTEN.moe has no cover for many of its older songs. Apple's catalogue, which anybody can ask, often does."""
-        if on.get("album_cover") or not self.own.config.get("covers", True):
-            return on["cover"]
+        return on["cover"] if on.get("album_cover") else self._elsewhere(on)[0] or on["cover"]
+
+    def _lasts(self, on: dict) -> float:
+        """Nor does it know how long all of its songs are. One in thirteen of the Japanese ones had no length, and no bar with it."""
+        return on["lasts"] or self._elsewhere(on)[1]
+
+    def _elsewhere(self, on: dict) -> tuple[str, float]:
+        if not self.own.config.get("covers", True):
+            return "", 0.0
         key = on["song"] or on["title"]
         if key not in self._found:
-            self._found[key] = ""
+            self._found[key] = ("", 0.0)
 
-            def came(address: str) -> None:
-                self._found[key] = address
-                if address:
+            def came(said: tuple[str, float]) -> None:
+                self._found[key] = said
+                if any(said):
                     self.engine.renew(self)
                     self.stocked.emit()
-            self.own.jobs.run_async(look_for_cover, on["title"], on.get("roman", ""), on.get("names") or [], on_done=came, on_error=lambda exc: self.own.log.info("no cover from elsewhere: %s", type(exc).__name__))
-        return self._found[key] or on["cover"]
+            self.own.jobs.run_async(look_up, on["title"], on.get("roman", ""), on.get("names") or [], on_done=came, on_error=lambda exc: self.own.log.info("nothing from elsewhere: %s", type(exc).__name__))
+        return self._found[key]
 
     def stations(self) -> list:
         return [self._station(station) for station in STATIONS]
@@ -352,7 +370,7 @@ class ListenMoe(music.Streamed):
         if not self._fresh(on, late):
             return thing
         return music.Thing(thing.id, "station", self._title(on), on["by"], on["album"], note=tr(f"listen_moe_{thing.id}"), cover=self._cover_of(on) or f"own:{self.id}:{thing.id}", source=self.id,
-                           data={k: on[k] for k in ("song", "began", "lasts")})
+                           data={"song": on["song"], "began": on["began"], "lasts": self._lasts(on)})
 
     def _other_song(self, station: str) -> None:
         self.engine.renew(self)

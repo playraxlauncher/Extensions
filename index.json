@@ -228,7 +228,7 @@
     {
       "id": "chats",
       "name": "Chats",
-      "version": "1.9.1",
+      "version": "1.10.0",
       "kind": "tool",
       "summary": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call.",
       "description": "All your chats in one place: in the window, in console mode and over a game, with a notice when somebody writes and a look at who is speaking in a call. Matrix, XMPP and IRC are extensions of their own that you add from in here.",
@@ -254,10 +254,10 @@
           "summary": "Todos tus chats en un sitio: en la ventana, en el modo consola y sobre un juego, con un aviso cuando alguien escribe y una vista de quién habla en una llamada."
         }
       },
-      "download": "dist/chats-1.9.1.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/chats-1.9.1/chats-1.9.1.zip",
-      "sha256": "9cb071729f591596628af5c433ddd3a1502d83cea0738688f8bec002a1fb9797",
-      "size": 249361
+      "download": "dist/chats-1.10.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/chats-1.10.0/chats-1.10.0.zip",
+      "sha256": "81a5b12fb49e8f2779597559e93f163a6f8204c7dd1ac01aeb62ded9a5dd1f2f",
+      "size": 252852
     },
     {
       "id": "deezer",
@@ -707,7 +707,7 @@
     {
       "id": "irc",
       "name": "IRC",
-      "version": "1.2.2",
+      "version": "1.3.0",
       "kind": "tool",
       "summary": "IRC for Chats: Libera.Chat, OFTC, Twitch chat and any other network, in the window, in console mode and over a game.",
       "description": "IRC for Chats: Libera.Chat, OFTC, Twitch chat and any other network, in the window, in console mode and over a game. Several networks at once, picked from a list or typed in, with a finder for their channels, your registered nickname, messages kept on your computer for as long as you say, and a notice when somebody writes to you or names you. IRC is not encrypted from end to end: the network can read what you write.",
@@ -736,10 +736,10 @@
           "summary": "IRC para Chats: Libera.Chat, OFTC, el chat de Twitch y cualquier otra red, en la ventana, en el modo consola y sobre un juego."
         }
       },
-      "download": "dist/irc-1.2.2.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/irc-1.2.2/irc-1.2.2.zip",
-      "sha256": "f095fe766415497f9130b7af7c4fe673c3f8be4bc203cd4da2e51500129cb83e",
-      "size": 102845
+      "download": "dist/irc-1.3.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/irc-1.3.0/irc-1.3.0.zip",
+      "sha256": "94ee3caa8355233215043d6b299f9396aa49273a743fe34ba1820b6bd0e64bdb",
+      "size": 102782
     },
     {
       "id": "itchio",
@@ -818,7 +818,7 @@
     {
       "id": "listen_moe",
       "name": "LISTEN.moe",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "kind": "tool",
       "summary": "LISTEN.moe in Playrax: Japanese and Korean pop, day and night, without adverts and without an account.",
       "description": "LISTEN.moe in Playrax: Japanese and Korean pop, day and night, without adverts and without an account. The song that is on is shown with its cover, in the window, in console mode and over a game. With an account you can give songs a heart and ask for them.",
@@ -847,10 +847,10 @@
           "summary": "LISTEN.moe en Playrax: pop japonés y coreano, día y noche, sin anuncios y sin cuenta."
         }
       },
-      "download": "dist/listen_moe-1.2.1.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/listen_moe-1.2.1/listen_moe-1.2.1.zip",
-      "sha256": "f5d2f0f1796272390a2e942a507002cf8555c7d05c9b5040b4e6c280762c9ed0",
-      "size": 201523
+      "download": "dist/listen_moe-1.3.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/listen_moe-1.3.0/listen_moe-1.3.0.zip",
+      "sha256": "cfd45e03e056454d06734c111e5d98318c4d446f930d5b33659f76a9e9b59cac",
+      "size": 201767
     },
     {
       "id": "luanti",
@@ -892,7 +892,7 @@
     {
       "id": "matrix",
       "name": "Matrix",
-      "version": "1.3.2",
+      "version": "1.4.0",
       "kind": "tool",
       "summary": "Matrix in Playrax: chats, rooms and spaces on any server, encrypted from end to end, in the window, in console mode and over a game.",
       "description": "Matrix in Playrax: chats, rooms and spaces on any server, encrypted from end to end, in the window, in console mode and over a game. With voice and video calls through Element Call, which are encrypted as well, sharing your screen, threads, polls, voice messages and comparing keys. It fetches about 16 MB from npm once: the Matrix foundation's own library and Element Call. Playrax is not made by the Matrix foundation or by Element.",
@@ -922,10 +922,10 @@
           "summary": "Matrix en Playrax: chats, salas y espacios de cualquier servidor, cifrados de extremo a extremo, en la ventana, en el modo consola y sobre un juego."
         }
       },
-      "download": "dist/matrix-1.3.2.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/matrix-1.3.2/matrix-1.3.2.zip",
-      "sha256": "9381cb4338c6a63603e97b74ba8ecc18864983592e693e13b184bd3b77a210c1",
-      "size": 137047
+      "download": "dist/matrix-1.4.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/matrix-1.4.0/matrix-1.4.0.zip",
+      "sha256": "f8dcc847ad73073770716b8e342428ba58073dd902713c36b5b8b59f2e0a4043",
+      "size": 137597
     },
     {
       "id": "migoto_mods",
@@ -1072,7 +1072,7 @@
     {
       "id": "music",
       "name": "Music",
-      "version": "3.15.0",
+      "version": "3.16.0",
       "kind": "tool",
       "summary": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing.",
       "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. What you listen to can go to Last.fm, ListenBrainz, Libre.fm or a server of your own. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, LISTEN.moe, Navidrome and Jellyfin are extensions of their own that you add from in here.",
@@ -1099,10 +1099,10 @@
           "summary": "Toda tu música en un sitio: en la ventana, en el modo consola y sobre un juego, con una superposición que muestra lo que suena."
         }
       },
-      "download": "dist/music-3.15.0.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/music-3.15.0/music-3.15.0.zip",
-      "sha256": "2e6e241387aa1bee4dfae318317f605f329323c43d7c5fb81fd56361900d426c",
-      "size": 222058
+      "download": "dist/music-3.16.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/music-3.16.0/music-3.16.0.zip",
+      "sha256": "fdd270b0a125c021a772a5651c214230e4ee0f329532e689f6922eff2d53c24a",
+      "size": 223707
     },
     {
       "id": "navidrome",
@@ -1254,7 +1254,7 @@
     {
       "id": "recomp",
       "name": "RecompLauncher",
-      "version": "3.2.1",
+      "version": "3.3.0",
       "kind": "runner",
       "summary": "Every game of RecompLauncher (recomplauncher.com, by elripalda) inside Playrax: its catalogue of recompiled games and ports in the store, installing, setup with your own game fi…",
       "description": "Every game of RecompLauncher (recomplauncher.com, by elripalda) inside Playrax: its catalogue of recompiled games and ports in the store, installing, setup with your own game files, each game's settings, saves, mods and updates, in the window and in console mode. Their launcher is never started: Playrax builds their code from their release into a part with no window of its own. Building needs Rust, CMake and the WebKitGTK headers, once, and a few minutes. Game files are yours to provide.",
@@ -1281,10 +1281,10 @@
           "summary": "Todos los juegos de RecompLauncher (recomplauncher.com, de elripalda) dentro de Playrax: su catálogo de juegos recompilados y adaptaciones en la tienda, la instalación, la prepa…"
         }
       },
-      "download": "dist/recomp-3.2.1.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/recomp-3.2.1/recomp-3.2.1.zip",
-      "sha256": "e111b8fb6ad8a22140601c43a20fa27f25629273e2074cc8b0ff86c65f70b2bf",
-      "size": 105141
+      "download": "dist/recomp-3.3.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/recomp-3.3.0/recomp-3.3.0.zip",
+      "sha256": "f5f755bc58679f95f61e38503a33bcbebcf0642928967d5531aaf0c18a7b4d99",
+      "size": 106895
     },
     {
       "id": "roblox_sober",
@@ -1362,7 +1362,7 @@
     {
       "id": "spotify",
       "name": "Spotify",
-      "version": "2.3.2",
+      "version": "2.4.0",
       "kind": "tool",
       "summary": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game.",
       "description": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game. It plays in Playrax itself, through Spotify's own web player, and needs no other program. Best with Premium, and it works with a free account. If you would rather, it goes through the Spotify that is installed.",
@@ -1391,15 +1391,15 @@
           "summary": "Tu Spotify en Playrax: listas, búsqueda, favoritos y lo que suena, en la ventana, en el modo consola y sobre un juego."
         }
       },
-      "download": "dist/spotify-2.3.2.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/spotify-2.3.2/spotify-2.3.2.zip",
-      "sha256": "9acfecb3eec13cff3310ab0798f37e824ea656105d98744457462f65e05e268a",
-      "size": 117866
+      "download": "dist/spotify-2.4.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/spotify-2.4.0/spotify-2.4.0.zip",
+      "sha256": "f38e22d8752b0d19dc915c474ae8ae572d15ca741fe3b68080a6b12ec9c13c2a",
+      "size": 122245
     },
     {
       "id": "steam_library",
       "name": "Steam Library",
-      "version": "1.5.2",
+      "version": "1.6.0",
       "kind": "source",
       "summary": "Every game in your Steam account, also those that are not installed.",
       "description": "Every game in your Steam account, also those that are not installed. Playrax installs, updates, repairs, moves and removes them itself, and can start one without Steam if you choose that for it. Uses Aurelia, a Steam client that is not made by Valve. Playrax lists installed Steam games without this.",
@@ -1429,10 +1429,10 @@
           "summary": "Todos los juegos de tu cuenta de Steam, también los que no están instalados."
         }
       },
-      "download": "dist/steam_library-1.5.2.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/steam_library-1.5.2/steam_library-1.5.2.zip",
-      "sha256": "1c8dba5a379f03f8cc416d7879b3f11a78e3ba075c2d788552e47d29862e9dd0",
-      "size": 96711
+      "download": "dist/steam_library-1.6.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/steam_library-1.6.0/steam_library-1.6.0.zip",
+      "sha256": "e23231d12fbd782668f4fbac7028cc09d09fe9e55ea13f98ca7efb2a20ff83ea",
+      "size": 98611
     },
     {
       "id": "storefronts",
@@ -1579,7 +1579,7 @@
     {
       "id": "xmpp",
       "name": "XMPP",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "kind": "tool",
       "summary": "XMPP, also called Jabber, for Chats: your contacts, who is there, and rooms on any server, in the window, in console mode and over a game.",
       "description": "XMPP, also called Jabber, for Chats: your contacts, who is there, and rooms on any server, in the window, in console mode and over a game. With a list of servers to make an account on, a search for public rooms, earlier messages, replies, reactions, edits and files. Messages are encrypted on the way to the servers but not from end to end, and what others encrypt with OMEMO cannot be read here.",
@@ -1608,10 +1608,10 @@
           "summary": "XMPP, también llamado Jabber, para Chats: tus contactos, quién está conectado y salas de cualquier servidor, en la ventana, en el modo consola y sobre un juego."
         }
       },
-      "download": "dist/xmpp-1.2.1.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/xmpp-1.2.1/xmpp-1.2.1.zip",
-      "sha256": "eec8f02edce43a33e83bf817cb1e3829b46fd16168e62efb928d0e123c49d8ee",
-      "size": 102679
+      "download": "dist/xmpp-1.3.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/xmpp-1.3.0/xmpp-1.3.0.zip",
+      "sha256": "aadb01f6dd5b2560fb9db0926ada49c34ff22ed9d9ba23ded3a57253c0dd8444",
+      "size": 102593
     },
     {
       "id": "yandere_simulator",

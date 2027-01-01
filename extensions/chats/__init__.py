@@ -16,6 +16,7 @@ from playrax.api import Extension, tr
 from playrax.api.ui import Card, ScrollArea, button, discard, label
 
 from .console import Pages
+from .door import Door
 from .hub import Hub
 from .model import Account, Ask, Call, Chat, Message, Person, Ring, View, Wrong, explain, of
 from .option import Option
@@ -372,4 +373,4 @@ class Accounts(QWidget):
         return out
 
 
-__all__ = ["Account", "Accounts", "Ask", "Call", "Chat", "Chats", "Message", "Option", "Person", "Pictures", "Ring", "Round", "View", "Wrong", "add", "explain", "face", "find", "formatted", "hub", "line", "line_of", "of", "remove", "silent"]
+__all__ = ["Account", "Accounts", "Ask", "Call", "Chat", "Chats", "Door", "Message", "Option", "Person", "Pictures", "Ring", "Round", "View", "Wrong", "add", "explain", "face", "find", "formatted", "hub", "line", "line_of", "of", "remove", "silent"]

@@ -20,5 +20,6 @@
   "listen_moe_hearts": "Favoritas en {station}",
   "listen_moe_requested": "Se ha pedido {title}; sonará pronto",
   "listen_moe_covers": "Buscar las portadas que faltan",
-  "listen_moe_covers_hint": "LISTEN.moe no tiene portada para muchas de sus canciones antiguas. Se buscan entonces en Apple Music, por título y artista."
+  "listen_moe_covers_hint": "LISTEN.moe no tiene portada para muchas de sus canciones antiguas. Se buscan entonces en Apple Music, por título y artista.",
+  "listen_moe_door": "Suena sin cuenta. Con una puedes marcar canciones y pedirlas."
 }

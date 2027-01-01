@@ -20,5 +20,6 @@
   "listen_moe_hearts": "Favourites on {station}",
   "listen_moe_requested": "{title} was requested and will be on soon",
   "listen_moe_covers": "Look for missing covers",
-  "listen_moe_covers_hint": "LISTEN.moe has no cover for many of its older songs. They are then looked up at Apple Music, by title and artist."
+  "listen_moe_covers_hint": "LISTEN.moe has no cover for many of its older songs. They are then looked up at Apple Music, by title and artist.",
+  "listen_moe_door": "Plays without an account. With one you can like songs and ask for them."
 }

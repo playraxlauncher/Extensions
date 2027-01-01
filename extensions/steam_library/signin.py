@@ -1,14 +1,21 @@
 """Signing in to Steam: a code to scan with Steam's own app, or the name and the password.
 
-Both are Aurelia's doing, which is asked for events as it goes. A password is
-handed to it in its environment, for as long as it takes to sign in, and is
-not kept anywhere.
+Both are Aurelia's doing. For the code to scan it is asked for events as it
+goes. For a password it is asked the way somebody at a terminal would be: that
+is the only way in which a Steam Guard code belongs to the very sign-in that
+asked for it, and in which the phone can say yes to the same one meanwhile.
+Asked for events it signs in a second time with the code, for which Steam
+sends another mail with another code.
+
+A password is handed to it in its environment, for as long as it takes to sign
+in, and is not kept anywhere.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import threading
 
@@ -17,11 +24,17 @@ from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget
 
 from playrax.api import tr
-from playrax.api.ui import PlayraxDialog, Segmented, Spinner, button, field, label
+from playrax.api.ui import Card, PlayraxDialog, Segmented, Spinner, button, field, label
 
 from . import qr
 
 DEVICE = "Playrax"
+#: After how long it is said that Steam is only slow, in milliseconds, and when somebody is told to look at their phone though nothing was asked.
+SLOW, QUIET = 12_000, 15_000
+#: How many wrong codes are tried in a row. Steam shuts out whoever tries too many.
+TRIES = 3
+#: What Aurelia writes when it wants a code.
+ASKS = re.compile(r"\b(device code|email): ")
 #: What went wrong, by the kind Aurelia says it is, and by what Steam calls it where it only passes that on.
 TROUBLE = {"login_expired": "steamlib_expired", "timeout": "steamlib_expired", "login_denied": "steamlib_denied", "offline": "steamlib_offline",
            "network_timeout": "steamlib_offline", "rate_limited": "steamlib_too_often"}
@@ -39,6 +52,10 @@ class Code(QWidget):
         self.setFixedSize(236, 236)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.setAccessibleName(tr("steamlib_code"))
+
+    @property
+    def shown(self) -> bool:
+        return bool(self._rows)
 
     def show_code(self, text: str) -> None:
         self._rows = qr.encode(text) if text else []
@@ -123,20 +140,55 @@ class Talk:
         threading.Thread(target=end, daemon=True).start()
 
 
+class Spoken(Talk):
+    """One that is talked to in words, as in a terminal: it writes "device code: " and waits, without ending the line."""
+
+    def _listen(self, hear) -> None:
+        said, fd = "", self.process.stdout.fileno()
+        while part := os.read(fd, 4096):
+            said += part.decode("utf-8", "replace")
+            while (found := ASKS.search(said)) is not None:
+                said = said[found.end():]
+                hear(self, {"event": "asks", "type": "email" if found[1] == "email" else "device"})
+        if self.process.wait() == 0:
+            hear(self, {"event": "result", "ok": True})
+        else:
+            lines = [line for line in said.splitlines() if line.strip()]
+            hear(self, {"event": "result", "error": next((line for line in reversed(lines) if line.startswith("Error")), lines[-1] if lines else "")})
+
+    def call_off(self) -> None:
+        """It has no word for that here: anything it is told is a code."""
+        if self.process.poll() is not None:
+            return
+        self.process.terminate()
+
+        def end() -> None:
+            try:
+                self.process.wait(3)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+        threading.Thread(target=end, daemon=True).start()
+
+
 class SteamSignIn(PlayraxDialog):
     """``account`` is who signed in, once somebody has."""
 
+    INSIDE = STAYS = True                                  # over Playrax's window, and a press beside it does not end it
     _heard = Signal(object, dict)
 
     def __init__(self, store, parent=None):
-        super().__init__(tr("store_signin_title", store="Steam"), parent, size=(600, 520), subtitle=tr("steamlib_signin_sub"))
+        super().__init__(tr("store_signin_title", store="Steam"), parent, size=(640, 600), subtitle=tr("steamlib_signin_sub"))
         self.store = store
         self.account = ""
         self._talk: Talk | None = None
         self._closing = False
         self._wants_code = False                           # Aurelia is waiting to be told a Steam Guard code
-        self._kind = self._ready_code = ""                 # which one, and one that was typed before it asked
+        self._sent = False                                 # and has been told one
+        self._wrong = 0                                    # so many were not accepted
         self._secret = ("", "")
+        self._slow = QTimer(self)                          # nothing has come for a while
+        self._slow.setSingleShot(True)
+        self._slow.timeout.connect(self._is_slow)
         self.body.setSpacing(16)
         self.ways = Segmented([("phone", tr("steamlib_with_phone")), ("password", tr("steamlib_with_password"))])
         self.ways.set_value("phone")
@@ -181,9 +233,19 @@ class SteamSignIn(PlayraxDialog):
             one.addWidget(count, 0, Qt.AlignmentFlag.AlignTop)
             one.addWidget(label(tr(words), wrap=True), 1)
             steps.addLayout(one)
+        steps.addWidget(self._answers())
         steps.addStretch()
         line.addLayout(steps, 1)
         return page
+
+    @staticmethod
+    def _answers() -> QWidget:
+        """What to answer where the phone wants to know more. Aurelia signs in as Steam's own program does, and not as a website."""
+        box = Card(padding=12, spacing=3)
+        box.add(label(tr("steamlib_asks"), bold=True, size=9.5))
+        for words in ("steamlib_asks_what", "steamlib_asks_device", "steamlib_asks_where"):
+            box.add(label(tr(words), "muted", wrap=True, size=9.2))
+        return box
 
     def _password_page(self) -> QWidget:
         page = QWidget()
@@ -213,12 +275,13 @@ class SteamSignIn(PlayraxDialog):
         self.guard.setMaxLength(8)
         self.guard.setMaximumWidth(200)
         self.guard.returnPressed.connect(self._send_code)
+        self.guard.textEdited.connect(lambda words: self.guard.setText(words.upper()))           # Steam tells large letters from small ones
         self.guard_field = field(tr("steamlib_guard"), self.guard)
         column.addWidget(self.guard_field)
         self.guard_go = button(tr("store_signin"), "primary", on_click=self._send_code)
         column.addWidget(self.guard_go, 0, Qt.AlignmentFlag.AlignLeft)
-        self.type_it = button(tr("steamlib_type_code"), "link", on_click=lambda: self._ask_code("device"))
-        column.addWidget(self.type_it, 0, Qt.AlignmentFlag.AlignLeft)
+        self.guard_answers = self._answers()
+        column.addWidget(self.guard_answers)
         column.addStretch()
         return page
 
@@ -227,6 +290,7 @@ class SteamSignIn(PlayraxDialog):
             self.start()
             return
         self._stop()
+        self._slow.stop()
         self.again.hide()
         self.spinner.hide()
         self._say(tr("steamlib_password_safe"))
@@ -241,7 +305,7 @@ class SteamSignIn(PlayraxDialog):
         self.again.hide()
         self.code.show_code("")
         self._wait(tr("steamlib_asking"))
-        self._begin(["--qr"])
+        self._begin(["--qr", "--json"])
 
     # ── with a password ──────────────────────────────────────────────────
     def sign_in(self) -> None:
@@ -250,57 +314,54 @@ class SteamSignIn(PlayraxDialog):
             self._say(tr("steamlib_both"), "error")
             (self.password if name else self.name).setFocus()
             return
-        self._secret = (name, password)
+        self._secret, self._wrong = (name, password), 0
         self._with_password()
 
-    def _with_password(self, code: str = "") -> None:
+    def _with_password(self) -> None:
         self._stop()
-        self._wants_code, self._ready_code = False, ""
+        self._wants_code = self._sent = False
         name, password = self._secret
         self._busy(True)
         self._wait(tr("store_signing_in"))
-        self._begin(["--username", name, *(["--guard", code] if code else [])], password)
+        self._begin(["--username", name, "--code"], password)
 
     def _busy(self, on: bool) -> None:
         for part in (self.go, self.name, self.password, self.guard, self.guard_go):
             part.setEnabled(not on)
 
     def _ask_on_phone(self) -> None:
+        """Nothing was asked for, and Steam waits all the same: then it is the phone it waits for."""
         self.guard_text.setText(tr("steamlib_on_phone"))
         self.guard_field.hide()
         self.guard_go.hide()
-        self.type_it.show()
+        self.guard_answers.show()
         self.pages.setCurrentIndex(2)
         self._wait(tr("steamlib_waiting_phone"))
 
     def _ask_code(self, kind: str) -> None:
-        self._kind = kind
         self.guard_text.setText(tr("steamlib_code_mail" if kind == "email" else "steamlib_code_app"))
         self.guard_field.show()
         self.guard_go.show()
-        self.type_it.hide()
+        self.guard_answers.setVisible(kind != "email")
         self.pages.setCurrentIndex(2)
         self._busy(False)
+        self._slow.stop()
         self.spinner.hide()
-        self._say("")
+        if self._wrong:
+            self._say(tr("steamlib_wrong_mail" if kind == "email" else "steamlib_wrong_code"), "error")
+        else:
+            self._say("" if kind == "email" else tr("steamlib_either"))
         self.guard.clear()
         self.guard.setFocus()
 
     def _send_code(self) -> None:
-        code = self.guard.text().strip().replace(" ", "")
-        if not code:
+        code = re.sub(r"[^A-Z0-9]", "", self.guard.text().upper())
+        if not code or not self._wants_code or self._talk is None:
             return
-        if self._wants_code and self._talk is not None:
-            self._wants_code = False
-            self._busy(True)
-            self._wait(tr("store_signing_in"))
-            self._talk.say(code)
-        elif self._kind == "email" and self._talk is not None:
-            self._ready_code = code                        # asked anew, Steam would send another mail with another code
-            self._busy(True)
-            self._wait(tr("store_signing_in"))
-        else:                                              # it is waiting for the phone, and is asked anew with the code
-            self._with_password(code)
+        self._wants_code, self._sent = False, True
+        self._busy(True)
+        self._wait(tr("steamlib_checking"))
+        self._talk.say(code)
 
     # ── Aurelia ──────────────────────────────────────────────────────────
     def _begin(self, args: list[str], password: str = "") -> None:
@@ -310,11 +371,15 @@ class SteamSignIn(PlayraxDialog):
         def ready(_nothing) -> None:
             if self._closing or self._talk is not None:
                 return
-            cmd = self.store.command("login", *args, "--json", "--device-name", DEVICE)
+            cmd = self.store.command("login", *args, "--device-name", DEVICE)
+            if self.ways.value() == "phone":
+                self._wait(tr("steamlib_asking"))
             try:
-                self._talk = Talk(cmd, {**os.environ, **self.store.variables(), **env}, self._tell)
+                self._talk = (Spoken if "--code" in args else Talk)(cmd, {**os.environ, **self.store.variables(), **env}, self._tell)
             except OSError as exc:
                 self._trouble(str(exc))
+        if not all(self.store.box.ready(tool) for tool in self.store.tools):
+            self._wait(tr("steamlib_tools"))
         self.store.api.jobs.run_async(self.store.ensure_tools, on_done=ready, until=self, on_error=lambda exc: self._trouble(str(exc)))
 
     def _tell(self, talk: Talk, found: dict) -> None:
@@ -332,26 +397,19 @@ class SteamSignIn(PlayraxDialog):
             self._wait(tr("steamlib_scan"))
         elif event == "qr_scanned":
             self._wait(tr("steamlib_scanned"))
-        elif event == "confirmation_methods":
-            methods = found.get("methods") or []
-            if "device_confirmation" in methods:
-                self._ask_on_phone()
-            elif methods:
-                self._ask_code("email" if "email" in methods else "device")
-        elif event == "guard_required":
-            if found.get("type") == "device_confirmation":
-                self._ask_on_phone()
-            elif self._ready_code:
-                self._talk.say(self._ready_code)
-                self._ready_code = ""
-            else:
-                self._wants_code = True
-                if self.guard_field.isHidden() or self.pages.currentIndex() != 2:
-                    self._ask_code(str(found.get("type") or ""))
+        elif event == "asks":
+            self._wants_code = True
+            self._ask_code(str(found.get("type") or ""))
         elif event == "result" or "logged_in" in found or found.get("error"):
             self._talk = None
             if found.get("ok") or found.get("logged_in"):
                 self._signed_in()
+            elif self._sent and re.search("abort|codemismatch|invalidloginauthcode", str(found.get("error")).lower()):
+                self._wrong += 1                           # it ends with a code that is not the right one. The next one is for a new sign-in
+                if self._wrong < TRIES:
+                    self._with_password()
+                else:
+                    self._trouble(tr("steamlib_too_many"))
             else:
                 self._trouble(self.in_words(found))
         elif event == "ended":                             # without having said how it went
@@ -383,6 +441,19 @@ class SteamSignIn(PlayraxDialog):
     def _wait(self, text: str) -> None:
         self.spinner.show()
         self._say(text)
+        self._slow.start(SLOW if self.ways.value() == "phone" else QUIET)
+
+    def _is_slow(self) -> None:
+        """Nobody is to think that it has failed, and go another way, because Steam takes its time."""
+        if self._closing or self._talk is None:
+            return
+        if self.ways.value() != "phone":
+            if self.pages.currentIndex() == 1:
+                self._ask_on_phone()
+            elif self._sent:
+                self._say(tr("steamlib_slow"))
+        elif not self.code.shown:
+            self._say(tr("steamlib_slow"))
 
     def _say(self, text: str, role: str = "muted") -> None:
         self.text.setProperty("role", role)
@@ -394,6 +465,7 @@ class SteamSignIn(PlayraxDialog):
         if self._closing:
             return
         self._stop()
+        self._slow.stop()
         self.ways.setEnabled(True)
         self.spinner.hide()
         self._busy(False)
@@ -414,6 +486,7 @@ class SteamSignIn(PlayraxDialog):
 
     def done(self, result: int) -> None:                   # noqa: A003 – Qt
         self._closing = True
+        self._slow.stop()
         self._stop()
         self._secret = ("", "")
         self.password.clear()

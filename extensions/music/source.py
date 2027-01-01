@@ -95,6 +95,25 @@ class Source(QObject):
     def has_settings(self) -> bool:
         return type(self).settings is not Source.settings
 
+    # ── whose it is ──
+    #: Whether there is anything to sign in to, or to connect. Those are offered in the first start of Playrax, and have a button among the services.
+    accounts = False
+
+    @property
+    def door(self) -> str:
+        """What signing in is good for, in a line."""
+        return self.about
+
+    @property
+    def who_is(self) -> str:
+        """Who is signed in, or "" for nobody."""
+        return ""
+
+    def come_in(self) -> None:
+        """Have somebody sign in. Its page in Settings, as a window that closes once that is done; a service may have another way."""
+        from .enter import Enter
+        Enter(self, self.api.window).exec()
+
     def looked_at(self) -> None:
         """Somebody has opened its page."""
 

@@ -405,5 +405,6 @@
   "chats_set_group": "Con varios servicios, ordenar los chats",
   "chats_set_group_hint": "Solo en Todos los chats. Un servicio elegido a un lado siempre muestra los suyos.",
   "chats_set_group_": "Por servicio",
-  "chats_set_group_kind": "Personas y salas juntas"
+  "chats_set_group_kind": "Personas y salas juntas",
+  "chats_door_or": "o"
 }

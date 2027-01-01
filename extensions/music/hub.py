@@ -58,6 +58,7 @@ class Hub(QObject):
         super().__init__()
         self.api = api
         self._sources: dict[str, Source] = {}
+        self._doors: dict = {}                           # what was said of those that one signs in to
         self._missed: set[str] = set()                   # those that somebody was told of that they have to sign in to them again
         self.current: Source | None = None
         self._ready: tuple[float, list[Source]] = (-1.0, [])
@@ -115,6 +116,8 @@ class Hub(QObject):
         source.back.connect(partial(self._back, source))
         if isinstance(source, Streamed) and self.engine.restore() and self.current is None:
             self.current = source
+        if source.accounts and hasattr(self.api.ui, "sign_in"):   # the first start of Playrax goes through these
+            self._doors[source.id] = self.api.ui.sign_in(f"music.{source.id}", source.name, lambda: source.who_is, source.come_in, icon=source.sign, text=source.door)
         self.stocked.emit()
         self.changed.emit()
 
@@ -146,6 +149,8 @@ class Hub(QObject):
         source = self._sources.pop(source_id, None)
         if source is None:
             return
+        if (door := self._doors.pop(source_id, None)) is not None:
+            self.api.ui.sign_in_over(door) if hasattr(self.api.ui, "sign_in_over") else None
         if isinstance(source, Streamed):
             self.engine.forget(source)
         if self.current is source:

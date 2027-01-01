@@ -330,5 +330,6 @@
   "music_over_status_game": "Activado. Aparece mientras haya un juego abierto.",
   "music_over_status_paused": "Activado. Oculto con la música en pausa.",
   "music_over_status_songs": "Activado. Aparece {n} s al cambiar de canción.",
-  "music_over_status_on": "Activado. Se ve sobre el juego."
+  "music_over_status_on": "Activado. Se ve sobre el juego.",
+  "music_live": "En directo"
 }

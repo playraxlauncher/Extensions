@@ -131,6 +131,12 @@ class SpotifyWeb(Catalogue, music.Web):
         from .page import SpotifySettings
         return SpotifySettings(self.ext, parent)
 
+    def ways(self):
+        return super().ways() if self.signed_in else [(tr("spotify_choose"), "user", self.ext.choose)]
+
+    def come_in(self) -> None:
+        self.ext.choose()
+
     def _said(self, said: dict) -> None:
         if "plan" in said:
             self.plan = str(said["plan"] or "")
@@ -196,6 +202,14 @@ class Spotify(Catalogue, music.Remote):
         return self.bridge.connected
 
     known = ready
+    accounts = True
+
+    @property
+    def who_is(self) -> str:
+        return tr("spotify_connected") if self.ready or self.ext.put else ""
+
+    def come_in(self) -> None:
+        self.ext.choose()
 
     @property
     def running(self) -> bool:
@@ -213,6 +227,8 @@ class Spotify(Catalogue, music.Remote):
     def waiting(self) -> str:
         if self._program is None:
             return tr("spotify_none")
+        if self._program.fixed:
+            return tr(f"spotify_need_{self._program.kind}")
         if self.ext.working:
             return tr("spotify_working")
         if self.starting:
@@ -223,12 +239,12 @@ class Spotify(Catalogue, music.Remote):
 
     def ways(self):
         ext = self.ext
-        if self._program is None:
-            return [(tr("spotify_get"), "external", lambda: self.api.ui.open_url("https://www.spotify.com/download/linux/"))]
+        if self._program is None or self._program.fixed:
+            return [(tr("spotify_choose"), "user", ext.choose), (tr("spotify_get"), "external", lambda: self.api.ui.open_url("https://www.spotify.com/download/linux/"))]
         if ext.working or self.starting:
             return []
         if not ext.put:
-            return [(tr("spotify_again") if self.setup.was_put else tr("spotify_connect"), "link", ext.connect)]
+            return [(tr("spotify_again"), "link", ext.connect)] if self.setup.was_put else [(tr("spotify_choose"), "user", ext.choose)]
         if self.running:
             return [(tr("spotify_restart"), "refresh", ext.restart)]
         return [(tr("spotify_start"), "play", self.start)]
@@ -429,6 +445,11 @@ class SpotifyExtension(Extension):
         if way == PROGRAM:
             self.look()
         self._changed()
+
+    def choose(self) -> None:
+        """Ask which way, with what each is good for."""
+        from .choose import Choose
+        Choose(self, self.api.window).exec()
 
     def _listen(self) -> None:
         if not self._listens:

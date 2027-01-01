@@ -66,8 +66,14 @@ class Server(Streamed):
     def waiting(self) -> str:
         return self.about
 
+    accounts = True
+
+    @property
+    def who_is(self) -> str:
+        return str(self.account.get("user") or "") if self.account else ""
+
     def ways(self):
-        return [(tr("music_sign_in"), "user", lambda: self.own.ui.open_settings(f"ext:{self.own.id}:{self.id}"))] if not self.account else []
+        return [(tr("music_sign_in"), "user", self.come_in)] if not self.account else []
 
     def settings(self, parent=None):
         return ServerSettings(self, parent)

@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPixmap
-from PySide6.QtWidgets import QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QStackedWidget, QVBoxLayout, QLabel, QWidget
 
 from playrax.api import theme, tr
 from playrax.api.ui import Chip, ElidedLabel, EmptyState, FlowLayout, IconButton, ScrollArea, SearchField, Spinner, button, discard, icon, label, make_menu, popup_below, turning
@@ -88,6 +88,13 @@ class Head(QWidget):
         cover(p, QRectF(0, 6, 204, 204), self.thing, self.pictures, theme.current().round(12), round_=self.thing.kind == "artist")
 
 
+def as_tall_as(row: QWidget, words: QLabel) -> None:
+    """A row is as tall as its sentence needs at the width there is. In a narrow window, and in a longer language, that is three lines."""
+    tall = max(74, words.heightForWidth(max(60, words.width())) + 42)
+    if row.height() != tall:
+        row.setFixedHeight(tall)
+
+
 class Service(QWidget):
     """One place music can come from: whose it is, how it stands, and what is to be done."""
 
@@ -113,15 +120,19 @@ class Service(QWidget):
         words.addStretch()
         row.addLayout(words, 1)
         said, good = source.state
-        if said:
-            row.addWidget(label(said, "success" if good else "muted", size=9.5, bold=True))
         ways = source.ways()
+        if said and (good or not ways):                          # beside a button to sign in nobody has to be told that they are not
+            row.addWidget(label(said, "success" if good else "muted", size=9.5, bold=True))
         for i, (what, icon, run) in enumerate(ways[:2]):
             row.addWidget(button(what, "primary" if not i and not good else None, compact=True, icon_name=icon, on_click=lambda _=False, run=run: run()))
         if source.has_settings:
             gear = plain(IconButton("gear", tr("music_settings_of", name=source.name), 32, 16))
             gear.clicked.connect(lambda: ext.open_settings(source.id))
             row.addWidget(gear)
+
+    def resizeEvent(self, e):                                    # noqa: N802
+        super().resizeEvent(e)
+        as_tall_as(self, self.words)
 
     def paintEvent(self, _e):                                    # noqa: N802
         t, p = theme.current(), QPainter(self)
@@ -144,10 +155,15 @@ class Offer(QWidget):
         words.setSpacing(1)
         words.addStretch()
         words.addWidget(label(service.name, size=11.5, bold=True))
-        words.addWidget(label(service.about, "muted", wrap=True, size=9.2))
+        self.words = label(service.about, "muted", wrap=True, size=9.2)
+        words.addWidget(self.words)
         words.addStretch()
         row.addLayout(words, 1)
         row.addWidget(button(tr("music_add"), compact=True, icon_name="plus", on_click=lambda: ext.fetch(service)))
+
+    def resizeEvent(self, e):                                    # noqa: N802
+        super().resizeEvent(e)
+        as_tall_as(self, self.words)
 
     def paintEvent(self, _e):                                    # noqa: N802
         t, p = theme.current(), QPainter(self)
@@ -206,7 +222,7 @@ class MusicPage(QWidget):
         top.addStretch(1)
         self.search = SearchField(tr("music_search"))
         self.search.setMaximumWidth(360)
-        self.search.setMinimumWidth(160)
+        self.search.setMinimumWidth(90)
         self._typed = QTimer(self)
         self._typed.setSingleShot(True)
         self._typed.setInterval(300)

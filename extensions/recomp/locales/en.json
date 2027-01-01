@@ -196,7 +196,7 @@
   "recomp_copy_kept": "Your copy of the game was inside its folder, so it is kept in {path}.",
   "recomp_saves_kept": "A copy of its saves is kept. Put them back under Saves and mods after installing again.",
   "recomp_setup_title": "Setting up RecompLauncher",
-  "recomp_setup_why": "Playrax is building RecompLauncher's code for this computer. This is done once, and you can go on using Playrax meanwhile. The store opens here when it is ready.",
+  "recomp_setup_why": "Playrax is building RecompLauncher's code for this computer. It is done once, takes some minutes and uses much of the processor, so the computer may be slower meanwhile. You can go on using Playrax. The store opens here when it is ready.",
   "recomp_setup_starting": "Getting started…",
   "recomp_setup_getting": "Downloading their code…",
   "recomp_setup_compiling": "Building: part {done} of {total}",
@@ -212,5 +212,12 @@
   "recomp_setup_last": "Building the last and largest part…",
   "recomp_setup_wait": "RecompLauncher is still being set up. {what}",
   "recomp_finish_update": "Finish update",
-  "recomp_finishing": "Finishing {name}'s update"
+  "recomp_finishing": "Finishing {name}'s update",
+  "recomp_notice": "RecompLauncher is being built",
+  "recomp_why_busy": "Playrax turns RecompLauncher's source code into a program for this computer, once. That takes some minutes and much of the processor, so the computer may be slower and louder until it is done. You can pause it.",
+  "recomp_mark_own": "Playrax has its own",
+  "recomp_own_text": "Playrax has an extension of its own for {name}. It installs and updates the game and knows more about it, so you do not need this one.",
+  "recomp_own_get": "Get Playrax's extension",
+  "recomp_is_installed": "Installed on this computer",
+  "recomp_own_there": "Playrax has an extension of its own for {name}, and you have it already. It installs and updates the game, so you do not need this one."
 }

@@ -41,7 +41,7 @@ class SignIn(QWidget):
         across.addLayout(lay, 6)
         across.addStretch(1)
         lay.setContentsMargins(0, 8, 0, 8)
-        self.list, self.form = QWidget(), QWidget()
+        self.list, self.form = QWidget(), chats.Door(account)
         lay.addWidget(self.list, 1)
         lay.addWidget(self.form, 1)
         self._list()
@@ -85,57 +85,45 @@ class SignIn(QWidget):
 
     # ── and as who ──
     def _form(self) -> None:
-        lay = QVBoxLayout(self.form)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(10)
-        if self.net is None:
-            lay.addWidget(button(tr("irc_back"), "ghost", compact=True, icon_name="chevron_left", on_click=self._back), 0, Qt.AlignmentFlag.AlignLeft)
-        self.title = label("", size=20, bold=True)
-        lay.addWidget(self.title)
-        self.what = label("", "muted", wrap=True)
-        lay.addWidget(self.what)
-        self.unsafe = label(tr("irc_open"), "error", wrap=True, size=9.4)
-        lay.addWidget(self.unsafe)
         net = self.net or {}
         self.host = QLineEdit(f"{net['host']}:{net['port']}" if net else "")
         self.nick, self.password = QLineEdit(net.get("nick") or usual()), QLineEdit(net.get("password") or "")
         self.channels = QLineEdit(", ".join(net.get("channels") or []))
-        self.host.setPlaceholderText("irc.example.org:6697")
-        self.password.setEchoMode(QLineEdit.EchoMode.Password)
-        self.host_row = field(tr("irc_host"), self.host)
-        lay.addWidget(self.host_row)
-        lay.addWidget(field(tr("irc_nick"), self.nick))
-        lay.addWidget(field(tr("irc_password"), self.password))
-        self.hint = label("", "muted", wrap=True, size=9.2)
-        lay.addWidget(self.hint)
-        lay.addWidget(field(tr("irc_channels"), self.channels))
         self.perform = QPlainTextEdit("\n".join(net.get("perform") or []))
-        self.perform.setFixedHeight(76)
-        self.perform.setPlaceholderText("/msg NickServ …")
-        self.perform_row = field(tr("irc_perform"), self.perform)
-        self.perform_row.setVisible(self.net is not None)
-        lay.addWidget(self.perform_row)
-        self.wrong = label(self.account.wrong, "error", wrap=True)
-        self.wrong.setVisible(bool(self.account.wrong))
-        lay.addWidget(self.wrong)
-        lay.addWidget(button(tr("irc_save" if self.net else "irc_connect"), "primary", on_click=self._go), 0, Qt.AlignmentFlag.AlignLeft)
-        lay.addStretch()
-        for one in (self.host, self.nick, self.password, self.channels):
-            one.returnPressed.connect(self._go)
+        self._about = None
 
     def _picked(self, about) -> None:
         """``about`` is one of :data:`KNOWN`, or ``None`` for a server of one's own."""
-        self._about = about
+        self._about, door = about, self.form
         twitch = about is not None and about[1] == TWITCH
-        self.title.setText(about[0] if about else tr("irc_other"))
-        self.what.setText(tr(f"irc_net_{about[4]}") if about and about[4] else "")
-        self.what.setVisible(bool(about and about[4]))
-        self.unsafe.setVisible(about is not None and not about[3])
-        self.host_row.setVisible(about is None)
-        self.hint.setText(tr("irc_twitch_hint" if twitch else "irc_password_hint"))
+        typed = [one.text() for one in (self.host, self.nick, self.password, self.channels)]
+        performs = self.perform.toPlainText()
+        door.clear()
+        self.host, self.nick, self.password, self.channels = map(QLineEdit, typed)
+        door.head(about[0] if about else tr("irc_other"), tr(f"irc_net_{about[4]}") if about and about[4] else "")
+        if about is not None and not about[3]:
+            door.wrong(tr("irc_open"))
+        self.host.setPlaceholderText("irc.example.org:6697")
+        if about is None:
+            door.field(tr("irc_host"), self.host)
+        door.field(tr("irc_nick"), self.nick)
+        door.field(tr("irc_password"), self.password, tr("irc_twitch_hint" if twitch else "irc_password_hint"), secret=True, needed=False)
         self.channels.setPlaceholderText("#somebody" if twitch else tr("irc_channels_hint"))
+        door.field(tr("irc_channels"), self.channels, needed=False)
+        self.perform = QPlainTextEdit(performs)
+        self.perform.setFixedHeight(76)
+        self.perform.setPlaceholderText("/msg NickServ …")
+        row = door.add(field(tr("irc_perform"), self.perform))
+        row.setVisible(self.net is not None)
+        door.wrong(self.account.wrong)
+        self.wrong = label("", "error", wrap=True)
+        self.wrong.hide()
+        door.add(self.wrong)
+        door.go(tr("irc_save" if self.net else "irc_connect"), self._go)
+        if self.net is None:
+            door.foot((tr("irc_back"), self._back))
         self.list.hide()
-        self.form.show()
+        door.show()
         self.nick.setFocus()
 
     def _back(self) -> None:

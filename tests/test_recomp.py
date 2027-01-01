@@ -487,3 +487,47 @@ def test_a_port_that_keeps_the_game_elsewhere_counts_it(part, tmp_path, monkeypa
     (tmp_path / "recomplauncher.json").write_text('{"saves": ["{install}/save", "{local}/savagewind/save"], "folders": {"logs": [{"path": "{local}/savagewind"}, {"path": "{local}/.."}]}}')
     assert games.outside(str(tmp_path)) == [tmp_path / "data" / "savagewind"]
     assert games.outside(str(tmp_path / "nothing here")) == []
+
+
+def test_the_building_says_what_it_is_and_what_it_does_to_the_computer(ext, part, monkeypatch):
+    """A computer that is suddenly busy, for nothing anybody has asked for, looks as if something bad was going on."""
+    import importlib
+    main = importlib.import_module("playrax_ext_recomp")
+    said, gone, jobs = [], [], []
+    monkeypatch.setattr(ext.api.ui, "notice", lambda key, title, text="", **more: said.append((key, title, text, more)))
+    monkeypatch.setattr(ext.api.ui, "withdraw", gone.append)
+    monkeypatch.setattr(type(ext.service.builder), "ready", lambda _s: False)
+    monkeypatch.setattr(ext.api.jobs, "state", lambda _k: None)
+    monkeypatch.setattr(ext.api.jobs, "run_async", lambda fn, *a, on_done=None, **_k: on_done([]))
+
+    def start_task(key, title, steps, *, on_success=None, on_error=None, about=""):
+        jobs.append((key, about))
+        return True
+    monkeypatch.setattr(ext.api.jobs, "start_task", start_task)
+    ext.service.error, ext.service.lacking = "", []
+    monkeypatch.setattr(ext, "_asking", False)
+    ext.really_prepare()
+    assert jobs == [(main.ENGINE_JOB, ext.tr("recomp_why_busy"))] and "processor" in jobs[0][1]
+    assert said[0][0] == "building" and said[0][3]["standing"]
+    ext._job_finished()
+    assert gone == ["building"]
+    monkeypatch.setattr(ext.api.jobs, "start_task", lambda key, title, steps, *, on_success=None, on_error=None: jobs.append(key) or True)
+    ext._asking = False
+    ext.really_prepare()
+    assert jobs[-1] == main.ENGINE_JOB, "and with a Playrax that has no place for the words yet"
+
+
+def test_what_is_there_and_what_playrax_has_itself_is_marked(ext, part, monkeypatch):
+    entry = part("catalogue").Entry
+    store = ext.store
+    there, mine, other, shooter = entry("a", "A", "A", origin="snes", systems=("linux",)), entry("luanti", "Luanti", "Luanti", origin="pc", systems=("linux",)), entry("b", "B", "B", origin="n64", systems=("linux",)), entry("x", "Luanti", "Luanti", origin="x360", systems=("linux",))
+    monkeypatch.setattr(ext.shelf.records, "there", lambda i: i == "a")
+    monkeypatch.setattr(ext.shelf, "installing", lambda i: False)
+    assert store.mark(there) == (ext.tr("recomp_installed"), "success") and store.mark(other) == ("", "")
+    assert store.own(mine) == "luanti" and store.mark(mine)[0] == ext.tr("recomp_mark_own") and not store.own(shooter), "a console's game of that name is another one"
+    monkeypatch.setattr(ext.api.extensions, "installed", lambda _i: False)
+    first = store.acts(mine)
+    assert first[0][0] == ext.tr("recomp_own_get") and any(a[0] == ext.tr("recomp_install") for a in first), "the other one can still be had"
+    monkeypatch.setattr(ext.api.extensions, "installed", lambda _i: True)
+    assert store.acts(mine)[0][0] == ext.tr("recomp_install") and "already" in store.own_text(mine)
+

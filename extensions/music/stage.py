@@ -295,7 +295,7 @@ class Stage(QWidget):
         sign(self.shuffle, "shuffle", bool(now.shuffle))
         sign(self.repeat, "repeat_one" if now.repeat == "one" else "repeat", now.repeat in ("all", "one"))
         for one, there in ((self.heart, now.liked is not None), (self.shuffle, now.shuffle is not None), (self.repeat, now.repeat is not None), (self.quiet, now.volume is not None), (self.volume, now.volume is not None),
-                           (self.line, now.length > 0), (self.gone, now.length > 0), (self.left, now.length > 0)):
+                           (self.line, now.length > 0 or now.endless), (self.gone, now.length > 0 or now.endless), (self.left, now.length > 0 or now.endless)):
             one.setVisible(there)
         self.before.setEnabled(now.returns)
         self.after.setEnabled(now.skips)
@@ -326,7 +326,11 @@ class Stage(QWidget):
 
     def _tick(self) -> None:
         now = self.hub.now
-        if now.length > 0 and not self.line.dragging:
+        if now.endless:
+            self.line.put(0.0, False, endless=True)
+            self.gone.setText(clock(now.position))
+            self.left.setText(tr("music_live"))
+        elif now.length > 0 and not self.line.dragging:
             self.line.put(now.share, now.seeks)
             self.gone.setText(clock(now.position))
             self.left.setText(clock(now.length))

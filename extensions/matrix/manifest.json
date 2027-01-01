@@ -1,7 +1,7 @@
 {
   "id": "matrix",
   "name": "Matrix",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "api": 3,
   "kind": "tool",
   "entry": "__init__.py:MatrixExtension",
@@ -16,7 +16,7 @@
   "banner": "assets/banner.png",
   "platforms": ["linux"],
   "playrax": ">=2.51",
-  "requires": [{"id": "chats", "version": ">=1.5"}],
+  "requires": [{"id": "chats", "version": ">=1.10"}],
   "capabilities": ["network", "filesystem", "ui"],
   "install_size": "50 MB",
   "default_enabled": true,
