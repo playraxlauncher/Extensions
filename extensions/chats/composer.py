@@ -15,7 +15,7 @@ from playrax.api import icons, theme, tr
 from playrax.api.ui import ElidedLabel, IconButton, ScrollArea, SearchField, label
 
 from .model import Message
-from .pictures import face
+from .pictures import face, glyph
 from .round import Round
 from .signs import PARTS, QUICK, each, find
 from .voice import Spoken
@@ -501,7 +501,10 @@ class Named(QWidget):
     def paintEvent(self, _):                                     # noqa: N802
         p, t, one = QPainter(self), theme.current(), self.person
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
-        face(p, QRectF(4, 5, 30, 30), self.hub.pictures, self.account.picture(one.picture) if one.picture else "", one.name, state=one.state)
+        if self.account.faces:
+            face(p, QRectF(4, 5, 30, 30), self.hub.pictures, self.account.picture(one.picture) if one.picture else "", one.name, state=one.state)
+        else:
+            glyph(p, QRectF(4, 5, 30, 30), "@")
         p.setFont(theme.font(10, QFont.Weight.Medium))
         p.setPen(t.c("text"))
         p.drawText(QRectF(44, 3, self.width() - 50, 18), Qt.AlignmentFlag.AlignVCenter, QFontMetrics(p.font()).elidedText(one.name, Qt.TextElideMode.ElideRight, self.width() - 50))

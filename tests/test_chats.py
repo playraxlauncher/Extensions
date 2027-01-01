@@ -453,9 +453,18 @@ def test_several_services_are_kept_apart(page, ext, qapp):
     try:
         page.refresh()
         shown = lambda: {c.account.id for _t, _h, c in page.column.rows if not isinstance(c, tuple)}          # noqa: E731
-        assert shown() == {"mine", "other"} and page.column.marks and [a.id for a in page.rail.services] == ["mine", "other"] and not page.rail.spaces
+        assert shown() == {"mine", "other"} and [a.id for a in page.rail.services] == ["mine", "other"] and not page.rail.spaces
+        heads = [what[0] for _t, _h, what in page.column.rows if isinstance(what, tuple)]
+        assert "service:mine" in heads and "service:other" in heads and not page.column.marks, "each service under its own name"
+        assert [a.id for a in page.start._accounts()] == ["mine", "other"]
+        ext.config.set("group", "kind")
+        page.refresh()
+        assert page.column.marks and not any(w[0].startswith("service:") for _t, _h, w in page.column.rows if isinstance(w, tuple))
+        ext.config.set("group", "")
+        page.refresh()
         assert [f.account for f in page._feet()] == [None]
         page._to_space(second)
+        assert [a.id for a in page.start._accounts()] == ["other"], "nothing of the other service on its page"
         assert shown() == {"other"} and not page.column.marks and page.name.fullText() == "Other" and [s.account.id for s in page.rail.spaces] == ["other"] and page._feet()[0].account is second
         page._to_space(page.rail.spaces[0])
         assert page.space.account is second and page.who is second and shown() == {"other"}
@@ -493,10 +502,11 @@ def test_the_spaces_are_beside_the_chats(page, ext, qapp):
 
 def test_it_starts_with_the_chats_one_was_in_last(page, ext):
     assert page.stack.currentWidget() is page.start
-    assert [c.id for c in page.start.some()] == ["dm", "room"], "no invitation, and nothing that was put away"
+    from playrax_ext_chats.start import Row
+    rows = [r for r in page.start.widget().findChildren(Row) if not r.isHidden()]
+    assert [r.chat.id for r in rows] == ["dm", "room"], "no invitation, and nothing that was put away"
     page.start.grab()
-    at = page.start._box(1).center()
-    page.start.mouseReleaseEvent(QMouseEvent(QEvent.Type.MouseButtonRelease, at, at, Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
+    rows[1].opened.emit(rows[1].chat)
     assert page.view.chat.id == "room"
 
 

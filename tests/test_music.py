@@ -1201,7 +1201,7 @@ def over(music, hub, monkeypatch):
     """The overlay, with a layer that only writes down what it is told."""
     it, told = music._running.over, []
     monkeypatch.setattr(it, "layer", SimpleNamespace(available=True, running=True, tell=lambda **said: told.append(said) or True, close=lambda: None))
-    it._last, it._song, it._since, it.trying, it._until, it._menu = {}, "", -1e9, False, 0.0, False
+    it._last, it._song, it._since, it.trying, it._until, it._menu, it._peek_until, it._owed, it._paused = {}, "", -1e9, False, 0.0, False, 0.0, False, False
     return SimpleNamespace(it=it, told=told, set=lambda **values: it.config.update({f"over_{k}": v for k, v in values.items()}))
 
 
@@ -1211,6 +1211,9 @@ def test_the_overlay_is_only_there_when_it_is_wanted(hub, music, two, over):
     over.it.refresh()
     assert not over.told[-1]["show"], "it is off until somebody turns it on"
     over.set(on=True)
+    over.it.refresh()
+    assert over.told[-1]["show"] and over.told[-1]["anywhere"], "switched on, it is shown for a moment wherever one is"
+    over.it._peek_until = 0.0
     over.it.refresh()
     assert not over.told[-1]["show"], "and there is no game"
     hub.game_started(SimpleNamespace(id="g"))
@@ -1234,6 +1237,43 @@ def test_the_overlay_is_only_there_when_it_is_wanted(hub, music, two, over):
     assert over.told[-1]["show"] and not over.told[-1]["stay"]
 
 
+def test_switching_the_overlay_is_seen_to_do_something(hub, music, two, over, monkeypatch):
+    from playrax_ext_music import over as module
+    clock = SimpleNamespace(now=900.0)
+    monkeypatch.setattr(module.time, "monotonic", lambda: clock.now)
+    assert over.it.status() and not over.it.on
+    over.it._menu_is(True)                                       # switched on in the menu over a game: shown once that has gone
+    over.set(on=True, when="songs", seconds=5)
+    over.it.refresh()
+    assert not over.told or not over.told[-1]["show"]
+    clock.now += 30
+    over.it._menu_is(False)
+    over.it.refresh()
+    said = over.told[-1]
+    assert said["show"] and said["anywhere"] and said["title"] == module.SAMPLE["title"], "with nothing playing it shows what it will look like"
+    off = over.it.status()
+    clock.now += module.PEEK + 1
+    over.it.refresh()
+    assert not over.told[-1]["show"]
+    one, _other, play = two
+    play(one)
+    hub.game_started(SimpleNamespace(id="g"))
+    over.it.refresh()
+    assert over.told[-1]["show"] and over.it.status() != off
+    clock.now += 6
+    hub.toggle()
+    over.it.refresh()
+    assert not over.told[-1]["show"]
+    hub.toggle()
+    over.it.refresh()
+    assert over.told[-1]["show"], "pressing play shows it again"
+    over.it.try_it(True)
+    over.set(on=False)
+    over.it.refresh()
+    assert not over.told[-1]["show"] and not over.it.trying, "off is off at once"
+    hub.game_stopped(SimpleNamespace(id="g"))
+
+
 def test_the_overlay_paints_nothing_while_nobody_can_see_it(qapp, music, monkeypatch):
     from playrax_ext_music.overlay import NowPlaying
     layer, painted = NowPlaying(), []
@@ -1255,6 +1295,7 @@ def test_the_overlay_can_come_for_a_new_song_only(hub, music, two, over, monkeyp
     clock = SimpleNamespace(now=500.0)
     monkeypatch.setattr(module.time, "monotonic", lambda: clock.now)
     over.set(on=True, when="songs", where="everywhere", seconds=5)
+    over.it._peek_until = 0.0
     play(one)
     over.it.refresh()
     assert over.told[-1]["show"] and over.told[-1]["anew"]

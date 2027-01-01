@@ -17,11 +17,12 @@ from .column import Column
 from .composer import Composer, Named, Signs, plain
 from .lines import COLUMN, Lines
 from .model import Account, Chat, Message, Person, View, Wrong, explain, of
-from .pictures import face
-from .rail import Rail, Side, Start, mark
+from .pictures import badge, face
+from .rail import Rail, Side, mark
 from .round import Few, Round
 from .sheets import Look, NewChat, Pick, Poll, Pressed, Room, Somebody, empty
 from .signs import QUICK
+from .start import Start
 from .words import happened, line as in_one, many, moment
 from playrax.api import clock as clocks
 
@@ -72,7 +73,10 @@ class Me(QWidget):
     def paintEvent(self, _):                                     # noqa: N802
         p, t, a = QPainter(self), theme.current(), self.account
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
-        face(p, QRectF(14, 9, 32, 32), self.page.hub.pictures, a.picture(a.me.picture) if a.me.picture else "", a.me.name or a.name, state="online" if a.how == "on" else "")
+        if a.faces:
+            face(p, QRectF(14, 9, 32, 32), self.page.hub.pictures, a.picture(a.me.picture) if a.me.picture else "", a.me.name or a.name, state="online" if a.how == "on" else "")
+        else:
+            mark(p, QRectF(14, 9, 32, 32), a)
         p.setFont(theme.font(10, QFont.Weight.DemiBold))
         p.setPen(t.c("text"))
         p.drawText(QRectF(56, 7, self.width() - 90, 19), Qt.AlignmentFlag.AlignVCenter, a.me.name or a.name)
@@ -534,6 +538,10 @@ class ChatsPage(QWidget):
         self.stack.addWidget(page)
         self.start = Start(self.hub)
         self.start.opened.connect(self.open)
+        self.start.chosen.connect(self._to_space)
+        self.start.new_chat.connect(lambda account: self.new_chat(account=account))
+        self.start.find.connect(lambda account: self.ext.find(account, "", self.window()))
+        self.start.settings.connect(self.ext.open_settings)
         self.stack.addWidget(self.start)
         return self.stack
 
@@ -606,7 +614,9 @@ class ChatsPage(QWidget):
             chip.setChecked(only == self.only)
         waits = any(account.how in ("starting", "getting") for account in self.hub.accounts)
         self.column.nothing = tr("chats_none_yet") if waits else tr("chats_none_like_that") if self.only or self.search.text().strip() or self.space is not None else tr("chats_none")
-        self.column.show_parts(self.hub.sorted(account=self.who, space=self.space, only=self.only, words=self.search.text()), marks=several and self.who is None)
+        apart = several and self.who is None and str(self.ext.config.get("group") or "") != "kind"
+        self.column.show_parts(self.hub.sorted(account=self.who, space=self.space, only=self.only, words=self.search.text(), apart=apart), marks=several and self.who is None and not apart)
+        self.start.show_for(self.who or (self.space.account if self.space is not None else None))
         shown = [self.who] if self.who is not None else services if not several else [None]
         if [w.account for w in self._feet()] != shown:
             for one in self._feet():
@@ -737,7 +747,7 @@ class ChatsPage(QWidget):
             return
         chat, p = self.view.chat, QPainter(self.face)
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
-        face(p, QRectF(0, 3, 40, 40), self.hub.pictures, chat.account.picture(chat.picture) if chat.picture else "", chat.name, state=chat.state, square=chat.kind != "person")
+        badge(p, QRectF(0, 3, 40, 40), self.hub.pictures, chat, state=chat.state)
         if len(self.hub.services) > 1:
             mark(p, QRectF(0, 1, 15, 15), chat.account, around=theme.current().c("base"))
 
@@ -931,9 +941,11 @@ class ChatsPage(QWidget):
             self.search.clear()
             self.open(some[0])
 
-    def new_chat(self, space: Chat | None = None) -> None:
-        if any(a.can & {"chat", "make", "join"} for a in self.hub.on):
-            NewChat(self.hub, self.open_room, self.window(), account=self.who if self.who is not None and self.who.can & {"chat", "make", "join"} else self.view.chat.account if self.view is not None and self.view.chat.account.can & {"chat", "make", "join"} else None, space=space).open()
+    def new_chat(self, space: Chat | None = None, account: Account | None = None) -> None:
+        able = {"chat", "make", "join"}
+        if any(a.can & able for a in self.hub.on):
+            some = account or self.who or (self.view.chat.account if self.view is not None else None)
+            NewChat(self.hub, self.open_room, self.window(), account=some if some is not None and some.can & able else None, space=space).open()
 
     def _more(self) -> None:
         self._chat_menu(self.view.chat, self.tools["more"], here=True)

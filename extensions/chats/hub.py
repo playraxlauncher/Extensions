@@ -97,8 +97,11 @@ class Hub(QObject):
         """How many of an account's chats have something new that somebody would want to know."""
         return sum((c.kind == "person" and c.new or c.mentions > 0 or c.there == "invite") and c.loud != "none" for c in account.chats.values() if c.kind != "space")
 
-    def sorted(self, *, account: Account | None = None, space: Chat | None = None, only: str = "", words: str = "") -> list[tuple[str, list[Chat]]]:
-        """The chats in their parts, what was written in last at the top: ``[(name of the part, chats)]``."""
+    def sorted(self, *, account: Account | None = None, space: Chat | None = None, only: str = "", words: str = "", apart: bool = False) -> list[tuple[str, list[Chat]]]:
+        """The chats in their parts, what was written in last at the top: ``[(name of the part, chats)]``.
+
+        With ``apart`` each service has a part of its own, ``service:<id>``, and favourites come first in it.
+        """
         some, inside = self.chats(), self._inside(space) if space is not None else None
         wanted = words.casefold().split()
         parts: dict[str, list[Chat]] = {"invites": [], "first": [], "people": [], "rooms": [], "low": []}
@@ -111,10 +114,12 @@ class Hub(QObject):
                 continue
             if wanted and not all(w in f"{c.name} {c.alias} {c.with_}".casefold() for w in wanted):
                 continue
-            parts["invites" if c.there != "join" else "first" if c.first else "low" if c.low else "people" if c.kind == "person" else "rooms"].append(c)
+            name = "invites" if c.there != "join" else "low" if c.low else f"service:{c.account.id}" if apart else "first" if c.first else "people" if c.kind == "person" else "rooms"
+            parts.setdefault(name, []).append(c)
         for some in parts.values():
-            some.sort(key=lambda c: (-bool(c.calling), -c.time))
-        return [(name, some) for name, some in parts.items() if some]
+            some.sort(key=lambda c: (-bool(c.calling), -(apart and c.first), -c.time))
+        order = ["invites", "first", "people", "rooms", *(f"service:{a.id}" for a in self.accounts), "low"]
+        return [(name, parts[name]) for name in order if parts.get(name)]
 
     def _inside(self, space: Chat, seen: frozenset = frozenset()) -> set[str]:
         out = set()

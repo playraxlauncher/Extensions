@@ -71,6 +71,9 @@ class Hytale(GameController):
     def launch_spec(self):
         return [str(self.launcher)], {}, str(self.launcher.parent)
 
+    def data_folders(self):
+        return [user_data().parent]                                  # where its own launcher puts the game, and the worlds
+
     def extra_actions(self):
         mods = user_data() / "Mods"
         return [("Open mods folder", lambda: self.api.ui.open_path(mods))] if mods.is_dir() else []

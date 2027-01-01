@@ -1,7 +1,7 @@
 {
   "id": "music",
   "name": "Music",
-  "version": "3.11.0",
+  "version": "3.12.0",
   "api": 3,
   "kind": "tool",
   "entry": "__init__.py:Music",
@@ -15,7 +15,7 @@
   "icon": "assets/icon.png",
   "banner": "assets/banner.png",
   "platforms": ["linux"],
-  "playrax": ">=2.54",
+  "playrax": ">=2.63",
   "capabilities": ["network", "filesystem", "ui"],
   "default_enabled": true,
   "status": "working"

@@ -91,5 +91,10 @@
   "irc_net_ircnet": "La red de siempre, sobre todo europea.",
   "irc_net_efnet": "La primera de todas.",
   "irc_net_gamesurge": "Juegos y sus comunidades.",
-  "irc_net_twitch": "El chat de los directos de Twitch. Leer no requiere cuenta."
+  "irc_net_twitch": "El chat de los directos de Twitch. Leer no requiere cuenta.",
+  "irc_set_replies": "«nombre: mensaje»",
+  "irc_set_replies_hint": "IRC no tiene respuestas propias: la gente escribe un nombre delante.",
+  "irc_replies_quote": "Mostrar como respuesta, con lo último que dijo",
+  "irc_replies_name": "Dejar las palabras y anotar para quién son",
+  "irc_replies_plain": "Mostrar tal como se escribió"
 }

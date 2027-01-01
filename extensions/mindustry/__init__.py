@@ -123,6 +123,9 @@ class Mindustry(GameController):
         except (OSError, KeyError, zipfile.BadZipFile):
             return 0
 
+    def data_folders(self):
+        return [Path.home() / ".local" / "share" / "Mindustry"]      # saves, maps and mods
+
     def tabs(self):
         return [("Mods", lambda game, parent: Shelf("Mods", lambda: ModCatalogue(self), mods_folder, parent,
                                                     subtitle="Restart Mindustry to load what you install"))]

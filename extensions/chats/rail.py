@@ -1,4 +1,4 @@
-"""What is round the chats: the spaces down the side, and what there is to see until a chat is open."""
+"""What is beside the chats: the spaces down the side."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from playrax.api import icons, theme, tr
 
 from .model import Account, Chat
 from .pictures import face
-from .words import line, when
 
 
 class Side(QWidget):
@@ -195,102 +194,4 @@ class Rail(Side):
             super().keyPressEvent(e)
 
 
-class Start(QWidget):
-    """Who somebody is, and the chats they were in last, large enough to be pressed without looking for them."""
-
-    opened = Signal(object)
-    TALL, GAP, MANY = 74, 12, 6
-
-    def __init__(self, hub):
-        super().__init__()
-        self.hub = hub
-        self.over = -1
-        self.setMouseTracking(True)
-        hub.came.connect(self.update)
-        hub.changed.connect(self.update)
-
-    def some(self) -> list[Chat]:
-        chats = [c for c in self.hub.chats() if c.there == "join" and not c.low and c.last]
-        return sorted(chats, key=lambda c: (not c.first, -c.time))[:self.MANY]
-
-    def _across(self) -> tuple[float, float, int]:
-        """Where it begins, how wide each is, and how many are beside each other."""
-        wide = min(720.0, self.width() - 64.0)
-        many = 2 if wide >= 500 else 1
-        return (self.width() - wide) / 2, (wide - self.GAP * (many - 1)) / many, many
-
-    def _top(self) -> float:
-        lines = -(-len(self.some()) // self._across()[2])
-        return max(30.0, (self.height() - 190 - lines * (self.TALL + self.GAP)) / 2)
-
-    def _box(self, i: int) -> QRectF:
-        left, wide, many = self._across()
-        return QRectF(left + i % many * (wide + self.GAP), self._top() + 170 + i // many * (self.TALL + self.GAP), wide, self.TALL)
-
-    @staticmethod
-    def _greeting() -> str:
-        hour = time.localtime().tm_hour
-        return tr("chats_hello_morning" if 5 <= hour < 12 else "chats_hello_day" if 12 <= hour < 18 else "chats_hello_evening")
-
-    def paintEvent(self, _e):                                    # noqa: N802
-        p, t, some = QPainter(self), theme.current(), self.some()
-        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
-        account = next(iter(self.hub.on), None)
-        if account is None:
-            return
-        y, middle = self._top(), self.width() / 2
-        face(p, QRectF(middle - 32, y, 64, 64), self.hub.pictures, account.picture(account.me.picture) if account.me.picture else "", account.me.name or account.name)
-        p.setFont(theme.font(17, QFont.Weight.DemiBold))
-        p.setPen(t.c("text"))
-        name = account.me.name
-        p.drawText(QRectF(0, y + 76, self.width(), 32), Qt.AlignmentFlag.AlignCenter, f"{self._greeting()}, {name}" if name else self._greeting())
-        p.setFont(theme.font(10))
-        p.setPen(t.c("text_muted"))
-        new = sum(c.new and c.loud != "none" for c in self.hub.chats())
-        p.drawText(QRectF(0, y + 108, self.width(), 22), Qt.AlignmentFlag.AlignCenter, tr("chats_hello_new", count=new) if new > 1 else tr("chats_hello_one") if new else tr("chats_hello_none"))
-        r = min(16.0, t.round(14))
-        for i, chat in enumerate(some):
-            box, fresh = self._box(i), chat.new and chat.loud != "none"
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(t.c("text", 0.10 if i == self.over else 0.055))
-            p.drawRoundedRect(box, r, r)
-            side = QRectF(box.left() + 14, box.center().y() - 23, 46, 46)
-            face(p, side, self.hub.pictures, chat.account.picture(chat.picture) if chat.picture else "", chat.name, state=chat.state if chat.kind == "person" else "", square=chat.kind != "person")
-            if len(self.hub.services) > 1:
-                mark(p, QRectF(side.right() - 14, side.bottom() - 14, 17, 17), chat.account, around=t.c("base"))
-            x, end = side.right() + 14, box.right() - 14
-            p.setFont(theme.font(8.6))
-            told = when(chat.time)
-            wide = p.fontMetrics().horizontalAdvance(told)
-            p.setPen(t.c("accent" if fresh else "text_faint"))
-            p.drawText(QRectF(end - wide - 2, box.top() + 15, wide + 2, 18), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, told)
-            font = theme.font(10.8, QFont.Weight.DemiBold)
-            p.setFont(font)
-            p.setPen(t.c("text"))
-            p.drawText(QRectF(x, box.top() + 14, end - x - wide - 10, 21), Qt.AlignmentFlag.AlignVCenter, QFontMetrics(font).elidedText(chat.name, Qt.TextElideMode.ElideRight, round(end - x - wide - 10)))
-            font = theme.font(9.4)
-            p.setFont(font)
-            p.setPen(t.c("text" if fresh else "text_muted"))
-            p.drawText(QRectF(x, box.top() + 37, end - x, 20), Qt.AlignmentFlag.AlignVCenter, QFontMetrics(font).elidedText(" ".join(line(chat.last, named=chat.kind != "person").split()), Qt.TextElideMode.ElideRight, round(end - x)))
-
-    def _found(self, pos) -> int:
-        return next((i for i in range(len(self.some())) if self._box(i).contains(pos)), -1)
-
-    def mouseMoveEvent(self, e):                                 # noqa: N802
-        now = self._found(e.position())
-        if now != self.over:
-            self.over = now
-            self.setCursor(Qt.CursorShape.PointingHandCursor if now >= 0 else Qt.CursorShape.ArrowCursor)
-            self.update()
-
-    def leaveEvent(self, _e):                                    # noqa: N802
-        self.over = -1
-        self.update()
-
-    def mouseReleaseEvent(self, e):                              # noqa: N802
-        i = self._found(e.position())
-        if i >= 0 and e.button() == Qt.MouseButton.LeftButton:
-            self.opened.emit(self.some()[i])
-
-
-__all__ = ["Rail", "Side", "Start", "mark"]
+__all__ = ["Rail", "Side", "mark"]

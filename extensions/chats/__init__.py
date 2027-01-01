@@ -71,7 +71,8 @@ class Chats(Extension):
         api = self.api
         at = ("top-left", "left", "bottom-left", "top-right", "right", "bottom-right")
         api.config.declare([
-            {"key": "look", "type": "choice", "default": "", "title": tr("chats_set_look"), "options": [[w, tr(f"chats_set_look_{w}")] for w in ("", "bubbles", "lines")]},
+            {"key": "look", "type": "choice", "default": "", "title": tr("chats_set_look"), "hint": tr("chats_set_look_hint"), "options": [[w, tr(f"chats_set_look_{w}")] for w in ("", "bubbles", "lines", "compact")]},
+            {"key": "group", "type": "choice", "default": "", "title": tr("chats_set_group"), "hint": tr("chats_set_group_hint"), "options": [[w, tr(f"chats_set_group_{w}")] for w in ("", "kind")]},
             {"key": "notices", "type": "choice", "default": "words", "title": tr("chats_set_notices"), "hint": tr("chats_set_notices_hint"), "options": [[w, tr(f"chats_set_notices_{w}")] for w in ("words", "names", "none")]},
             {"key": "over", "type": "choice", "default": "names", "title": tr("chats_set_over"), "hint": tr("chats_set_over_hint"), "options": [[w, tr(f"chats_set_notices_{w}")] for w in ("words", "names", "none")]},
             {"key": "bell", "type": "bool", "default": True, "title": tr("chats_set_bell")},

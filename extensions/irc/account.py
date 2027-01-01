@@ -12,7 +12,7 @@ from PySide6.QtCore import QTimer, Signal
 from playrax.api import require, tr
 
 from .history import History
-from .network import Channel, Network, typed
+from .network import Channel, Network, addressed, typed
 from .wire import Connection, write
 
 chats = require("chats")
@@ -51,7 +51,8 @@ AGAIN = (2, 5, 15, 30, 60, 120)
 
 class Irc(chats.Account):
     id, name, letter, colour = "irc", "IRC", "#", "#5b78c7"
-    look = "lines"                                # as it has always been there
+    look = "compact"                              # a line for each, as IRC has always been read
+    faces = False                                 # nobody has a picture here
     can = frozenset({"write", "reply", "like", "join", "leave", "chat", "members", "may", "invite", "remove_person", "change", "loud", "seen", "typing", "search", "directory", "profile", "ignore", "earlier", "later", "myself", "tag", "command"})
     example = "nickname"
     #: What can be typed after a slash here besides what every service has.
@@ -86,7 +87,14 @@ class Irc(chats.Account):
         self._tidy = QTimer(self)
         self._tidy.setInterval(600_000)
         self._tidy.timeout.connect(self.trim)
-        api.config.on_change(lambda _values, changed: self.trim() if {"keep_days", "keep_count", "keep_size"} & set(changed) else None)
+        api.config.on_change(self._set)
+
+    def _set(self, _values: dict, changed: set) -> None:
+        if {"keep_days", "keep_count", "keep_size"} & set(changed):
+            self.trim()
+        if "replies" in changed:
+            for view in list(self.views.values()):
+                self._put(view)
 
     # ── what was written before ──
     @property
@@ -351,6 +359,7 @@ class Irc(chats.Account):
             return
         now = time.monotonic()
         said = [{**m, "likes": [{**like, "who": list(like["who"])} for like in m["likes"]]} for m in one.messages]
+        said = addressed(said, {net.key(n) for n in [*one.people, net.nick]}, net.key, str(self.api.config.get("replies") or "quote"))
         first = next((m for m in one.messages if m["kind"] != "event"), None)
         older = first is not None and self.keeps and self.history.older(net.id, one.name.lower(), first["time"])
         self.take(view.name, {"changed": said, "order": [m["id"] for m in said], "more": older or net.remembers and not one.full, "live": True, "typing": [n for n, until in one.typing.items() if until > now], "own": view.__dict__.setdefault("had", said[-1 - one.unread]["id"] if 0 < one.unread < len(said) else "")})

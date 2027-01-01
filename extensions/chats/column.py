@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QAbstractScrollArea
 from playrax.api import icons, theme, tr
 
 from .model import Chat
-from .pictures import face
+from .pictures import badge as portrait
 from .rail import mark
 from .words import line, many, when
 
@@ -88,7 +88,14 @@ class Column(QAbstractScrollArea):
         p.drawPixmap(box.left() + 12, round(box.center().y() - 5), icons.pixmap("chevron_right" if shut else "chevron_down", 11, t.c("text_faint")))
         p.setFont(theme.font(8.8, QFont.Weight.DemiBold))
         p.setPen(t.c("text_faint"))
-        p.drawText(box.adjusted(28, 0, -14, 0), VLEFT, tr(f"chats_part_{name}"))
+        service = self.hub.account(name.removeprefix("service:")) if name.startswith("service:") else None
+        if service is not None:                  # a service's own part, under its sign and its name
+            mark(p, QRectF(30, box.center().y() - 9, 18, 18), service)
+            p.setFont(theme.font(10, QFont.Weight.DemiBold))
+            p.setPen(t.c("text"))
+            p.drawText(box.adjusted(56, 0, -40, 0), VLEFT, service.name)
+        else:
+            p.drawText(box.adjusted(28, 0, -14, 0), VLEFT, tr(f"chats_part_{name}"))
         if shut:
             p.setPen(t.c("accent" if new else "text_faint"))
             p.drawText(box.adjusted(28, 0, -16, 0), VRIGHT, str(new or count))
@@ -101,7 +108,7 @@ class Column(QAbstractScrollArea):
             p.setBrush(t.c("accent", 0.17) if on else t.c("text", 0.05))
             p.drawRoundedRect(inner, t.round(9), t.round(9))
         side = QRectF(inner.left() + 8, inner.center().y() - FACE / 2, FACE, FACE)
-        face(p, side, self.hub.pictures, chat.account.picture(chat.picture) if chat.picture else "", chat.name, state=chat.state if chat.kind == "person" else "", square=chat.kind != "person")
+        portrait(p, side, self.hub.pictures, chat)
         if self.marks:                            # whose it is
             mark(p, QRectF(side.left() - 4, side.top() - 4, 17, 17), chat.account, around=t.c("base"))
         x, right = side.right() + 11, inner.right() - 10

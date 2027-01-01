@@ -105,7 +105,7 @@ class Music(Extension):
         self.over = Over(self)
         if hasattr(api.ui, "quick_switch"):              # under Overlays in the menus over a game, from Playrax 2.57
             api.ui.quick_switch(tr("music_quick_over"), lambda: self.over.on if self.over.layer.available else None, lambda on: self.config.set("over_on", on),
-                                id="over", icon="music", hint=tr("music_quick_over_hint"), order=-10)
+                                id="over", icon="music", hint=self.over.status, order=-10)
         self.listening = Listening(self)
         self.history = History(hub)
         self.listening.began.connect(self.history.heard)
@@ -121,6 +121,11 @@ class Music(Extension):
         for make in list(_waiting):
             hub.add(make(hub))
         hub.start()
+        running = getattr(api.process, "running", None)  # switched on or updated while a game runs: that game counts
+        for game_id in running() if running is not None else ():
+            game = api.games.get(game_id)
+            if game is not None:
+                hub.already_running(game)
         self.api.events.on("app_started", self._moved_out)
         self.api.events.on("app_started", lambda: QTimer.singleShot(ASKS, hub, hub.check))
 
@@ -267,6 +272,8 @@ class Music(Extension):
             self._usual()
         if "bar" in changed:
             self.hub.changed.emit()
+        if "over_on" in changed:
+            self._soon.start()                           # console mode and the menu over a game say whether it is on
 
 
 __all__ = ["Music", "Now", "Player", "Remote", "Server", "ServerSettings", "Shelf", "Source", "Streamed", "Thing", "Trouble", "Web", "WebExtension", "add", "addresses", "clock", "remove", "songs", "source"]

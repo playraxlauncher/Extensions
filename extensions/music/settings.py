@@ -343,6 +343,10 @@ class OverSettings(QWidget):
         toggle = ToggleRow(tr("music_over_on"), tr("music_over_on_hint"), self.over.on)
         toggle.toggled.connect(self._on)
         card.add(toggle)
+        self.said = label("", "muted", wrap=True, size=9)
+        card.add(self.said)
+        self.over.hub.changed.connect(self._say)
+        self._say()
         self.preview = Preview(self.over)
         card.add(self.preview)
         row = QHBoxLayout()
@@ -448,9 +452,15 @@ class OverSettings(QWidget):
 
         self._page.insertWidget(0, self._inside)
 
+    def _say(self) -> None:
+        import shiboken6
+        if shiboken6.isValid(self) and shiboken6.isValid(getattr(self, "said", None)):
+            self.said.setText(self.over.status() if self.over.layer.available else "")
+
     def _on(self, on: bool) -> None:
         self.ext.config.set("over_on", bool(on))
         self.preview.update()
+        self._say()
 
     def _try(self, *_) -> None:
         self.over.try_it(lasts=0.0 if self.isVisible() else LEFT)

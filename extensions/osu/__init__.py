@@ -83,6 +83,9 @@ class Osu(GameController):
         # is none. This is how osu! is told that somebody else sees to that.
         return [str(self.build / "AppRun")], {"OSU_EXTERNAL_UPDATE_PROVIDER": "1"}, str(self.build)
 
+    def data_folders(self):
+        return [Path.home() / ".local" / "share" / "osu"]            # the beatmaps, which are most of it
+
     def extra_actions(self):
         data = Path.home() / ".local" / "share" / "osu"
         return [("Open beatmaps and settings", lambda: self.api.ui.open_path(data))] if data.is_dir() else []

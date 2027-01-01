@@ -8,6 +8,8 @@ games here, as it is in their library.
 
 from __future__ import annotations
 
+import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,6 +18,19 @@ from playrax.api.run import Cancelled, GameSpec, InstalledGame, Progress, Step, 
 
 from . import setup, work
 from .catalogue import PART
+
+def outside(folder: str) -> list[Path]:
+    """The folders beside its own that a port says it keeps things in: Breath of the Wild unpacks the game there, which
+    is most of what it takes on the disk. Said in the ``recomplauncher.json`` that comes with it."""
+    try:
+        said = (Path(folder) / "recomplauncher.json").read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return []
+    homes = {"local": os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share"),
+             "config": os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")}
+    named = re.findall(r'\{(local|config)\}/([^"/\\{}]+)', said)
+    return list(dict.fromkeys(Path(homes[kind]) / name for kind, name in named if name.strip(". ")))
+
 
 #: How often their code is asked what is new for the installed games.
 LOOK_EVERY = 6 * 3600
@@ -310,7 +325,7 @@ class RecompGame(GameController):
         said = super()._games()
         record = self.record()
         said[0].update(size_path=str(record.get("path") or self.game_folder.root), install_size=int(record.get("size") or 0) or self.install_size,
-                       movable=False)
+                       size_paths=[str(p) for p in outside(record.get("path") or "")], movable=False)
         return said
 
 

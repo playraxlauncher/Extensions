@@ -91,5 +91,10 @@
   "irc_net_ircnet": "The old network, mostly European.",
   "irc_net_efnet": "The first of them all.",
   "irc_net_gamesurge": "Games and their communities.",
-  "irc_net_twitch": "The chat of Twitch streams. Reading needs no account."
+  "irc_net_twitch": "The chat of Twitch streams. Reading needs no account.",
+  "irc_set_replies": "“name: message”",
+  "irc_set_replies_hint": "IRC has no replies of its own: people write a name in front.",
+  "irc_replies_quote": "Show as a reply, with what they last said",
+  "irc_replies_name": "Keep the words, note whom they are for",
+  "irc_replies_plain": "Show exactly as written"
 }

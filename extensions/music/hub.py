@@ -505,6 +505,11 @@ class Hub(QObject):
         """The name of the game that was started last and still runs."""
         return next(reversed(self._games.values()), "")
 
+    def already_running(self, game) -> None:
+        """A game that was running before this was. The music is left as it is."""
+        self._games[game.id] = str(getattr(game, "name", "") or "")
+        self.changed.emit()
+
     def game_started(self, game) -> None:
         first = not self._games
         self._games[game.id] = str(getattr(game, "name", "") or "")

@@ -14,7 +14,7 @@ from playrax.api.ui import FormRow, IconButton, PlayraxDialog, ScrollArea, Searc
 
 from .composer import Named
 from .model import Chat, Person, explain, of
-from .pictures import face
+from .pictures import face, glyph
 from .voice import silent
 from .words import long, many
 
@@ -368,7 +368,10 @@ class Somebody(Sheet):
         p, t = QPainter(self.head), theme.current()
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
         one = self.person
-        face(p, QRectF(0, 6, 76, 76), self.hub.pictures, self.account.picture(one.picture) if one.picture else "", one.name, state=one.state)
+        if self.account.faces:
+            face(p, QRectF(0, 6, 76, 76), self.hub.pictures, self.account.picture(one.picture) if one.picture else "", one.name, state=one.state)
+        else:
+            glyph(p, QRectF(0, 6, 76, 76), "@")
         p.setPen(t.c("text"))
         p.setFont(theme.font(15, QFont.Weight.DemiBold))
         p.drawText(QRectF(94, 14, self.head.width() - 94, 28), Qt.AlignmentFlag.AlignVCenter, one.name)

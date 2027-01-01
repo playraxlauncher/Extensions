@@ -123,6 +123,8 @@ class Message:
     pinned: bool = False
     deletes: bool = False                         # somebody may take it away
     answers: dict | None = None                   # what it answers: id, name, text
+    to: str = ""                                  # whom it was said to, where a service only has that in the words
+    meant: bool = False                           # it names whoever is reading
     likes: list[dict] = field(default_factory=list)        # key, count, who, mine
     thread: dict | None = None                    # what was answered beside the room: count, name, text, unread
     shield: str = ""                              # what is not right with how it was sent
@@ -221,8 +223,10 @@ class Account(QObject):
     id = name = letter = colour = ""
     #: What can be done with it, by the names of the ``do_…`` methods, and "call" and "video" for calls.
     can: frozenset[str] = frozenset()
-    #: How what is written looks where nobody has chosen: in "bubbles", or as "lines" under each other.
+    #: How what is written looks where nobody has chosen: in "bubbles", as "lines" under each other, or "compact", one line for each.
     look = "bubbles"
+    #: Whether people and rooms have pictures here at all. Where they have none, none are made up for them.
+    faces = True
     #: One line about it, for whoever does not have an account yet.
     about = ""
     #: What can be typed after a slash here besides what every service has, by name: "who" or "words" is what follows it.

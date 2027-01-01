@@ -30,7 +30,9 @@ class Pages:
         self._found: dict[tuple, object] = {}             # what was asked of an account, by what that was
 
     def face(self, account: Account, address: str, name: str) -> str:
-        """The file with somebody's picture, or with the letters of their name."""
+        """The file with somebody's picture, or with the letters of their name; none where a service has no pictures."""
+        if not account.faces:
+            return ""
         return account.picture(address) if address and account.picture(address) else lettered(self.ext.api.storage.cache_dir / "letters", name)
 
     # ── the first page ──

@@ -50,6 +50,40 @@ def styled(text: str) -> str:
     return "".join([*out, html.escape(text[at:]), *(f"</{t}>" for t in reversed(on))])
 
 
+#: Somebody said to in the way IRC does it: "name: words", "name, words", or the name and then only an address.
+_TO = re.compile(r"^([^\s:,<>]{1,32}?)(?:[:,]\s+|\s+(?=https?://))(\S.*)$", re.S)
+#: How long ago what somebody said can be, for the next words to them to be taken as an answer to it, in milliseconds.
+ANSWERS_WITHIN = 30 * 60_000
+
+
+def addressed(messages: list[dict], names: set[str], key: Callable[[str], str], how: str = "quote") -> list[dict]:
+    """IRC has no replies of its own for most: people write the name in front. What is shown is told to whom that was.
+
+    ``how`` is "quote" (their last words above it, and the name left out), "name" (only marked as being for them) or
+    "plain". The messages given are not changed: what is kept stays as it was said.
+    """
+    if how == "plain":
+        return messages
+    known = names | {key(m["who"]) for m in messages if m["kind"] != "event"}
+    last: dict[str, dict] = {}
+    out = []
+    for m in messages:
+        found = _TO.match(m["text"]) if m["kind"] in ("text", "notice") and not m["answers"] else None
+        if found and key(found[1]) in known and key(found[1]) != key(m["who"]):
+            before = last.get(key(found[1]))
+            m = {**m, "to": found[1]}
+            if how == "quote" and before is not None and m["time"] - before["time"] < ANSWERS_WITHIN:
+                plain = html.escape(m["text"][:found.start(2)])
+                if not m["html"] or m["html"].startswith(plain):          # with bold across the name it is left as it is
+                    theirs = _TO.match(before["text"])                          # without the name it had in front itself
+                    said = theirs[2] if theirs and key(theirs[1]) in known else before["text"]
+                    m.update(answers={"id": before["id"], "name": before["name"], "text": said}, text=found[2], html=m["html"][len(plain):] if m["html"] else "")
+        if m["kind"] in ("text", "emote", "notice"):
+            last[key(m["who"])] = m
+        out.append(m)
+    return out
+
+
 def typed(line: str) -> str:
     """What somebody typed for the network itself, as it is sent. ``msg somebody words`` is the one thing that is not sent as typed."""
     line = line.strip().removeprefix("/").replace("\r", " ").replace("\n", " ").replace("\0", "")
@@ -398,7 +432,8 @@ class Network:
         nick = line.nick or self.nick
         if old and any(m["who"] == nick and m["text"] == text and abs(m["time"] - self._time(line)) < 1000 for m in one.messages):
             return None                                            # the network tells what is here already, under another name
-        m = {"id": id, "who": nick, "name": line.tags.get("display-name") or nick, "time": self._time(line), "kind": kind, "text": text, "html": html, "raw": raw, "mine": mine, "answers": answers, "about": about, "likes": [], "status": status, "deletes": False}
+        m = {"id": id, "who": nick, "name": line.tags.get("display-name") or nick, "time": self._time(line), "kind": kind, "text": text, "html": html, "raw": raw, "mine": mine, "answers": answers, "about": about, "likes": [], "status": status, "deletes": False,
+             "meant": bool(not mine and kind in ("text", "emote", "notice") and not one.private and self.names_me(text))}
         one.messages.append(m)
         if old:
             one.messages.sort(key=lambda m: m["time"])
@@ -528,4 +563,4 @@ class Network:
         self.told("wrong", ("words", line[-1]))
 
 
-__all__ = ["Channel", "KEPT", "Network", "bare", "styled", "typed"]
+__all__ = ["Channel", "KEPT", "Network", "addressed", "bare", "styled", "typed"]

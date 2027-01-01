@@ -23,6 +23,8 @@ from .words import clock, day, folded, happened, line as in_one, linked, locked,
 from playrax.api import clock as clocks
 
 LEFT, FACE, EDGE, WIDEST = 64, 38, 22, 760
+#: With one line for each message: how wide the time before it is, and what lies between time, name and words.
+TIME, BETWEEN = 44.0, 12.0
 #: Of what is said in bubbles: how wide one gets, what is round the words in it, how large a face is, and how wide all of it gets on a large screen.
 MOST, PAD, SMALL, COLUMN = 560.0, 13.0, 32.0, 1040.0
 #: How much room somebody who is typing has at the foot, and the sign beside one's own that says how far it has got.
@@ -89,32 +91,39 @@ class Line:
 
     def lay(self, width: float) -> None:
         m, t = self.message, theme.current()
-        speaks = self.sheet.speaks
-        key = (width, self.joined, self.followed, self.new, self.day, self.sheet.dress, len(self.shown), id(m), bool(self.seen), speaks)
+        speaks, compact = self.sheet.speaks, self.sheet.compact
+        key = (width, self.joined, self.followed, self.new, self.day, self.sheet.dress, len(self.shown), id(m), bool(self.seen), speaks, compact)
         if key == self._for:
             return
         self._for = key
         self.spots, self.likes, self.options = [], [], []
         self.own, self.bubble, self.name, self.tail, self.face = speaks and m.mine, QRectF(), QRectF(), QRectF(), QRectF()
-        self.left = float(LEFT if not speaks or not self.sheet.alone else EDGE)
-        room, y = max(120.0, min(WIDEST, width - self.left - EDGE)), 0.0
+        self.left = float(LEFT if not speaks or not self.sheet.alone and self.sheet.faces else EDGE)
+        nick = min(140.0, max(80.0, width * 0.17))
+        if compact:
+            self.left = EDGE + TIME + nick + 2 * BETWEEN
+        room, y = max(120.0, min(980.0 if compact else WIDEST, width - self.left - EDGE)), 0.0
         y += 26 if self.new else 0
         y += 36 if self.day else 0
         self.head = y
         self.doc, self.media, self.answer, self.foot, self.thread = None, QRectF(), QRectF(), QRectF(), QRectF()
         if m.kind in QUIET:
-            self.tall = y + 26
+            self.tall = y + (21 if compact else 26)
             if (m.about or {}).get("what") == "several":
                 self.spots.append((QRectF(0 if speaks else self.left, y, width if speaks else room, 26), "unfold", m.about["of"]))
             return
         if speaks:
             self._lay_bubble(width, y)
             return
-        y += 3 if self.joined else 32
+        y += (1 if self.joined else 5) if compact else 3 if self.joined else 32
         if m.answers:
             self.answer = QRectF(self.left, y, room, 22)
             self.spots.append((self.answer, "goto", m.answers.get("id")))
             y += 25
+        if compact:
+            self.name = QRectF(EDGE + TIME + BETWEEN, y, nick, 19)
+            if not self.joined:
+                self.spots.append((self.name, "who", None))
         if self._write():
             doc = self.doc
             doc.setTextWidth(room)
@@ -239,7 +248,7 @@ class Line:
         self.bubble = QRectF(left, begun, wide + (0 if self.bare else 2 * PAD), y - begun)
         if self.own:
             self._move(right - self.bubble.right())
-        elif not self.sheet.alone and not self.followed:
+        elif not self.sheet.alone and not self.followed and self.sheet.faces:
             foot = self.bubble.bottom() - (18 if self.bare else 0)
             self.face = QRectF(left - SMALL - 11, max(begun, foot - SMALL), SMALL, SMALL)
             self.spots.append((self.face, "who", None))
@@ -430,10 +439,32 @@ class Line:
         return [*([(tr("chats_failed"), "danger")] if m.status == "failed" else []), *([(shield(m)[1], "danger")] if m.shield.split(":")[-1] in SERIOUS else []), *([(tr("chats_edited"), "text_faint")] if m.edited else []), *([(tr("chats_pinned"), "text_faint")] if m.pinned else [])]
 
     # ── painting it, from (0, 0) on ──
+    def _paint_compact(self, p: QPainter, over: bool) -> None:
+        """The time, whose it was, and the words, beside each other: the name only where another begins to speak."""
+        m, t = self.message, theme.current()
+        top = self.name.top()
+        if m.meant:                                           # it names whoever is reading
+            lit = QRectF(EDGE - 8, self.answer.top() if not self.answer.isEmpty() else top, self.left + self.body.width() - EDGE + 16, self.tall - (self.answer.top() if not self.answer.isEmpty() else top) - 2)
+            p.fillRect(lit, t.c("accent", 0.11))
+            p.fillRect(QRectF(lit.left(), lit.top(), 3, lit.height()), t.c("accent"))
+        p.setFont(theme.font(8.6))
+        if not self.joined or over:
+            p.setPen(t.c("text_faint"))
+            p.drawText(QRectF(EDGE, top, TIME, 19), VLEFT, clock(m.time))
+        if not self.joined:
+            font = theme.font(10.2, QFont.Weight.DemiBold)
+            p.setFont(font)
+            p.setPen(theme.mix(colour_of(m.name), t.c("text"), 0.42))
+            said = "*" if m.kind == "emote" else m.name
+            p.drawText(self.name, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, QFontMetrics(font).elidedText(said, Qt.TextElideMode.ElideRight, round(self.name.width())))
+        if m.shield:
+            self._sign(p, self.left - BETWEEN - 2, top + 3)
+
     def paint(self, p: QPainter, width: float, over: bool) -> None:
         if self.sheet.speaks:
             self._paint_bubble(p, width, over)
             return
+        compact = self.sheet.compact
         m, t, y = self.message, theme.current(), 0.0
         if self.new:
             p.setPen(QPen(t.c("accent", 0.7), 1))
@@ -448,13 +479,16 @@ class Line:
             p.drawText(QRectF(self.left, y + 6, width - self.left - EDGE, 28), VLEFT, self.day)
             y += 36
         if over and m.kind not in QUIET:
-            p.fillRect(QRectF(0, self.head + (0 if self.joined else 6), width, self.tall - self.head - (0 if self.joined else 6)), t.c("text", 0.035))
+            gap = 0 if self.joined or compact else 6
+            p.fillRect(QRectF(0, self.head + gap, width, self.tall - self.head - gap), t.c("text", 0.035))
         if m.kind in QUIET:
             self._paint_quiet(p, y, width)
             return
         if m.status == "sending":
             p.setOpacity(0.55)
-        if not self.joined:
+        if compact:
+            self._paint_compact(p, over)
+        elif not self.joined:
             face(p, QRectF(self.left - FACE - 12, y + 10, FACE, FACE), self.sheet.pictures, self.sheet.account.picture(m.picture) if m.picture else "", m.name)
             font = theme.font(10.4, QFont.Weight.DemiBold)
             p.setFont(font)
@@ -476,7 +510,7 @@ class Line:
             p.drawText(QRectF(0, y + 2, self.left - 12, 18), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, clock(m.time))
         if m.status == "sending":
             p.setOpacity(1.0)
-            wheel(p, QPointF(self.left - 20, self.tall - 12), 11, t.c("text_muted"), 1.6)
+            wheel(p, QPointF(self.left - (BETWEEN / 2 if compact else 20), self.tall - 12), 9 if compact else 11, t.c("text_muted"), 1.6)
             p.setOpacity(0.55)
         if m.answers:
             self._paint_answer(p)
@@ -513,18 +547,22 @@ class Line:
             p.drawPixmap(QPointF(self.left - 26, y + 6), icons_)
         several = (m.about or {}).get("what") == "several"
         if several:
-            p.drawPixmap(QPointF(self.left - 22, y + 8), icons.pixmap("chevron_right", 10, t.c("text_faint")))
-        p.drawText(QRectF(self.left, y, width - self.left - EDGE - 60, 26), VLEFT, QFontMetrics(p.font()).elidedText(happened(m) if several else f"{happened(m)}   {clock(m.time)}", Qt.TextElideMode.ElideRight, round(width - self.left - EDGE - 60)))
+            p.drawPixmap(QPointF(self.left - 22, y + 8 - (2 if self.sheet.compact else 0)), icons.pixmap("chevron_right", 10, t.c("text_faint")))
+        p.drawText(QRectF(self.left, y - (2 if self.sheet.compact else 0), width - self.left - EDGE - 60, 26), VLEFT, QFontMetrics(p.font()).elidedText(happened(m) if several else f"{happened(m)}   {clock(m.time)}", Qt.TextElideMode.ElideRight, round(width - self.left - EDGE - 60)))
 
     def _paint_answer(self, p: QPainter) -> None:
         m, t, box = self.message, theme.current(), self.answer
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(t.c("text", 0.28))
-        p.drawRoundedRect(QRectF(box.left(), box.top() + 2, 3, box.height() - 4), 1.5, 1.5)
+        if self.sheet.compact:
+            p.drawPixmap(QPointF(box.left() - 17, box.top() + 5), icons.pixmap("reply", 12, t.c("text_faint")))
+        else:
+            p.drawRoundedRect(QRectF(box.left(), box.top() + 2, 3, box.height() - 4), 1.5, 1.5)
         p.setFont(theme.font(9.4))
         p.setPen(t.c("text_muted"))
         said = in_one(m.answers, named=True) if m.answers.get("name") else "…"
-        p.drawText(box.adjusted(11, 0, 0, 0), VLEFT, QFontMetrics(p.font()).elidedText(said, Qt.TextElideMode.ElideRight, round(box.width() - 12)))
+        inset = 0 if self.sheet.compact else 11
+        p.drawText(box.adjusted(inset, 0, 0, 0), VLEFT, QFontMetrics(p.font()).elidedText(said, Qt.TextElideMode.ElideRight, round(box.width() - inset - 1)))
 
     def _paint_words(self, p: QPainter) -> None:
         m, t = self.message, theme.current()
@@ -752,9 +790,22 @@ class Lines(QAbstractScrollArea):
         self.viewport().update()
 
     @property
+    def _look(self) -> str:
+        return self.look or getattr(self.account, "look", "bubbles")
+
+    @property
     def speaks(self) -> bool:
         """Whether everybody has bubbles, with one's own on the right."""
-        return (self.look or getattr(self.account, "look", "bubbles")) != "lines"
+        return self._look not in ("lines", "compact")
+
+    @property
+    def faces(self) -> bool:
+        return getattr(self.account, "faces", True)
+
+    @property
+    def compact(self) -> bool:
+        """One line for each. Where nobody has a picture there is nothing else for lines to be."""
+        return self._look == "compact" or self._look == "lines" and not self.faces
 
     @property
     def alone(self) -> bool:
@@ -900,8 +951,8 @@ class Lines(QAbstractScrollArea):
     def _paint_typing(self, p: QPainter, width: float) -> None:
         """Somebody is writing something at this moment: three dots that come and go, and who that is."""
         t, some, now = theme.current(), self.typing, time.monotonic()
-        left = float(EDGE if self.speaks and self.alone else LEFT)
-        if left == LEFT:
+        left = float(EDGE if self.speaks and (self.alone or not self.faces) else LEFT)
+        if left == LEFT and self.faces:
             for i, name in enumerate(some[:3]):
                 known = next((line.message for line in reversed(self.lines) if line.message.name == name), None)
                 face(p, QRectF(left - SMALL - 11 - i * 9, 8, SMALL, SMALL), self.pictures, self.account.picture(known.picture) if known is not None and known.picture else "", name)
@@ -951,7 +1002,7 @@ class Lines(QAbstractScrollArea):
             top = line.top - self.verticalScrollBar().value() + box.center().y() - self.bar.height() / 2 if box.height() < 60 else line.top - self.verticalScrollBar().value() + box.top() - 2
             self.bar.move(round(x), max(2, round(top)))
         else:
-            top = round(line.top + line.head - self.verticalScrollBar().value()) - (12 if line.joined else 4)
+            top = round(line.top + line.head - self.verticalScrollBar().value()) - (18 if self.compact else 12 if line.joined else 4)
             self.bar.move(self.viewport().width() - self.bar.width() - EDGE, max(2, top))
         self.bar.show()
         self.bar.raise_()
@@ -964,7 +1015,7 @@ class Lines(QAbstractScrollArea):
         elif e.type() == QEvent.Type.ToolTip:
             line, at = self._at(e.pos())
             found = self._spot(line, at)
-            words = shield(line.message)[1] if line is not None and line.message.shield and line.signed.contains(at) else "\n".join(found[1]["who"]) if found and found[0] == "like" else found[1] if found and found[0] == "link" and not found[1].startswith("spoiler:") else clocks.text(moment(line.message.time), "%a %d %b %Y, %H:%M:%S") if line is not None and (line.tail.contains(at) if self.speaks else at.x() < LEFT + 260 and at.y() < line.head + 30 and not line.joined) else ""
+            words = shield(line.message)[1] if line is not None and line.message.shield and line.signed.contains(at) else "\n".join(found[1]["who"]) if found and found[0] == "like" else found[1] if found and found[0] == "link" and not found[1].startswith("spoiler:") else clocks.text(moment(line.message.time), "%a %d %b %Y, %H:%M:%S") if line is not None and (line.tail.contains(at) if self.speaks else at.x() < EDGE + TIME if self.compact else at.x() < LEFT + 260 and at.y() < line.head + 30 and not line.joined) else ""
             QToolTip.showText(e.globalPos(), words, self) if words else QToolTip.hideText()
             return True
         return super().viewportEvent(e)
@@ -1001,7 +1052,7 @@ class Lines(QAbstractScrollArea):
             if line is not None and line.doc is not None and line.body.adjusted(-6, -4, 6, 4).contains(at):
                 self._from = (line, max(0, line.doc.documentLayout().hitTest(at - line.body.topLeft(), Qt.HitTestAccuracy.FuzzyHit)))
                 self.bar.hide()
-            elif line is not None and not self.speaks and not line.joined and QRectF(LEFT - FACE - 12, line.head + 8, FACE + 200, 24).contains(at):
+            elif line is not None and not self.speaks and not self.compact and not line.joined and QRectF(LEFT - FACE - 12, line.head + 8, FACE + 200, 24).contains(at):
                 self.does.emit("who", line.message, None)
             self.viewport().update()
             return

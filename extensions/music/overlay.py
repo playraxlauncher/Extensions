@@ -159,6 +159,11 @@ class NowPlaying(Layer):
         return None if pix.isNull() else pix
 
     def _art(self, p: QPainter, box: QRectF, said: dict, r: float) -> None:
+        if self._bare:                                   # a shadow, so that a cover does not melt into a bright game
+            p.setPen(Qt.PenStyle.NoPen)
+            for grow in (4.0, 2.5, 1.0):
+                p.setBrush(QColor(0, 0, 0, 26))
+                p.drawRoundedRect(box.adjusted(-grow, -grow + 1, grow, grow + 1), r + grow, r + grow)
         path = QPainterPath()
         path.addRoundedRect(box, r, r)
         pix = self._cover(str(said.get("cover_") or ""), box.width())
@@ -173,14 +178,16 @@ class NowPlaying(Layer):
     def _write(self, p: QPainter, box: QRectF, words: str, size: float, share: float = 1.0, *, bold: bool = False, align=LEFT) -> float:
         if not words:
             return 0.0
-        font = self.lettering(size * self.k, bold=bold)
+        font = self.lettering(max(10.5, size * self.k), bold=bold)      # a small one is not a smaller print than can be read
         p.setFont(font)
         metrics = QFontMetricsF(font)
         words = metrics.elidedText(words, Qt.TextElideMode.ElideRight, box.width())
-        if self._bare:                                   # there is nothing behind it but the game
-            p.setPen(QColor(0, 0, 0, 90) if not self.light else QColor(255, 255, 255, 110))
-            for x, y in ((0, 1), (1, 0), (-1, 0), (0, -1), (0, 2)):
-                p.drawText(box.translated(x * self.k, y * self.k), align, words)
+        if self._bare:                                   # there is nothing behind it but the game: a soft dark edge, then a firm one
+            shade = (0, 0, 0) if not self.light else (255, 255, 255)
+            for far, strength in ((3.4, 22), (2.2, 48), (1.1, 140)):
+                p.setPen(QColor(*shade, strength))
+                for x, y in ((0, 1), (1, 0), (-1, 0), (0, -1), (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7), (-0.7, -0.7)):
+                    p.drawText(box.translated(x * far, y * far + 0.6), align, words)
         p.setPen(self.ink(share))
         p.drawText(box, align, words)
         return metrics.horizontalAdvance(words)
@@ -217,7 +224,10 @@ class NowPlaying(Layer):
             return
         r = box.height() / 2
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(0, 0, 0, 110) if self._bare and not self.light else self.ink(0.18))
+        if self._bare:
+            p.setBrush(QColor(0, 0, 0, 60) if not self.light else QColor(255, 255, 255, 90))
+            p.drawRoundedRect(box.adjusted(-1.5, -1.5, 1.5, 1.5), r + 1.5, r + 1.5)
+        p.setBrush(QColor(0, 0, 0, 150) if self._bare and not self.light else self.ink(0.18))
         p.drawRoundedRect(box, r, r)
         lit = self.lit()
         lit.setAlphaF(1.0 - 0.45 * max(self.at("loading"), self.at("paused")))

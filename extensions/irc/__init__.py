@@ -21,6 +21,7 @@ class IrcExtension(Extension):
             {"key": "keep_days", "type": "choice", "default": 30, "title": tr("irc_set_days"), "options": number("days", (1, 7, 30, 90, 365, 0))},
             {"key": "keep_count", "type": "choice", "default": 2000, "title": tr("irc_set_count"), "options": number("count", (200, 600, 2000, 10000, 0))},
             {"key": "keep_size", "type": "choice", "default": 50, "title": tr("irc_set_size"), "options": number("size", (10, 50, 200, 1000, 0))},
+            {"key": "replies", "type": "choice", "default": "quote", "title": tr("irc_set_replies"), "hint": tr("irc_set_replies_hint"), "options": number("replies", ("quote", "name", "plain"))},
             {"key": "events", "type": "bool", "default": False, "title": tr("irc_set_events"), "hint": tr("irc_set_events_hint")},
             {"key": "words", "type": "text", "default": "", "title": tr("irc_set_words"), "hint": tr("irc_set_words_hint")},
         ])

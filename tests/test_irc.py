@@ -273,3 +273,19 @@ def test_the_channels_of_a_network_are_listed_and_narrowed_down(irc, qapp, manag
         account.networks.pop("n", None)
         account._lists.clear()
         account.chats.pop("n", None)
+
+
+def test_a_name_in_front_is_shown_as_a_reply(manager):
+    manager.require("irc")
+    from playrax_ext_irc.network import addressed
+    say = lambda i, who, text, at, **more: {"id": i, "who": who, "name": who, "text": text, "time": at, "kind": "text", "answers": None, "html": "", **more}
+    some = [say("1", "amigo", "sources?", 1000), say("2", "tofu", "amigo: https://example.org", 2000), say("3", "amigo", "tofu https://example.org/more", 3000),
+            say("4", "mega", "note: not a person", 4000), say("5", "mega", "ghost, are you there", 5000)]
+    out = addressed(some, {"ghost"}, str.lower)
+    assert (out[1]["text"], out[1]["answers"]["text"], out[1]["to"]) == ("https://example.org", "sources?", "amigo")
+    assert out[2]["answers"]["id"] == "2", "what they last said, as it was said"
+    assert out[3]["text"] == "note: not a person" and "to" not in out[3]
+    assert out[4]["to"] == "ghost" and out[4]["answers"] is None, "there, but has said nothing to answer"
+    assert some[1]["text"] == "amigo: https://example.org", "what is kept is not changed"
+    assert addressed(some, set(), str.lower, "plain") is some
+    assert addressed(some, set(), str.lower, "name")[1]["text"] == "amigo: https://example.org"

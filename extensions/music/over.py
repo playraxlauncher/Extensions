@@ -15,6 +15,8 @@ USUAL = {"over_on": False, "over_when": "always", "over_seconds": 7, "over_where
          "over_glass": True, "over_round": 60, "over_colours": "cover", "over_parts": ["cover", "by", "bar", "times"], "over_screen": ""}
 #: How long after a page in console mode was read the last time it counts as left, in seconds. An open one is read about once a second.
 LEFT = 3.0
+#: For how long it is shown wherever one is, once somebody has switched it on: so that it is seen to have done something.
+PEEK = 5.0
 #: What stands in for a song where nothing plays.
 SAMPLE = {"song": "one", "title": "Midnight Drive", "by": "The Night Shift", "album": "Neon Roads", "source": "Spotify", "cover_": "", "tint": "#7a4fd0", "playing": True, "loading": False, "length": 214.0, "next": "Afterglow  ·  The Night Shift"}
 
@@ -31,6 +33,9 @@ class Over(QObject):
         self.trying = False                              # it is shown for somebody who is choosing how it looks, until they have seen enough
         self._until = 0.0                                # and at the latest until then, where nobody can say that they have gone
         self._menu = False                               # the home menu lies over the game, and has the music in it
+        self._peek_until = 0.0                           # it was just switched on, and is shown for a moment wherever one is
+        self._owed = False                               # it was switched on while the menu was there: shown when that has gone
+        self._paused = False
         self._last: dict = {}
         self._at = 0.0
         if self.config.get("say_songs") and self.config.get("over_on") is None:         # what there was before this
@@ -48,7 +53,7 @@ class Over(QObject):
         events.on("game_started", lambda *_: self._soon.start())
         events.on("game_stopped", lambda *_: self._soon.start())
         events.on("home_menu", self._menu_is)
-        self.config.on_change(lambda _values, changed: self._soon.start() if any(key.startswith("over_") for key in changed) else None)
+        self.config.on_change(self._changed)
 
     def close(self) -> None:
         self._soon.stop()
@@ -84,7 +89,46 @@ class Over(QObject):
 
     def _menu_is(self, there) -> None:
         self._menu = bool(there)
+        if not self._menu and self._owed:
+            self._owed = False
+            self._peek()
         self._soon.start()
+
+    def _changed(self, _values, changed) -> None:
+        if "over_on" in changed:
+            if self.on:
+                if self._menu:
+                    self._owed = True
+                else:
+                    self._peek()
+            else:                                        # off is off, at once, whatever it was being shown for
+                self._owed, self._peek_until = False, 0.0
+                self.try_it(False)
+        if any(key.startswith("over_") for key in changed):
+            self._soon.start()
+
+    def _peek(self) -> None:
+        self._since = time.monotonic()
+        self._peek_until = self._since + PEEK
+
+    @property
+    def peeking(self) -> bool:
+        return self.on and not self._menu and time.monotonic() < self._peek_until
+
+    def status(self) -> str:
+        """When it will be seen, in a few words: for whoever has switched it on and sees nothing."""
+        now = self.hub.now
+        if not self.on:
+            return tr("music_over_status_off")
+        if now.track is None:
+            return tr("music_over_status_nothing")
+        if self.get("over_where") == "games" and not self.hub.in_game:
+            return tr("music_over_status_game")
+        if not now.playing and self.get("over_paused") == "hide":
+            return tr("music_over_status_paused")
+        if self.get("over_when") == "songs":
+            return tr("music_over_status_songs", n=int(float(self.get("over_seconds"))))
+        return tr("music_over_status_on")
 
     # ── what it says ──
     def look(self) -> dict:
@@ -97,7 +141,7 @@ class Over(QObject):
         hub, now = self.hub, self.hub.now
         track = now.track
         if track is None:
-            return dict(SAMPLE) if self.trying else {"song": None}
+            return dict(SAMPLE) if self.trying or self.peeking else {"song": None}
         up = hub.current.upcoming()[:1] if hub.current is not None else []
         tint = self.ext.pictures.tint(track)
         return {"song": f"{track.source} {track.id} {track.data.get('song', '')}".strip(), "title": tr("music_advert") if now.advert else track.title, "by": track.by, "album": track.album, "source": hub.current.name if hub.current is not None else "",
@@ -108,7 +152,7 @@ class Over(QObject):
         now, at = self.hub.now, time.monotonic()
         if song is None:
             return False
-        if self.trying:
+        if self.trying or self.peeking:
             return True
         if not self.on or self._menu or self.get("over_where") == "games" and not self.hub.in_game:
             return False
@@ -120,6 +164,10 @@ class Over(QObject):
         if self.trying and self._until and time.monotonic() > self._until:
             self.trying = False
             self.tried.emit(False)
+        paused = self.hub.now.track is not None and not self.hub.now.playing
+        if self._paused and not paused and self.hub.now.track is not None:
+            self._since = time.monotonic()               # pressing play shows it again, where it is only shown for a while
+        self._paused = paused
         about = self.about()
         song, now = about["song"], self.hub.now
         fresh = song is not None and song != self._song and (now.playing and not now.loading)
@@ -131,7 +179,7 @@ class Over(QObject):
                 self._last = {**self._last, "show": False}
                 self.layer.tell(show=False, stay=self.hub.in_game)
             return
-        said = {**about, **self.look(), "show": show, "stay": self.hub.in_game, "anywhere": self.trying or self.get("over_where") != "games"}         # a game waits whenever it comes or goes, so it only goes out of sight
+        said = {**about, **self.look(), "show": show, "stay": self.hub.in_game, "anywhere": self.trying or self.peeking or self.get("over_where") != "games"}         # a game waits whenever it comes or goes, so it only goes out of sight
         if self.get("over_screen"):
             said["screen"] = self.get("over_screen")
         at = now.position if now.track is not None else self._at
@@ -140,11 +188,11 @@ class Over(QObject):
             self._last, self._at, self._when = said, at, time.monotonic()
             if show or self.layer.running:
                 self.layer.tell(at_=at, when=time.time(), anew=fresh, **said)
-        ends = [end for end in (self._until, self._since + float(self.get("over_seconds")) if self.get("over_when") == "songs" else 0.0) if end > time.monotonic()]
+        ends = [end for end in (self._until, self._peek_until, self._since + float(self.get("over_seconds")) if self.get("over_when") == "songs" else 0.0) if end > time.monotonic()]
         if ends:
             self._late.start(round((min(ends) - time.monotonic()) * 1000) + 30)
 
     _when = 0.0
 
 
-__all__ = ["LEFT", "Over", "SAMPLE", "USUAL"]
+__all__ = ["LEFT", "Over", "PEEK", "SAMPLE", "USUAL"]

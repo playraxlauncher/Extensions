@@ -309,5 +309,11 @@
   "music_track_none": "Lleva la lista de lo que escuchas con Last.fm, ListenBrainz, Libre.fm o un servidor propio como Maloja o Koito.",
   "music_track_set_up": "Configurar el seguimiento",
   "music_data": "Canciones y emisoras que te gustan",
-  "music_data_hint": "De tu música y de la radio."
+  "music_data_hint": "De tu música y de la radio.",
+  "music_over_status_off": "Desactivado",
+  "music_over_status_nothing": "Activado. Aparece en cuanto suene algo.",
+  "music_over_status_game": "Activado. Aparece mientras haya un juego abierto.",
+  "music_over_status_paused": "Activado. Oculto con la música en pausa.",
+  "music_over_status_songs": "Activado. Aparece {n} s al cambiar de canción.",
+  "music_over_status_on": "Activado. Se ve sobre el juego."
 }

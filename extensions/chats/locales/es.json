@@ -394,5 +394,15 @@
   "chats_command_msg": "escribir a alguien: nombre y palabras",
   "chats_command_whois": "quién es alguien",
   "chats_command_away": "decir que no estás, o que has vuelto",
-  "chats_command_raw": "enviar al servidor una línea tal cual"
+  "chats_command_raw": "enviar al servidor una línea tal cual",
+  "chats_signed_as": "Sesión iniciada como {name}",
+  "chats_start_empty": "Aún no hay chats en {name}.",
+  "chats_start_only": "Solo {name}",
+  "chats_start_settings": "Ajustes",
+  "chats_set_look_compact": "Una línea cada uno",
+  "chats_set_look_hint": "IRC no tiene imágenes, así que nunca se muestra con ellas.",
+  "chats_set_group": "Con varios servicios, ordenar los chats",
+  "chats_set_group_hint": "Solo en Todos los chats. Un servicio elegido a un lado siempre muestra los suyos.",
+  "chats_set_group_": "Por servicio",
+  "chats_set_group_kind": "Personas y salas juntas"
 }

@@ -260,7 +260,7 @@ class Console:
         def part(name: str) -> ConsoleRow:
             return ConsoleRow(tr(f"music_over_part_{name}"), on=name in over.get("over_parts"), id=f"part {name}",
                               run=lambda: config.set("over_parts", [p for p in SHOWN if (p in over.get("over_parts")) != (p == name)]))
-        out: list = [ConsoleRow(tr("music_over_on"), tr("music_over_on_hint"), on=over.on, run=over.switch, id="on")]
+        out: list = [ConsoleRow(tr("music_over_on"), over.status() if over.layer.available else tr("music_over_on_hint"), on=over.on, run=over.switch, id="on")]
         if not over.layer.available:
             return [*out, HomeRow(tr("music_over_not_here"), dim=True)]
         return [*out, ConsoleRow(tr("music_over_hide" if over.trying else "music_over_try"), tr("music_over_try_hint"), icon="eye_off" if over.trying else "eye", id="try", run=lambda: over.try_it(lasts=LEFT)),
@@ -277,7 +277,7 @@ class Console:
         ext = self.ext
         how = ext.config.get("in_games") or "keep"
         over = ext.over
-        looks = [ConsoleRow(tr("music_over_on"), on=over.on, run=over.switch)]
+        looks = [ConsoleRow(tr("music_over_on"), over.status() if over.layer.available else "", on=over.on, run=over.switch)]
         if over.on:
             looks += [ConsoleRow(tr("music_over_look"), value=tr(f"music_over_look_{over.get('over_look')}"), run=lambda: ext.config.set("over_look", LOOKS[(LOOKS.index(over.get("over_look")) + 1) % len(LOOKS)])),
                       ConsoleRow(tr("music_over_at"), value=tr(f"music_place_{over.get('over_at')}"), run=lambda: ext.config.set("over_at", PLACES[(PLACES.index(over.get("over_at")) + 1) % len(PLACES)])),
@@ -300,7 +300,7 @@ class Console:
         """The same as :meth:`listen`, on the menu over a game: under what plays is whether the song is shown over the game."""
         out = self.listen()
         if hasattr(self.ext.api.ui, "quick_switch") and self.ext.over.layer.available:
-            out.insert(len(self.player()), ConsoleRow(tr("music_quick_over"), on=self.ext.over.on, run=self.ext.over.switch, icon="layers", id="over the game"))
+            out.insert(len(self.player()), ConsoleRow(tr("music_quick_over"), self.ext.over.status(), on=self.ext.over.on, run=self.ext.over.switch, icon="layers", id="over the game"))
         return out
 
 

@@ -102,6 +102,28 @@ def face(p: QPainter, box: QRectF, pictures: Pictures, file: str, name: str, *, 
         p.drawEllipse(dot.adjusted(2, 2, -2, -2))
 
 
+def glyph(p: QPainter, box: QRectF, sign: str) -> None:
+    """For a service that has no pictures: a quiet tile with ``#`` for a room and ``@`` for a person, and no made-up face."""
+    t = theme.current()
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(t.c("text", 0.07))
+    p.drawRoundedRect(box, box.width() * 0.28, box.width() * 0.28)
+    font = theme.font(9, QFont.Weight.DemiBold)
+    font.setPixelSize(max(8, round(box.width() * 0.46)))
+    p.setFont(font)
+    p.setPen(t.c("text_muted"))
+    p.drawText(box, Qt.AlignmentFlag.AlignCenter, sign)
+
+
+def badge(p: QPainter, box: QRectF, pictures: Pictures, chat, *, state: str = "") -> None:
+    """The picture of a chat, as its service has it: a face or a room's picture, or a sign where there are none."""
+    account = chat.account
+    if not account.faces:
+        glyph(p, box, "@" if chat.kind == "person" else "#")
+        return
+    face(p, box, pictures, account.picture(chat.picture) if chat.picture else "", chat.name, state=state or (chat.state if chat.kind == "person" else ""), square=chat.kind != "person")
+
+
 def lettered(folder: Path, name: str) -> str:
     """The letters of somebody without a picture as a file, for the pages Playrax paints itself."""
     said, colour = letters(name), colour_of(name)
@@ -122,4 +144,4 @@ def lettered(folder: Path, name: str) -> str:
     return str(file)
 
 
-__all__ = ["Pictures", "colour_of", "face", "lettered", "letters"]
+__all__ = ["Pictures", "badge", "colour_of", "face", "glyph", "lettered", "letters"]

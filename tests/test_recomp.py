@@ -442,3 +442,11 @@ def test_a_game_wears_its_own_icon_and_their_logo_only_when_it_has_none(ext, par
     assert shelf.art("bare", "icon") == "" and Path(shelf.logo()).is_file()
     entry = type("Game", (), {"extension_id": ext.id, "entry": {"key": "bare"}, "name": "Bare", "is_extension": True})()
     assert artwork.from_extensions(entry, "icon") == "" and artwork.from_extensions(entry, "icon", last=True) == shelf.logo()
+
+
+def test_a_port_that_keeps_the_game_elsewhere_counts_it(part, tmp_path, monkeypatch):
+    games = part("games")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    (tmp_path / "recomplauncher.json").write_text('{"saves": ["{install}/save", "{local}/savagewind/save"], "folders": {"logs": [{"path": "{local}/savagewind"}, {"path": "{local}/.."}]}}')
+    assert games.outside(str(tmp_path)) == [tmp_path / "data" / "savagewind"]
+    assert games.outside(str(tmp_path / "nothing here")) == []

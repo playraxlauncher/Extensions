@@ -394,5 +394,15 @@
   "chats_command_msg": "write to somebody: name, then words",
   "chats_command_whois": "who somebody is",
   "chats_command_away": "say you are away, or back",
-  "chats_command_raw": "send a line to the server as typed"
+  "chats_command_raw": "send a line to the server as typed",
+  "chats_signed_as": "Signed in as {name}",
+  "chats_start_empty": "No chats on {name} yet.",
+  "chats_start_only": "Only {name}",
+  "chats_start_settings": "Settings",
+  "chats_set_look_compact": "One line each",
+  "chats_set_look_hint": "IRC has no pictures, so it is never shown with any.",
+  "chats_set_group": "With several services, list chats",
+  "chats_set_group_hint": "Only for All chats. A service chosen at the side always shows its own.",
+  "chats_set_group_": "By service",
+  "chats_set_group_kind": "People and rooms together"
 }

@@ -309,5 +309,11 @@
   "music_track_none": "Keep a list of what you listen to with Last.fm, ListenBrainz, Libre.fm, or a server of your own such as Maloja or Koito.",
   "music_track_set_up": "Set up tracking",
   "music_data": "Liked songs and stations",
-  "music_data_hint": "From your own music and from radio."
+  "music_data_hint": "From your own music and from radio.",
+  "music_over_status_off": "Off",
+  "music_over_status_nothing": "On. It shows as soon as something plays.",
+  "music_over_status_game": "On. It shows while a game runs.",
+  "music_over_status_paused": "On. Hidden while the music is paused.",
+  "music_over_status_songs": "On. It shows for {n} s when the song changes.",
+  "music_over_status_on": "On. Shown over the game."
 }
