@@ -1,4 +1,193 @@
 {
  "counted": "2027-01-01",
- "items": {}
+ "items": {
+  "achievements": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "amazon_games": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "amazon_music": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "anime_games": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "apple_music": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "arknights_endfield": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "chats": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "deezer": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "emulation": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "epic_games": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "free_games": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "game_roulette": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "genshin_impact": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "gog": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "honkai_impact_3rd": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "honkai_star_rail": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "howlongtobeat": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "humble_bundle": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "hytale": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "irc": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "itchio": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "jellyfin": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "listen_moe": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "luanti": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "matrix": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "migoto_mods": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "mindustry": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "minecraft_bedrock": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "minecraft_java": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "music": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "navidrome": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "neverness_to_everness": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "osu": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "protondb": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "recomp": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "roblox_sober": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "soundcloud": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "spotify": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "steam_library": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "storefronts": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "tidal": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "vintage_story": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "wishlist": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "xmpp": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "yandere_simulator": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "youtube_music": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  },
+  "zenless_zone_zero": {
+   "downloads": 0,
+   "updated": "2027-01-01"
+  }
+ }
 }
