@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import math
 import time
 from collections.abc import Callable
@@ -168,6 +169,30 @@ def round_play(p: QPainter, middle: QPointF, size: float, *, pause: bool = False
     sign = icons.pixmap("pause" if pause else "play", round(size * 0.5), QColor(t.on_accent))
     side = sign.deviceIndependentSize()
     p.drawPixmap(QPointF(middle.x() - side.width() / 2, middle.y() - side.height() / 2), sign)
+
+
+def settled(fit):
+    """For a method that makes a widget as tall as its width wants it to be.
+
+    Things that get smaller with less room can go round without end: narrower is shorter, then there is no scrollbar any more, so it
+    is wider and taller again, and there is one. Here it is measured once more if the width has changed by it, the taller of the two
+    is kept, and that is the end of it.
+    """
+    @functools.wraps(fit)
+    def once(self, *args, **more):
+        if self.__dict__.get("_settling"):
+            return None
+        self._settling, wide = True, self.width()
+        try:
+            out, tall = fit(self, *args, **more), self.height()
+            if self.width() != wide:
+                out = fit(self, *args, **more)
+                if self.height() < tall:
+                    self.setFixedHeight(tall)
+            return out
+        finally:
+            self._settling = False
+    return once
 
 
 class _Painted(QWidget):
@@ -419,6 +444,7 @@ class Row(_Painted):
     def box(self, i):
         return QRectF(3 + i * (self.side + self.GAP) - self.shift, 4, self.side, self.side + self.WORDS)
 
+    @settled
     def fit(self) -> None:
         tall = round(self.side + self.WORDS + 8)
         if tall != self.height():
@@ -530,6 +556,7 @@ class Wall(_Painted):
         n, side = self._across(), self.side
         return QRectF(3 + i % n * (side + self.GAP), 4 + i // n * (side + self.WORDS + self.UNDER), side, side + self.WORDS)
 
+    @settled
     def fit(self) -> None:
         lines = -(-len(self.things) // self._across())
         tall = max(0, round(lines * (self.side + self.WORDS + self.UNDER) - self.UNDER + 8))
@@ -579,6 +606,7 @@ class Quick(_Painted):
         wide = (max(self.width(), 300) - self.GAP * (n - 1)) / n
         return QRectF(i % n * (wide + self.GAP), i // n * (self.TALL + self.GAP), wide, self.TALL)
 
+    @settled
     def fit(self) -> None:
         lines = -(-self.shown() // self._across())
         tall = max(0, lines * (self.TALL + self.GAP) - self.GAP)

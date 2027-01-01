@@ -175,8 +175,14 @@ class Wall(QWidget):
 
     def resizeEvent(self, e):                                    # noqa: N802
         super().resizeEvent(e)
-        if e.size().width() != e.oldSize().width():
-            self.settle()
+        if e.size().width() != e.oldSize().width() and not self._settling:       # a scrollbar that comes and goes with it
+            self._settling = True
+            try:
+                self.settle()
+            finally:
+                self._settling = False
+
+    _settling = False
 
 
 class FreeGamesPage(QWidget):

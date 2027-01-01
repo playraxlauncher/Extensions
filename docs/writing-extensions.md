@@ -250,6 +250,10 @@ plays, large, with its cover, its bar and round buttons. `look="cover"` on a row
 `cards="covers"` on the page, makes square pictures. A row with `turn` and `share` is a
 slider, and one with `write` brings up the keyboard and is given what was typed:
 
+Words that are to be read, and not a line of a list, are a `ConsoleText("A heading", "A paragraph.")` (Playrax 2.68). They are
+large, and the controller goes through them one after the other. A page with one row that has `busy=True` shows a ring going round,
+for while something is fetched. `api.ui.open_url` opens a web page inside console mode when somebody is in it.
+
 ```python
 from playrax.api.types import ConsolePlayer, ConsoleRow, Control
 

@@ -8,6 +8,7 @@ from playrax.api import tr
 from playrax.api.layer import PLACES
 from playrax.api.types import ConsolePage, ConsolePlayer, ConsoleRow, Control, HomeCard, HomeRow
 
+from .settings import GLASS
 from .history import day_name
 from .hub import PARTS
 from .model import Shelf, Thing, clock, songs as counted
@@ -266,7 +267,7 @@ class Console:
         return [*out, ConsoleRow(tr("music_over_hide" if over.trying else "music_over_try"), tr("music_over_try_hint"), icon="eye_off" if over.trying else "eye", id="try", run=lambda: over.try_it(lasts=LEFT)),
                 HomeRow("", head=True), choice("over_look", "music_over_look", LOOKS, "music_over_look_"), number("over_size", "music_over_size", 60, 220, 10, " %"),
                 choice("over_colours", "music_over_colours", ("cover", "theme", "dark", "light"), "music_over_colours_"), number("over_solid", "music_over_solid", 0, 100, 5, " %"),
-                number("over_round", "music_over_round", 0, 100, 10, " %"), ConsoleRow(tr("music_over_glass"), tr("music_over_glass_hint"), on=bool(over.get("over_glass")), id="glass", run=lambda: config.set("over_glass", not over.get("over_glass"))),
+                number("over_round", "music_over_round", 0, 100, 10, " %"), *([ConsoleRow(tr("music_over_glass"), tr("music_over_glass_hint"), on=bool(over.get("over_glass")), id="glass", run=lambda: config.set("over_glass", not over.get("over_glass")))] if GLASS or over.get("over_glass") else []),
                 HomeRow(tr("music_over_parts"), head=True), *(part(name) for name in SHOWN),
                 HomeRow("", head=True), choice("over_at", "music_over_at", PLACES, "music_place_"), number("over_x", "music_over_x", 0, 400, 8, " px"), number("over_y", "music_over_y", 0, 400, 8, " px"),
                 HomeRow("", head=True), choice("over_when", "music_over_when", ("always", "songs"), "music_over_when_"), number("over_seconds", "music_over_seconds", 3, 30, 1, " s"),

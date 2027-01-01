@@ -311,6 +311,9 @@ class Store(Extension):
         # borders to go round them, and are what is left where nobody has drawn anything.
         self.api.artwork.provide(ArtworkProvider(name=self.id, fetch=self._art, handles=self.owns, last=True))
         self.api.ui.settings_page(self.store_name, self._account_page, icon=self.icon, id=self.id)
+        if self.needs_account and hasattr(self.api.ui, "sign_in"):         # Playrax 2.69: its first start offers it
+            self.api.ui.sign_in(self.id, self.store_name, lambda: self.account, self.sign_in, icon=self.icon,
+                                website=self.sign_in_website if self.web_login else None, website_waits=lambda: self.website_waits)
         self.on("app_started", self._started)
         self.on("app_quit", self._closing)
         self.on("game_selected", self._selected)

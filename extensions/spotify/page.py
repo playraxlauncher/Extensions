@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from playrax.api import tr
@@ -66,7 +67,7 @@ class Program(QWidget):
         self.card.body.addLayout(self.row)
         lay.addWidget(self.card)
         card = Card()
-        toggle = ToggleRow(tr("spotify_with_playrax"), tr("spotify_with_playrax_hint"), bool(extension.config.get("with_playrax")))
+        toggle = ToggleRow(tr("spotify_with_playrax"), tr("spotify_with_playrax_hint") if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") else "", bool(extension.config.get("with_playrax")))
         toggle.toggled.connect(lambda on: extension.config.set("with_playrax", bool(on)))
         card.add(toggle)
         lay.addWidget(card)

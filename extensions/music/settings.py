@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 
@@ -15,6 +16,10 @@ from playrax.api.ui import Card, Chip, FlowLayout, FormRow, IconButton, Segmente
 
 from .over import LEFT, SAMPLE, USUAL
 from .overlay import LOOKS, PARTS, NowPlaying
+
+
+#: Seeing blurred what is behind something is asked of the desktop, and Hyprland is the one that can be asked.
+GLASS = bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"))
 
 
 class Programs(Card):
@@ -406,7 +411,10 @@ class OverSettings(QWidget):
         slider(card, "over_round", "music_over_round", 0, 100, " %", 5)
         glass = ToggleRow(tr("music_over_glass"), tr("music_over_glass_hint"), bool(get("over_glass")))
         glass.toggled.connect(lambda on: config.set("over_glass", bool(on)))
-        card.add(glass)
+        if GLASS or get("over_glass"):
+            card.add(glass)
+        else:
+            glass.deleteLater()
         lay.addWidget(card)
 
         card = Card()

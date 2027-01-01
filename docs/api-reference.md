@@ -128,6 +128,7 @@ ordinary case.
 | `badges_changed()` | Have every `badge` asked again. Safe from any thread. Since 2.35. |
 | `glyph(file)` | A drawing of your own for any `icon`: an SVG in one colour, which takes the colour of the icons beside it. Since 2.36. |
 | `mark(letters, colour)` | A letter or two on a coloured spot, for any `icon`. For a service beside others of its kind. Since 2.36. |
+| `sign_in(id, name, who, run, *, icon, text, website, website_waits)` | How somebody signs in here. The first start of Playrax offers it for what was chosen. `who()` is who is signed in, or `""`. Playrax 2.69. |
 | `store_section(title, factory, *, icon, id, order, catalogue, web)` | A shop in Playrax's store, beside Extensions and Themes. |
 | `home_card(make, *, id, order)` | A place on the menu of the controller's home button. `make(game)` returns a `HomeCard` or `None`. Since 2.24. A `cover`, `controls` and lists in its list: since 2.28. A whole `page`: since 2.29. |
 | `console_page(title, make, *, icon, games, predicate, value, id, order)` | A page in console mode. `make(game)` returns a `ConsolePage` or a widget. Since 2.25. `ConsolePlayer`, square covers, sliders and text to type: since 2.28. Shelves, badges, pills, a `picture` and a `value`: since 2.30. `ConsoleMessage` for what people wrote, `ends`, and `write` for a page that can be written on: since 2.33. |

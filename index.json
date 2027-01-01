@@ -249,7 +249,7 @@
     {
       "id": "free_games",
       "name": "Free Games",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "kind": "tool",
       "summary": "Tells you when a game that costs something is given away on Steam, Epic, GOG, itch.io or elsewhere, with a page of all of them: what they cost otherwise, how long there is, and what comes next on Epic.",
       "description": "Tells you when a game that costs something is given away on Steam, Epic, GOG, itch.io or elsewhere, with a page of all of them: what they cost otherwise, how long there is, and what comes next on Epic. You choose which shops, how often to look and what is worth a notification.",
@@ -264,9 +264,9 @@
       "icon": "extensions/free_games/assets/icon.png",
       "banner": "extensions/free_games/assets/banner.png",
       "playrax": ">=2.40",
-      "download": "dist/free_games-1.2.0.zip",
-      "sha256": "dea4afd6dac647397a64262038cee2accdc323eb9ab708c8c41106f379a42e6e",
-      "size": 90869
+      "download": "dist/free_games-1.2.1.zip",
+      "sha256": "31fe8ca6a986b383bd1ce0daa5afb81e6e79b91ee36a4ee4ccea8d662ac99867",
+      "size": 90931
     },
     {
       "id": "game_roulette",
@@ -717,7 +717,7 @@
     {
       "id": "music",
       "name": "Music",
-      "version": "3.12.0",
+      "version": "3.13.0",
       "kind": "tool",
       "summary": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing.",
       "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. What you listen to can go to Last.fm, ListenBrainz, Libre.fm or a server of your own. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, LISTEN.moe, Navidrome and Jellyfin are extensions of their own that you add from in here.",
@@ -732,9 +732,9 @@
       "icon": "extensions/music/assets/icon.png",
       "banner": "extensions/music/assets/banner.png",
       "playrax": ">=2.63",
-      "download": "dist/music-3.12.0.zip",
-      "sha256": "3c460cc7c3e53419eb60b86f712ef72d300f79580e621188394ee27152c238f5",
-      "size": 218731
+      "download": "dist/music-3.13.0.zip",
+      "sha256": "f719cb463fe30b8eeaf104238bcfcaf95dd64d9c2da0d7ad70206b81daf2f505",
+      "size": 219232
     },
     {
       "id": "navidrome",
@@ -909,7 +909,7 @@
     {
       "id": "spotify",
       "name": "Spotify",
-      "version": "2.3.0",
+      "version": "2.3.1",
       "kind": "tool",
       "summary": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game.",
       "description": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game. It plays in Playrax itself, through Spotify's own web player, and needs no other program. Best with Premium, and it works with a free account. If you would rather, it goes through the Spotify that is installed.",
@@ -927,9 +927,9 @@
       "requires": [
         "music"
       ],
-      "download": "dist/spotify-2.3.0.zip",
-      "sha256": "3b7cbac123b2e6ee3b91569942e040085de0fb5ec6e6a0f1f1f5e38b8fe343dc",
-      "size": 117589
+      "download": "dist/spotify-2.3.1.zip",
+      "sha256": "e623c4b0cf22a42fcb9f95f188840bf653ed34ac4da2b7061419378d7496acef",
+      "size": 117643
     },
     {
       "id": "steam_library",
@@ -959,7 +959,7 @@
     {
       "id": "storefronts",
       "name": "Storefronts",
-      "version": "1.11.0",
+      "version": "1.12.0",
       "kind": "library",
       "summary": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton.",
       "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. Also their shops, as parts of Playrax's store. The stores that need it bring it along.",
@@ -974,9 +974,9 @@
       "icon": "extensions/storefronts/assets/icon.png",
       "banner": "extensions/storefronts/assets/banner.png",
       "playrax": ">=2.65",
-      "download": "dist/storefronts-1.11.0.zip",
-      "sha256": "466bb57396d9177519a14892f6293222d01c26dd9dfb5295746aeb988b398429",
-      "size": 131916
+      "download": "dist/storefronts-1.12.0.zip",
+      "sha256": "917071acfce5161ed2a251fe0b220832467d873f06d6ce2bbfb06cb7dc087835",
+      "size": 132000
     },
     {
       "id": "tidal",
