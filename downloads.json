@@ -1,192 +1,192 @@
 {
- "counted": "2027-01-01",
+ "counted": "2027-01-02",
  "items": {
   "achievements": {
-   "downloads": 0,
+   "downloads": 10,
    "updated": "2027-01-01"
   },
   "amazon_games": {
-   "downloads": 0,
+   "downloads": 1,
    "updated": "2027-01-01"
   },
   "amazon_music": {
-   "downloads": 0,
+   "downloads": 1,
    "updated": "2027-01-01"
   },
   "anime_games": {
-   "downloads": 0,
-   "updated": "2027-01-01"
+   "downloads": 4,
+   "updated": "2027-01-02"
   },
   "apple_music": {
-   "downloads": 0,
+   "downloads": 1,
    "updated": "2027-01-01"
   },
   "arknights_endfield": {
-   "downloads": 0,
-   "updated": "2027-01-01"
+   "downloads": 4,
+   "updated": "2027-01-02"
   },
   "chats": {
-   "downloads": 0,
+   "downloads": 13,
    "updated": "2027-01-01"
   },
   "deezer": {
-   "downloads": 0,
+   "downloads": 1,
    "updated": "2027-01-01"
   },
   "emulation": {
-   "downloads": 0,
+   "downloads": 9,
    "updated": "2027-01-01"
   },
   "epic_games": {
-   "downloads": 0,
+   "downloads": 9,
    "updated": "2027-01-01"
   },
   "free_games": {
-   "downloads": 0,
+   "downloads": 10,
    "updated": "2027-01-01"
   },
   "game_roulette": {
-   "downloads": 0,
+   "downloads": 9,
    "updated": "2027-01-01"
   },
   "genshin_impact": {
-   "downloads": 0,
+   "downloads": 2,
    "updated": "2027-01-01"
   },
   "gog": {
-   "downloads": 0,
+   "downloads": 9,
    "updated": "2027-01-01"
   },
   "honkai_impact_3rd": {
-   "downloads": 0,
+   "downloads": 2,
    "updated": "2027-01-01"
   },
   "honkai_star_rail": {
-   "downloads": 0,
+   "downloads": 2,
    "updated": "2027-01-01"
   },
   "howlongtobeat": {
-   "downloads": 0,
+   "downloads": 9,
    "updated": "2027-01-01"
   },
   "humble_bundle": {
-   "downloads": 0,
-   "updated": "2027-01-01"
+   "downloads": 4,
+   "updated": "2027-01-02"
   },
   "hytale": {
-   "downloads": 0,
+   "downloads": 2,
    "updated": "2027-01-01"
   },
   "irc": {
-   "downloads": 0,
+   "downloads": 6,
    "updated": "2027-01-01"
   },
   "itchio": {
-   "downloads": 0,
-   "updated": "2027-01-01"
+   "downloads": 4,
+   "updated": "2027-01-02"
   },
   "jellyfin": {
-   "downloads": 0,
+   "downloads": 1,
    "updated": "2027-01-01"
   },
   "listen_moe": {
-   "downloads": 0,
+   "downloads": 5,
    "updated": "2027-01-01"
   },
   "luanti": {
-   "downloads": 0,
+   "downloads": 2,
    "updated": "2027-01-01"
   },
   "matrix": {
-   "downloads": 0,
+   "downloads": 7,
    "updated": "2027-01-01"
   },
   "migoto_mods": {
-   "downloads": 0,
-   "updated": "2027-01-01"
+   "downloads": 4,
+   "updated": "2027-01-02"
   },
   "mindustry": {
-   "downloads": 0,
+   "downloads": 2,
    "updated": "2027-01-01"
   },
   "minecraft_bedrock": {
-   "downloads": 0,
+   "downloads": 2,
    "updated": "2027-01-01"
   },
   "minecraft_java": {
-   "downloads": 0,
-   "updated": "2027-01-01"
+   "downloads": 11,
+   "updated": "2027-01-02"
   },
   "music": {
-   "downloads": 0,
-   "updated": "2027-01-01"
+   "downloads": 17,
+   "updated": "2027-01-02"
   },
   "navidrome": {
-   "downloads": 0,
+   "downloads": 2,
    "updated": "2027-01-01"
   },
   "neverness_to_everness": {
-   "downloads": 0,
-   "updated": "2027-01-01"
+   "downloads": 4,
+   "updated": "2027-01-02"
   },
   "osu": {
-   "downloads": 0,
+   "downloads": 9,
    "updated": "2027-01-01"
   },
   "protondb": {
-   "downloads": 0,
+   "downloads": 9,
    "updated": "2027-01-01"
   },
   "recomp": {
-   "downloads": 0,
-   "updated": "2027-01-01"
+   "downloads": 7,
+   "updated": "2027-01-02"
   },
   "roblox_sober": {
-   "downloads": 0,
+   "downloads": 2,
    "updated": "2027-01-01"
   },
   "soundcloud": {
-   "downloads": 0,
+   "downloads": 1,
    "updated": "2027-01-01"
   },
   "spotify": {
-   "downloads": 0,
-   "updated": "2027-01-01"
+   "downloads": 8,
+   "updated": "2027-01-02"
   },
   "steam_library": {
-   "downloads": 0,
-   "updated": "2027-01-01"
+   "downloads": 7,
+   "updated": "2027-01-02"
   },
   "storefronts": {
-   "downloads": 0,
-   "updated": "2027-01-01"
+   "downloads": 12,
+   "updated": "2027-01-02"
   },
   "tidal": {
-   "downloads": 0,
+   "downloads": 1,
    "updated": "2027-01-01"
   },
   "vintage_story": {
-   "downloads": 0,
+   "downloads": 2,
    "updated": "2027-01-01"
   },
   "wishlist": {
-   "downloads": 0,
+   "downloads": 9,
    "updated": "2027-01-01"
   },
   "xmpp": {
-   "downloads": 0,
+   "downloads": 6,
    "updated": "2027-01-01"
   },
   "yandere_simulator": {
-   "downloads": 0,
+   "downloads": 2,
    "updated": "2027-01-01"
   },
   "youtube_music": {
-   "downloads": 0,
+   "downloads": 1,
    "updated": "2027-01-01"
   },
   "zenless_zone_zero": {
-   "downloads": 0,
+   "downloads": 2,
    "updated": "2027-01-01"
   }
  }
