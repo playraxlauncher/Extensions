@@ -802,6 +802,26 @@ def test_the_library_is_found_whichever_way_spotify_has_it(tmp_path, spotify, ho
     assert found["liked"] == 7 and found["things"][:len(first)] == first and len(found["things"]) == many and way in found["from"]
 
 
+def test_one_saved_album_is_seen_without_looking_for_it(qapp, hub, spotify, music, monkeypatch):
+    """It came from Spotify and was behind a button of the library, while the songs somebody liked were on every page."""
+    from playrax_ext_music.console import Console
+    ext, source = music._running, hub.source("spotify")
+    monkeypatch.setattr(type(source), "ready", property(lambda _s: True))
+    monkeypatch.setattr(source, "_ask", lambda what, **_k: {"liked": 7, "things": [{"id": "spotify:album:1", "kind": "album", "title": "U", "by": "underscores"}]} if what == "library" else [])
+    page, sofa = ext._page(None), Console(ext)
+    try:
+        page.only = sofa.only = "spotify"
+        for place in ("listen", "library"):
+            page.to(place)
+            assert until(qapp, lambda: any(t.title == "U" for _key, (_sign, widget) in page._made.items() for t in getattr(widget, "things", []) or [])), place
+            words = {r.words for r in getattr(sofa, place)()}
+            assert {"U", "Songs you like"} <= words, (place, words)
+        page.part = sofa.part = "albums"
+        assert "Songs you like" not in {r.words for r in sofa.library()}, "one part by itself can still be had"
+    finally:
+        page.deleteLater()
+
+
 def test_an_empty_library_is_asked_for_again_and_not_for_ever(qapp, hub, spotify, monkeypatch):
     source, said = hub.source("spotify"), []
     monkeypatch.setattr(type(source), "EMPTY", (0.02, 0.02))

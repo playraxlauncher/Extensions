@@ -21,6 +21,8 @@ from .widgets import MarkChip, Quick, Row, Songs, Tabs, Wall, cover, mark
 
 #: How many shelves of one source are on the first page, where all of them are, and where it is the only one.
 SHELVES, ALL = 3, 12
+#: So many songs are on the page with a little of everything.
+FEW_SONGS = 8
 #: The parts of the page, in the order they are beside each other.
 PARTED = ("listen", "library", "history", "now", "services")
 #: How many songs of the history are on the page at first, and how many more each time.
@@ -201,7 +203,7 @@ class MusicPage(QWidget):
         self.ext, self.hub, self.pictures = extension, extension.hub, extension.pictures
         self.trail: list[Place] = []
         self.only = ""                                   # the one source that is looked in, where somebody chose one
-        self.part = str(extension.config.get("library_part") or "playlists")
+        self.part = str(extension.config.get("library_part") or "")          # "" is all of it
         self._made: dict[str, tuple[object, QWidget]] = {}       # what is on the page, by a name of its own, and what it was made from
         self._shown: list[str] = []
         self._about: Thing | None = None                 # what the colour at the top is of
@@ -541,6 +543,7 @@ class MusicPage(QWidget):
             parts.append(("recent head", None, lambda: self._spaced(label(tr("music_recent"), size=13.5, bold=True), 10, 10), None))
             parts.append(("recent", self._signed(recent[:8]), lambda: self._wired(Quick(recent[:8], self.pictures, hub), alone=True), lambda w: w.put(recent[:8])))
         self._row_of(parts, tr("music_playlists"), hub.library("playlists", self.only)[0][:40], name="playlists")
+        self._row_of(parts, tr("music_albums_yours"), hub.library("albums", self.only)[0][:40], name="albums")
         self._row_of(parts, tr("music_stations_liked"), hub.library("stations", self.only)[0], name="stations", alone=True)
         own, busy = {tr("music_playlists"), tr("music_stations_liked"), tr("music_liked"), tr("music_artists"), tr("music_all_songs")}, False
         for source in mine:
@@ -618,8 +621,10 @@ class MusicPage(QWidget):
         there = {part: self.hub.library(part, self.only) for part in PARTS}
         some = [part for part in PARTS if there[part][0]]
         self._sources(parts)
-        if self.part not in some and some:
+        if len(some) == 1:                                       # then there is nothing to choose between
             self.part = some[0]
+        elif self.part not in some:
+            self.part = ""
 
         def pick(part: str) -> None:
             self.part = part
@@ -627,9 +632,18 @@ class MusicPage(QWidget):
             self.scroll.verticalScrollBar().setValue(0)
             self.refresh()
         if some:
-            self._chips(parts, "parts", [(part, f"{tr(f'music_part_{part}')}  {len(there[part][0])}") for part in some], self.part, pick)
-            things = there[self.part][0]
-            if self.part == "songs":
+            if len(some) > 1:
+                self._chips(parts, "parts", [("", tr("music_part_all")), *((part, f"{tr(f'music_part_{part}')}  {len(there[part][0])}") for part in some)], self.part, pick)
+            things = there[self.part][0] if self.part else []
+            if not self.part:                                    # one album among hundreds of playlists was behind a button nobody pressed
+                for part in some:
+                    mine = there[part][0]
+                    self._heading(parts, tr(f"music_part_{part}"), (lambda part=part: pick(part)) if len(some) > 1 else None, f"of {part}")
+                    if part == "songs":
+                        self._songs_of(parts, mine[:FEW_SONGS], name="some songs", tagged=True)
+                    else:
+                        parts.append((f"some {part}", self._signed(mine[:60]), lambda mine=mine: self._wired(Row(mine[:60], self.pictures, self.hub), alone=True), lambda w, mine=mine: w.put(mine[:60])))
+            elif self.part == "songs":
                 self._songs_of(parts, things[:3000], name="library songs", tagged=True)
             else:
                 parts.append((f"library {self.part}", self._signed(things), lambda: self._wired(Wall(things, self.pictures, self.hub), alone=True), lambda w: w.put(things)))

@@ -331,5 +331,7 @@
   "music_over_status_paused": "Activado. Oculto con la música en pausa.",
   "music_over_status_songs": "Activado. Aparece {n} s al cambiar de canción.",
   "music_over_status_on": "Activado. Se ve sobre el juego.",
-  "music_live": "En directo"
+  "music_live": "En directo",
+  "music_part_all": "Todo",
+  "music_albums_yours": "Tus álbumes"
 }

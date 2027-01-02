@@ -1072,7 +1072,7 @@
     {
       "id": "music",
       "name": "Music",
-      "version": "3.16.0",
+      "version": "3.17.0",
       "kind": "tool",
       "summary": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing.",
       "description": "All your music in one place: in the window, in console mode and over a game, with an overlay that shows what is playing. It plays the files on this computer and radio stations, and controls whatever else plays, like a browser. What you listen to can go to Last.fm, ListenBrainz, Libre.fm or a server of your own. Spotify, YouTube Music, SoundCloud, Deezer, Tidal, Apple Music, Amazon Music, LISTEN.moe, Navidrome and Jellyfin are extensions of their own that you add from in here.",
@@ -1099,10 +1099,10 @@
           "summary": "Toda tu música en un sitio: en la ventana, en el modo consola y sobre un juego, con una superposición que muestra lo que suena."
         }
       },
-      "download": "dist/music-3.16.0.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/music-3.16.0/music-3.16.0.zip",
-      "sha256": "fdd270b0a125c021a772a5651c214230e4ee0f329532e689f6922eff2d53c24a",
-      "size": 223707
+      "download": "dist/music-3.17.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/music-3.17.0/music-3.17.0.zip",
+      "sha256": "cf3ef2082e5b290f45610acb860b89e467051a78880f6971b4e74626963acff0",
+      "size": 224123
     },
     {
       "id": "navidrome",

@@ -31,7 +31,7 @@ class Console:
     def __init__(self, extension):
         self.ext, self.hub = extension, extension.hub
         self.words = ""                                  # what was looked for last
-        self.part = "playlists"                          # which part of the library is open
+        self.part = ""                                   # all of it, or which part of the library is open
         self.which = "all"                               # and which of what was heard
         self.only = ""                                   # and the one source that is looked in, where somebody chose one
 
@@ -142,6 +142,7 @@ class Console:
                 out.extend(self.row(t, things, tagged=True, look="cover") for t in things[:30])
         shelf(tr("music_recent"), [t for t in hub.recent() if not self.only or t.source == self.only])
         shelf(tr("music_playlists"), hub.library("playlists", self.only)[0])
+        shelf(tr("music_albums_yours"), hub.library("albums", self.only)[0])
         shelf(tr("music_stations_liked"), hub.library("stations", self.only)[0])
         busy, own = False, {tr("music_playlists"), tr("music_stations_liked"), tr("music_liked"), tr("music_artists"), tr("music_all_songs")}
         for source in ready:
@@ -163,13 +164,21 @@ class Console:
         parts = [part for part in PARTS if there[part][0]]
         if not parts:
             return [*choose, HomeRow(tr("music_loading") if any(busy for _t, busy in there.values()) else tr("music_nothing_here"), dim=True), *self.services()]
-        if self.part not in parts:
+        if len(parts) == 1:
             self.part = parts[0]
+        elif self.part not in parts:
+            self.part = ""
 
         def pick(part: str) -> None:
             self.part = part
+        out: list = [*choose, *([HomeRow("", head=True)] if choose else []), *(self.parts(["", *parts], pick) if len(parts) > 1 else [])]
+        if not self.part:                                # a little of everything, so that nothing is only to be found behind a button
+            for part in parts:
+                some = there[part][0]
+                out.append(HomeRow(tr(f"music_part_{part}"), head=True))
+                out += [self.row(t, some, tagged=True, look="line" if part == "songs" else "cover") for t in some[:8 if part == "songs" else 30]]
+            return out
         things = there[self.part][0]
-        out: list = [*choose, *([HomeRow("", head=True)] if choose else []), *self.parts(parts, pick)]
         return out + [self.row(t, things, tagged=True, look="line" if self.part == "songs" else "cover") for t in things[:600]]
 
     def heard(self) -> list:
@@ -193,7 +202,7 @@ class Console:
         return out if day is not None else [*out, HomeRow(tr("music_history_nothing"), dim=True)]
 
     def parts(self, parts: list[str], pick) -> list:
-        return [ConsoleRow(tr(f"music_part_{part}"), look="pill", id=f"part {part}", strong=part == self.part, run=lambda part=part: pick(part)) for part in parts]
+        return [ConsoleRow(tr(f"music_part_{part or 'all'}"), look="pill", id=f"part {part}", strong=part == self.part, run=lambda part=part: pick(part)) for part in parts]
 
     def sources(self, *, all_: bool = False) -> list:
         """Which source is looked in, where there is more than one."""
