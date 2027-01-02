@@ -304,6 +304,7 @@ class Launcher:
             if kind == "@progress":
                 try:
                     stage, done, total = rest.split(" ", 2)
+                    progress.stage("download" if stage == "downloading" else "disk")
                     progress.text(_STAGES.get(stage, stage.title()), int(done), int(total))
                 except ValueError:
                     pass

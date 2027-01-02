@@ -70,6 +70,7 @@ def install(service, game_id: str, progress: Progress, *, folder: str | None = N
                     if phase == "cancelled":
                         raise Cancelled()
                     done, total = int(event.get("done") or 0), int(event.get("total") or 0)
+                    progress.stage("disk" if phase in ("verify", "unpack") else "download")
                     progress.text(tr({"verify": "recomp_checking", "unpack": "recomp_unpacking"}.get(phase, "recomp_downloading")), done, total)
             except Cancelled:
                 # "cancel" throws away what has come down. Playrax closing is not that: it goes on next time.

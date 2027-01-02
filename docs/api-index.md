@@ -423,6 +423,7 @@ Playrax's widgets. They follow the theme and also work in console mode.
 | `ScrollArea` | A scroll area that stays where it is. |
 | `SearchField` | A line edit with the magnifier on the left and a clear button on the right. |
 | `Segmented` | Row of mutually exclusive buttons. |
+| `SoftButton` | A sign without a box. What is behind it lights up, round and softly, when somebody points at it. |
 | `Spinner` | A ring that turns while something is on its way. |
 | `Toast` | Non-blocking notification that slides in at the bottom of a window. |
 | `Toggle` | A switch. `toggled` tells what it was set to. |
@@ -664,6 +665,7 @@ Building blocks for custom layouts.
 | `recently(host, games, look, *, first=None, heading=44.0, most=24)` | What was played last, in sections by when: today, this week, this month. |
 | `release_year(game)` | The year a game came out, or "" where nobody knows. |
 | `row(*parts, parent=None, margins=(0, 0, 0, 0), spacing=0)` | Widgets, layouts, gaps (a number) and springs (`None`) side by side. |
+| `save_state(app_host, game)` | Where a game's save is, in words, with the colour the theme has for it: `("In the cloud", "#3fb950")`. `None` where nothing is known, or nobody wants to see it. |
 | `shelves(host, games, look, *, heading=44.0, title='', count=True)` | The games in the parts Playrax's own list has them in: what is installed, and under it what is not. |
 | `sign(p, name, middle, size, colour, weight=1.8)` | One of Playrax's icons – or an extension's own – round a point. |
 | `size_on_disk(app_host, game, done, *, until)` | Work out how large a game's folder is, to one side, and call `done(words)` with it: `""` when nobody can say. |
@@ -732,7 +734,7 @@ Information about a game's anti-cheat and whether it supports Linux.
 | `game_selected` | (game \| None) – the selection changed | notify |
 | `game_added` | (game) | notify |
 | `game_removed` | (game) | notify |
-| `game_updated` | (game, what) – what is 'artwork', 'metadata', 'state', 'family' or 'journal' | notify |
+| `game_updated` | (game, what) – what is 'artwork', 'metadata', 'state', 'save', 'family' or 'journal' | notify |
 | `pre_launch` | (game) – return False to stop the launch | veto |
 | `launch_plan` | (plan, game) – filter: change the command, env or cwd | filter |
 | `game_started` | (game) | notify |

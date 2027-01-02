@@ -46,13 +46,49 @@ GOGDL = "[PROGRESS] INFO: = Progress: 25.50 1000/4000, Running for: 00:00:01, ET
 
 def test_the_progress_of_a_download_is_read(stores):
     said = []
-    read = stores.DownloadLog(Progress(report=lambda *a: said.append(a)), 1000, "Willow")
+    told = Progress(report=lambda *a: said.append(a))
+    read = stores.DownloadLog(told, 1000, "Willow")
     assert all(read(line) for line in LEGENDARY.splitlines())
     assert said[0] == ("Willow", 0, 1000)
-    assert said[-1] == ("Willow · 9.0 MB/s · 1h 5m left", 500, 1000)
+    assert said[-1] == ("Willow", 500, 1000) and told.doing == "download"
+    assert round(told.down / 1048576, 1) == 9.0 and told.left == 3900
     assert not read("[cli] INFO: Preparing download")
-    read = stores.DownloadLog(Progress(report=lambda *a: said.append(a)), 0, "Meadow")
-    assert read(GOGDL) and said[-1] == ("Meadow · 9s left", 25, 100)
+    told = Progress(report=lambda *a: said.append(a))
+    read = stores.DownloadLog(told, 0, "Meadow")
+    assert read(GOGDL) and said[-1] == ("Meadow", 25, 100) and told.left == 9
+
+
+def _gogdl(written: float, got: float, down: float, disk: float) -> list[str]:
+    """What it says each second of a game of 1000 MiB, 600 of them to be fetched."""
+    return [f"[PROGRESS] INFO: = Progress: {written / 10:.02f} {int(written * 1048576)}/{1000 * 1048576}, Running for: 00:00:10, ETA: 00:00:00",
+            f"[PROGRESS] INFO: = Downloaded: {got:.02f} MiB, Written: {written:.02f} MiB", f"[PROGRESS] INFO:  + Download\t- {down:.02f} MiB/s (raw) / {down:.02f} MiB/s (decompressed)",
+            f"[PROGRESS] INFO:  + Disk\t- {disk:.02f} MiB/s (write) / 0.00 MiB/s (read)"]
+
+
+def test_a_game_gog_writes_twice_is_not_done_half_way_through(stores):
+    """Packed and then unpacked, and counted against one of the two: it stood at 100 % for the other half."""
+    said = []
+    told = Progress(report=lambda *a: said.append(a))
+    read = stores.DownloadLog(told, 1, "Willow")
+    assert read(f"(0.59, 'GB') {600 * 1048576}") and read(f"(1.18, 'GB') {1200 * 1048576}"), "how much there is, and not for the log"
+    for line in _gogdl(1010, 380, 40, 90):
+        assert read(line)
+    assert said[-1] == ("Willow", 380 * 1048576, 600 * 1048576) and told.doing == "download"
+    assert round(told.down / 1048576) == 40 and round(told.disk / 1048576) == 90 and round(told.left) == 6
+    for line in _gogdl(1500, 600, 0, 120):
+        read(line)
+    assert said[-1] == ("Putting Willow on the disk", 0, 0), "it still works, and nobody can say how far it is"
+    assert told.doing == "disk" and told.down is None and round(told.disk / 1048576) == 120
+
+
+def test_a_download_that_is_all_here_says_what_still_goes_on(stores):
+    said = []
+    told = Progress(report=lambda *a: said.append(a))
+    read = stores.DownloadLog(told, 1000, "Willow")
+    read("[DLManager] INFO: = Progress: 100.00% (12/12), Running for 00:01:00, ETA: 00:00:00")
+    assert said[-1] == ("Putting Willow on the disk", 0, 0)
+    read("Verification progress: 30/120 (25.0%) [210.0 MiB/s]")
+    assert said[-1] == ("Checking the files of Willow", 25, 100) and round(told.disk / 1048576) == 210
 
 
 @pytest.mark.parametrize("text, wanted", [

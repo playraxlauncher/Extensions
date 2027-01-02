@@ -839,7 +839,7 @@ class ShopPage(QWidget):
         self._owned = store.shop_game(place.url.toString()) if place.view is not None else None
         self.owned_btn.setVisible(self._owned is not None)
         self.sign_btn.setVisible(store.sign_in_missing)
-        self.sign_btn.setToolTip(tr("shop_website_too" if store.account else "shop_sign_in_hint" if store.shop_signs_in else "shop_sign_in_library_hint", store=store.store_name))
+        self.sign_btn.setToolTip(tr("shop_website_too" if store.account or store.web_apart else "shop_sign_in_hint" if store.shop_signs_in else "shop_sign_in_library_hint", store=store.store_name))
 
     def home(self) -> None:
         self.place.open(self.store.shop_home)
@@ -858,9 +858,9 @@ class ShopPage(QWidget):
         self.store.sign_in_where_missing()                 # and every page of it hears of that: see ``signed_in``
 
     def _asked(self, going: str) -> None:
-        """The website wants somebody to sign in who has not anywhere. Once is enough, for both."""
+        """The website wants somebody to sign in who has not."""
         self._going = going
-        if not self.store.sign_in():
+        if not self.store.sign_in_where_missing():
             self._going = ""
 
     def signed_in(self) -> None:

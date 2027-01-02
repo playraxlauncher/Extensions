@@ -28,21 +28,54 @@ const spotify = (P, ask, progress, HOME) => {
     return null;
   };
   const LIKED = "spotify:collection:tracks";
+  const TURNS = 6, PAUSE = 1500;                               // how often an empty library is asked for again, and how long in between
 
   // ── what can be asked ──
   const asked = {
+    // Spotify has its library in several places, and which of them answers has changed from one version to the next. They are all asked, and what
+    // is in more than one is there once. Right after Spotify has started none of them knows anything yet: then it is asked again for a while.
     async library() {
-      const [mine, liked] = await Promise.all([P.LibraryAPI.getContents({ limit: 200, offset: 0 }), P.LibraryAPI.getTracks({ limit: 1, offset: 0 }).catch(() => null)]);
-      const all = [], open = async (items, depth) => {
-        for (const i of items) {
-          if (i.type === "folder" && depth < 3) {
-            const inner = await P.LibraryAPI.getContents({ limit: 200, offset: 0, folderUri: i.uri }).catch(() => null);
-            if (inner) await open(inner.items, depth + 1);
-          } else if (kind(i.uri) !== "collection") { const e = entity(i); if (e) all.push(e); }
+      const liked = await P.LibraryAPI.getTracks({ limit: 1, offset: 0 }).catch(() => null), all = new Map(), from = {};
+      const take = (where, i) => {
+        if (!i || kind(i.uri) === "collection") return;
+        const e = entity(i);
+        if (!e) return;
+        from[where] = (from[where] || 0) + 1;
+        if (!all.has(e.id)) all.set(e.id, e);
+      };
+      const contents = async (where, args, depth) => {
+        for (let offset = 0; offset < 1000; offset += 50) {
+          const page = await P.LibraryAPI.getContents({ ...args, limit: 50, offset }), items = page?.items || [];
+          for (const i of items) {
+            if (i?.type === "folder") { if (depth < 3) await contents(where, { ...args, folderUri: i.uri }, depth + 1); } else take(where, i);
+          }
+          if (items.length < 50) break;
         }
       };
-      await open(mine.items, 0);
-      return { liked: liked ? liked.unfilteredTotalLength ?? liked.totalLength ?? 0 : 0, things: all };
+      const tree = (node, depth) => { for (const i of node?.items || []) { if (i?.items) { if (depth < 4) tree(i, depth + 1); } else take("rootlist", i); } };
+      const has = (what) => [...all.values()].some((e) => e.kind === what);
+      const ways = [
+        ["contents", () => contents("contents", {}, 0)],
+        ["rootlist", async () => tree(await P.RootlistAPI.getContents(), 0)],
+        ["filters", async () => {
+          for (const what of ["playlist", "album", "artist", "show"]) {
+            const id = has(what) ? null : P.LibraryAPI.getContentsPrimaryFilterId?.(what);
+            if (id) await contents("filters", { filters: [id] }, 0);
+          }
+        }],
+        ["graph", async () => {
+          if (all.size) return;
+          const data = await ask("libraryV3", { filters: [], order: null, textFilter: "", features: ["LIKED_SONGS", "YOUR_EPISODES"], limit: 200, offset: 0, flatten: true, expandedFolders: [], folderUri: null, includeFoldersWhenFlattening: false });
+          for (const i of data.me?.libraryV3?.items || []) take("graph", { uri: i.item?._uri, ...i.item?.data });
+        }],
+      ];
+      const wrong = {};
+      for (let turn = 0; turn < TURNS; turn++) {
+        for (const [name, way] of ways) { try { await way(); } catch (e) { wrong[name] = String(e?.message || e).slice(0, 120); } }
+        if (all.size) break;
+        await new Promise((r) => setTimeout(r, PAUSE));
+      }
+      return { liked: liked ? liked.unfilteredTotalLength ?? liked.totalLength ?? 0 : 0, things: [...all.values()], from, wrong };
     },
     async home() {
       const data = await ask("home", { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, sp_t: "", facet: null, sectionItemsLimit: 14, homeEndUserIntegration: HOME, includeEpisodeContentRatingsV2: false });
@@ -133,6 +166,7 @@ const spotify = (P, ask, progress, HOME) => {
     P.PlayerAPI.getEvents().addListener("queue_update", () => tell());
     try { P.PlaybackAPI.getEvents().addListener("volume", (e) => { loud = e?.data?.volume ?? null; tell(); }); } catch (e) { /* another Spotify */ }
     try { P.LibraryAPI.getEvents().addListener("update", () => { hearts = {}; tell(); stocked(); }); } catch (e) { /* another Spotify */ }
+    try { P.RootlistAPI.getEvents().addListener("update", () => stocked()); } catch (e) { /* the playlists are not among what the library tells */ }
   };
   const again = async () => {                                // what Spotify does not say by itself: a heart that was pressed over there
     loud = await P.PlaybackAPI.getVolume();

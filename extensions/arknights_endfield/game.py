@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import shutil
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -428,9 +429,15 @@ def download_game(progress: Progress, *, repair: bool = False) -> str:
     first = next((f for f in parts if f.name.endswith(".001")), parts[0] if parts else None)
     if first is None:
         raise StepError(tr("endfield_nothing"))
-    progress.text(f"Unpacking Endfield {version}")
-    gamekit.run([sz, "x", "-y", f"-o{GAME_DIR}", str(first)], progress,
-                text=f"Unpacking Endfield {version}")
+    progress.stage("disk")
+    said = f"Unpacking Endfield {version}"
+
+    def heard(line: str) -> bool:
+        found = re.match(r"\s*(\d{1,3})%", line)
+        if found:
+            progress.text(said, int(found[1]), 100)
+        return bool(found)
+    gamekit.run([sz, "x", "-y", "-bsp1", f"-o{GAME_DIR}", str(first)], progress, text=said, on_line=heard)
     for archive in parts:
         archive.unlink(missing_ok=True)
     shutil.rmtree(DOWNLOAD_DIR, ignore_errors=True)

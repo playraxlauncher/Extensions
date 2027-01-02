@@ -23,14 +23,14 @@ from urllib.parse import unquote, urlsplit
 from PySide6.QtCore import QTimer
 
 from playrax.api import ArtworkProvider, Extension, GameProvider, Importer, on_gui, paths, tr
-from playrax.api.run import (Progress, Step, StepError, adopt_prefix, apply_wrappers, build_windows_plan, format_size, heroic_game, resolve,
+from playrax.api.run import (Progress, Step, StepError, adopt_prefix, apply_wrappers, build_windows_plan, format_last_played, format_size, heroic_game, resolve,
                              split_command, umu_available)
 from playrax.api.ui import alert, confirm
 
 from . import gamesdb, windows
 from .saves import Saves
 from .shop import shops
-from .signin import Quiet, SignIn, SignInPage
+from .signin import Quiet, SignIn, SignInPage, web_available
 from .tools import Tool, ToolBox
 from .web import Session
 
@@ -128,6 +128,8 @@ class Store(Extension):
     shop_script = ""                                 # what is run in its pages, to keep them from asking for that launcher
     script_inside = False                            # it has to be among the page's own scripts, and not beside them
     web_login = ""                                   # where one signs in to the website alone
+    web_apart = False                                # and the library's sign-in never signs the website in, nor the other way round
+    web_answers: tuple = ()                          # what the store's app on a phone asks then, each with the answer
     shop_art = False                                 # its pictures are made for its shop: GOG's database is better
     art_of = 1                                       # raised when the pictures fetched so far are not worth keeping
 
@@ -288,6 +290,7 @@ class Store(Extension):
         self.known = self.api.storage.store("details.json")         # {id: what the games database says}
         self.box = ToolBox(self.api.storage.path("tools", "x").parent)
         self.saves = Saves(self)
+        self.saves.heard.append(self._save_said)
         self._looking: set[str] = set()
         self._adding: set[str] = set()
         self._refreshing = False
@@ -383,8 +386,11 @@ class Store(Extension):
         return self.needs_account and (not self.account or self.website_waits)
 
     def sign_in_where_missing(self) -> bool:
-        """For whatever of the two is not signed in yet."""
-        return self.sign_in() if not self.account else self.sign_in_website()
+        """From the shop: the shop first, where that is a sign-in of its own. Somebody who wants to buy something is not
+        sent through the library's before they get to it."""
+        if self.account or self.web_apart and not self.web.signed_in and web_available():
+            return self.sign_in_website()
+        return self.sign_in()
 
     def sign_in_website(self) -> bool:
         """For the shop alone, when the library is signed in already."""
@@ -393,7 +399,7 @@ class Store(Extension):
         if self._signing:
             return False
         page = SignInPage(store=self.store_name, address=self.web_login, finish=str, can_paste=False, until_web=True,
-                          note=tr("shop_website_too", store=self.store_name))
+                          note=tr("shop_website_too", store=self.store_name), answers=tuple(self.web_answers))
         self._signing = True
         try:
             done = bool(SignIn(self.api, page, self.api.window, self.web).exec())
@@ -401,6 +407,8 @@ class Store(Extension):
             self._signing = False
         if done and shops() is not None:
             shops().signed_in(self)
+            if self.needs_account and not self.account:
+                self._offer_library()
         return done
 
     def ask_account(self) -> str:
@@ -683,6 +691,8 @@ class Store(Extension):
             "actions": self._actions(game, record),
             "properties": self._pages(game, record),
         }
+        if record and self.has_saves:
+            spec["save_state"] = lambda _game: self.save_state(key)
         if record:
             spec.update(size_path=record["path"], install_dir=record["path"], move_to=lambda _game, folder: self.move(key, Path(folder)))
             if platform == "windows":
@@ -690,10 +700,34 @@ class Store(Extension):
                 if wanted not in self._runners:
                     self._runners[wanted] = resolve(wanted)
                 runner = self._runners[wanted]
-                spec.update(prefix=str(self.compat_dir(game)), runner_label=runner.name if runner else "")
+                spec.update(prefix=str(self.compat_dir(game)), runner_label=runner.name if runner else "", proton_version=wanted, program=lambda: self.program_of(key))
         elif game.size:
             spec["install_size"] = game.size
         return spec
+
+    def program_of(self, key: str) -> str | None:
+        """The program a Windows game starts with, for whoever wants to know what that needs."""
+        game, record = self.game(key), self.record(key)
+        try:
+            return self.start_of(game, record).exe if game is not None and record else None
+        except StepError:
+            return None
+
+    def save_state(self, key: str) -> tuple[str, str, str] | None:
+        """How the save of a game stands in this store's cloud: ``(kind, whose, more about it)``. ``None`` where it has none there."""
+        kind, words = self.saves.states.get(key, ("", ""))
+        known = (self.saves.kept.peek().get(key) or {}).values()
+        when = max((float(p.get("when") or 0) for p in known), default=0.0)
+        if not self.saves.wanted(key):
+            return ("off", self.store_name, tr("saves_are_off", store=self.store_name)) if when else None
+        if kind in ("busy", "asks", "wrong"):
+            return kind, self.store_name, words
+        return ("cloud", self.store_name, tr("saves_last_in", store=self.store_name, when=format_last_played(when))) if when else None
+
+    def _save_said(self, key: str) -> None:
+        game = self.api.games.find(key)
+        if game is not None:
+            self.api.games.updated(game)
 
     def _status(self, key: str, update: bool) -> str:
         record = self.record(key)

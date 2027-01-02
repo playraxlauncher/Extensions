@@ -273,6 +273,7 @@ def move_folder(source: Path, target: Path, progress: Progress) -> None:
     if total > shutil.disk_usage(target.parent).free:
         raise StepError(f"There is not enough free space on the drive holding {target.parent}.")
     done = 0
+    progress.stage("disk")
     try:
         for folder, dirs, _names in os.walk(source):
             here = target / Path(folder).relative_to(source)

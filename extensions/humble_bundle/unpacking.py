@@ -96,6 +96,7 @@ def out_of_mojo(file: Path, folder: Path, progress: Progress) -> None:
                     target.unlink(missing_ok=True)
                     target.symlink_to(to)
                 continue
+            progress.stage("disk")
             with archive.open(member) as source, open(target, "wb") as out:
                 while chunk := source.read(1 << 20):
                     out.write(chunk)

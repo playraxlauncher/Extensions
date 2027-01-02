@@ -4,7 +4,9 @@ import hashlib
 import json
 import os
 import pathlib
+import shutil
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -752,6 +754,63 @@ def test_both_ways_know_the_same_things_of_spotify(player, spotify):
     from playrax_ext_spotify import SpotifyWeb
     words = SpotifyWeb.words(player.source)
     assert core in words and "/*CORE*/" not in words
+
+
+#: Spotify as far as it has a library, each way of asking for it switched on by itself.
+LIBRARY = """
+globalThis.DOMParser = class { parseFromString(w) { return { body: { textContent: w } }; } };
+const how = HOW, mine = [
+  { type: "playlist", uri: "spotify:playlist:1", name: "Evenings", images: [{ url: "https://i/1" }], owner: { name: "Ann" } },
+  { type: "folder", uri: "spotify:user:ann:folder:9", name: "Older" },
+  { type: "collection", uri: "spotify:collection:tracks", name: "Liked" },
+  { type: "album", uri: "spotify:album:1", name: "Harbour", artists: [{ name: "Lights" }], images: [{ url: "https://i/2" }] },
+  ...Array.from({ length: 60 }, (_, n) => ({ type: "artist", uri: "spotify:artist:" + n, name: "Artist " + n })),
+];
+let asked = 0;
+const P = {
+  LibraryAPI: {
+    getTracks: async () => ({ unfilteredTotalLength: 7 }),
+    getContents: async ({ limit, offset, folderUri, filters }) => {
+      asked++;
+      if (how.broken) throw new Error("order only available");
+      if (folderUri) return { items: offset ? [] : [{ type: "playlist", uri: "spotify:playlist:2", name: "From 2019" }] };
+      if (how.late && asked < how.late || how.rootlist || how.graph || how.filters && !filters) return { items: [] };
+      const some = filters ? mine.filter((i) => i.type === filters[0]) : mine;
+      return { items: some.slice(offset, offset + limit) };
+    },
+    getContentsPrimaryFilterId: (what) => (how.filters ? what : null),
+  },
+  RootlistAPI: { getContents: async () => ({ items: how.rootlist ? [{ type: "folder", uri: "x", items: [{ type: "playlist", uri: "spotify:playlist:2", name: "From 2019" }] }, mine[0]] : [] }) },
+};
+const ask = async (name) => {
+  if (!how.graph) throw new Error("Spotify has no " + name + " any more");
+  return { me: { libraryV3: { items: [{ item: { _uri: "spotify:playlist:1", data: { uri: "spotify:playlist:1", name: "Evenings" } } }] } } };
+};
+spotify(P, ask, () => 0, "").asked.library().then((l) => console.log(JSON.stringify({ liked: l.liked, things: l.things.map((t) => t.title), from: l.from })));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+@pytest.mark.parametrize("how, first, many, way", [
+    ({}, ["Evenings", "From 2019", "Harbour"], 63, "contents"), ({"late": 4}, ["Evenings", "From 2019", "Harbour"], 63, "contents"), ({"rootlist": 1}, ["From 2019", "Evenings"], 2, "rootlist"),
+    ({"filters": 1}, ["Evenings", "Harbour"], 62, "filters"), ({"broken": 1, "rootlist": 1}, ["From 2019", "Evenings"], 2, "rootlist"), ({"graph": 1}, ["Evenings"], 1, "graph")])
+def test_the_library_is_found_whichever_way_spotify_has_it(tmp_path, spotify, how, first, many, way):
+    """Only what somebody liked was there, and none of their playlists and albums."""
+    core = (pathlib.Path(__import__("playrax_ext_spotify").__file__).parent / "core.js").read_text().replace("PAUSE = 1500", "PAUSE = 5")
+    (tmp_path / "x.js").write_text(core + LIBRARY.replace("HOW", json.dumps(how), 1))
+    found = json.loads(subprocess.run(["node", str(tmp_path / "x.js")], capture_output=True, text=True, timeout=20, check=True).stdout)
+    assert found["liked"] == 7 and found["things"][:len(first)] == first and len(found["things"]) == many and way in found["from"]
+
+
+def test_an_empty_library_is_asked_for_again_and_not_for_ever(qapp, hub, spotify, monkeypatch):
+    source, said = hub.source("spotify"), []
+    monkeypatch.setattr(type(source), "EMPTY", (0.02, 0.02))
+    monkeypatch.setattr(type(source), "ready", property(lambda _s: True))
+    monkeypatch.setattr(source, "_empty", 0)
+    monkeypatch.setattr(source, "_ask", lambda *_a, **_k: {"liked": 7, "things": []})
+    source.stocked.connect(lambda: said.append(source.library()) if len(said) < 9 else None)
+    assert [t.title for s in source.library() for t in s.things] == ["Songs you like"]
+    assert not until(qapp, lambda: len(said) > 2, 0.5) and len(said) == 2
 
 
 def test_somebody_with_the_program_connected_keeps_it_until_they_choose(hub, manager, monkeypatch):

@@ -15,7 +15,10 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from playrax.api import tr
 from playrax.api.run import Progress, StepError, download, run, unpack
+
+MIB = 1 << 20
 
 ERROR = re.compile(r"(?:^|\s|\])(?:ERROR|CRITICAL|FATAL)\s*:?\s+(?:\[[^\]]*\]:?\s*)?(.*)$|"
                    r"^\s*((?:[\w.]*(?:Error|Exception)|error)\s*:\s*.+)$")
@@ -164,24 +167,45 @@ def work(cmd: list[str], progress: Progress, *, env: dict | None = None, on_line
             errors.clear()
 
 
+def writing(title: str) -> str:
+    """What is said of a game that has all come and is not in its place yet."""
+    return tr("store_writing", name=title)
+
+
 class DownloadLog:
-    """Reads what legendary, gogdl and nile print about a download, which is the same in all three.
+    """Reads what legendary, gogdl and nile print about a download, which is nearly the same in all three.
 
     ::
 
         [DLManager] INFO: = Progress: 12.50% (100/800), Running for 00:01:00, ETA: 00:07:00
+        [DLManager] INFO:  - Downloaded: 812.20 MiB, Written: 1000.10 MiB
         [DLManager] INFO:  + Download\t- 42.10 MiB/s (raw) / 60.00 MiB/s (decompressed)
+        [DLManager] INFO:  + Disk\t- 60.00 MiB/s (write) / 0.00 MiB/s (read)
+
+    gogdl's share is of what it has written. A game for Linux it writes twice, packed and then unpacked, and counts that
+    against one of the two: it is at 100 % half-way through. But it says beforehand how much it is going to fetch, and that
+    is gone by. Whatever a tool still does once everything is here is called what it is, and is not "100 %" for minutes.
     """
 
     SHARE = re.compile(r"= Progress: ([\d.]+)%?[ ,]")
     LEFT = re.compile(r"ETA: (\d+):(\d\d):(\d\d)")
     SPEED = re.compile(r"\+ Download\s+- ([\d.]+) MiB/s")
+    DISK = re.compile(r"\+ Disk\s+- ([\d.]+) MiB/s \(write\)(?: / ([\d.]+) MiB/s)?")
+    GOT = re.compile(r"Downloaded: ([\d.]+) MiB")
+    #: What gogdl prints before it begins: "(1.02, 'GB') 1093525910", first for what it fetches and then for the room it takes.
+    WHOLE = re.compile(r"^\([\d.]+, '[KMGT]?i?B'\) (\d+)$")
+    #: Legendary looking through what is there.
+    CHECKED = re.compile(r"Verification progress: \S+ \(([\d.]+)%\)(?: \[([\d.]+) MiB/s\])?")
     NOISE = re.compile(r"(?:= Progress:|= Downloaded:|- Downloaded:|\+ Download\s|\+ Disk\s|- Cache usage|\+ Cache)")
 
     def __init__(self, progress: Progress, total: int, label: str):
         self.progress, self.total, self.label = progress, int(total or 0), label
         self.share = 0.0
-        self.left = self.speed = ""
+        self.got = 0                                       # so many bytes have come, as the tool says
+        self.whole: int | None = None                      # of so many that it has said it will fetch
+        self.left: float | None = None
+        self.speed: float | None = None
+        self.disk: float | None = None
 
     def __call__(self, line: str) -> bool:
         """``True`` when the line was about the download, and is not for the log."""
@@ -189,27 +213,49 @@ class DownloadLog:
         if found:
             self.share = max(self.share, min(100.0, float(found.group(1))))
             left = self.LEFT.search(line)
-            self.left = _in_words(*map(int, left.groups())) if left else ""
+            hours, minutes, seconds = map(int, left.groups()) if left else (0, 0, 0)
+            # Hundreds of hours is what they say before there is anything to go by.
+            self.left = hours * 3600 + minutes * 60 + seconds if left and hours < 100 else None
+        got = self.GOT.search(line)
+        if got:
+            self.got = round(float(got.group(1)) * MIB)
         speed = self.SPEED.search(line)
         if speed:
-            self.speed = f"{float(speed.group(1)):.1f} MB/s" if float(speed.group(1)) else ""
-        if found or speed:
+            self.speed = float(speed.group(1)) * MIB
+        disk = self.DISK.search(line)
+        if disk:
+            self.disk = max(float(disk.group(1)), float(disk.group(2) or 0)) * MIB
+        checked = self.CHECKED.search(line)
+        if checked:
+            self.progress.stage("disk")
+            self.progress.pace(disk=float(checked.group(2)) * MIB if checked.group(2) else None)
+            self.progress.text(tr("store_checking", name=self.label), int(float(checked.group(1))), 100)
+            return True
+        whole = self.WHOLE.match(line.strip())
+        if whole:
+            if self.whole is None:
+                self.whole = int(whole.group(1))
+            return True
+        if found or got or speed or disk:
             self.say()
-        return bool(found or speed or self.NOISE.search(line))
+        return bool(found or got or speed or disk or self.NOISE.search(line))
+
+    @property
+    def here(self) -> bool:
+        """Whether everything has come, and what is left is between the tool and the disk."""
+        return self.got >= self.whole * 0.998 if self.whole else self.share >= 99.95
 
     def say(self) -> None:
-        about = " · ".join(part for part in (self.label, self.speed, f"{self.left} left" if self.left else "") if part)
-        if self.total > 0:
-            self.progress.text(about, int(self.total * self.share / 100), self.total)
+        if self.here:
+            self.progress.stage("disk")
+            self.progress.pace(disk=self.disk)
+            known = self.whole and self.share < 99.95      # one that has written it all and goes on writing cannot say how far it is
+            self.progress.text(writing(self.label), *((int(self.share), 100) if known else (0, 0)))
+            return
+        self.progress.stage("download")
+        if self.whole:                                     # counted by what has come, so the time that is left is as well
+            self.progress.pace(down=self.speed, disk=self.disk)
+            self.progress.text(self.label, self.got, self.whole)
         else:
-            self.progress.text(about, int(self.share), 100)
-
-
-def _in_words(hours: int, minutes: int, seconds: int) -> str:
-    if hours > 99:                                 # what they say before there is anything to go by
-        return ""
-    if hours:
-        return f"{hours}h {minutes}m"
-    if minutes:
-        return f"{minutes}m"
-    return f"{seconds}s" if seconds else ""
+            self.progress.pace(down=self.speed, disk=self.disk, left=self.left)
+            self.progress.text(self.label, *((int(self.total * self.share / 100), self.total) if self.total > 0 else (int(self.share), 100)))

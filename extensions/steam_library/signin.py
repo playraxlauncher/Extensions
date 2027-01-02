@@ -23,10 +23,12 @@ from PySide6.QtCore import QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget
 
-from playrax.api import tr
+from playrax.api import require, tr
 from playrax.api.ui import Card, PlayraxDialog, Segmented, Spinner, button, field, label
 
 from . import qr
+
+stores = require("storefronts")
 
 DEVICE = "Playrax"
 #: After how long it is said that Steam is only slow, in milliseconds, and when somebody is told to look at their phone though nothing was asked.
@@ -238,13 +240,10 @@ class SteamSignIn(PlayraxDialog):
         line.addLayout(steps, 1)
         return page
 
-    @staticmethod
-    def _answers() -> QWidget:
+    def _answers(self) -> QWidget:
         """What to answer where the phone wants to know more. Aurelia signs in as Steam's own program does, and not as a website."""
         box = Card(padding=12, spacing=3)
-        box.add(label(tr("steamlib_asks"), bold=True, size=9.5))
-        for words in ("steamlib_asks_what", "steamlib_asks_device", "steamlib_asks_where"):
-            box.add(label(tr(words), "muted", wrap=True, size=9.2))
+        box.add(stores.Answers(tr("store_phone_asks", store="Steam"), self.store.answers("client")))
         return box
 
     def _password_page(self) -> QWidget:

@@ -17,11 +17,12 @@ Both have the same things in them: :file:`core.js` is the same in both.
 from __future__ import annotations
 
 import time
+from collections import Counter
 from pathlib import Path
 
 from PySide6.QtCore import QTimer
 
-from playrax.api import Extension, require, tr
+from playrax.api import Extension, on_gui, require, tr
 from playrax.api.run import Progress, Step
 
 from .bridge import Bridge, Refused
@@ -54,11 +55,27 @@ class Catalogue:
 
     def library(self):
         library = self._ask("library")
+        self._count(library)
         mine = [self._thing(t) for t in library["things"]]
         liked = music.Thing(LIKED, "playlist", tr("music_liked"), note=music.songs(library["liked"]), source=self.id)
         out = [music.Shelf(tr("music_playlists"), [*([liked] if library["liked"] else []), *(t for t in mine if t.kind == "playlist")])]
         out += [music.Shelf(tr(title), [t for t in mine if t.kind == kind]) for title, kind in (("music_albums", "album"), ("music_artists", "artist"), ("spotify_shows", "show"))]
         return [s for s in out if s.things]
+
+    #: An empty library is asked for again after so many seconds, one after the other: Spotify may only not have it yet.
+    EMPTY = (15, 30, 60, 120)
+    _empty = 0
+
+    def _count(self, library: dict) -> None:
+        """Write down how much came and which way, never what it is. And where nothing came, ask once more in a while."""
+        kinds = Counter(str(t.get("kind")) for t in library["things"])
+        self.own.log.info("Spotify's library: %s; from %s%s", ", ".join(f"{n} {k}" for k, n in sorted(kinds.items())) or "nothing",
+                          library.get("from") or {}, f"; not from {library['wrong']}" if library.get("wrong") else "")
+        if kinds:
+            self._empty = 0
+        elif self._empty < len(self.EMPTY):
+            wait, self._empty = self.EMPTY[self._empty], self._empty + 1
+            on_gui(lambda: QTimer.singleShot(wait * 1000, self, lambda: self.stocked.emit() if self.ready else None))
 
     def open(self, thing):
         names = {"top": tr("spotify_top"), "albums": tr("music_albums"), "singles": tr("spotify_singles")}

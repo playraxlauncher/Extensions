@@ -244,6 +244,8 @@ def _passing_on(progress: Progress) -> net.Progress:
     """This extension's own progress, reporting to the browser's."""
     def report(snapshot: tuple) -> None:
         text, done, total, got, size = snapshot
+        if size:
+            progress.stage("download")
         progress.text(text, *((got, size) if size else (done, total)))
     return net.Progress(report, progress.cancel)
 

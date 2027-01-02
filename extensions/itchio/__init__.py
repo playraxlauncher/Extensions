@@ -316,22 +316,29 @@ class Itch(stores.Store):
             self.log.warning("the unfinished download could not be noted: %s", exc)
 
     def _perform(self, butler: Butler, queued: dict, title: str, size: int, progress: Progress) -> None:
+        kind = ["download"]                                   # what butler is at: one game is several of its tasks
+
+        def begun(found: dict) -> None:
+            kind[0] = str(found.get("type") or "download")
+
         def heard(found: dict) -> None:
             if progress.paused:
                 return                          # reporting waits while paused, and this is the thread butler is heard on
-            said = [title]
-            if found.get("bps"):
-                said.append(f"{float(found['bps']) / 1024 ** 2:.1f} MB/s")
-            if found.get("eta") and 0 < float(found["eta"]) < 360000:
-                left = int(found["eta"])
-                said.append(f"{left // 60}m left" if left > 90 else f"{left}s left")
+            share, left = float(found.get("progress") or 0), float(found.get("eta") or 0)
             total = size or 100
             try:
-                progress.text(" · ".join(said), int(float(found.get("progress") or 0) * total), total)
+                if kind[0] == "download":
+                    progress.stage("download")
+                    progress.pace(down=float(found.get("bps") or 0), left=left or None)
+                    progress.text(title, int(share * total), total)
+                else:                                         # unpacked, put in its place, looked through
+                    progress.stage("disk")
+                    progress.pace(disk=float(found.get("bps") or 0), left=left or None)
+                    progress.text(stores.writing(title), *((int(share * 100), 100) if 0 < share < 1 else (0, 0)))
             except Cancelled:
                 pass                                          # whoever waits for the answer sees to that
 
-        deaf = [butler.listen("Progress", heard),
+        deaf = [butler.listen("Progress", heard), butler.listen("TaskStarted", begun),
                 butler.listen("Log", lambda m: progress.line(str(m.get("message") or ""))
                               if m.get("level") != "debug" and not progress.cancel.is_set() and not progress.paused else None)]
         try:

@@ -342,6 +342,9 @@ class RecompGame(GameController):
         record = self.record()
         said[0].update(size_path=str(record.get("path") or self.game_folder.root), install_size=int(record.get("size") or 0) or self.install_size,
                        size_paths=[str(p) for p in outside(record.get("path") or "")], movable=False)
+        if record.get("proton") and record.get("path"):
+            # All of their Windows games run in one folder, which their launcher has beside its own things.
+            said[0].update(platform="windows", prefix=str(self.shelf.records.folder / "proton"), program=str(Path(record["path"]) / str(record.get("exe") or "")))
         return said
 
 

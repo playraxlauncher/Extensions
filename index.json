@@ -116,7 +116,7 @@
     {
       "id": "anime_games",
       "name": "Anime Game Launcher",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "kind": "library",
       "summary": "What Genshin Impact, Honkai Impact 3rd, Honkai: Star Rail and Zenless Zone Zero have in common: the an-anime-team launcher SDK, driven by Playrax.",
       "description": "What Genshin Impact, Honkai Impact 3rd, Honkai: Star Rail and Zenless Zone Zero have in common: the an-anime-team launcher SDK, driven by Playrax. A library: it adds nothing on its own, and the games that need it bring it along.",
@@ -130,7 +130,7 @@
       "icon": "extensions/anime_games/assets/icon.png",
       "banner": "extensions/anime_games/assets/banner.png",
       "thumb": "thumbs/anime_games-40258b91.jpg",
-      "playrax": ">=2.70",
+      "playrax": ">=2.77",
       "requires": [
         "migoto_mods"
       ],
@@ -144,10 +144,10 @@
           "summary": "Lo que tienen en común Genshin Impact, Honkai Impact 3rd, Honkai: Star Rail y Zenless Zone Zero: el SDK de lanzadores de an-anime-team, manejado por Playrax."
         }
       },
-      "download": "dist/anime_games-1.1.0.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/anime_games-1.1.0/anime_games-1.1.0.zip",
-      "sha256": "f199b71165b4820c50131d8a62eacc8ac13065e13658d6ed3e5f3d99c572101c",
-      "size": 83780
+      "download": "dist/anime_games-1.2.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/anime_games-1.2.0/anime_games-1.2.0.zip",
+      "sha256": "e652b4163d3b0307c1825feb9bb9723e1fe5828b131024946e7568e1dc3846ac",
+      "size": 83803
     },
     {
       "id": "apple_music",
@@ -189,7 +189,7 @@
     {
       "id": "arknights_endfield",
       "name": "Arknights: Endfield",
-      "version": "4.1.0",
+      "version": "4.2.0",
       "kind": "game",
       "summary": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
       "description": "Hypergryph's 3D real-time strategy RPG, installed from the official Gryphline CDN into a Proton prefix, with optional XXMI mod support.",
@@ -205,7 +205,7 @@
       "icon": "extensions/arknights_endfield/assets/icon.png",
       "banner": "extensions/arknights_endfield/assets/hero.jpg",
       "thumb": "thumbs/arknights_endfield-b0df4e69.jpg",
-      "playrax": ">=2.70",
+      "playrax": ">=2.77",
       "requires": [
         "migoto_mods"
       ],
@@ -220,10 +220,10 @@
           "summary": "El RPG de estrategia 3D en tiempo real de Hypergryph, instalado desde los servidores oficiales de Gryphline en un prefijo de Proton, con mods de XXMI si quieres."
         }
       },
-      "download": "dist/arknights_endfield-4.1.0.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/arknights_endfield-4.1.0/arknights_endfield-4.1.0.zip",
-      "sha256": "8064afe1f8e656d95c4a2c84e80a40aca21dc1a3a7ac35a9bd5dc93e135e25b0",
-      "size": 5311869
+      "download": "dist/arknights_endfield-4.2.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/arknights_endfield-4.2.0/arknights_endfield-4.2.0.zip",
+      "sha256": "fa39c64de812d277cec6c56a0ecca6a3666a9d2f21c20448cba8d8c98e018bde",
+      "size": 5311978
     },
     {
       "id": "chats",
@@ -634,7 +634,7 @@
     {
       "id": "humble_bundle",
       "name": "Humble Bundle",
-      "version": "1.1.1",
+      "version": "1.2.0",
       "kind": "source",
       "summary": "The DRM-free games in your Humble library, in Playrax.",
       "description": "The DRM-free games in your Humble library, in Playrax. Sign in on Humble's own page, then install, update, move and play them, Windows and Linux builds alike. Keys for other stores stay on Humble's site: redeem them in the store they are for.",
@@ -649,7 +649,7 @@
       "icon": "extensions/humble_bundle/assets/icon.png",
       "banner": "extensions/humble_bundle/assets/banner.png",
       "thumb": "thumbs/humble_bundle-ef5aebed.jpg",
-      "playrax": ">=2.14.1",
+      "playrax": ">=2.77",
       "requires": [
         "storefronts"
       ],
@@ -663,10 +663,10 @@
           "summary": "Los juegos sin DRM de tu biblioteca de Humble, en Playrax."
         }
       },
-      "download": "dist/humble_bundle-1.1.1.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/humble_bundle-1.1.1/humble_bundle-1.1.1.zip",
-      "sha256": "16e0f36fb08d181d760364c6a61eaf8fa66ee370295eb48e0f0b243506c4d9dd",
-      "size": 73574
+      "download": "dist/humble_bundle-1.2.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/humble_bundle-1.2.0/humble_bundle-1.2.0.zip",
+      "sha256": "e34a9b83e73e2b392fed38a5534c13288c615b6fa72d9cfae3e94dac1d4e5a09",
+      "size": 73586
     },
     {
       "id": "hytale",
@@ -744,7 +744,7 @@
     {
       "id": "itchio",
       "name": "itch.io",
-      "version": "1.5.1",
+      "version": "1.6.0",
       "kind": "source",
       "summary": "Your itch.io games in Playrax: what you bought, what is in your bundles, and free games from your collections.",
       "description": "Your itch.io games in Playrax: what you bought, what is in your bundles, and free games from your collections. Sign in, then install, update, move and play them, Windows and Linux builds alike. Uses butler, itch.io's own tool.",
@@ -759,7 +759,7 @@
       "icon": "extensions/itchio/assets/icon.png",
       "banner": "extensions/itchio/assets/banner.png",
       "thumb": "thumbs/itchio-41ef4e2c.jpg",
-      "playrax": ">=2.64",
+      "playrax": ">=2.77",
       "requires": [
         "storefronts"
       ],
@@ -773,10 +773,10 @@
           "summary": "Tus juegos de itch.io en Playrax: los que compraste, los de tus lotes y los gratuitos de tus colecciones."
         }
       },
-      "download": "dist/itchio-1.5.1.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/itchio-1.5.1/itchio-1.5.1.zip",
-      "sha256": "6e9a9cf4dd9255578a983453043133e5ef8392ba4090ffbe2b3037c73a6d10ab",
-      "size": 70285
+      "download": "dist/itchio-1.6.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/itchio-1.6.0/itchio-1.6.0.zip",
+      "sha256": "b5eadcf44aaedd958814d2d296e4adab8399334a95e9e2eecfed8790ca14fe33",
+      "size": 70377
     },
     {
       "id": "jellyfin",
@@ -930,7 +930,7 @@
     {
       "id": "migoto_mods",
       "name": "3dmigoto Mods",
-      "version": "3.6.2",
+      "version": "3.7.0",
       "kind": "library",
       "summary": "The 3dmigoto mod loader and its Mods tab, for the games that use it. A library: it adds nothing on its own, and the games that need it bring it along.",
       "description": "The 3dmigoto mod loader and its Mods tab, for the games that use it. A library: it adds nothing on its own, and the games that need it bring it along.",
@@ -945,7 +945,7 @@
       "icon": "extensions/migoto_mods/assets/icon.png",
       "banner": "extensions/migoto_mods/assets/banner.png",
       "thumb": "thumbs/migoto_mods-1af2a00e.jpg",
-      "playrax": ">=2.8",
+      "playrax": ">=2.77",
       "languages": {
         "en": 100,
         "es": 100
@@ -957,10 +957,10 @@
           "summary": "El cargador de mods 3dmigoto y su pestaña Mods, para los juegos que lo usan. Es una biblioteca: no añade nada por sí sola, y los juegos que la necesitan la traen consigo."
         }
       },
-      "download": "dist/migoto_mods-3.6.2.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/migoto_mods-3.6.2/migoto_mods-3.6.2.zip",
-      "sha256": "96286f248277e71fb72731c4523344b8fe6313ac18d91b24f232fb7be4cf46ac",
-      "size": 121870
+      "download": "dist/migoto_mods-3.7.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/migoto_mods-3.7.0/migoto_mods-3.7.0.zip",
+      "sha256": "a4658578cd4067090b86fac5ddf2d958b5c1b0c99cba825689d7d982e6ce732a",
+      "size": 121883
     },
     {
       "id": "mindustry",
@@ -1037,7 +1037,7 @@
     {
       "id": "minecraft_java",
       "name": "Minecraft: Java Edition",
-      "version": "3.14.0",
+      "version": "3.15.0",
       "kind": "game",
       "summary": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure!",
       "description": "Instances in sections you arrange; Microsoft or offline accounts with skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure! and Horizon, Minecraft in Rust; Modrinth mods and modpacks.",
@@ -1053,7 +1053,7 @@
       "icon": "extensions/minecraft_java/assets/icon.png",
       "banner": "extensions/minecraft_java/assets/hero.png",
       "thumb": "thumbs/minecraft_java-1f71974d.jpg",
-      "playrax": ">=2.70",
+      "playrax": ">=2.77",
       "languages": {
         "en": 100,
         "es": 100
@@ -1064,10 +1064,10 @@
           "summary": "Instancias en las secciones que tú ordenas; cuentas de Microsoft o sin conexión, con skins; Fabric, Quilt, Forge, NeoForge, Ornithe, Babric, LiteLoader, Rift, ModLoader, Better than Adventure!"
         }
       },
-      "download": "dist/minecraft_java-3.14.0.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/minecraft_java-3.14.0/minecraft_java-3.14.0.zip",
-      "sha256": "4e7d5a9596782adea2aa270e66a4828d578173f5c8f856968ea12d22835f6c7a",
-      "size": 2649801
+      "download": "dist/minecraft_java-3.15.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/minecraft_java-3.15.0/minecraft_java-3.15.0.zip",
+      "sha256": "e2500245ac684ffb5910c8843562a9bb70e3fe800ee8e7aec67771378ec6ba2e",
+      "size": 2649816
     },
     {
       "id": "music",
@@ -1144,7 +1144,7 @@
     {
       "id": "neverness_to_everness",
       "name": "Neverness to Everness",
-      "version": "5.1.0",
+      "version": "5.2.0",
       "kind": "game",
       "summary": "Urban open-world RPG.",
       "description": "Urban open-world RPG. Playrax builds the game's own launcher from the manifest it updates itself from, so there is no Windows installer to run; the launcher then downloads the game.",
@@ -1160,7 +1160,7 @@
       "icon": "extensions/neverness_to_everness/assets/icon.png",
       "banner": "extensions/neverness_to_everness/assets/hero.png",
       "thumb": "thumbs/neverness_to_everness-e642e296.jpg",
-      "playrax": ">=2.70",
+      "playrax": ">=2.77",
       "install_size": "95 GB",
       "status": "partial",
       "status_note": "Playrax keeps both the launcher and dwProton current – stock Proton does not run this game. Playing needs an account for the edition you pick.",
@@ -1175,10 +1175,10 @@
           "summary": "RPG urbano de mundo abierto."
         }
       },
-      "download": "dist/neverness_to_everness-5.1.0.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/neverness_to_everness-5.1.0/neverness_to_everness-5.1.0.zip",
-      "sha256": "cfea7ff5465270c061e2e9fcb8bc9df1220d7f19ce2ae82a82ed672193267857",
-      "size": 5299976
+      "download": "dist/neverness_to_everness-5.2.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/neverness_to_everness-5.2.0/neverness_to_everness-5.2.0.zip",
+      "sha256": "65825575972049803167bfb478548396b642aa45c82e1075bdf59b6363bd7c92",
+      "size": 5300000
     },
     {
       "id": "osu",
@@ -1254,7 +1254,7 @@
     {
       "id": "recomp",
       "name": "RecompLauncher",
-      "version": "3.3.0",
+      "version": "3.4.0",
       "kind": "runner",
       "summary": "Every game of RecompLauncher (recomplauncher.com, by elripalda) inside Playrax: its catalogue of recompiled games and ports in the store, installing, setup with your own game fi…",
       "description": "Every game of RecompLauncher (recomplauncher.com, by elripalda) inside Playrax: its catalogue of recompiled games and ports in the store, installing, setup with your own game files, each game's settings, saves, mods and updates, in the window and in console mode. Their launcher is never started: Playrax builds their code from their release into a part with no window of its own. Building needs Rust, CMake and the WebKitGTK headers, once, and a few minutes. Game files are yours to provide.",
@@ -1270,7 +1270,7 @@
       "icon": "extensions/recomp/assets/icon.png",
       "banner": "extensions/recomp/assets/banner.png",
       "thumb": "thumbs/recomp-df87db18.jpg",
-      "playrax": ">=2.64",
+      "playrax": ">=2.77",
       "languages": {
         "en": 100,
         "es": 100
@@ -1281,10 +1281,10 @@
           "summary": "Todos los juegos de RecompLauncher (recomplauncher.com, de elripalda) dentro de Playrax: su catálogo de juegos recompilados y adaptaciones en la tienda, la instalación, la prepa…"
         }
       },
-      "download": "dist/recomp-3.3.0.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/recomp-3.3.0/recomp-3.3.0.zip",
-      "sha256": "f5f755bc58679f95f61e38503a33bcbebcf0642928967d5531aaf0c18a7b4d99",
-      "size": 106895
+      "download": "dist/recomp-3.4.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/recomp-3.4.0/recomp-3.4.0.zip",
+      "sha256": "7d6d019d0fa9a903a47bb17f5e7edd2b5d91238814ede4804ccc07399cbfac69",
+      "size": 107033
     },
     {
       "id": "roblox_sober",
@@ -1362,7 +1362,7 @@
     {
       "id": "spotify",
       "name": "Spotify",
-      "version": "2.4.1",
+      "version": "2.5.0",
       "kind": "tool",
       "summary": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game.",
       "description": "Your Spotify in Playrax: playlists, search, likes and what is playing, in the window, in console mode and over a game. It plays in Playrax itself, through Spotify's own web player, and needs no other program. Best with Premium, and it works with a free account. If you would rather, it goes through the Spotify that is installed.",
@@ -1391,15 +1391,15 @@
           "summary": "Tu Spotify en Playrax: listas, búsqueda, favoritos y lo que suena, en la ventana, en el modo consola y sobre un juego."
         }
       },
-      "download": "dist/spotify-2.4.1.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/spotify-2.4.1/spotify-2.4.1.zip",
-      "sha256": "6613acd39458102190b286b06b31a802e143d2cddc9cbb5f70550f6d46741831",
-      "size": 122257
+      "download": "dist/spotify-2.5.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/spotify-2.5.0/spotify-2.5.0.zip",
+      "sha256": "e08cb577b918c0ff3799dc49265c33fe2bca99ab71d9329f23007fb258bd076e",
+      "size": 123411
     },
     {
       "id": "steam_library",
       "name": "Steam Library",
-      "version": "1.6.0",
+      "version": "1.7.0",
       "kind": "source",
       "summary": "Every game in your Steam account, also those that are not installed.",
       "description": "Every game in your Steam account, also those that are not installed. Playrax installs, updates, repairs, moves and removes them itself, and can start one without Steam if you choose that for it. Uses Aurelia, a Steam client that is not made by Valve. Playrax lists installed Steam games without this.",
@@ -1414,7 +1414,7 @@
       "icon": "extensions/steam_library/assets/icon.png",
       "banner": "extensions/steam_library/assets/banner.png",
       "thumb": "thumbs/steam_library-0a4e6a3a.jpg",
-      "playrax": ">=2.64",
+      "playrax": ">=2.77",
       "requires": [
         "storefronts"
       ],
@@ -1429,15 +1429,15 @@
           "summary": "Todos los juegos de tu cuenta de Steam, también los que no están instalados."
         }
       },
-      "download": "dist/steam_library-1.6.0.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/steam_library-1.6.0/steam_library-1.6.0.zip",
-      "sha256": "e23231d12fbd782668f4fbac7028cc09d09fe9e55ea13f98ca7efb2a20ff83ea",
-      "size": 98611
+      "download": "dist/steam_library-1.7.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/steam_library-1.7.0/steam_library-1.7.0.zip",
+      "sha256": "3a4cf9117b6f4274d2da986ef46e56e5a21d7d1d2c65bd00069f0567382a0832",
+      "size": 98668
     },
     {
       "id": "storefronts",
       "name": "Storefronts",
-      "version": "1.12.1",
+      "version": "1.13.0",
       "kind": "library",
       "summary": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton.",
       "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. Also their shops, as parts of Playrax's store. The stores that need it bring it along.",
@@ -1452,7 +1452,7 @@
       "icon": "extensions/storefronts/assets/icon.png",
       "banner": "extensions/storefronts/assets/banner.png",
       "thumb": "thumbs/storefronts-8229ea82.jpg",
-      "playrax": ">=2.65",
+      "playrax": ">=2.77",
       "languages": {
         "en": 100,
         "es": 100
@@ -1464,10 +1464,10 @@
           "summary": "Lo que tienen en común las tiendas de juegos: el inicio de sesión, la biblioteca, una sola cola de descargas y los juegos de Windows con Proton."
         }
       },
-      "download": "dist/storefronts-1.12.1.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/storefronts-1.12.1/storefronts-1.12.1.zip",
-      "sha256": "6da661c375e59eecbaf99eebde1a73b98b9a7cd0d81b43f42b748215ad8cef98",
-      "size": 132237
+      "download": "dist/storefronts-1.13.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/storefronts-1.13.0/storefronts-1.13.0.zip",
+      "sha256": "417553a7bf9adc186708f376e197d1cc1c86f36e9091494ad0fc4b3c2b78c878",
+      "size": 134183
     },
     {
       "id": "tidal",

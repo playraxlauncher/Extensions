@@ -24,6 +24,8 @@
   "store_import_not_it": "{name} was not found in that folder.",
   "store_not_installable": "This cannot be installed from here.",
   "store_step_download": "Downloading",
+  "store_checking": "Checking the files of {name}",
+  "store_writing": "Putting {name} on the disk",
   "store_step_setup": "Getting it ready to run",
   "store_busy": "{name} is running or being worked on. Stop that first.",
   "store_starting": "Starting…",
@@ -137,7 +139,7 @@
   "guide_free_text": "Claim them on their page, and they are added to your account and to your library. Nothing is downloaded yet.",
   "guide_install": "Install and play from your library",
   "guide_install_text": "You do not need {store}'s own launcher. If a page tells you to download it, you can ignore that. Playrax closes those messages where it can.",
-  "guide_two": "Steam asks you to sign in twice, just this once",
+  "guide_two": "The shop has its own sign-in",
   "shop_not_signed_in": "You are not signed in to {store}",
   "shop_not_signed_in_text": "Sign in to buy or claim games and to see them in your library. You can look around without it.",
   "shop_not_signed_in_website": "Your library is signed in, but this website is a separate sign-in. Without it you can look around, but not buy or claim anything.",
@@ -178,6 +180,8 @@
   "saves_looking": "Looking where this game saves…",
   "saves_none": "{name} keeps no saves in the cloud, or has not been started yet.",
   "saves_never": "Not synced yet.",
+  "saves_are_off": "Cloud saves with {store} are switched off for this game.",
+  "saves_last_in": "Last synced with {store}: {when}",
   "saves_last": "Last synced: {when}",
   "saves_not_before": "The saves of {name} could not be synced. It starts with the one on this computer.",
   "saves_failed": "The save of {name} is not in the cloud",
@@ -193,5 +197,6 @@
   "saves_done_pull": "The save from the cloud is here.",
   "saves_done_none": "This game has no saves in the cloud.",
   "saves_file": "1 file",
-  "saves_none_there": "There is no save there now, though there was one the last time."
+  "saves_none_there": "There is no save there now, though there was one the last time.",
+  "store_phone_asks": "If {store} on your phone asks you something, answer:"
 }

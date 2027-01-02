@@ -24,6 +24,8 @@
   "store_import_not_it": "No se encontró {name} en esa carpeta.",
   "store_not_installable": "Esto no se puede instalar desde aquí.",
   "store_step_download": "Descargando",
+  "store_checking": "Comprobando los archivos de {name}",
+  "store_writing": "Guardando {name} en el disco",
   "store_step_setup": "Preparando el juego",
   "store_busy": "{name} está en marcha o se está trabajando en él. Detenlo primero.",
   "store_starting": "Iniciando…",
@@ -137,7 +139,7 @@
   "guide_free_text": "Consíguelos en su página y se añaden a tu cuenta y a tu biblioteca. Todavía no se descarga nada.",
   "guide_install": "Instala y juega desde tu biblioteca",
   "guide_install_text": "No necesitas el programa de {store}. Si una página te pide descargarlo, puedes ignorarlo. Playrax cierra esos avisos cuando puede.",
-  "guide_two": "Dos inicios de sesión, una sola vez",
+  "guide_two": "La tienda tiene su propio inicio de sesión",
   "shop_not_signed_in": "No has iniciado sesión en {store}",
   "shop_not_signed_in_text": "Inicia sesión para comprar o conseguir juegos y verlos en tu biblioteca. Puedes mirar la tienda sin hacerlo.",
   "shop_not_signed_in_website": "Tu biblioteca tiene la sesión iniciada, pero esta web va aparte. Sin iniciarla puedes mirar, pero no comprar ni conseguir nada.",
@@ -178,6 +180,8 @@
   "saves_looking": "Buscando dónde guarda este juego…",
   "saves_none": "{name} no guarda partidas en la nube, o todavía no se ha iniciado.",
   "saves_never": "Todavía sin sincronizar.",
+  "saves_are_off": "Las partidas en la nube de {store} están desactivadas para este juego.",
+  "saves_last_in": "Última sincronización con {store}: {when}",
   "saves_last": "Última sincronización: {when}",
   "saves_not_before": "No se pudieron sincronizar las partidas de {name}. Empieza con la de este ordenador.",
   "saves_failed": "La partida de {name} no está en la nube",
@@ -193,5 +197,6 @@
   "saves_done_pull": "La partida de la nube está aquí.",
   "saves_done_none": "Este juego no tiene partidas en la nube.",
   "saves_file": "1 archivo",
-  "saves_none_there": "Ahora no hay ninguna partida, aunque la última vez sí la había."
+  "saves_none_there": "Ahora no hay ninguna partida, aunque la última vez sí la había.",
+  "store_phone_asks": "Si {store} te pregunta algo en el móvil, responde:"
 }

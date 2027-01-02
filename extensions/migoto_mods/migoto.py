@@ -565,6 +565,7 @@ class ModLoader:
                 r.raise_for_status()
                 total = int(r.headers.get("Content-Length") or 0)
                 done = 0
+                progress.stage("download")
                 for chunk in r.iter_content(1 << 18):
                     if progress.paused:
                         break                      # a server drops a line held open: it is asked for again

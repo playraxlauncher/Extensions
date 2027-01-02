@@ -129,3 +129,39 @@ def test_a_slow_steam_is_not_taken_for_a_failure(steam, qapp, monkeypatch):
     time.sleep(0.2)
     qapp.processEvents()
     assert one.text.text() == steam.module.tr("steamlib_scan"), "with a code there it is the phone that is slow"
+
+
+def test_each_sign_in_says_what_is_right_on_the_phone_for_that_one(steam, qapp, manager):
+    """The library signs in as Steam's client and the website as a browser: what is right for the one is wrong for the other."""
+    from PySide6.QtWidgets import QLabel
+
+    from playrax.api import require
+    stores, store = require("storefronts"), manager.extensions["steam_library"].instance
+    here = [w.text() for w in steam("none").findChildren(QLabel)]
+    assert "Steam client" in here and "Other" in here and "Web" not in here
+    page = stores.SignInPage(store="Steam", address="about:blank", finish=str, until_web=True, answers=tuple(store.web_answers))
+    dialog = stores.SignIn(store.api, page)
+    there = [w.text() for w in dialog.findChildren(QLabel)]
+    assert "Web" in there and "Other" in there and "Steam client" not in there
+    dialog.reject()
+    dialog.deleteLater()
+
+
+def test_whoever_wants_one_of_them_is_asked_for_that_one_only(manager, monkeypatch):
+    import sys as system
+    store = manager.extensions["steam_library"].instance
+    asked = []
+    monkeypatch.setattr(store, "sign_in_website", lambda: asked.append("website") or True)
+    monkeypatch.setattr(store, "ask_account", lambda: asked.append("library") or "Ann")
+    monkeypatch.setattr(store, "refresh", lambda *_a, **_k: None)
+    monkeypatch.setattr(system.modules[type(store).__mro__[1].__module__], "web_available", lambda: True)
+    monkeypatch.setattr(store.web, "_have", {})
+    store.set_account("")
+    try:
+        store.sign_in_where_missing()
+        assert asked == ["website"], "the shop began with the library's sign-in, which is no use there"
+        store.sign_in()
+        assert asked == ["website", "library"], "and the library went on with the website's by itself"
+    finally:
+        store.set_account("")
+

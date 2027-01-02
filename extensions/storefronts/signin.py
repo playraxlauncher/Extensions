@@ -15,7 +15,7 @@ from typing import Callable
 
 from PySide6.QtCore import QTimer, QUrl, Qt
 from PySide6.QtGui import QDesktopServices, QGuiApplication
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QStackedWidget, QVBoxLayout, QWidget
 
 from playrax.api import tr
 from playrax.api.ui import PlayraxDialog, Spinner, button, field, label
@@ -51,6 +51,23 @@ class SignInPage:
     until_web: bool = False               # it is about the website alone, and done once that is signed in
     note: str = ""                        # said under the title, where it is not the usual thing
     cookie: Callable[[object], None] | None = None    # told about every cookie, for a store that is its website
+    answers: tuple = ()                   # ``(question, answer)`` for what the store's own app on a phone asks meanwhile
+
+
+class Answers(QWidget):
+    """What a store's app on the phone asks while somebody signs in here, and what is right for this very sign-in."""
+
+    def __init__(self, title: str, some, parent=None):
+        super().__init__(parent)
+        lay = QGridLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setHorizontalSpacing(14)
+        lay.setVerticalSpacing(5)
+        lay.setColumnStretch(1, 1)
+        lay.addWidget(label(title, bold=True, size=9.5), 0, 0, 1, 2)
+        for n, (asked, answer) in enumerate(some, 1):
+            lay.addWidget(label(asked, "muted", size=9.2), n, 0, Qt.AlignmentFlag.AlignTop)
+            lay.addWidget(label(answer, wrap=True, size=9.2), n, 1)
 
 
 def web_available() -> bool:
@@ -88,6 +105,13 @@ class SignIn(PlayraxDialog):
         self._closing = self._done = False
         self._windows: list = []                 # what the page opened, on top of it
         self.body.setContentsMargins(0, 0, 0, 0)
+        if page.answers:
+            holder = QWidget()
+            inner = QVBoxLayout(holder)
+            inner.setContentsMargins(22, 12, 22, 14)
+            inner.addWidget(Answers(tr("store_phone_asks", store=page.store), page.answers))
+            self.body.addWidget(holder)
+            self.resize(self.width(), self.height() + 90)
         self.stack = QStackedWidget()
         self.body.addWidget(self.stack, 1)
 

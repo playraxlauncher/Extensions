@@ -105,6 +105,7 @@ class SteamLibrary(stores.Store):
     shop_bought = r"steampowered\.com/(?:cart|checkout|account|freelicense)|checkout\.steampowered\.com"
     web_signs = ("steamLoginSecure",)
     web_login = "https://store.steampowered.com/login/"
+    web_apart = True
     shop_claims = r"^POST https://(?:store|checkout)\.steampowered\.com/(?:(?:freelicense|checkout)/addfreelicense|checkout/finalizetransaction)"
     shop_client = r"^https://store\.steampowered\.com/about(?:/|\?|$)|/client/installer/|/SteamSetup\.exe|/steam_latest\.deb"
     shop_script, script_inside = SHOP_SCRIPT, True
@@ -158,13 +159,15 @@ class SteamLibrary(stores.Store):
                 pass
 
     # ── the account ──────────────────────────────────────────────────────
-    def sign_in(self) -> bool:
-        """For the library, and then for the website. Steam keeps the two apart, and neither can sign the other in."""
-        if not super().sign_in():
-            return False
-        if stores.web_available():
-            self.web.when_known(lambda: self.sign_in_website() if self.website_waits else None)
-        return True
+    # Steam keeps the library and its website apart, and neither can sign the other in. So each is asked for where it is wanted, and
+    # never one after the other: whoever wanted one of them took the second for the first having failed.
+    @property
+    def web_answers(self) -> tuple:
+        return self.answers("web")
+
+    def answers(self, where: str) -> tuple:
+        """What Steam's app on the phone asks, with what is right for the library ("client") or for the website ("web")."""
+        return ((self.tr("steamlib_q_where"), self.tr(f"steamlib_a_{where}")), (self.tr("steamlib_q_place"), self.tr("steamlib_a_place")), (self.tr("steamlib_q_what"), self.tr("steamlib_a_what")))
 
     def ask_account(self) -> str:
         if not self.config.get("understood"):
@@ -420,12 +423,14 @@ class SteamLibrary(stores.Store):
                 return False
             if found.get("event") == "progress":
                 speed, left = float(found.get("speed_bps") or 0), found.get("eta_seconds")
-                about = [title]
-                if speed > 0:
-                    about.append(f"{speed / 1024 ** 2:.1f} MB/s")
-                if left:
-                    about.append(f"{int(left) // 60}m left" if int(left) > 90 else f"{int(left)}s left")
-                progress.text(" · ".join(about), int(found.get("bytes_downloaded") or 0), int(found.get("total_bytes") or 0))
+                done, total = int(found.get("bytes_downloaded") or 0), int(found.get("total_bytes") or 0)
+                if total and done >= total:                 # all of it is here, and Aurelia still writes and checks it
+                    progress.stage("disk")
+                    progress.text(stores.writing(title))
+                else:
+                    progress.stage("download")
+                    progress.pace(down=speed, left=float(left) if left else None)
+                    progress.text(title, done, total)
                 return True
             last.update(found)
             return "event" in found

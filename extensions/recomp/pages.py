@@ -456,6 +456,7 @@ class SettingsPage(GamePage):
         def move(progress):
             def heard(name, said, progress):
                 if name == "move":
+                    progress.stage("disk")
                     progress.text(title, int(said.get("done") or 0), int(said.get("total") or 0))
             self.service.follow("move_game", {"id": self.recomp, "to": folder, "useThere": False}, progress, hears=heard, cancel="")
 

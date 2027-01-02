@@ -44,12 +44,17 @@ that reaches for them is on its own when they change. Everything below is.
              "logo_anchor_x": .5, "logo_anchor_y": .45, "logo_scale": .42},
   "launch": callable(game),                  # the Play button
   "status": callable(game) -> str,           # the small line under it
+  "save_state": callable(game) -> (kind, store, more) | None,   # where its save is (2.77), shown with the facts on its page; kind is one of
+                                             # "cloud", "waiting", "newer", "busy", "asks", "wrong", "off". Say games.updated(game) when it changes
   "tabs": [(title, factory(game, parent))],
   "properties": [(title, factory(game, parent))],
   "actions": [(label, callable(game))],
   "size_path": "/where/it/is",               # for the size shown on its page
   "movable": True,                           # its folder in paths.INSTALLED_GAMES_DIR may become a link to another drive (2.17)
   "move_to": lambda game, folder: ...,       # or move it yourself, into this folder (2.17)
+  "prefix": "/its/proton/folder",            # the folder with pfx in it. With it a Windows game gets installers, Windows parts and their check before a start
+  "proton_version": "GE-Proton10-34",        # what was chosen to run it with, if anything (2.77)
+  "program": "/where/game.exe",              # or a callable: its program, to see what of Windows it wants (2.77)
   "uses_prefix": "/its/wine/prefix",         # so that Settings, Storage knows that it is needed (2.17)
   "size": 734003200,                         # or the bytes themselves, for a game that is one file among many
   "art_name": "Tetris (Game Boy)",           # what its pictures are kept under, if its name is not only its own

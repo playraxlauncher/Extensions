@@ -543,7 +543,7 @@ def sync_launcher(progress: Progress, *, repair: bool = False) -> str:
     present = sum(item.size for item in items if _same_size(item))
     if present:
         progress.text(tr("nte_files"))
-    check = Tally(progress, present, tr("nte_here"))
+    check = Tally(progress, present, tr("nte_here"), stage="disk")
     todo = [item for item in items if repair or not _already_right(item, progress, check)]
 
     if not todo:
@@ -666,6 +666,7 @@ def manifest_url_from_installer(progress: Progress, ed: Edition | None = None) -
                 r.raise_for_status()
                 total = int(r.headers.get("Content-Length") or 0)
                 done = 0
+                progress.stage("download")
                 with open(setup, "wb") as f:
                     for chunk in r.iter_content(1 << 18):
                         if progress.paused:
@@ -676,6 +677,7 @@ def manifest_url_from_installer(progress: Progress, ed: Edition | None = None) -
                         progress.text(tr("nte_reading", name=ed.name), done, total)
                     else:
                         whole = True
+        progress.stage("disk")
         progress.text(tr("nte_unpacking"))
         gamekit.run([sz, "x", "-y", f"-o{work}", str(setup)], progress)
         inner = next(work.rglob("*.7z"), None)
