@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
 from playrax.api.game import GameController
-from playrax.api.run import Cancelled, GameSpec, InstalledGame, Progress, Step, StepError
+from playrax.api.run import Cancelled, GameSpec, InstalledGame, Progress, Step, StepError, resolve
 
 from . import setup, work
 from .catalogue import PART
@@ -141,7 +142,7 @@ class RecompGame(GameController):
         return str(record.get("version") or record.get("tag") or "")
 
     def runner_label(self) -> str:
-        return "Proton" if self.platform == "windows" else ""
+        return (self.shelf.runner_name(self.proton()) or "Proton") if self.platform == "windows" else ""
 
     def status_text(self) -> str:
         if self.installed() and self.shelf.needs_setup(self.game_id):
@@ -316,6 +317,8 @@ class RecompGame(GameController):
     def launch_options_text(self) -> str:
         """Playrax's launch options for it, written the way their code reads them (which is Steam's way)."""
         command, env = self._with_launch_options(["%command%"], {})
+        before_it = self.shelf.proton_words(self)
+        command = [part for word in command for part in ((*before_it, word) if word == "%command%" else (word,))]
 
         def word(text: str) -> str:
             text = str(text).replace('"', "")
@@ -323,6 +326,15 @@ class RecompGame(GameController):
 
         before = [word(f"{name}={value}") for name, value in env.items() if not name.upper().startswith("RECOMPLAUNCHER")]
         return " ".join([*before, *(word(w) for w in command)])
+
+    # ── what a Windows one runs with ──
+    def proton(self) -> str:
+        """What was chosen for this game, as Playrax writes runners down. "" goes with the usual one, as every other game does."""
+        return str(self.game_folder.state().get("proton") or "")
+
+    def use_proton(self, runner_id: str) -> None:
+        self.game_folder.save(proton=runner_id or None)
+        self.shelf.sync()
 
     def play(self, game) -> None:
         if not self.installed():
@@ -345,8 +357,21 @@ class RecompGame(GameController):
         if record.get("proton") and record.get("path"):
             # All of their Windows games run in one folder, which their launcher has beside its own things.
             said[0].update(platform="windows", prefix=str(self.shelf.records.folder / "proton"), program=str(Path(record["path"]) / str(record.get("exe") or "")),
-                           proton_name=self.shelf.proton_name, proton_newer=self.shelf.newer_proton)
+                           proton_version=self.proton(), use_proton=self.use_proton, runner_label=self.runner_label())
         return said
+
+
+#: Their command begins with the Proton they have found. This puts the chosen one in its place, and leaves everything else to them.
+WITH_PROTON = """#!/bin/sh
+# Playrax: runs a game of RecompLauncher's with the Proton chosen for it. Used as "with-proton FOLDER %command%".
+chosen="$1"; shift
+[ -x "$chosen/proton" ] || exec "$@"
+case "${1##*/}" in
+  proton) shift; exec "$chosen/proton" "$@" ;;
+  umu-run) PROTONPATH="$chosen"; export PROTONPATH; exec "$@" ;;
+  *) exec "$@" ;;
+esac
+"""
 
 
 class Shelf:
@@ -359,11 +384,9 @@ class Shelf:
         self.games: dict[str, RecompGame] = {}
         self.wanted: dict[str, Item] = {}
         self.coming: dict[str, Item] = {}              # being installed, by their id
-        #: What Windows games are run with. Their launcher takes the newest there is for all of them.
-        self.proton_name = lambda: str((self.service.call("proton_now") or {}).get("runner") or "")
-        self.newer_proton = lambda progress: work.newer_proton(self.service, progress)
         self.flags: dict[str, Path] = {}               # games running, by release
         self._shown: tuple = ()
+        self._runners: dict[str, tuple[float, str]] = {}
         self._flag = 0
         self.checking = False
         self.closed = False
@@ -610,10 +633,36 @@ class Shelf:
 
         self.api.jobs.run_async(go, on_done=over, on_error=failed)
 
+    def runner_name(self, runner_id: str) -> str:
+        """What that is called just now. Kept for a moment: every game asks, and it means looking at the disk."""
+        when, name = self._runners.get(runner_id, (float("-inf"), ""))
+        if time.monotonic() - when > 5:
+            found = resolve(runner_id) or resolve("")
+            name = found.name if found is not None else ""
+            self._runners[runner_id] = (time.monotonic(), name)
+        return name
+
+    def proton_words(self, ctl: RecompGame) -> list[str]:
+        """What is put in front of a Windows game so that it runs with the Proton chosen in Playrax. Their launcher takes the newest
+        one in Steam's folders for all of them, and has nothing to choose another with."""
+        if not ctl.record().get("proton"):
+            return []
+        runner = resolve(ctl.proton()) or resolve("")
+        if runner is None or not runner.is_proton:
+            return []
+        script = self.api.storage.path("with-proton")
+        if not script.is_file() or script.read_text(encoding="utf-8") != WITH_PROTON:
+            script.write_text(WITH_PROTON, encoding="utf-8")
+        script.chmod(0o755)
+        return [str(script), str(runner.path)]
+
     def push_options(self, ctl: RecompGame, wanted: str) -> None:
         """Hand their code the launch options before it starts the game."""
         theirs = str(ctl.record().get("args") or "")
         pushed = self.kept("pushed").get(ctl.recomp)
+        mine = " ".join(f'"{word}"' if " " in word else word for word in self.proton_words(ctl))
+        if mine and "%command%" in theirs and ctl.game_folder.state().get("launch") is None and (pushed is None or theirs != pushed):
+            wanted = theirs.replace("%command%", f"{mine} %command%", 1)            # typed into their launcher: it stays, with the Proton in it
         if wanted == "%command%":
             if ctl.game_folder.state().get("launch") is None and pushed is None:
                 return                                # nothing chosen in Playrax: theirs stay as they are

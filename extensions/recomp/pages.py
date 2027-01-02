@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QSlider, QTabWid
 
 from playrax.api import tr
 from playrax.api.run import Progress, Step, format_size
-from playrax.api.ui import Card, ScrollArea, Spinner, ToggleRow, button, label, section_label
+from playrax.api.ui import Card, FormRow, RunnerCombo, ScrollArea, Spinner, ToggleRow, button, label, section_label
 
 from . import setup
 from .keys import Capture
@@ -589,6 +589,29 @@ class SetupWindow(QDialog):
         service = self.ctl.shelf.service
         if service.running():                              # what was picked and not set up goes, as with theirs
             self.ctl.shelf.api.jobs.run_async(service.call, "setup_end", {"id": self.ctl.game_id}, on_error=lambda _exc: None)
+
+
+class ProtonPage(QWidget):
+    """Which Proton a Windows game runs with. Their launcher has nothing for that, so Playrax keeps it."""
+
+    def __init__(self, ctl, parent=None):
+        super().__init__(parent)
+        self.ctl = ctl
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(4, 12, 10, 12)
+        lay.setSpacing(12)
+        card = Card()
+        self.runner = RunnerCombo()
+        self.runner.set_current_id(ctl.proton())
+        self.runner.currentIndexChanged.connect(lambda _i: ctl.use_proton(self.runner.current_id()))
+        card.add(FormRow(tr("recomp_proton"), self.runner, tr("recomp_proton_hint")))
+        card.add(label(tr("recomp_proton_shared"), "muted", wrap=True, size=9))
+        row = QHBoxLayout()
+        row.addWidget(button(tr("recomp_proton_all"), icon_name="sliders", compact=True, on_click=lambda: ctl.api.ui.open_settings("runners")))
+        row.addStretch()
+        card.body.addLayout(row)
+        lay.addWidget(card)
+        lay.addStretch()
 
 
 # ── what holds for every game ────────────────────────────────────────────────

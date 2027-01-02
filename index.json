@@ -42,7 +42,7 @@
     {
       "id": "amazon_games",
       "name": "Amazon Games",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "kind": "source",
       "summary": "Your Amazon Games library in Playrax, with everything claimed through Prime.",
       "description": "Your Amazon Games library in Playrax, with everything claimed through Prime. Sign in on Amazon's own page, then install, update, repair, move and play your games. Games installed by Heroic or nile are taken over where they are. Uses nile.",
@@ -71,10 +71,10 @@
           "summary": "Tu biblioteca de Amazon Games en Playrax, con todo lo que has conseguido con Prime."
         }
       },
-      "download": "dist/amazon_games-1.2.1.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/amazon_games-1.2.1/amazon_games-1.2.1.zip",
-      "sha256": "b49ac1599f5e63610e22edf47d6093058ada47ef555dd9b50fa5a1991867846c",
-      "size": 67422
+      "download": "dist/amazon_games-1.3.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/amazon_games-1.3.0/amazon_games-1.3.0.zip",
+      "sha256": "fd937e429ff035a877ab21e8fc091d83b104747bdd6190102b5466a6472948f1",
+      "size": 67471
     },
     {
       "id": "amazon_music",
@@ -299,7 +299,7 @@
     {
       "id": "emulation",
       "name": "Emulation",
-      "version": "2.0.1",
+      "version": "2.1.0",
       "kind": "runner",
       "summary": "Play games from 64 older and newer consoles, handhelds and computers.",
       "description": "Play games from 64 older and newer consoles, handhelds and computers. Playrax plays most of them itself, in its own window with its own menu for save states and the picture; for PS2, PS3, PS4, PS Vita, Switch, Wii U and Xbox it installs an emulator and starts it straight into the game. It puts your games in the library with names and box art, and shows step by step what a console needs. It offers no games. A file from the console itself is only fetched where its maker gives it to everybody, or where there is a free one that does the same.",
@@ -327,15 +327,15 @@
           "summary": "Juega a títulos de 64 consolas, portátiles y ordenadores, antiguos y recientes."
         }
       },
-      "download": "dist/emulation-2.0.1.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/emulation-2.0.1/emulation-2.0.1.zip",
-      "sha256": "b73f8c63a0693b99434a16180ff9d9a054dd637a869a6444911d875267453309",
-      "size": 143980
+      "download": "dist/emulation-2.1.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/emulation-2.1.0/emulation-2.1.0.zip",
+      "sha256": "ebbc2a2cc442ce43b6bdebbb588dcabcbaa1d936389290bee28840528c15e02f",
+      "size": 144919
     },
     {
       "id": "epic_games",
       "name": "Epic Games",
-      "version": "1.8.0",
+      "version": "1.9.0",
       "kind": "source",
       "summary": "Your Epic Games library in Playrax.",
       "description": "Your Epic Games library in Playrax. Sign in on Epic's own page, then install, update, repair, move and play your games, with their DLC. Games installed by Heroic or legendary are taken over where they are. Uses legendary. With cloud saves, and a copy of whatever they replace.",
@@ -364,10 +364,10 @@
           "summary": "Tu biblioteca de Epic Games en Playrax."
         }
       },
-      "download": "dist/epic_games-1.8.0.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/epic_games-1.8.0/epic_games-1.8.0.zip",
-      "sha256": "3dcd5f11b1c45cca0769e0e6baac239f23bdf7fa6931d526e92ff964ef19b5d4",
-      "size": 87281
+      "download": "dist/epic_games-1.9.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/epic_games-1.9.0/epic_games-1.9.0.zip",
+      "sha256": "51e3abb502a8300a4f8a565ab7ed3b422e8c9137bd3682af2dd1620e3fdee459",
+      "size": 87377
     },
     {
       "id": "free_games",
@@ -1254,7 +1254,7 @@
     {
       "id": "recomp",
       "name": "RecompLauncher",
-      "version": "3.5.0",
+      "version": "3.6.0",
       "kind": "runner",
       "summary": "Every game of RecompLauncher (recomplauncher.com, by elripalda) inside Playrax: its catalogue of recompiled games and ports in the store, installing, setup with your own game fi…",
       "description": "Every game of RecompLauncher (recomplauncher.com, by elripalda) inside Playrax: its catalogue of recompiled games and ports in the store, installing, setup with your own game files, each game's settings, saves, mods and updates, in the window and in console mode. Their launcher is never started: Playrax builds their code from their release into a part with no window of its own. Building needs Rust, CMake and the WebKitGTK headers, once, and a few minutes. Game files are yours to provide.",
@@ -1270,7 +1270,7 @@
       "icon": "extensions/recomp/assets/icon.png",
       "banner": "extensions/recomp/assets/banner.png",
       "thumb": "thumbs/recomp-df87db18.jpg",
-      "playrax": ">=2.77",
+      "playrax": ">=2.79",
       "languages": {
         "en": 100,
         "es": 100
@@ -1281,10 +1281,10 @@
           "summary": "Todos los juegos de RecompLauncher (recomplauncher.com, de elripalda) dentro de Playrax: su catálogo de juegos recompilados y adaptaciones en la tienda, la instalación, la prepa…"
         }
       },
-      "download": "dist/recomp-3.5.0.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/recomp-3.5.0/recomp-3.5.0.zip",
-      "sha256": "9312cf4a9cb7d65fb1b71c75da71e224c9987c280e0d9f5297a017a952ec8f60",
-      "size": 107306
+      "download": "dist/recomp-3.6.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/recomp-3.6.0/recomp-3.6.0.zip",
+      "sha256": "ef920605cd6d876cdc2cce283126c65bc6a959915099fc534f6f2aa0e53db34f",
+      "size": 108535
     },
     {
       "id": "roblox_sober",
@@ -1437,7 +1437,7 @@
     {
       "id": "storefronts",
       "name": "Storefronts",
-      "version": "1.14.0",
+      "version": "1.15.0",
       "kind": "library",
       "summary": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton.",
       "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. Also their shops, as parts of Playrax's store. The stores that need it bring it along.",
@@ -1452,7 +1452,7 @@
       "icon": "extensions/storefronts/assets/icon.png",
       "banner": "extensions/storefronts/assets/banner.png",
       "thumb": "thumbs/storefronts-8229ea82.jpg",
-      "playrax": ">=2.77",
+      "playrax": ">=2.79",
       "languages": {
         "en": 100,
         "es": 100
@@ -1464,10 +1464,10 @@
           "summary": "Lo que tienen en común las tiendas de juegos: el inicio de sesión, la biblioteca, una sola cola de descargas y los juegos de Windows con Proton."
         }
       },
-      "download": "dist/storefronts-1.14.0.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/storefronts-1.14.0/storefronts-1.14.0.zip",
-      "sha256": "525c8ae9f3923671d7ade4b2b407a9a277abe489618c115f1575c20c3c51beb8",
-      "size": 134491
+      "download": "dist/storefronts-1.15.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/storefronts-1.15.0/storefronts-1.15.0.zip",
+      "sha256": "9e0cd0dd05476c4612ec492de84aaa4b17d141286c34d40769d10bc468aac683",
+      "size": 134564
     },
     {
       "id": "tidal",
@@ -1544,7 +1544,7 @@
     {
       "id": "wishlist",
       "name": "Wishlist",
-      "version": "2.3.0",
+      "version": "2.4.0",
       "kind": "tool",
       "summary": "Games you want, with every official shop's price side by side and what each key is for, so that only the ones you can use count.",
       "description": "Games you want, with every official shop's price side by side and what each key is for, so that only the ones you can use count. Tells you when one is cheap enough, comes out, is given away or is in a bundle. Your Steam wishlist comes over with one press and stays in step. No account needed.",
@@ -1571,10 +1571,10 @@
           "summary": "Los juegos que quieres, con el precio de todas las tiendas oficiales lado a lado y para qué sirve cada clave, de modo que solo cuenten las que puedes usar."
         }
       },
-      "download": "dist/wishlist-2.3.0.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/wishlist-2.3.0/wishlist-2.3.0.zip",
-      "sha256": "91abde5d275748c3a1cad8c65d46311b595a85e608ead5ea49388d21196fd2cc",
-      "size": 118353
+      "download": "dist/wishlist-2.4.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/wishlist-2.4.0/wishlist-2.4.0.zip",
+      "sha256": "4c278a3f5a3fb0c6b35f34b65af63e41a4eceb84dfaabf60380d281f3cc63efa",
+      "size": 119830
     },
     {
       "id": "xmpp",

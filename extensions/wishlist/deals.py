@@ -15,6 +15,7 @@ import html
 import json
 import re
 import time
+from functools import lru_cache
 from dataclasses import asdict, dataclass, field
 from urllib.parse import quote
 from email.utils import parsedate_to_datetime
@@ -155,6 +156,7 @@ class Bundle:
         return 0 < self.ends < time.time()
 
 
+@lru_cache(20_000)
 def plain(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", re.sub(r"[™®©]", "", title).casefold()) or title.strip().casefold()
 

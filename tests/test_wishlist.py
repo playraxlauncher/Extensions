@@ -381,7 +381,7 @@ def test_games_appear_with_their_prices_and_not_before(wish, deals, qapp):
     wish.busy = True
     wish._part({"who": "steam", "many": 0, "of": 2, "wishes": [], "prices": {}, "steam": {}, "keys": {}})
     page.refresh()
-    assert wish.waiting(one) and page._sorted() == [] and page.findChildren(page_of.Coming) and not page.findChildren(page_of.WishRow)
+    assert wish.waiting(one) and page._sorted() == [] and page.findChildren(page_of.Coming) and not page.rows._at
     assert not page.grab().isNull()
     from copy import copy
     wish._part({"who": "prices", "many": 1, "of": 2, "wishes": [copy(w) for w in wish.wishes.values()], "prices": {"5": cost(deals, ("1", 8, 20))}, "steam": {}, "keys": {}})
@@ -390,6 +390,38 @@ def test_games_appear_with_their_prices_and_not_before(wish, deals, qapp):
     answer(wish, deals, prices={"5": cost(deals, ("1", 8, 20)), "6": cost(deals, ("1", 9, 9))})
     page.refresh()
     assert len(page._sorted()) == 2 and not wish.waiting(other) and wish.step is None
+    page.deleteLater()
+
+
+def test_a_long_list_has_rows_only_where_somebody_looks(wish, deals, qapp):
+    """Every game was a row of its own, all of them were made again for each price that came in, and each step of the wheel painted them anew."""
+    page_of = importlib.import_module("playrax_ext_wishlist.page")
+    for n in range(300):
+        wish.add(f"Game {n:03}", app=str(1000 + n), shark=str(n))
+    answer(wish, deals, prices={str(n): cost(deals, ("1", 5, 20)) for n in range(300)})
+    wish.config.set("order", "name")
+    page = page_of.WishlistPage(wish)
+    page.resize(1000, 700)
+    page.show()
+    for _ in range(20):
+        qapp.processEvents()
+    page.refresh()
+    rows = page.findChildren(page_of.WishRow)
+    assert 5 < len(rows) < 14 and page.rows._at[0].one.title == "Game 000"
+    bar = page.scroll.verticalScrollBar()
+    bar.setValue(bar.maximum())
+    assert page.rows._at[299].one.title == "Game 299" and 0 not in page.rows._at
+    page.refresh()
+    assert len(page.findChildren(page_of.WishRow)) <= len(rows) + 2, "the same ones, going round"
+    painted = []
+    row = page.rows._at[299]
+    row.draw = lambda p, was=row.draw: (painted.append(1), was(p))
+    page.grab(), page.grab()
+    assert len(painted) <= 1, "what has not changed is not painted again"
+    wish.watch(row.one.key, False)
+    page.refresh()
+    page.grab()
+    assert painted and page.rows._at[299].star.toolTip()
     page.deleteLater()
 
 

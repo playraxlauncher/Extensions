@@ -222,6 +222,12 @@ class Amazon(stores.Store):
             if program is not None and program.is_file():
                 box.run(str(program), *map(str, step.get("Args") or []), text=program.name, cwd=folder)
 
+    def find_program(self, game, record: dict) -> str | None:
+        folder = Path(record["path"])
+        said = (read_fuel(folder).get("Main") or {}).get("Command")
+        program = stores.real_path(folder, said) if said else None
+        return str(program) if program is not None else None
+
     def start_of(self, game, record: dict):
         folder = Path(record["path"])
         main = read_fuel(folder).get("Main") or {}

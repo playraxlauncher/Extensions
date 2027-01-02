@@ -779,3 +779,16 @@ def test_epics_banners_are_thrown_away_once(manager, monkeypatch):
     other.config.set("said_hello", True)
     other._started()
     assert len(forgotten) == 1
+
+
+def test_epic_knows_a_games_program_without_asking_legendary(manager, monkeypatch, tmp_path):
+    """Properties and Play waited for legendary to start twice and go online, a second or two each time, with the window standing still."""
+    epic = manager.extensions["epic_games"].instance
+    (tmp_path / "Game.exe").write_bytes(b"MZ")
+    monkeypatch.setattr(epic, "legendary", lambda *_a, **_k: pytest.fail("the window waits for this"))
+    monkeypatch.setattr(type(epic), "on_disk", lambda _s: {"one": {"executable": "game.exe"}})
+    monkeypatch.setattr(epic, "game", lambda _k: type("G", (), {"id": "one", "data": {}, "title": "One"})())
+    monkeypatch.setattr(epic, "record", lambda _k: {"path": str(tmp_path)})
+    assert epic.program_of("one") == str(tmp_path / "Game.exe"), "in the letters it has on the disk"
+    monkeypatch.setattr(type(epic), "on_disk", lambda _s: {})
+    assert epic.program_of("one") is None

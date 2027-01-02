@@ -712,9 +712,14 @@ class Store(Extension):
         """The program a Windows game starts with, for whoever wants to know what that needs."""
         game, record = self.game(key), self.record(key)
         try:
-            return self.start_of(game, record).exe if game is not None and record else None
+            return self.find_program(game, record) if game is not None and record else None
         except StepError:
             return None
+
+    def find_program(self, game: StoreGame, record: dict) -> str | None:
+        """The same, from what is on the disk. The window waits for this one: a store whose :meth:`start_of` runs its tool
+        or asks somebody has to answer it in another way."""
+        return self.start_of(game, record).exe
 
     def cloud_kind(self, key: str) -> str:
         """Whether this store keeps saves of a game online: ``yes``, ``no``, ``off`` where somebody does not want that, or ``""`` for not known."""

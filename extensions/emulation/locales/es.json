@@ -195,5 +195,11 @@
   "player_loaded": "Cargada la ranura",
   "player_bad_state": "No se ha podido cargar ese estado.",
   "player_shot": "Captura guardada",
-  "player_disc": "Disco"
+  "player_disc": "Disco",
+  "emu_games_looking": "Buscando entre tus juegos…",
+  "emu_games_looking_some": "Buscando entre tus juegos… {count} por ahora.",
+  "emu_games_looking_hint": "En {folder}. Puedes cerrar esto, sigue solo.",
+  "emu_not_now": "Ahora no",
+  "emu_goes_on": "Playrax sigue buscando tus juegos. Aparecerán en tu biblioteca cuando termine.",
+  "emu_found_after": "{system}: ya hay {count} juegos en tu biblioteca."
 }

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import math
 import time
+from collections import deque
 
 import shiboken6
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 from playrax.api import tr
@@ -18,8 +19,8 @@ from .deals import PLACES, SHOPS
 from playrax.api import clock as clocks
 
 ORDERS = ("off", "price", "name", "added")
-#: What of the list is shown, and how many of it at once: more of them come as somebody scrolls.
-SHOWS, SOME = ("all", "sale", "price", "watched", "later"), 50
+#: What of the list is shown.
+SHOWS = ("all", "sale", "price", "watched", "later")
 
 
 def _font(size: float, bold: bool = False) -> QFont:
@@ -50,44 +51,116 @@ def paint_art(p: QPainter, art: QRectF, address: str, widget: QWidget, name: str
     p.restore()
 
 
-class WishRow(QWidget):
-    """One game: its picture, the best price and whose that is, what the other shops want, and a button that says where it leads."""
+class Kept(QWidget):
+    """Painted once, and from then on that picture is shown. Scrolling shows all of them again for every step, and nothing on them has changed by that.
+
+    ``draw(painter)`` paints it, ``looks()`` says what it depends on, and ``forget()`` has it painted again.
+    """
+
+    _last: deque = deque()                               # those that have a picture, the latest last: only so many keep theirs
+    MOST = 40
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._pixels: QPixmap | None = None
+        self._looked: tuple = ()
+
+    def looks(self) -> tuple:
+        return ()
+
+    def draw(self, p: QPainter) -> None:
+        raise NotImplementedError
+
+    def forget(self) -> None:
+        self._pixels = None
+        self.update()
+
+    def paintEvent(self, _e):                                    # noqa: N802 – Qt
+        now = (self.width(), self.height(), self.devicePixelRatioF(), id(theme()), *self.looks())
+        if self._pixels is None or now != self._looked:
+            if self._pixels is None:
+                Kept._last.append(self)
+                while len(Kept._last) > self.MOST:
+                    old = Kept._last.popleft()
+                    if old is not self:
+                        old._pixels = None
+            pixels = QPixmap(self.size() * self.devicePixelRatioF())
+            pixels.setDevicePixelRatio(self.devicePixelRatioF())
+            pixels.fill(Qt.GlobalColor.transparent)
+            p = QPainter(pixels)
+            p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform | QPainter.RenderHint.TextAntialiasing)
+            self.draw(p)
+            p.end()
+            self._pixels, self._looked = pixels, (self.width(), self.height(), self.devicePixelRatioF(), id(theme()), *self.looks())
+        QPainter(self).drawPixmap(0, 0, self._pixels)
+
+    def arrived(self, address: str) -> int:
+        """Another number once the picture is there. Asking for it also has this painted again when it comes."""
+        found = picture(address, 460, self) if address else None
+        return found.cacheKey() if found is not None else 0
+
+
+class WishRow(Kept):
+    """One game: its picture, the best price and whose that is, what the other shops want, and a button that says where it leads.
+    It is one game's for as long as that is in sight, and another one's after that."""
 
     HIGH, ART = 106, QSize(184, 86)
 
-    def __init__(self, page: "WishlistPage", one):
-        super().__init__(page)
-        self.page, self.ext, self.one = page, page.ext, one
+    def __init__(self, page: "WishlistPage", parent=None):
+        super().__init__(parent or page)
+        self.page, self.ext, self.one = page, page.ext, None
         self.setFixedHeight(self.HIGH)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setAccessibleName(one.title)
-        self.offers, self.why = self.ext.offers(one), self.ext.why(one)
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 14, 0)
         row.setSpacing(6)
         row.addStretch()
-        best = next(iter(self.offers), None)
-        words = tr("wish_buy_at", shop=SHOPS[best.shop]) if best is not None else tr("wish_on_steam") if one.app else tr("wish_get")
-        self.get = button(words, "primary" if self.why else None, on_click=lambda: self.ext._open(one))
-        self.get.setEnabled(best is not None or bool(one.app))
-        self.get.setVisible(not self.ext.owned(one))
+        self.get = button("", on_click=lambda: self.ext._open(self.one))
         row.addWidget(self.get)
-        heard = self.ext.wanted(one)
-        self.star = IconButton("star_filled" if heard else "star", tr("wish_unwatch" if heard else "wish_watch"), 32, 15)
-        self.star.clicked.connect(lambda: self.ext.watch(one.key, not self.ext.wanted(one)))
-        self.star.setVisible(not self.ext.owned(one))
+        self.star = IconButton("star", "", 32, 15)
+        self.star.clicked.connect(lambda: self.ext.watch(self.one.key, not self.ext.wanted(self.one)))
         row.addWidget(self.star)
-        more = IconButton("more", tr("wish_more"), 32, 15)
-        more.clicked.connect(lambda: page.menu(one, more))
-        self.more = more
-        row.addWidget(more)
+        self.more = IconButton("more", tr("wish_more"), 32, 15)
+        self.more.clicked.connect(lambda: page.menu(self.one, self.more))
+        row.addWidget(self.more)
 
-    def paintEvent(self, _e):                                    # noqa: N802 – Qt
+    def put(self, one) -> None:
+        """Be the row of this game, as it stands now."""
+        ext = self.ext
+        self.one, self.offers, self.why = one, ext.offers(one), ext.why(one)
+        self.owned, self.bundled, self.grey = ext.owned(one), bool(ext.in_bundles(one)), ext.grey_of(one)
+        best, heard = next(iter(self.offers), None), ext.wanted(one)
+        self.setAccessibleName(one.title)
+        self.get.setText(tr("wish_buy_at", shop=SHOPS[best.shop]) if best is not None else tr("wish_on_steam") if one.app else tr("wish_get"))
+        kind = "primary" if self.why else None
+        if self.get.property("variant") != kind:
+            self.get.setProperty("variant", kind)
+            self.get.style().unpolish(self.get)
+            self.get.style().polish(self.get)
+        self.get.setEnabled(best is not None or bool(one.app))
+        self.get.setVisible(not self.owned)
+        self.star.set_icon_name("star_filled" if heard else "star")
+        self.star.setToolTip(tr("wish_unwatch" if heard else "wish_watch"))
+        self.star.setVisible(not self.owned)
+        self.layout().activate()
+        self.forget()
+
+    def looks(self) -> tuple:
+        return self.underMouse(), self.get.x(), self.star.x(), self.arrived(self.one.picture)
+
+    def enterEvent(self, e):                                     # noqa: N802 – Qt
+        super().enterEvent(e)
+        self.update()
+
+    def leaveEvent(self, e):                                     # noqa: N802 – Qt
+        super().leaveEvent(e)
+        self.update()
+
+    def draw(self, p: QPainter) -> None:
         from . import grey_money, money
-        t, p, one, ext = theme(), QPainter(self), self.one, self.ext
-        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform | QPainter.RenderHint.TextAntialiasing)
+        t, one, ext = theme(), self.one, self.ext
         box = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         p.setPen(QPen(t.c("border"), 1))
         p.setBrush(t.c("elevated" if self.underMouse() else "surface"))
@@ -107,7 +180,7 @@ class WishRow(QWidget):
             return metrics.horizontalAdvance(words)
         now, best = ext.prices.get(one.key), next(iter(self.offers), None)
         write(x, 9, tr("wish_looking") if one.title.startswith("#") else one.title, 11.4, "text", bold=True)
-        if ext.owned(one):
+        if self.owned:
             write(x, 34, tr("wish_owned"), 9.6, "success")
         elif best is None:
             write(x, 34, tr("wish_not_out") if not one.out else tr("wish_looking") if now is None else tr("wish_none_counts") if now.deals else tr("wish_no_price"), 9.6, "text_muted")
@@ -129,12 +202,12 @@ class WishRow(QWidget):
         at, y, font = x, 67.0, _font(8.6)
         metrics = QFontMetricsF(font)
         boxes = [(self._offer(d), "text" if i == 0 else "text_muted", "accent" if i == 0 else "border") for i, d in enumerate(self.offers)]
-        if ext.in_bundles(one):
+        if self.bundled:
             boxes.insert(1, (tr("wish_in_bundle"), "text", "warning"))
-        grey = ext.grey_of(one)
+        grey = self.grey
         if grey is not None:
             boxes.insert(3, (f"{tr('wish_grey_name')}  {grey_money(grey)}", "warning", "warning"))
-        for i, (words, colour, edge) in enumerate(boxes if not ext.owned(one) else []):
+        for i, (words, colour, edge) in enumerate(boxes if not self.owned else []):
             wide, rest = metrics.horizontalAdvance(words) + 18, len(boxes) - i
             if i == 0 and at + wide + (34 if rest > 1 else 0) > end:         # the one that is meant is always there, if need be shorter
                 wide = max(40.0, end - at - (34 if rest > 1 else 0))
@@ -165,6 +238,53 @@ class WishRow(QWidget):
 
     def contextMenuEvent(self, _e):                              # noqa: N802
         self.page.menu(self.one, self)
+
+
+class WishRows(QWidget):
+    """All of the list, with rows only where somebody looks. They go round: the one that leaves at the top comes back at the bottom."""
+
+    STEP = WishRow.HIGH + 10
+
+    def __init__(self, page: "WishlistPage"):
+        super().__init__(page)
+        self.page, self.some = page, []
+        self._at: dict[int, WishRow] = {}
+        self._free: list[WishRow] = []
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def put(self, some: list) -> None:
+        self.some = some
+        self.setFixedHeight(max(0, len(some) * self.STEP - 10))
+        for i in [i for i in self._at if i >= len(some)]:
+            self._away(i)
+        for i, row in self._at.items():
+            row.put(some[i])
+        self.place()
+
+    def _away(self, i: int) -> None:
+        row = self._at.pop(i)
+        row.hide()
+        self._free.append(row)
+
+    def place(self) -> None:
+        """Have a row for each that is in sight, and for the one before and after."""
+        view = self.page.scroll.viewport()
+        top = -self.mapTo(view, self.rect().topLeft()).y() if view.isAncestorOf(self) else 0
+        first, last = max(0, top // self.STEP - 1), min(len(self.some), (top + view.height()) // self.STEP + 2)
+        for i in [i for i in self._at if not first <= i < last]:
+            self._away(i)
+        for i in range(first, last):
+            if i not in self._at:
+                row = self._at[i] = self._free.pop() if self._free else WishRow(self.page, self)
+                row.setGeometry(0, i * self.STEP, self.width(), WishRow.HIGH)
+                row.show()                                       # first, or its button takes on a style before it has a font
+                row.put(self.some[i])
+
+    def resizeEvent(self, e):                                    # noqa: N802 – Qt
+        super().resizeEvent(e)
+        for i, row in self._at.items():
+            row.setGeometry(0, i * self.STEP, self.width(), WishRow.HIGH)
+        self.place()
 
 
 class PriceLine(QWidget):
@@ -491,7 +611,7 @@ def left_words(one) -> str:
     return "" if left <= 0 else tr("wish_days", n=round(left)) if left >= 2 else tr("wish_hours", n=max(1, round(left * 24)))
 
 
-class BundleCard(QWidget):
+class BundleCard(Kept):
     """A bundle: a few of its games as pictures, what it is called, and what it costs, as a sentence."""
 
     HIGH, PICTURES = 212, 4
@@ -512,10 +632,19 @@ class BundleCard(QWidget):
         # Those somebody wants first, so that they see why it is of interest.
         self.names = sorted(one.games, key=lambda g: deals.plain(g) not in wanted)[:self.PICTURES]
         self.costs = bundle_words(one)
+        self._pictures: list[str] = []
 
-    def paintEvent(self, _e):                                    # noqa: N802 – Qt
-        t, p, one = theme(), QPainter(self), self.one
-        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform | QPainter.RenderHint.TextAntialiasing)
+    def named(self) -> None:
+        """Pictures were found for some names: painted again where one of its games is among them."""
+        if [str((self.ext.about_name(n) or {}).get("picture") or "") for n in self.names] != self._pictures:
+            self.forget()
+
+    def looks(self) -> tuple:
+        return self.underMouse() or self.hasFocus(), *(self.arrived(a) for a in self._pictures)
+
+    def draw(self, p: QPainter) -> None:
+        t, one = theme(), self.one
+        self._pictures = [str((self.ext.about_name(n) or {}).get("picture") or "") for n in self.names]
         box, near = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), self.underMouse() or self.hasFocus()
         p.setPen(QPen(t.c("accent" if near else "border"), 1))
         p.setBrush(t.c("elevated" if near else "surface"))
@@ -525,8 +654,7 @@ class BundleCard(QWidget):
         wide = min((inner.width() - 6 * (many - 1)) / many, 260.0)
         high = min(88.0, wide * 0.467)
         for i, name in enumerate(self.names):
-            about = self.ext.about_name(name) or {}
-            paint_art(p, QRectF(inner.left() + i * (wide + 6), inner.top() + (88 - high) / 2, wide, high), str(about.get("picture") or ""), self, name, 6)
+            paint_art(p, QRectF(inner.left() + i * (wide + 6), inner.top() + (88 - high) / 2, wide, high), self._pictures[i], self, name, 6)
         y = 110.0
 
         def write(words: str, size: float, colour: str, *, bold: bool = False, right: str = "") -> None:
@@ -711,7 +839,7 @@ class Coming(QWidget):
 class WishlistPage(QWidget):
     def __init__(self, ext, parent=None):
         super().__init__(parent)
-        self.ext, self.on, self._many = ext, "wishes", SOME
+        self.ext, self.on = ext, "wishes"
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 14, 0, 0)
         lay.setSpacing(12)
@@ -775,16 +903,18 @@ class WishlistPage(QWidget):
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.scroll.verticalScrollBar().valueChanged.connect(self._scrolled)
+        self.scroll.verticalScrollBar().valueChanged.connect(lambda _v: self.rows.place())
         inside = QWidget()
         self.list = QVBoxLayout(inside)
         self.list.setContentsMargins(26, 0, 26, 26)
         self.list.setSpacing(10)
+        self.rows = WishRows(self)
+        self.rows.hide()
         self.scroll.setWidget(inside)
         lay.addWidget(self.scroll, 1)
         self._soon = QTimer(self)
         self._soon.setSingleShot(True)
-        self._soon.setInterval(80)
+        self._soon.setInterval(200)                              # prices come in by the dozen: once for all that came together
         self._soon.timeout.connect(self.refresh)
         ext.news.changed.connect(self._soon.start)
         ext.news.named.connect(self._named)
@@ -793,13 +923,12 @@ class WishlistPage(QWidget):
 
     # ── what is shown ──
     def to(self, key: str) -> None:
-        self.on, self._many = key, SOME
+        self.on = key
         for name, chip in self.chips.items():
             chip.setChecked(name == key)
         self._from_the_top()
 
     def _from_the_top(self) -> None:
-        self._many = SOME
         self.scroll.verticalScrollBar().setValue(0)
         self.refresh()
 
@@ -809,15 +938,9 @@ class WishlistPage(QWidget):
             chip.setChecked(key == which)
         self._from_the_top()
 
-    def _scrolled(self, value: int) -> None:
-        bar = self.scroll.verticalScrollBar()
-        if self.on == "wishes" and self._many < self._fit and bar.maximum() - value < 400:
-            self._many += SOME
-            self._soon.start()
-
     def _named(self) -> None:
         for card in self.findChildren(BundleCard):
-            card.update()
+            card.named()
 
     def showEvent(self, e):                                      # noqa: N802 – Qt
         super().showEvent(e)
@@ -838,8 +961,6 @@ class WishlistPage(QWidget):
         keys = {"off": lambda w: (ext.owned(w), not ext.why(w), -(best[w.key].off if best[w.key] else -1), w.title.casefold()), "price": lambda w: (best[w.key] is None, best[w.key].price if best[w.key] else 0), "name": lambda w: w.title.casefold(), "added": lambda w: -w.added}
         return sorted(some, key=keys.get(order, keys["off"]))
 
-    _fit = 0
-
     def refresh(self) -> None:
         if not shiboken6.isValid(self):
             return
@@ -847,7 +968,9 @@ class WishlistPage(QWidget):
         at = self.scroll.verticalScrollBar().value()
         while self.list.count():
             item = self.list.takeAt(0)
-            if item.widget() is not None:
+            if item.widget() is self.rows:
+                self.rows.hide()
+            elif item.widget() is not None:
                 discard(item.widget())
         self.bar.setVisible(wishes and bool(ext.wishes))
         self.bundle_bar.setVisible(not wishes)
@@ -874,15 +997,15 @@ class WishlistPage(QWidget):
             self.list.addWidget(self._begin())
             return
         some = self._sorted()
-        self._fit = len(some)
         behind = sum(ext.waiting(w) for w in ext.wishes.values())
         if ext.busy and (behind or not ext.when):
             self.list.addWidget(Coming(ext))
         elif time.time() < ext.wait_until:
             self.list.addWidget(label(tr("wish_wait", time=clocks.text(ext.wait_until + 60)), "warning", wrap=True, size=9.4))
-        for one in some[:self._many]:
-            self.list.addWidget(WishRow(self, one))
-        if behind and len(some) < self._many:
+        self.list.addWidget(self.rows)
+        self.rows.setVisible(bool(some))
+        self.rows.put(some)
+        if behind:
             self.list.addWidget(Coming(ext, behind))
         if not some and not behind:
             self.list.addWidget(EmptyState("search", tr("wish_nothing_fits"), tr("wish_nothing_fits_text")))

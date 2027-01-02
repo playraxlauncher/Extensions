@@ -219,5 +219,10 @@
   "recomp_own_text": "Playrax tiene una extensión propia para {name}. Instala y actualiza el juego y sabe más de él, así que no necesitas esta.",
   "recomp_own_get": "Obtener la extensión de Playrax",
   "recomp_is_installed": "Instalado en este equipo",
-  "recomp_own_there": "Playrax tiene una extensión propia para {name}, y ya la tienes. Instala y actualiza el juego, así que no necesitas esta."
+  "recomp_own_there": "Playrax tiene una extensión propia para {name}, y ya la tienes. Instala y actualiza el juego, así que no necesitas esta.",
+  "recomp_tab_proton": "Proton",
+  "recomp_proton": "Se ejecuta con",
+  "recomp_proton_hint": "«Predeterminado» es lo que usan todos tus juegos de Windows. Elige una versión para dejar este juego en ella.",
+  "recomp_proton_shared": "Todos los juegos de Windows de RecompLauncher comparten una carpeta de Windows. Un Proton más nuevo la actualiza, así que conviene que todos usen el mismo.",
+  "recomp_proton_all": "Proton para todos los juegos"
 }

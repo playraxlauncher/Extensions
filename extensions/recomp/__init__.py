@@ -21,7 +21,7 @@ from playrax.api.run import Cancelled, Step
 from .console import Screens
 from .engine.build import missing
 from .games import LOOK_EVERY, Shelf
-from .pages import OptionsPage, SavesPage, SettingsPage, SetupPage, SetupWindow
+from .pages import ProtonPage, OptionsPage, SavesPage, SettingsPage, SetupPage, SetupWindow
 from .records import Records
 from .service import Service
 from .shop import Catalogue as ConsoleCatalogue
@@ -226,7 +226,8 @@ class RecompLauncher(Extension):
 
     # ── a game's pages ──
     def properties_pages(self, ctl):
-        return [(self.tr("recomp_tab_setup"), lambda game, parent: SetupPage(ctl, parent)),
+        proton = [(self.tr("recomp_tab_proton"), lambda game, parent: ProtonPage(ctl, parent))] if ctl.record().get("proton") else []
+        return [(self.tr("recomp_tab_setup"), lambda game, parent: SetupPage(ctl, parent)), *proton,
                 (self.tr("recomp_tab_settings"), lambda game, parent: SettingsPage(ctl, parent)),
                 (self.tr("recomp_tab_saves"), lambda game, parent: SavesPage(ctl, parent))]
 

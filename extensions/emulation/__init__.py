@@ -86,6 +86,8 @@ class Emulation(Extension):
         self._looked: dict = {}
         self._searching = False
         self._again = False
+        self.so_far: dict[str, int] = {}                           # how many a search has come across until now, by system
+        self._left_waiting = ""                                    # a console whose window was closed before its games were found
         self._stop = threading.Event()
         self._filters: set[str] = set()
         self._asking: set[str] = set()
@@ -238,7 +240,11 @@ class Emulation(Extension):
         try:
             window.exec()
         finally:
-            self._windows.remove(window)
+            if window in self._windows:
+                self._windows.remove(window)
+            if self._searching and not self.count().get(system):
+                self._left_waiting = system                    # it goes on without the window, and says so when it is done
+                self.api.ui.toast(self.tr("emu_goes_on"), "info")
             window.deleteLater()
 
     def has_told(self, way: str) -> bool:
@@ -246,14 +252,18 @@ class Emulation(Extension):
         return base(way) in (self.config.get("told") or [])
 
     def _tell_how(self, way: str) -> bool:
-        """Before the first game with an emulator: how to get out of it again. ``False`` when somebody would rather not start."""
+        """Before the first game with an emulator: how to get out of it again. ``False`` when somebody would rather not start.
+
+        It is said once, however it is closed. Whoever closed it with the cross had read it, and was told again before
+        every game, which did not even start.
+        """
         from .guide import HowTo, base
         if self.has_told(way) or self.api.window is None:
             return True
-        if not HowTo(self.emulator_name(way), way, self.api.window).exec():
-            return False
         self.config.set("told", sorted({*(self.config.get("told") or []), base(way)}))
-        return True
+        dialog = HowTo(self.emulator_name(way), way, self.api.window)
+        dialog.exec()
+        return not dialog.not_now
 
     def _stopping(self, game) -> None:
         self._stopped_by_hand = getattr(game, "id", "")
@@ -293,6 +303,7 @@ class Emulation(Extension):
             self._again = True
             return
         self._searching = True
+        self.so_far = {}
         self._tell_page()
 
         def check() -> None:
@@ -307,6 +318,7 @@ class Emulation(Extension):
                 entry = self._describe(rom, before.get(rom.key))
                 if entry is not None:
                     out.append(entry)
+                    self.so_far[rom.system] = self.so_far.get(rom.system, 0) + 1
             tell_apart(out)
             away = [f["path"] for f in self.folders if not Path(f["path"]).expanduser().is_dir()]
             # A drive that is not plugged in is no reason to forget what is on it.
@@ -322,15 +334,19 @@ class Emulation(Extension):
             self._offer_filters()
             self.api.games.changed()
             self._tell_page()
-            added, self._told_nothing = self._told_nothing, None
-            if added is not None and not any(g.get("folder") == str(added) for g in games):
-                self.api.ui.alert(self.tr("emu_nothing_title"), self.tr("emu_nothing_text", folder=str(added)))
-            if self._again:
+            if self._again:                                    # a folder came while this one was looking, and is not in it yet
                 self._again = False
                 self.search()
+                return
+            added, self._told_nothing = self._told_nothing, None
+            waits, self._left_waiting = self._left_waiting, ""
+            if added is not None and not any(g.get("folder") == str(added) for g in games):
+                self.api.ui.alert(self.tr("emu_nothing_title"), self.tr("emu_nothing_text", folder=str(added)))
+            elif waits and self.count().get(waits):
+                self.api.ui.toast(self.tr("emu_found_after", count=self.count()[waits], system=systems.BY_ID[waits].name), "success")
 
         def failed(exc) -> None:
-            self._searching = False
+            self._searching, self._left_waiting = False, ""
             if not isinstance(exc, Cancelled):
                 self.log.warning("looking for games: %s", exc)
             self._tell_page()

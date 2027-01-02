@@ -436,6 +436,12 @@ class Epic(stores.Store):
                 download(UBISOFT, installer, box.progress, "Getting Ubisoft Connect")
             box.run(str(installer), "/S", text="Installing Ubisoft Connect")
 
+    def find_program(self, game, record: dict) -> str | None:
+        """Legendary has it written down. Asking it what it would run takes it a second or two each time."""
+        said = self.on_disk().get(game.id) or {}
+        program = stores.real_path(Path(record["path"]), str(said["executable"])) if said.get("executable") else None
+        return str(program) if program is not None else None
+
     def start_of(self, game, record: dict):
         """What legendary would run. It asks Epic for the ticket a game shows when it starts."""
         ask = ["launch", game.id, "--json", "--no-wine", "--skip-version-check"]

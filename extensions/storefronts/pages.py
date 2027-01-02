@@ -329,7 +329,7 @@ def store_pages(store, game, record: dict | None) -> list:
     if (record.get("platform") or "windows") == "windows":
         pages.append((tr("prop_tab_compat"), lambda _g, parent: CompatPage(
             store.launch_entry(game.id), store.default_prefix(game),
-            lambda values: store.save_launch_entry(game.id, values), parent, name=game.title, folder=(store.record(game.id) or record)["path"], exe=store.program_of(game.id))))
+            lambda values: store.save_launch_entry(game.id, values), parent, name=game.title, folder=(store.record(game.id) or record)["path"], exe=lambda: store.program_of(game.id))))
     if store.has_saves:
         pages.append((tr("saves_tab"), lambda _g, parent: SavesPage(store, game, parent)))
     pages.append((tr("prop_tab_launch"), lambda _g, parent: LaunchPage(_Launcher(store, game.id), parent)))

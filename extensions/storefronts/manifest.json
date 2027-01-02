@@ -1,7 +1,7 @@
 {
   "id": "storefronts",
   "name": "Storefronts",
-  "version": "1.14.0",
+  "version": "1.15.0",
   "api": 3,
   "kind": "library",
   "entry": "__init__.py:Shops",
@@ -19,7 +19,7 @@
   "platforms": [
     "linux"
   ],
-  "playrax": ">=2.77",
+  "playrax": ">=2.79",
   "capabilities": [
     "network",
     "filesystem",

@@ -15,7 +15,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from playrax.api import tr
-from playrax.api.ui import FlowLayout, PlayraxDialog, ScrollArea, SearchField, button, hline, icon, label, section_label, theme
+from playrax.api.ui import FlowLayout, PlayraxDialog, ScrollArea, SearchField, Spinner, button, hline, icon, label, section_label, theme
 
 from . import cores, roms, systems
 from .emulators import BY_ID, KEYS
@@ -98,6 +98,7 @@ class HowTo(PlayraxDialog):
 
     def __init__(self, name: str, way: str, parent=None, *, starting: bool = True):
         player = base(way) == "player"
+        self.not_now = False                                  # only the button that says so calls the game off
         super().__init__(tr("emu_howto_player") if player else tr("emu_howto_title", name=name), parent, resizable=False, subtitle=tr("emu_howto_once") if starting else "")
         self.body.setSpacing(14)
         first = "" if player else BY_ID[base(way)].first
@@ -106,11 +107,16 @@ class HowTo(PlayraxDialog):
             self.body.addWidget(hline())
         self.body.addWidget(playing(way, name))
         if starting:
-            self.add_footer_button(tr("dlg_cancel"), on_click=self.reject)
+            self.add_footer_button(tr("emu_not_now"), on_click=self._not_now)
         self.add_footer_button(tr("emu_start_now") if starting else tr("dlg_close"), "primary", on_click=self.accept).setDefault(True)
         self.body.addStretch()
         self.setFixedWidth(520)
         self.adjustSize()
+
+
+    def _not_now(self) -> None:
+        self.not_now = True
+        self.reject()
 
 
 class HowItWorks(QWidget):
@@ -219,6 +225,9 @@ class Step(QWidget):
         self.mark.setFixedWidth(24)
         self.mark.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
         line.addWidget(self.mark, 0, Qt.AlignmentFlag.AlignTop)
+        self.turning = Spinner(24)
+        self.turning.hide()
+        line.addWidget(self.turning, 0, Qt.AlignmentFlag.AlignTop)
         self.column = QVBoxLayout()
         self.column.setSpacing(5)
         self.column.addWidget(label(title, size=11.5, bold=True))
@@ -232,9 +241,11 @@ class Step(QWidget):
         self.column.addWidget(self.buttons)
         line.addLayout(self.column, 1)
 
-    def show_state(self, done: bool, text: str, hint: str = "", trouble: str = "", buttons=()) -> None:
-        """``buttons`` is ``[(words, variant, icon, what it does)]``. They are only made anew when they are others."""
+    def show_state(self, done: bool, text: str, hint: str = "", trouble: str = "", buttons=(), *, busy: bool = False) -> None:
+        """``busy`` has a circle turn in front of it, while it is not known yet. ``buttons`` is ``[(words, variant, icon, what it does)]``. They are only made anew when they are others."""
         t = theme()
+        self.turning.setVisible(busy)
+        self.mark.setVisible(not busy)
         if done:
             self.mark.setPixmap(icon("check", 20, t.success).pixmap(20, 20))
         else:
@@ -266,7 +277,8 @@ class ConsoleWindow(PlayraxDialog):
         super().__init__(self.system.name, parent, size=(680, 660), subtitle=tr("emu_console_sub"))
         self._seen: tuple = ()
         self._wrong: list = []
-        self._looking = self._other = False
+        self._looking = self._other = self._looked = False
+        self._came = False                                    # files were seen for the first time, and a search for them has begun
         self._way = ""
         inner = QWidget()
         self.lay = QVBoxLayout(inner)
@@ -313,16 +325,18 @@ class ConsoleWindow(PlayraxDialog):
             return there, roms.strangers(folder, system)
 
         def done(found) -> None:
-            self._looking = False
+            self._looking, self._looked = False, True
             seen, self._wrong = found
+            self._came = False
             if seen != self._seen:
                 first, self._seen = not self._seen, seen
                 if seen and not (first and self.ext.count().get(system.id)):
+                    self._came = True
                     self.ext.search()
             self.refresh()
 
         def failed(_exc) -> None:
-            self._looking = False
+            self._looking, self._looked = False, True
         self.ext.api.jobs.run_async(work, on_done=done, on_error=failed, until=self)
 
     # ── showing ──────────────────────────────────────────────────────────
@@ -346,7 +360,12 @@ class ConsoleWindow(PlayraxDialog):
     def _show_games(self) -> None:
         ext, system = self.ext, self.system
         count, folder = ext.count().get(system.id, 0), ext.folder_for(system.id)
-        if count:
+        # Nothing is known of them before the folder was looked at, and that takes a while with many or large ones.
+        busy = not count and (ext.searching or not self._looked or bool(self._seen) and self._came)
+        if busy:
+            some = ext.so_far.get(system.id, 0)
+            text, hint = tr("emu_games_looking_some", count=some) if some else tr("emu_games_looking"), tr("emu_games_looking_hint", folder=short(folder))
+        elif count:
             text = tr("emu_games_found_one") if count == 1 else tr("emu_games_found", count=count)
             hint = tr("emu_games_more", folder=short(folder))
         else:
@@ -357,7 +376,7 @@ class ConsoleWindow(PlayraxDialog):
                            for file, why in self._wrong)
         self.games.show_state(bool(count), text, hint, trouble, [
             (tr("emu_games_open"), "" if count else "primary", "folder", lambda: ext.open_games_folder(system.id)),
-            (tr("emu_games_elsewhere"), "", "", self._elsewhere)])
+            (tr("emu_games_elsewhere"), "", "", self._elsewhere)], busy=busy)
 
     def _elsewhere(self) -> None:
         if self.ext.add_folder(self.system.id):

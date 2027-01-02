@@ -531,3 +531,46 @@ def test_what_is_there_and_what_playrax_has_itself_is_marked(ext, part, monkeypa
     monkeypatch.setattr(ext.api.extensions, "installed", lambda _i: True)
     assert store.acts(mine)[0][0] == ext.tr("recomp_install") and "already" in store.own_text(mine)
 
+
+
+# ── which Proton a Windows game runs with ────────────────────────────────────
+def test_a_windows_game_runs_with_the_proton_that_was_chosen(ext, part, monkeypatch, tmp_path):
+    """Their launcher takes the newest one it finds for all of them, and there was nothing to change that with."""
+    import subprocess
+    games = part("games")
+    ctl = ext.shelf.controller(games.Item("win", "win", "Windows One"))
+    record = {"path": str(tmp_path), "exe": "a.exe", "proton": True}
+    monkeypatch.setattr(ctl, "record", lambda: record)
+    monkeypatch.setattr(ext.shelf, "sync", lambda *_a, **_k: None)
+    for name in ("GE-Proton11-20", "theirs"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "proton").write_text(f'#!/bin/sh\necho {name} "$@"\n')
+        (tmp_path / name / "proton").chmod(0o755)
+    from types import SimpleNamespace
+    asked = []
+    monkeypatch.setattr(games, "resolve", lambda rid: asked.append(rid) or SimpleNamespace(name="GE-Proton11-20", path=tmp_path / "GE-Proton11-20", is_proton=True))
+    ctl.use_proton("newest:proton-ge")
+    assert ctl.proton() == "newest:proton-ge"
+    monkeypatch.setattr(ctl, "_with_launch_options", lambda cmd, env: (["gamemoderun", *cmd], {}))
+    text = ctl.launch_options_text()
+    script = str(ext.api.storage.path("with-proton"))
+    assert asked[-1] == "newest:proton-ge" and text == f"gamemoderun {script} {tmp_path / 'GE-Proton11-20'} %command%", "right before the game, whatever else is in front"
+    said = subprocess.run([script, str(tmp_path / "GE-Proton11-20"), str(tmp_path / "theirs/proton"), "run", "a b.exe"], capture_output=True, text=True).stdout
+    assert said.split() == ["GE-Proton11-20", "run", "a", "b.exe"]
+    said = subprocess.run([script, str(tmp_path / "gone"), str(tmp_path / "theirs/proton"), "run"], capture_output=True, text=True).stdout
+    assert said.split() == ["theirs", "run"], "one that was removed keeps nobody from playing"
+    record["proton"] = False
+    assert script not in ctl.launch_options_text()
+    ctl.use_proton("")
+    assert ctl.proton() == ""
+
+
+def test_what_was_typed_into_their_launcher_stays(ext, part, monkeypatch, tmp_path):
+    games = part("games")
+    ctl = ext.shelf.controller(games.Item("typed", "typed", "Typed"))
+    monkeypatch.setattr(ctl, "record", lambda: {"path": "/x", "proton": True, "args": "A=1 %command% --fast"})
+    monkeypatch.setattr(ext.shelf, "proton_words", lambda _ctl: ["/with proton", "/p"])
+    calls = []
+    monkeypatch.setattr(ext.shelf.service, "call", lambda cmd, args=None, **_: calls.append(args))
+    ext.shelf.push_options(ctl, '"/with proton" /p %command%')
+    assert calls[0]["args"] == 'A=1 "/with proton" /p %command% --fast'

@@ -817,6 +817,10 @@ def test_the_steps_mark_themselves(fresh, part, put, qapp, monkeypatch, tmp_path
     window = guide.ConsoleWindow(fresh, "psx")
     done = lambda: [not step.mark.pixmap().isNull() for step in (window.games, window.emulator, window.bios)]    # noqa: E731
     try:
+        assert "Looking through" in window.games.text.text() and not window.games.turning.isHidden(), "nobody has looked yet, so it is not said that there is nothing"
+        window._looked = True
+        window.refresh()
+        assert window.games.turning.isHidden()
         assert done() == [False] * 3 and "Games/Emulation/PlayStation" in window.games.text.text() and "Install" in window.emulator.buttons.children()[1].text()
         assert "Once DuckStation is installed" in window.bios.hint.text()
         fresh.here.add("duckstation")
@@ -853,11 +857,11 @@ def test_a_console_is_found_by_any_of_its_names(fresh, part, qapp):
 
 def test_the_way_out_is_said_before_the_first_game(fresh, part, monkeypatch):
     guide, said, answer = part("guide"), [], [False]
-    monkeypatch.setattr(guide, "HowTo", lambda name, way, _parent, **_k: said.append(name) or type("D", (), {"exec": lambda _self: answer[0]})())
+    monkeypatch.setattr(guide, "HowTo", lambda name, way, _parent, **_k: said.append(name) or type("D", (), {"exec": lambda _self: 0, "not_now": not answer[0]})())
     monkeypatch.setattr(type(fresh.api), "window", property(lambda _self: object()))
-    assert not fresh._tell_how("core:snes9x") and not fresh.has_told("core:snes9x")          # called off: said again the next time
+    assert not fresh._tell_how("core:snes9x") and fresh.has_told("core:snes9x")              # called off, and read all the same
     answer[0] = True
-    assert fresh._tell_how("core:snes9x") and fresh._tell_how("core:gambatte") and said == ["Playrax", "Playrax"]
+    assert fresh._tell_how("core:snes9x") and fresh._tell_how("core:gambatte") and said == ["Playrax"]
     assert fresh._tell_how("mgba") and said[-1] == "mGBA"
 
 
@@ -969,3 +973,65 @@ def test_the_playstations_own_is_taken_out_of_the_ps3s_software(fresh, part, put
 def test_an_atari_st_needs_nothing_from_the_console(part):
     system = part("systems").BY_ID["atarist"]
     assert system.play[0] == "core:hatarib" and all("core:hatarib" in b.but for b in system.bios)
+
+
+def test_how_to_play_is_said_once_however_it_is_closed(manager, monkeypatch):
+    """Closed with the cross it counted as a no: the game did not start, and it was said again before the next one."""
+    import importlib
+    from types import SimpleNamespace
+    ext = manager.extensions["emulation"].instance
+    guide = importlib.import_module("playrax_ext_emulation.guide")
+    monkeypatch.setattr(type(ext.api), "window", property(lambda _s: SimpleNamespace()), raising=False)
+    shown = []
+
+    class Said:
+        not_now = False
+
+        def __init__(self, *_a, **_k):
+            shown.append(self)
+
+        def exec(self):
+            return 0                                         # the cross, or Escape
+    monkeypatch.setattr(guide, "HowTo", Said)
+    before = ext.config.get("told")
+    try:
+        ext.config.set("told", [])
+        assert ext._tell_how("core:fceumm") and ext._tell_how("core:snes9x") and len(shown) == 1
+        ext.config.set("told", [])
+        Said.not_now = True
+        assert not ext._tell_how("core:fceumm") and ext._tell_how("core:fceumm") and len(shown) == 2, "not now is not now, and the next time it starts"
+    finally:
+        ext.config.set("told", before)
+
+
+def test_a_folder_that_came_during_a_search_is_not_called_empty(manager, qapp, monkeypatch, tmp_path):
+    import time
+    ext = manager.extensions["emulation"].instance
+    alerts, toasts = [], []
+    monkeypatch.setattr(ext.api.ui, "alert", lambda *a, **_k: alerts.append(a))
+    monkeypatch.setattr(ext.api.ui, "toast", lambda *a, **_k: toasts.append(a))
+    (tmp_path / "nes").mkdir()
+    (tmp_path / "nes" / "Lantern.nes").write_bytes(b"NES\x1a" + b"x" * 4000)
+    before = ext.config.get("folders")
+
+    def over():
+        end = time.monotonic() + 8
+        while (ext.searching or ext._again) and time.monotonic() < end:
+            qapp.processEvents()
+            time.sleep(0.01)
+        qapp.processEvents()
+    try:
+        over()
+        ext.config.set("folders", [])
+        ext.search()
+        assert ext.searching
+        ext._told_nothing, ext._left_waiting = tmp_path / "nes", "nes"
+        ext._look_in(tmp_path / "nes")
+        ext.search()
+        over()
+        assert not alerts and ext.count().get("nes") == 1 and ext.so_far == {"nes": 1}
+        assert len(toasts) == 1 and "1" in toasts[0][0], "its window was closed meanwhile, so it is said"
+    finally:
+        ext.config.set("folders", before or [])
+        ext.search()
+        over()

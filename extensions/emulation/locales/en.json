@@ -195,5 +195,11 @@
   "player_loaded": "Loaded slot",
   "player_bad_state": "That state could not be loaded.",
   "player_shot": "Screenshot saved",
-  "player_disc": "Disc"
+  "player_disc": "Disc",
+  "emu_games_looking": "Looking through your games…",
+  "emu_games_looking_some": "Looking through your games… {count} so far.",
+  "emu_games_looking_hint": "In {folder}. You can close this, it goes on by itself.",
+  "emu_not_now": "Not now",
+  "emu_goes_on": "Playrax goes on looking for your games. They appear in your library when it is done.",
+  "emu_found_after": "{system}: {count} games are in your library now."
 }
