@@ -112,7 +112,6 @@
   "wish_steam_page": "Open it on Steam",
   "wish_steam_stop": "Stop keeping it in step",
   "wish_empty_text": "Put games on it, and Playrax compares 13 shops and tells you when one is cheap. You can bring your whole wishlist from Steam with one press.",
-  "wish_first_look": "Looking up prices for the first time. With a long list this takes a few minutes, so that the price service is not overrun.",
   "wish_nothing_fits": "Nothing fits",
   "wish_nothing_fits_text": "Choose “All” to see the whole list.",
   "wish_in_bundle": "In a bundle",
@@ -203,5 +202,9 @@
   "wish_hear": "Tell me about this game",
   "wish_hear_hint": "Notifications, and the number on the tab.",
   "wish_many_sales": "{n} games on your wishlist are on sale",
-  "wish_data_hint": "Your list, your prices and which games you starred."
+  "wish_data_hint": "Your list, your prices and which games you starred.",
+  "wish_step_steam": "Asking Steam about your games",
+  "wish_step_shops": "Finding your games in the other shops",
+  "wish_step_prices": "Comparing the prices of the shops",
+  "wish_step_of": "{n} of {of}"
 }

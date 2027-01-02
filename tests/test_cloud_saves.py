@@ -414,3 +414,20 @@ def test_the_question_and_the_page(manager, qapp, saves, monkeypatch, tmp_path):
     assert "cloud_saves" not in epic.launch_entry("W")
     page.deleteLater()
     shutil.rmtree(epic.saves.shelf("W"))
+
+
+def test_a_store_says_when_it_has_no_cloud_for_a_game(manager, prefix, tmp_path):
+    """Somebody played a game from Epic and could not tell whether its save was with Epic. It has none for that game."""
+    import json
+    from types import SimpleNamespace
+    manager.require("epic_games")
+    epic = manager.extensions["epic_games"].instance
+    meta = epic.home_dir / "metadata"
+    meta.mkdir(parents=True, exist_ok=True)
+    for key, said in (("none", {}), ("some", {"CloudSaveFolder": {"value": "{AppData}/Thing"}})):
+        (meta / f"{key}.json").write_text(json.dumps({"metadata": {"customAttributes": said}}))
+    assert [epic.has_cloud(SimpleNamespace(id=k), {}) for k in ("none", "some", "unknown")] == [False, True, None]
+    manager.require("gog")
+    gog = manager.extensions["gog"].instance
+    assert gog.has_cloud(SimpleNamespace(id="1"), {"platform": "linux", "path": str(tmp_path)}) is False
+

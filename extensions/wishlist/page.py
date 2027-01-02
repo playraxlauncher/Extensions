@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 
 import shiboken6
@@ -643,6 +644,70 @@ class OneBundle(PlayraxDialog):
 
 
 # ── the page ─────────────────────────────────────────────────────────────────
+class Coming(QWidget):
+    """Prices on their way: who is asked and how far that is, or with ``many`` the places of the games that come next."""
+
+    def __init__(self, ext, many: int = 0, parent=None):
+        super().__init__(parent)
+        self.ext, self.many = ext, many
+        self.setFixedHeight(min(many, 3) * (WishRow.HIGH + 10) if many else 42)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self._ticker = QTimer(self)
+        self._ticker.setInterval(33)
+        self._ticker.timeout.connect(self.update)
+
+    def showEvent(self, e):                                      # noqa: N802 – Qt
+        super().showEvent(e)
+        self._ticker.start()
+
+    def hideEvent(self, e):                                      # noqa: N802 – Qt
+        super().hideEvent(e)
+        self._ticker.stop()
+
+    def paintEvent(self, _e):                                    # noqa: N802 – Qt
+        t, p = theme(), QPainter(self)
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
+        if self.many:
+            self._places(p, t)
+            return
+        who, many, of = self.ext.step or ("steam", 0, 0)
+        wide, share = float(self.width()), many / of if of else 0.0
+        p.setFont(_font(10.4, True))
+        p.setPen(t.c("text"))
+        p.drawText(QRectF(0, 0, wide - 90, 22), Qt.AlignmentFlag.AlignVCenter, QFontMetricsF(p.font()).elidedText(tr(f"wish_step_{who}"), Qt.TextElideMode.ElideRight, wide - 90))
+        p.setFont(_font(9.2))
+        p.setPen(t.c("text_muted"))
+        if of:
+            p.drawText(QRectF(0, 0, wide, 22), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, tr("wish_step_of", n=many, of=of))
+        bar = QRectF(0, 30, wide, 4)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(t.c("text", 0.1))
+        p.drawRoundedRect(bar, 2, 2)
+        p.setBrush(t.c("accent"))
+        now = time.monotonic()
+        if share:
+            p.drawRoundedRect(QRectF(0, 30, max(4.0, wide * share), 4), 2, 2)
+        else:                                                    # nobody has answered yet
+            at = (now * 0.6) % 1.25 - 0.25
+            p.drawRoundedRect(QRectF(max(0.0, wide * at), 30, min(wide * 0.25, wide * (1 - at), wide * (at + 0.25)), 4), 2, 2)
+
+    def _places(self, p: QPainter, t) -> None:
+        now, wide = time.monotonic(), float(self.width())
+        for i in range(min(self.many, 3)):
+            box = QRectF(0.5, 0.5 + i * (WishRow.HIGH + 10), wide - 1, WishRow.HIGH - 1)
+            glow = 0.045 + 0.03 * (0.5 + 0.5 * math.sin(now * 3.2 - i * 0.7))
+            p.setPen(QPen(t.c("border"), 1))
+            p.setBrush(t.c("surface"))
+            p.setOpacity(1.0 - 0.28 * i)
+            p.drawRoundedRect(box, t.round(10), t.round(10))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(t.c("text", glow))
+            art = 120 if wide < 620 else WishRow.ART.width()
+            p.drawRoundedRect(QRectF(10, box.top() + 9.5, art, WishRow.ART.height()), t.round(6), t.round(6))
+            for y, long, high in ((16, 0.30, 13), (42, 0.16, 12), (68, 0.42, 20)):
+                p.drawRoundedRect(QRectF(art + 26, box.top() + y, (wide - art - 60) * long, high), 4, 4)
+
+
 class WishlistPage(QWidget):
     def __init__(self, ext, parent=None):
         super().__init__(parent)
@@ -766,7 +831,7 @@ class WishlistPage(QWidget):
     def _sorted(self) -> list:
         ext, order, show = self.ext, self.ext.config.get("order"), self.ext.config.get("show")
         words = self.words.text().casefold().split()
-        some = [w for w in ext.wishes.values() if all(x in w.title.casefold() for x in words)]
+        some = [w for w in ext.wishes.values() if not ext.waiting(w) and all(x in w.title.casefold() for x in words)]
         best = {w.key: ext.best(w) for w in some}
         fits = {"sale": lambda w: best[w.key] is not None and best[w.key].off > 0, "price": lambda w: bool(ext.why(w)), "watched": ext.wanted, "later": lambda w: not w.out}.get(show)
         some = [w for w in some if fits is None or fits(w)]
@@ -810,13 +875,16 @@ class WishlistPage(QWidget):
             return
         some = self._sorted()
         self._fit = len(some)
-        if ext.busy and not ext.when:
-            self.list.addWidget(label(tr("wish_first_look"), "muted", wrap=True))
+        behind = sum(ext.waiting(w) for w in ext.wishes.values())
+        if ext.busy and (behind or not ext.when):
+            self.list.addWidget(Coming(ext))
         elif time.time() < ext.wait_until:
             self.list.addWidget(label(tr("wish_wait", time=clocks.text(ext.wait_until + 60)), "warning", wrap=True, size=9.4))
         for one in some[:self._many]:
             self.list.addWidget(WishRow(self, one))
-        if not some:
+        if behind and len(some) < self._many:
+            self.list.addWidget(Coming(ext, behind))
+        if not some and not behind:
             self.list.addWidget(EmptyState("search", tr("wish_nothing_fits"), tr("wish_nothing_fits_text")))
 
     def _begin(self) -> QWidget:

@@ -435,7 +435,7 @@ def test_the_store_says_how_far_the_building_is_instead_of_showing_games(ext, pa
     assert waiting.share == pytest.approx(setup.share, abs=0.01) and setup.time in waiting.text and not waiting.button and asked == [False]
     monkeypatch.setattr(builder, "done", 483)
     assert "100" not in service.setup().text and "483" not in service.setup().text, "their own program, which takes longest"
-    monkeypatch.setattr(builder, "began", 0.0)
+    monkeypatch.setattr(builder, "began", part("engine.build").time.monotonic() - builder.expected() * 9)        # not 0: that is when the computer was started
     assert builder.going()[0] <= 0.97 and builder.going()[1] == 0, "late is said, and not a time below nothing"
     monkeypatch.setattr(builder, "phase", "")
     monkeypatch.setattr(service, "lacking", ["cmake"])

@@ -384,6 +384,10 @@ class Epic(stores.Store):
     # ── saves ────────────────────────────────────────────────────────────
     has_saves = True
 
+    def has_cloud(self, game, record: dict) -> bool | None:
+        about = (read_json(self.home_dir / "metadata" / f"{game.id}.json", {}) or {}).get("metadata")
+        return bool(attribute(about, "CloudSaveFolder")) if isinstance(about, dict) else None
+
     def save_places(self, game, record: dict) -> list:
         about = (read_json(self.home_dir / "metadata" / f"{game.id}.json", {}) or {}).get("metadata") or {}
         said, account = attribute(about, "CloudSaveFolder").replace("\\", "/"), str(self.user().get("account_id") or "")

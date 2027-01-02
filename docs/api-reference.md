@@ -46,6 +46,11 @@ that reaches for them is on its own when they change. Everything below is.
   "status": callable(game) -> str,           # the small line under it
   "save_state": callable(game) -> (kind, store, more) | None,   # where its save is (2.77), shown with the facts on its page; kind is one of
                                              # "cloud", "waiting", "newer", "busy", "asks", "wrong", "off". Say games.updated(game) when it changes
+  "save_cloud": callable(game) -> (kind, store),   # whether the store keeps saves of it online (2.78): "yes", "no", "off" or "" for not known
+  "save_sync": callable(game),               # brings both together now, offered where its save is shown (2.78)
+  "proton_name": callable() -> str,          # what it is started with, where that is not one of Playrax's own (2.78). It may be slow
+  "proton_newer": callable(progress),        # fetches a newer one, offered when the game would end by itself with an old one (2.78)
+  "use_proton": callable(runner_id),         # keeps another one of Playrax's own for it (2.78)
   "tabs": [(title, factory(game, parent))],
   "properties": [(title, factory(game, parent))],
   "actions": [(label, callable(game))],

@@ -56,6 +56,7 @@ class Wish:
 class _News(QObject):
     changed = Signal()
     named = Signal()                                     # what a game in a bundle looks like is known
+    part = Signal(object)                                # some of the prices are there while the rest is still asked for
 
 
 class Wishlist(Extension):
@@ -68,6 +69,10 @@ class Wishlist(Extension):
         self.grey_trouble = ""
         self.busy, self.trouble = False, ""
         self.news = _News()
+        #: How far a look is: ``(who is asked, how many, of how many)``, or nothing.
+        self.step: tuple[str, int, int] | None = None
+        self._came: list[Wish] = []                      # those that were found to have come out on the way
+        self.news.part.connect(self._part)
         self._timer = QTimer(self.news)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self.look)
@@ -186,7 +191,7 @@ class Wishlist(Extension):
     def look(self) -> None:
         if self.busy:
             return
-        self.busy = True
+        self.busy, self.step = True, ("steam", 0, len(self.wishes))
         self.news.changed.emit()
         wishes, country = [Wish(**asdict(w)) for w in self.wishes.values()], self.country
         self.run_async(self._ask, wishes, country, bool(self.config.get("steam_sync")), self.grey_key if self.config.get("grey") and self.config.get("grey_any") else "", on_done=self._found, on_error=self._nothing)
@@ -206,13 +211,19 @@ class Wishlist(Extension):
             except Exception as exc:                     # noqa: BLE001 – a page that is another one today
                 out["silent"].append(f"{name}: {type(exc).__name__}")
 
+        def heard(who: str, many: int, of: int, **some) -> None:
+            self.news.part.emit({"who": who, "many": many, "of": of, "wishes": [Wish(**asdict(w)) for w in wishes] if some else [], "prices": {}, "steam": {}, "keys": dict(out["keys"]), **some})
+
         def there() -> None:
             out["list"] = self.api.steam.wishlist()
             here = {w.app for w in wishes}
             wishes.extend(Wish(f"#{i['app']}", i["app"], picture=deals.cover(i["app"]), added=float(i["added"] or time.time()), by="steam") for i in out["list"] or [] if i["app"] not in here and i["app"] not in self.not_these)
 
         def steam() -> None:
-            out["steam"] = deals.on_steam([w.app for w in wishes if w.app], country)
+            some = [w.app for w in wishes if w.app]
+            for i in range(0, len(some), 100):
+                out["steam"].update(deals.on_steam(some[i:i + 100], country))
+                heard("steam", min(len(some), i + 100), len(some), steam=dict(out["steam"]))
 
         def shark() -> None:
             pause = deals.PAUSE * (4 if len(wishes) > 60 else 1)          # nobody waits for it, and whoever hurries is shut out for an hour
@@ -220,7 +231,7 @@ class Wishlist(Extension):
                 raise Enough("cheapshark", self.wait_until - time.time())
             known: dict[str, str] = {}
             try:
-                deals.numbers([w.app for w in wishes if w.app and not w.shark and time.time() - w.asked > UNKNOWN * 86400], known, pause=pause)
+                deals.numbers([w.app for w in wishes if w.app and not w.shark and time.time() - w.asked > UNKNOWN * 86400], known, pause=pause, heard=lambda many, of: heard("shops", many, of))
             finally:
                 for w in wishes:
                     if not w.shark and w.app in known:
@@ -231,7 +242,7 @@ class Wishlist(Extension):
                 found = next((m for m in deals.search(w.title) if plain(m.title) == plain(w.title)), None)
                 if found is not None:
                     w.shark, w.app, w.asked = found.shark, found.app, 0.0
-            deals.prices(list(dict.fromkeys(w.shark for w in wishes if w.shark)), out["prices"], pause=pause)
+            deals.prices(list(dict.fromkeys(w.shark for w in wishes if w.shark)), out["prices"], pause=pause, heard=lambda many, of: heard("prices", many, of, prices=dict(out["prices"])))
             # Which of the keys are for Steam is only asked where a shop has a game that it did not have before.
             new = {k: [f"{k}:{d.shop}" for d in p.deals if d.shop not in OWN and f"{k}:{d.shop}" not in out["keys"]] for k, p in out["prices"].items()}
             ask_for = [w.app for w in wishes if w.app and new.get(w.shark)]
@@ -356,17 +367,50 @@ class Wishlist(Extension):
         self.run_async(work, on_done=there, on_error=lambda _e: setattr(self, "_asks_names", False))
 
     def _nothing(self, exc: Exception) -> None:
-        self.busy, self.trouble = False, type(exc).__name__
+        self.busy, self.step, self.trouble = False, None, type(exc).__name__
         self._plan(AGAIN)
         self.news.changed.emit()
 
     def _found(self, said: dict) -> None:
-        self.busy, self.trouble = False, ", ".join(said["silent"])
+        self.busy, self.step, self.trouble = False, None, ", ".join(said["silent"])
         self.grey_trouble = str(said.get("grey_trouble") or "")
         if said.get("list") is not None and self.config.get("steam_sync"):
             self._take_list(said["list"])
         if self.trouble:
             self.log.info("prices: %s", self.trouble)
+        came_out, self._came = self._came, []
+        came_out += [w for w in self._take(said) if w not in came_out]
+        if said["bundles"] is not None:
+            known, self.bundles = {b.id for b in self.bundles}, said["bundles"]
+            self._say_bundles(known)
+        for one in came_out:
+            if self.config.get("released") and self.wanted(one):
+                self._say("out", one, 0.0, tr("wish_out", game=one.title), self._price_words(one))
+        self._say_prices()
+        still = {w.key for w in self.good()}             # a sale that is over is news again the next time
+        self.seen = {k: v for k, v in self.seen.items() if k in still}
+        if not said["silent"]:
+            self.when = time.time()
+        self._save()
+        self.wait_until = time.time() + float(said.get("wait") or 0)
+        self._plan(max(AGAIN, float(said.get("wait") or 0) + 60) if said["silent"] else None)
+        self._changed()
+
+    def _part(self, said: dict) -> None:
+        """Some of it is there already, and is shown. What there is to say about it is said at the end, all at once."""
+        if not self.busy:
+            return
+        self.step = (said["who"], said["many"], said["of"])
+        if said["wishes"]:
+            self._came += [w for w in self._take(said) if w not in self._came]
+        self.news.changed.emit()
+
+    def waiting(self, one: Wish) -> bool:
+        """Whether nothing is known of a game yet, while it is being asked for."""
+        return self.busy and one.key not in self.prices
+
+    def _take(self, said: dict) -> list[Wish]:
+        """Write down what the shops said. Gives the games that have come out since the last time."""
         came_out, self.keys = [], said.get("keys") or self.keys
         for asked in said["wishes"]:
             key, one = asked.key, self.wishes.get(asked.key) or next((w for w in self.wishes.values() if plain(w.title) == plain(asked.title)), None)
@@ -406,21 +450,7 @@ class Wishlist(Extension):
             if best is not None and (not line or line[-1][1] != best.price):
                 line.append([round(time.time()), best.price])
                 del line[:-POINTS]
-        if said["bundles"] is not None:
-            known, self.bundles = {b.id for b in self.bundles}, said["bundles"]
-            self._say_bundles(known)
-        for one in came_out:
-            if self.config.get("released") and self.wanted(one):
-                self._say("out", one, 0.0, tr("wish_out", game=one.title), self._price_words(one))
-        self._say_prices()
-        still = {w.key for w in self.good()}             # a sale that is over is news again the next time
-        self.seen = {k: v for k, v in self.seen.items() if k in still}
-        if not said["silent"]:
-            self.when = time.time()
-        self._save()
-        self.wait_until = time.time() + float(said.get("wait") or 0)
-        self._plan(max(AGAIN, float(said.get("wait") or 0) + 60) if said["silent"] else None)
-        self._changed()
+        return came_out
 
     # ── whether it is good enough ──
     def shops(self) -> set[str]:

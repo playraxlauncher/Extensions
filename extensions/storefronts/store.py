@@ -693,6 +693,8 @@ class Store(Extension):
         }
         if record and self.has_saves:
             spec["save_state"] = lambda _game: self.save_state(key)
+            spec["save_cloud"] = lambda _game: (self.cloud_kind(key), self.store_name)
+            spec["save_sync"] = lambda _game: self.saves.now(key)
         if record:
             spec.update(size_path=record["path"], install_dir=record["path"], move_to=lambda _game, folder: self.move(key, Path(folder)))
             if platform == "windows":
@@ -700,7 +702,8 @@ class Store(Extension):
                 if wanted not in self._runners:
                     self._runners[wanted] = resolve(wanted)
                 runner = self._runners[wanted]
-                spec.update(prefix=str(self.compat_dir(game)), runner_label=runner.name if runner else "", proton_version=wanted, program=lambda: self.program_of(key))
+                spec.update(prefix=str(self.compat_dir(game)), runner_label=runner.name if runner else "", proton_version=wanted, program=lambda: self.program_of(key),
+                            use_proton=lambda runner_id: self.save_launch_entry(key, {**self.launch_entry(key), "proton_version": runner_id}))
         elif game.size:
             spec["install_size"] = game.size
         return spec
@@ -712,6 +715,16 @@ class Store(Extension):
             return self.start_of(game, record).exe if game is not None and record else None
         except StepError:
             return None
+
+    def cloud_kind(self, key: str) -> str:
+        """Whether this store keeps saves of a game online: ``yes``, ``no``, ``off`` where somebody does not want that, or ``""`` for not known."""
+        game, record = self.game(key), self.record(key)
+        has = self.has_cloud(game, record) if game is not None and record is not None else None
+        return "" if has is None else "no" if not has else "yes" if self.saves.wanted(key) else "off"
+
+    def has_cloud(self, game: StoreGame, record: dict) -> bool | None:
+        """For a store to say, without asking anybody. ``None`` where it does not know."""
+        return None
 
     def save_state(self, key: str) -> tuple[str, str, str] | None:
         """How the save of a game stands in this store's cloud: ``(kind, whose, more about it)``. ``None`` where it has none there."""
@@ -965,6 +978,9 @@ class Store(Extension):
         def work(progress: Progress) -> None:
             record = self.record(key) or {}
             progress.text(title)
+            keep = getattr(self.api.games, "keep_saves", None)             # Playrax 2.78
+            if (files or prefix) and keep is not None:
+                keep(there)                                # its save may be in there. When that cannot be copied, nothing is deleted
             if files and record.get("path") and self.safe_to_delete(key):
                 shutil.rmtree(record["path"], ignore_errors=True)
             if prefix and self.has_saves:

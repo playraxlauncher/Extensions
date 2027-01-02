@@ -344,7 +344,8 @@ class RecompGame(GameController):
                        size_paths=[str(p) for p in outside(record.get("path") or "")], movable=False)
         if record.get("proton") and record.get("path"):
             # All of their Windows games run in one folder, which their launcher has beside its own things.
-            said[0].update(platform="windows", prefix=str(self.shelf.records.folder / "proton"), program=str(Path(record["path"]) / str(record.get("exe") or "")))
+            said[0].update(platform="windows", prefix=str(self.shelf.records.folder / "proton"), program=str(Path(record["path"]) / str(record.get("exe") or "")),
+                           proton_name=self.shelf.proton_name, proton_newer=self.shelf.newer_proton)
         return said
 
 
@@ -358,6 +359,9 @@ class Shelf:
         self.games: dict[str, RecompGame] = {}
         self.wanted: dict[str, Item] = {}
         self.coming: dict[str, Item] = {}              # being installed, by their id
+        #: What Windows games are run with. Their launcher takes the newest there is for all of them.
+        self.proton_name = lambda: str((self.service.call("proton_now") or {}).get("runner") or "")
+        self.newer_proton = lambda progress: work.newer_proton(self.service, progress)
         self.flags: dict[str, Path] = {}               # games running, by release
         self._shown: tuple = ()
         self._flag = 0

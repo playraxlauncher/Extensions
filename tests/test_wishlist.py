@@ -369,3 +369,37 @@ def test_the_list_out_of_a_backup_is_put_together_with_this_one(wish):
     assert [(w["app"], w.get("target")) for w in both["wishes"]] == [("10", 9.0), ("20", None)] and both["not_these"] == [] and set(both["told"]) == {"a", "b"}
     assert wish._both("wishlist.json", here, there, False)["wishes"][0]["target"] == 5.0
     assert [w["app"] for w in wish._both("wishlist.json", None, there, False)["wishes"]] == ["10", "20"]
+
+
+# ── while the prices come in ──
+def test_games_appear_with_their_prices_and_not_before(wish, deals, qapp):
+    """All of a wishlist was there at once, without a price and with a button to buy, for as long as the looking took."""
+    page_of = importlib.import_module("playrax_ext_wishlist.page")
+    one, other = wish.add("Lantern", app="10", shark="5"), wish.add("Meadow", app="20", shark="6")
+    page = page_of.WishlistPage(wish)
+    page.resize(1000, 700)
+    wish.busy = True
+    wish._part({"who": "steam", "many": 0, "of": 2, "wishes": [], "prices": {}, "steam": {}, "keys": {}})
+    page.refresh()
+    assert wish.waiting(one) and page._sorted() == [] and page.findChildren(page_of.Coming) and not page.findChildren(page_of.WishRow)
+    assert not page.grab().isNull()
+    from copy import copy
+    wish._part({"who": "prices", "many": 1, "of": 2, "wishes": [copy(w) for w in wish.wishes.values()], "prices": {"5": cost(deals, ("1", 8, 20))}, "steam": {}, "keys": {}})
+    page.refresh()
+    assert [w.title for w in page._sorted()] == ["Lantern"] and wish.step == ("prices", 1, 2) and page.findChildren(page_of.Coming)
+    answer(wish, deals, prices={"5": cost(deals, ("1", 8, 20)), "6": cost(deals, ("1", 9, 9))})
+    page.refresh()
+    assert len(page._sorted()) == 2 and not wish.waiting(other) and wish.step is None
+    page.deleteLater()
+
+
+def test_what_came_out_on_the_way_is_still_said(wish, deals, said):
+    from copy import copy
+    one = wish.add("Lantern", app="10", shark="5")
+    wish.change(one.key, out=0.0, watch=True)
+    wish.busy = True
+    out = {"10": {"name": "Lantern", "price": "", "usual": "", "off": 0, "out": 5, "picture": "", "free": False}}
+    wish._part({"who": "steam", "many": 1, "of": 1, "wishes": [copy(one)], "prices": {}, "steam": out, "keys": {}})
+    assert not said
+    wish._found({"wishes": [copy(one)], "prices": {}, "steam": out, "bundles": None, "silent": []})
+    assert any("out" in key for _t, key in said)

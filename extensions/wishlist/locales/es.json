@@ -112,7 +112,6 @@
   "wish_steam_page": "Abrir en Steam",
   "wish_steam_stop": "Dejar de mantenerla al día",
   "wish_empty_text": "Añade juegos y Playrax compara 13 tiendas y te avisa cuando uno está barato. Puedes traer toda tu lista de Steam con un clic.",
-  "wish_first_look": "Buscando precios por primera vez. Con una lista larga tarda unos minutos, para no agobiar al servicio de precios.",
   "wish_nothing_fits": "Nada coincide",
   "wish_nothing_fits_text": "Elige «Todos» para ver toda la lista.",
   "wish_in_bundle": "En un pack",
@@ -203,5 +202,9 @@
   "wish_hear": "Avísame de este juego",
   "wish_hear_hint": "Notificaciones y el número de la pestaña.",
   "wish_many_sales": "{n} juegos de tu lista de deseos están de oferta",
-  "wish_data_hint": "Tu lista, tus precios y los juegos con estrella."
+  "wish_data_hint": "Tu lista, tus precios y los juegos con estrella.",
+  "wish_step_steam": "Preguntando a Steam por tus juegos",
+  "wish_step_shops": "Buscando tus juegos en las otras tiendas",
+  "wish_step_prices": "Comparando los precios de las tiendas",
+  "wish_step_of": "{n} de {of}"
 }

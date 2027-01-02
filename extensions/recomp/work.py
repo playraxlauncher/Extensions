@@ -89,6 +89,18 @@ def install(service, game_id: str, progress: Progress, *, folder: str | None = N
             time.sleep(0.2)
 
 
+def newer_proton(service, progress: Progress) -> str:
+    """The current GE-Proton, put where their launcher and Steam both find it. Its name."""
+    phases = {"verify": "recomp_checking", "unpack": "recomp_unpacking"}
+
+    def hears(name: str, event: dict, progress: Progress) -> None:
+        if name == "ge_progress":
+            phase = str(event.get("phase") or "")
+            progress.stage("disk" if phase in phases else "download")
+            progress.text(tr(phases.get(phase, "recomp_downloading")), int(event.get("done") or 0), int(event.get("total") or 0))
+    return str(service.follow("ge_proton_install", {"id": "ge-proton"}, progress, hears=hears, cancel=""))
+
+
 def _pause(service, news: list, game_id: str, progress: Progress) -> None:
     """Have their download stop where it is, and wait here until it is to go on."""
     service.call("pause", {"id": game_id})

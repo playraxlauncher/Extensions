@@ -335,7 +335,7 @@
     {
       "id": "epic_games",
       "name": "Epic Games",
-      "version": "1.7.1",
+      "version": "1.8.0",
       "kind": "source",
       "summary": "Your Epic Games library in Playrax.",
       "description": "Your Epic Games library in Playrax. Sign in on Epic's own page, then install, update, repair, move and play your games, with their DLC. Games installed by Heroic or legendary are taken over where they are. Uses legendary. With cloud saves, and a copy of whatever they replace.",
@@ -364,10 +364,10 @@
           "summary": "Tu biblioteca de Epic Games en Playrax."
         }
       },
-      "download": "dist/epic_games-1.7.1.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/epic_games-1.7.1/epic_games-1.7.1.zip",
-      "sha256": "77614091a4678960745c54f1e0316b087abdbfd7cb02bb52cb0ef72971a27a45",
-      "size": 87242
+      "download": "dist/epic_games-1.8.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/epic_games-1.8.0/epic_games-1.8.0.zip",
+      "sha256": "3dcd5f11b1c45cca0769e0e6baac239f23bdf7fa6931d526e92ff964ef19b5d4",
+      "size": 87281
     },
     {
       "id": "free_games",
@@ -481,7 +481,7 @@
     {
       "id": "gog",
       "name": "GOG",
-      "version": "1.5.1",
+      "version": "1.6.0",
       "kind": "source",
       "summary": "Your GOG library in Playrax.",
       "description": "Your GOG library in Playrax. Sign in on GOG's own page, then install, update, repair, move and play your games, Windows and Linux builds alike, in your language and with their DLC. Games installed by Heroic are taken over where they are. Uses gogdl. With cloud saves, and a copy of whatever they replace.",
@@ -510,10 +510,10 @@
           "summary": "Tu biblioteca de GOG en Playrax."
         }
       },
-      "download": "dist/gog-1.5.1.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/gog-1.5.1/gog-1.5.1.zip",
-      "sha256": "7bbe48e6b22b49fb13515f6fff12d4fb7bd245ad7804d9cd3577a216b09eb27c",
-      "size": 84467
+      "download": "dist/gog-1.6.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/gog-1.6.0/gog-1.6.0.zip",
+      "sha256": "22aa79d01c060c0b39ae4fcc638c59c28560e67a600a707c306f958c1f482c52",
+      "size": 84537
     },
     {
       "id": "honkai_impact_3rd",
@@ -1254,7 +1254,7 @@
     {
       "id": "recomp",
       "name": "RecompLauncher",
-      "version": "3.4.0",
+      "version": "3.5.0",
       "kind": "runner",
       "summary": "Every game of RecompLauncher (recomplauncher.com, by elripalda) inside Playrax: its catalogue of recompiled games and ports in the store, installing, setup with your own game fi…",
       "description": "Every game of RecompLauncher (recomplauncher.com, by elripalda) inside Playrax: its catalogue of recompiled games and ports in the store, installing, setup with your own game files, each game's settings, saves, mods and updates, in the window and in console mode. Their launcher is never started: Playrax builds their code from their release into a part with no window of its own. Building needs Rust, CMake and the WebKitGTK headers, once, and a few minutes. Game files are yours to provide.",
@@ -1281,10 +1281,10 @@
           "summary": "Todos los juegos de RecompLauncher (recomplauncher.com, de elripalda) dentro de Playrax: su catálogo de juegos recompilados y adaptaciones en la tienda, la instalación, la prepa…"
         }
       },
-      "download": "dist/recomp-3.4.0.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/recomp-3.4.0/recomp-3.4.0.zip",
-      "sha256": "7d6d019d0fa9a903a47bb17f5e7edd2b5d91238814ede4804ccc07399cbfac69",
-      "size": 107033
+      "download": "dist/recomp-3.5.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/recomp-3.5.0/recomp-3.5.0.zip",
+      "sha256": "9312cf4a9cb7d65fb1b71c75da71e224c9987c280e0d9f5297a017a952ec8f60",
+      "size": 107306
     },
     {
       "id": "roblox_sober",
@@ -1437,7 +1437,7 @@
     {
       "id": "storefronts",
       "name": "Storefronts",
-      "version": "1.13.0",
+      "version": "1.14.0",
       "kind": "library",
       "summary": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton.",
       "description": "What the game stores have in common: signing in, the library, one queue for downloads, and running Windows games under Proton. Also their shops, as parts of Playrax's store. The stores that need it bring it along.",
@@ -1464,10 +1464,10 @@
           "summary": "Lo que tienen en común las tiendas de juegos: el inicio de sesión, la biblioteca, una sola cola de descargas y los juegos de Windows con Proton."
         }
       },
-      "download": "dist/storefronts-1.13.0.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/storefronts-1.13.0/storefronts-1.13.0.zip",
-      "sha256": "417553a7bf9adc186708f376e197d1cc1c86f36e9091494ad0fc4b3c2b78c878",
-      "size": 134183
+      "download": "dist/storefronts-1.14.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/storefronts-1.14.0/storefronts-1.14.0.zip",
+      "sha256": "525c8ae9f3923671d7ade4b2b407a9a277abe489618c115f1575c20c3c51beb8",
+      "size": 134491
     },
     {
       "id": "tidal",
@@ -1544,7 +1544,7 @@
     {
       "id": "wishlist",
       "name": "Wishlist",
-      "version": "2.2.1",
+      "version": "2.3.0",
       "kind": "tool",
       "summary": "Games you want, with every official shop's price side by side and what each key is for, so that only the ones you can use count.",
       "description": "Games you want, with every official shop's price side by side and what each key is for, so that only the ones you can use count. Tells you when one is cheap enough, comes out, is given away or is in a bundle. Your Steam wishlist comes over with one press and stays in step. No account needed.",
@@ -1571,10 +1571,10 @@
           "summary": "Los juegos que quieres, con el precio de todas las tiendas oficiales lado a lado y para qué sirve cada clave, de modo que solo cuenten las que puedes usar."
         }
       },
-      "download": "dist/wishlist-2.2.1.zip",
-      "release": "https://github.com/playraxlauncher/Extensions/releases/download/wishlist-2.2.1/wishlist-2.2.1.zip",
-      "sha256": "32f1d155d4bf32f9b2d70b8b60b30474c571773f6d3def9005a4fab9a5a27f17",
-      "size": 116864
+      "download": "dist/wishlist-2.3.0.zip",
+      "release": "https://github.com/playraxlauncher/Extensions/releases/download/wishlist-2.3.0/wishlist-2.3.0.zip",
+      "sha256": "91abde5d275748c3a1cad8c65d46311b595a85e608ead5ea49388d21196fd2cc",
+      "size": 118353
     },
     {
       "id": "xmpp",

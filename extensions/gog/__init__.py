@@ -381,6 +381,13 @@ class Gog(stores.Store):
     # ── saves ────────────────────────────────────────────────────────────
     has_saves = True
 
+    def has_cloud(self, game, record: dict) -> bool | None:
+        if record.get("platform") == "linux":
+            return False                                 # GOG only has them for the Windows version of a game
+        client = str((self._info(Path(record["path"]), game.id) or {}).get("clientId") or "") if record.get("path") else ""
+        said = self.api.storage.store("cloud.json").peek().get(client) if client else {"enabled": False}
+        return bool(said.get("enabled")) if said else None
+
     def save_places(self, game, record: dict) -> list:
         """GOG only has them for the Windows version of a game."""
         info = self._info(Path(record["path"]), game.id) or {} if record.get("path") and record.get("platform") != "linux" else {}

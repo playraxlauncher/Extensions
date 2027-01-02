@@ -47,6 +47,7 @@ Generated from Playrax's source by `tools/build_api.py` of the website. What is 
 | `provide(provider, *, id='', order=0)` | Register a source of games. |
 | `changed()` | Say that the extension's games are not what they were – rebuild the library. |
 | `updated(game)` | Say that one game has moved on – installed, updated, now running. |
+| `keep_saves(game)` | Copy a game's save before a folder of its is deleted, whatever somebody has set about backups. Not for the interface's thread. |
 | `mine()` | This extension's games, as they are in the library right now. |
 | `find(key)` | One of this extension's games by the `key` it was given. |
 

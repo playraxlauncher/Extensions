@@ -182,7 +182,7 @@ def cover(app: str) -> str:
 
 
 # ── prices ───────────────────────────────────────────────────────────────────
-def numbers(apps: list[str], known: dict[str, str], *, steam_keys: dict[str, bool] | None = None, pause: float = PAUSE) -> None:
+def numbers(apps: list[str], known: dict[str, str], *, steam_keys: dict[str, bool] | None = None, pause: float = PAUSE, heard=None) -> None:
     """CheapShark's numbers of games by those on Steam, put into ``known`` as they come: whoever is told to stop asking keeps what there is.
 
     With ``steam_keys`` it is asked the other way: which shops' keys for these games are for Steam. ``{"number:shop": whether}``.
@@ -200,10 +200,12 @@ def numbers(apps: list[str], known: dict[str, str], *, steam_keys: dict[str, boo
                     steam_keys[f"{shark}:{one.get('storeID')}"] = True
         for app in some:
             known.setdefault(app, "")                    # asked for, and sold nowhere
+        if heard is not None:
+            heard(min(len(apps), i + 12), len(apps))
 
 
-def prices(sharks: list[str], into: dict[str, Prices], *, pause: float = PAUSE) -> None:
-    """By CheapShark's numbers, a few at once, put into ``into`` as they come."""
+def prices(sharks: list[str], into: dict[str, Prices], *, pause: float = PAUSE, heard=None) -> None:
+    """By CheapShark's numbers, a few at once, put into ``into`` as they come. ``heard(how many, of how many)`` after each."""
     for i in range(0, len(sharks), AT_ONCE):
         if i:
             time.sleep(pause)
@@ -212,6 +214,8 @@ def prices(sharks: list[str], into: dict[str, Prices], *, pause: float = PAUSE) 
             ever = one.get("cheapestPriceEver") or {}
             into[str(key)] = Prices([Deal(shop, float(d["price"]), float(d["retailPrice"]), str(d.get("dealID") or ""), OWN.get(shop, "")) for d in one.get("deals") or [] if (shop := str(d.get("storeID"))) in SHOPS],
                                     float(ever.get("price") or 0), float(ever.get("date") or 0), when=time.time())
+        if heard is not None:
+            heard(min(len(sharks), i + AT_ONCE), len(sharks))
 
 
 #: The key shops somebody can choose to look in: ``(id, name, own_stock, where their search is)``. ``own_stock``: the shop
